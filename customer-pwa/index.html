@@ -17,8 +17,17 @@
         var scheme = saved === 'dark' || (saved !== 'light' && systemDark) ? 'dark' : 'light';
         document.documentElement.dataset.theme = scheme;
         document.documentElement.style.colorScheme = scheme;
-        var bar = scheme === 'dark' ? '#101614' : '#ffffff';
-        document.querySelectorAll('meta[name="theme-color"]:not([media])').forEach(function (theme) {
+        var welcome = scheme !== 'dark' && (location.pathname === '/' || location.pathname === '');
+        if (welcome) {
+          try {
+            var raw = localStorage.getItem('riders.customer.session') || sessionStorage.getItem('riders.customer.session');
+            var parsed = raw ? JSON.parse(raw) : null;
+            if (parsed && typeof parsed.refreshTokenExpiresAt === 'string') welcome = false;
+          } catch (ignored) {}
+        }
+        var bar = scheme === 'dark' ? '#101614' : (welcome ? '#f1f7f3' : '#ffffff');
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (theme) {
+          if (theme.getAttribute('media') === '(prefers-color-scheme: dark)') return;
           theme.setAttribute('content', bar);
         });
       } catch (error) {}

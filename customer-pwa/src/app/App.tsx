@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { beginPageTransition, samePageLink } from '../motion/pageTransition';
 import { OfflineNotice } from '../components/OfflineNotice';
@@ -17,11 +17,14 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { SignInPage } from '../pages/SignInPage';
 import { WelcomePage } from '../pages/WelcomePage';
+import { readPersistedSession } from '../auth/contracts';
 import { useSession } from '../auth/sessionContext';
 import { clearReturnPath, readReturnPath, rememberReturnPath } from '../auth/returnPath';
 import { signedOutDestination, visibleTree } from './navigation';
 import { Shell } from './Shell';
 import { clearReplacementSignOut, replacementSignOutPending, subscribeReplacementSignOut } from '../auth/replacementSignOut';
+import { applyStatusBarColor, showsWelcomeStatusBar, statusBarColor } from '../theme/appearance';
+import { useAppearance } from '../theme/appearanceContext';
 
 export function App() {
   const { status } = useSession();
@@ -29,6 +32,7 @@ export function App() {
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
+      <StatusBarColor />
       <PageTransitionLinks />
       <OfflineNotice />
       <UpdateNotice />
@@ -38,6 +42,24 @@ export function App() {
       {status === 'signed-out' ? <ReplacementSignOutDialog /> : null}
     </>
   );
+}
+
+function StatusBarColor() {
+  const { pathname } = useLocation();
+  const { scheme } = useAppearance();
+  const { status } = useSession();
+  useLayoutEffect(() => {
+    let restoring = false;
+    if (status === 'loading') {
+      try {
+        restoring = readPersistedSession(localStorage, sessionStorage) !== null;
+      } catch {
+        restoring = false;
+      }
+    }
+    applyStatusBarColor(statusBarColor(scheme, showsWelcomeStatusBar(pathname, status, restoring)));
+  }, [pathname, scheme, status]);
+  return null;
 }
 
 function PageTransitionLinks() {

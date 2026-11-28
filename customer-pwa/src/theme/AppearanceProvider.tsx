@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   readStoredAppearance,
   resolvedScheme,
-  systemBarColor,
   writeStoredAppearance,
   type AppearanceMode,
   type ColorScheme,
@@ -25,8 +24,6 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.theme = scheme;
     document.documentElement.style.colorScheme = scheme;
-    const color = systemBarColor(scheme);
-    document.querySelectorAll('meta[name="theme-color"]:not([media])').forEach((theme) => theme.setAttribute('content', color));
   }, [scheme]);
 
   const value = useMemo(() => ({

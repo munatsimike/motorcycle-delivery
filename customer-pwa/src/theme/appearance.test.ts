@@ -6,7 +6,10 @@ import {
   profileSignOutRequest,
   readStoredAppearance,
   resolvedScheme,
+  showsWelcomeStatusBar,
+  statusBarColor,
   systemBarColor,
+  WELCOME_STATUS_BAR,
   writeStoredAppearance,
 } from './appearance.ts';
 import { readFileSync } from 'node:fs';
@@ -28,15 +31,31 @@ test('appearance preference is saved and restored', () => {
 test('light system bars are white and dark system bars stay dark', () => {
   assert.equal(systemBarColor('light'), '#ffffff');
   assert.equal(systemBarColor('dark'), '#101614');
+  assert.equal(statusBarColor('light', false), '#ffffff');
+  assert.equal(statusBarColor('dark', false), '#101614');
+  assert.equal(statusBarColor('dark', true), '#101614');
   const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
   const html = readFileSync(join(root, 'index.html'), 'utf8');
   const css = readFileSync(join(root, 'src/styles/app.css'), 'utf8');
+  assert.equal(WELCOME_STATUS_BAR, '#f1f7f3');
+  assert.match(css, /--welcome-mint:\s*#f1f7f3/);
+  assert.equal(statusBarColor('light', true), WELCOME_STATUS_BAR);
   assert.match(html, /content="#ffffff"/);
   assert.match(html, /media="\(prefers-color-scheme: light\)"/);
   assert.match(html, /content="#101614" media="\(prefers-color-scheme: dark\)"/);
-  assert.match(html, /scheme === 'dark' \? '#101614' : '#ffffff'/);
-  assert.match(html, /meta\[name="theme-color"\]:not\(\[media\]\)/);
+  assert.match(html, /welcome \? '#f1f7f3' : '#ffffff'/);
+  assert.match(html, /scheme === 'dark' \? '#101614'/);
+  assert.match(html, /media'\) === '\(prefers-color-scheme: dark\)'/);
+  assert.match(html, /riders\.customer\.session/);
+  assert.match(html, /refreshTokenExpiresAt/);
   assert.equal(html.includes('#169B62'), false);
+  assert.equal(showsWelcomeStatusBar('/', 'signed-out', false), true);
+  assert.equal(showsWelcomeStatusBar('/', 'signed-out', true), true);
+  assert.equal(showsWelcomeStatusBar('/', 'loading', false), true);
+  assert.equal(showsWelcomeStatusBar('/', 'loading', true), false);
+  assert.equal(showsWelcomeStatusBar('/', 'signed-in', false), false);
+  assert.equal(showsWelcomeStatusBar('/home', 'signed-out', false), false);
+  assert.equal(showsWelcomeStatusBar('/sign-in', 'signed-out', false), false);
   const manifest = readFileSync(join(root, 'vite.config.ts'), 'utf8');
   assert.match(manifest, /theme_color: '#ffffff'/);
   assert.match(manifest, /background_color: '#FFFFFF'/);
