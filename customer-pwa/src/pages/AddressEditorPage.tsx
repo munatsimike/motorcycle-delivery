@@ -68,7 +68,8 @@ export function AddressEditorPage() {
       } catch (caught) {
         if (!active) return;
         if (isSessionRejection(caught)) {
-          await signOut();
+          const signedOut = await signOut();
+          if (!signedOut) return;
           navigate('/sign-in', { replace: true });
           return;
         }

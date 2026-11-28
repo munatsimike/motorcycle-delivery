@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isDiscardedRequest } from '../api/client';
 import { useSession } from '../auth/sessionContext';
 import { mapsBrowserKey } from '../config/env';
 import { readBrowserLocation } from './browserLocation';
@@ -99,7 +100,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
       try {
         token = await accessToken();
       } catch (error) {
-        if (request.current !== current) return;
+        if (request.current !== current || isDiscardedRequest(error)) return;
         publish(retainMarkers(), { status: 'check-failed', message: messageFrom(error) });
         return;
       }
@@ -114,7 +115,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
         const shown = nextNearbyMarkers(pointsRef.current, { status: 'ready', points: nearby.points }, new Date());
         publish(shown, { status: 'ready', count: shown.length });
       } catch (error) {
-        if (request.current !== current) return;
+        if (request.current !== current || isDiscardedRequest(error)) return;
         publish(retainMarkers(), { status: 'check-failed', message: messageFrom(error) });
       }
     } finally {

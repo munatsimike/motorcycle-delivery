@@ -85,7 +85,8 @@ export function ProfilePage() {
         if (!active) return;
         if (isSessionRejection(caught)) {
           rememberReturnPath('/more');
-          await signOut();
+          const signedOut = await signOut();
+          if (!signedOut) return;
           navigate('/sign-in', {
             replace: true,
             state: isReplacementSignOut(caught) ? { from: '/more' } : { from: '/more', notice: 'Your session ended. Sign in again.' },
@@ -110,8 +111,9 @@ export function ProfilePage() {
     if (isSigningOut) return;
     setIsSigningOut(true);
     const destination = profileSignOutRequest();
+    const signedOut = await signOut();
+    if (!signedOut) return;
     navigate(destination.path, { replace: destination.replace, state: { leftAccount: destination.leftAccount } });
-    void signOut();
   }
 
   async function changePhoto(file: File | undefined) {

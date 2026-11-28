@@ -68,10 +68,12 @@ export function refreshSession(refreshToken: string): Promise<AuthSession> {
   }).then(readSession);
 }
 
-export function logoutSession(accessToken: string): Promise<void> {
+export function logoutSession(accessToken: string, signal?: AbortSignal): Promise<void> {
   return apiRequest<unknown>('/auth/session/logout', {
     body: {},
     accessToken,
     timeoutMs: LOGOUT_TIMEOUT_MS,
+    sessionControl: true,
+    signal,
   }).then(() => undefined);
 }

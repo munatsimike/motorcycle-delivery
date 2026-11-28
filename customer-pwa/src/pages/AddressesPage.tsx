@@ -56,7 +56,8 @@ export function AddressesPage() {
         if (!active) return;
         if (isSessionRejection(caught)) {
           rememberReturnPath('/addresses');
-          await signOut();
+          const signedOut = await signOut();
+          if (!signedOut) return;
           navigate('/sign-in', { replace: true, state: { from: '/addresses' } });
           return;
         }

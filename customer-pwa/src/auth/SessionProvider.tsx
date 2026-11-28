@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearStoredProfile } from '../account/profileLoad';
 import { clearOtherAccountCaches, clearPrivateCustomerCaches, customerAccountId } from '../privacy/privateCache';
-import { setUnauthorizedRecovery } from '../api/client';
+import { invalidateAuthenticatedRequests, isDiscardedRequest, setUnauthorizedRecovery } from '../api/client';
 import { SessionContext, type SessionContextValue, type SessionStatus } from './sessionContext';
 import { logoutSession, refreshSession } from './api';
 import {
@@ -26,24 +26,36 @@ import {
   clearBlockedRefreshTokens,
   clearCustomerSessionIfCurrent,
   createCustomerRefresher,
+  createSessionRevoker,
+  fingerprintRefreshToken,
   logoutUnderRefreshLock,
-  readBlockedRefreshTokens,
+  refreshTokenIsBlocked,
+  RefreshNeedsRevoke,
+  revokeCustomerSessionIfCurrent,
 } from './refreshCoordination';
 
 const blockedInThisTab = new Set<string>();
+const LOGOUT_NETWORK_TIMEOUT_MS = 8_000;
+let logoutInProgress = false;
+let signInSerial = 0;
+let logoutRequest: AbortController | null = null;
+
+const revokeCapturedSession = createSessionRevoker(async (session) => {
+  await logoutSession(session.accessToken);
+});
 
 const customerRefresh = createCustomerRefresher({
   getLock: browserRefreshLock,
   read: loadStoredSession,
   write: storeSession,
   remove: removeStoredSession,
-  isBlocked: (token) => blockedInThisTab.has(token) || blockedInStorage(token),
-  block: (token) => {
-    blockedInThisTab.add(token);
+  isBlocked: (token) => refreshTokenIsBlocked(localStorage, token, blockedInThisTab),
+  block: async (token) => {
+    blockedInThisTab.add(await fingerprintRefreshToken(token));
     try {
-      blockRefreshToken(localStorage, token);
+      await blockRefreshToken(localStorage, token);
     } catch {
-      // This tab still remembers the token and will not send it again.
+      // This tab still remembers the fingerprint and will not send the token again.
     }
   },
   now: () => Date.now(),
@@ -58,7 +70,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const adopt = useCallback((next: AuthSession | null, nextStatus: SessionStatus) => {
     const previousAccount = customerAccountId(sessionRef.current?.accessToken);
     const nextAccount = customerAccountId(next?.accessToken);
-    if (!next || (previousAccount !== null && previousAccount !== nextAccount)) clearStoredProfile();
+    if (!next || (previousAccount !== null && previousAccount !== nextAccount)) {
+      invalidateAuthenticatedRequests();
+      clearStoredProfile();
+    }
     if (previousAccount !== null && previousAccount !== nextAccount) {
       clearPrivateCustomerCaches(localStorage, sessionStorage);
     } else if (nextAccount && previousAccount !== nextAccount) {
@@ -76,13 +91,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const plan = planSessionRestore(stored, Date.now());
       if (!stored || plan.action === 'signed-out') {
         if (stored) {
-          const kept = await clearCustomerSessionIfCurrent({
-            lock: browserRefreshLock(),
-            refreshToken: stored.refreshToken,
-            read: loadStoredSession,
-            remove: removeStoredSession,
-          });
-          if (!active) return;
+          const kept = await revokeStoredSessionIfCurrent(stored);
+          if (!active || logoutInProgress) return;
           if (kept) {
             adopt(kept, 'signed-in');
             return;
@@ -97,13 +107,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       try {
         const next = await customerRefresh.refresh(stored);
-        if (active) adopt(next, 'signed-in');
+        if (active && !logoutInProgress) adopt(next, 'signed-in');
       } catch (error: unknown) {
-        if (!active) return;
-        if (isSessionRejection(error) || isRefreshTransportFailure(error)) {
-          rememberReplacementSignOut(error);
-          const kept = await settleRejectedRefresh(stored.refreshToken);
-          if (!active) return;
+        if (!active || logoutInProgress || isDiscardedRequest(error)) return;
+        const kept = await settleFailedRefresh(stored, error);
+        if (!active || logoutInProgress) return;
+        if (kept !== undefined) {
           adopt(kept, kept ? 'signed-in' : 'signed-out');
           return;
         }
@@ -134,20 +143,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUnauthorizedRecovery(async () => {
       const current = loadStoredSession();
       if (!current) return null;
-      if (blockedInThisTab.has(current.refreshToken) || blockedInStorage(current.refreshToken)) {
+      if (await refreshTokenIsBlocked(localStorage, current.refreshToken, blockedInThisTab)) {
         if (nextAccessAfterBlockedRefresh(current, Date.now()) === 'use') return null;
-        const kept = await settleRejectedRefresh(current.refreshToken);
+        const kept = await revokeStoredSessionIfCurrent(current);
+        if (logoutInProgress) return null;
         adopt(kept, kept ? 'signed-in' : 'signed-out');
         return kept?.accessToken ?? null;
       }
       try {
         const next = await customerRefresh.refresh(current);
+        if (logoutInProgress) return null;
         adopt(next, 'signed-in');
         return next.accessToken;
       } catch (error) {
-        if (!isSessionRejection(error) && !isRefreshTransportFailure(error)) return null;
-        rememberReplacementSignOut(error);
-        const kept = await settleRejectedRefresh(current.refreshToken);
+        if (logoutInProgress || isDiscardedRequest(error)) return null;
+        const kept = await settleFailedRefresh(current, error);
+        if (logoutInProgress) return null;
+        if (kept === undefined) return null;
         adopt(kept, kept ? 'signed-in' : 'signed-out');
         return kept?.accessToken ?? null;
       }
@@ -156,6 +168,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [adopt]);
 
   const saveSession = useCallback((next: AuthSession) => {
+    signInSerial += 1;
+    logoutInProgress = false;
+    logoutRequest?.abort();
+    logoutRequest = null;
     clearStoredProfile();
     storeSession(next);
     adopt(next, 'signed-in');
@@ -163,30 +179,52 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [adopt]);
 
   const signOut = useCallback(async () => {
-    const current = loadStoredSession() ?? sessionRef.current;
-    if (current?.accessToken) {
-      await detachCustomerPush(current.accessToken);
+    const serial = signInSerial;
+    const leavingCurrentSignIn = () => signInSerial === serial;
+    const abort = new AbortController();
+    logoutRequest = abort;
+    logoutInProgress = true;
+    invalidateAuthenticatedRequests();
+    try {
+      await logoutUnderRefreshLock({
+        lock: browserRefreshLock(),
+        read: () => loadStoredSession() ?? (sessionRef.current ? { ...sessionRef.current } : null),
+        clear: () => {
+          if (!leavingCurrentSignIn()) return;
+          removeStoredSession();
+          adopt(null, 'signed-out');
+        },
+        revoke: async (accessToken) => {
+          if (!leavingCurrentSignIn()) return;
+          clearRegistrationProof();
+          if (!accessToken) return;
+          try {
+            await detachCustomerPush(accessToken, localStorage, {
+              timeoutMs: LOGOUT_NETWORK_TIMEOUT_MS,
+              sessionControl: true,
+              signal: abort.signal,
+              stillCurrent: leavingCurrentSignIn,
+            });
+          } catch {
+            // The pending push token remains for the next successful detach.
+          }
+          if (!leavingCurrentSignIn()) return;
+          try {
+            await logoutSession(accessToken, abort.signal);
+          } catch {
+            // Local sign-out already finished.
+          }
+        },
+      });
+    } finally {
+      if (logoutRequest === abort) logoutRequest = null;
+      if (leavingCurrentSignIn()) logoutInProgress = false;
     }
-    await logoutUnderRefreshLock({
-      lock: browserRefreshLock(),
-      read: () => loadStoredSession() ?? (sessionRef.current ? { ...sessionRef.current } : null),
-      clear: () => {
-        removeStoredSession();
-        adopt(null, 'signed-out');
-      },
-      revoke: async (accessToken) => {
-        clearRegistrationProof();
-        if (!accessToken) return;
-        try {
-          await logoutSession(accessToken);
-        } catch {
-          // Local sign-out already finished.
-        }
-      },
-    });
+    return leavingCurrentSignIn();
   }, [adopt]);
 
   const accessToken = useCallback(async () => {
+    if (logoutInProgress) return null;
     const current = loadStoredSession();
     if (!current) {
       if (sessionRef.current) adopt(null, 'signed-out');
@@ -195,25 +233,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!sameSession(current, sessionRef.current)) adopt(current, 'signed-in');
     const plan = planSessionRestore(current, Date.now());
     if (plan.action === 'signed-out') {
-      const kept = await settleRejectedRefresh(current.refreshToken);
+      const kept = await revokeStoredSessionIfCurrent(current);
+      if (logoutInProgress) return null;
       adopt(kept, kept ? 'signed-in' : 'signed-out');
       return kept?.accessToken ?? null;
     }
     if (plan.action === 'use') return current.accessToken;
-    if (blockedInThisTab.has(current.refreshToken) || blockedInStorage(current.refreshToken)) {
+    if (await refreshTokenIsBlocked(localStorage, current.refreshToken, blockedInThisTab)) {
       if (nextAccessAfterBlockedRefresh(current, Date.now()) === 'use') return current.accessToken;
-      const kept = await settleRejectedRefresh(current.refreshToken);
+      const kept = await revokeStoredSessionIfCurrent(current);
+      if (logoutInProgress) return null;
       adopt(kept, kept ? 'signed-in' : 'signed-out');
       return kept?.accessToken ?? null;
     }
     try {
       const next = await customerRefresh.refresh(current);
+      if (logoutInProgress) return null;
       adopt(next, 'signed-in');
       return next.accessToken;
     } catch (error) {
-      if (!isSessionRejection(error) && !isRefreshTransportFailure(error)) throw error;
-      rememberReplacementSignOut(error);
-      const kept = await settleRejectedRefresh(current.refreshToken);
+      if (logoutInProgress || isDiscardedRequest(error)) return null;
+      const kept = await settleFailedRefresh(current, error);
+      if (logoutInProgress) return null;
+      if (kept === undefined) throw error;
       adopt(kept, kept ? 'signed-in' : 'signed-out');
       return kept?.accessToken ?? null;
     }
@@ -239,6 +281,29 @@ function settleRejectedRefresh(refreshToken: string): Promise<AuthSession | null
   });
 }
 
+async function settleFailedRefresh(snapshot: AuthSession, error: unknown): Promise<AuthSession | null | undefined> {
+  if (isDiscardedRequest(error)) return undefined;
+  if (isSessionRejection(error)) {
+    rememberReplacementSignOut(error);
+    return settleRejectedRefresh(snapshot.refreshToken);
+  }
+  if (isRefreshTransportFailure(error) || error instanceof RefreshNeedsRevoke) {
+    rememberReplacementSignOut(error);
+    return revokeStoredSessionIfCurrent(snapshot);
+  }
+  return undefined;
+}
+
+function revokeStoredSessionIfCurrent(snapshot: AuthSession): Promise<AuthSession | null> {
+  return revokeCustomerSessionIfCurrent({
+    lock: browserRefreshLock(),
+    session: snapshot,
+    read: loadStoredSession,
+    remove: removeStoredSession,
+    revoke: revokeCapturedSession,
+  });
+}
+
 function storeSession(next: AuthSession): void {
   writePersistedSession(next, localStorage);
   sessionStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY);
@@ -258,10 +323,3 @@ function loadStoredSession(): AuthSession | null {
   }
 }
 
-function blockedInStorage(token: string): boolean {
-  try {
-    return readBlockedRefreshTokens(localStorage).includes(token);
-  } catch {
-    return false;
-  }
-}

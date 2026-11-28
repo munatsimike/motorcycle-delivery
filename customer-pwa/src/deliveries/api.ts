@@ -1,4 +1,4 @@
-import { ApiError, apiRequest } from '../api/client';
+import { ApiError, apiRequest, isDiscardedRequest } from '../api/client';
 import { customerDeliveryListPath, readCustomerDeliveryPage, type CustomerDelivery, type DeliveryStatus } from './rules';
 import { readBidAcceptance, readCustomerBids, readCustomerDeliveryDetail, readRouteLine, type BidAcceptance, type CustomerBid, type CustomerDeliveryDetail, type RoutePoint } from './tracking';
 
@@ -72,6 +72,7 @@ export function deliveryFailure(error: unknown): 'authentication' | 'unavailable
 }
 
 export function deliveryErrorMessage(error: unknown, fallback: string): string {
+  if (isDiscardedRequest(error)) return '';
   if (error instanceof Error && error.message.trim()) return error.message.trim();
   return fallback;
 }

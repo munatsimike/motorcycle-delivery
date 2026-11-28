@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { beginPageTransition } from '../motion/pageTransition';
 import { motionClass, usePresence } from '../motion/usePresence';
 import { routeCooldownErrorDeadline, offerResponseLabel } from '../deliveries/offerResponse';
-import { ApiError } from '../api/client';
+import { ApiError, isDiscardedRequest } from '../api/client';
 import { loadCustomerAccount } from '../account/profileApi';
 import { offerFieldText } from '../deliveries/tracking';
 import { deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
@@ -182,7 +182,8 @@ export function BookPage() {
         const next = await loadCustomerAccount(token);
         if (active) setAccount(next);
       } catch (caught) {
-        if (active) setAccountError(caught instanceof Error ? caught.message : 'Account details are unavailable.');
+        if (!active || isDiscardedRequest(caught)) return;
+        setAccountError(caught instanceof Error ? caught.message : 'Account details are unavailable.');
       } finally {
         if (active) setAccountLoading(false);
       }

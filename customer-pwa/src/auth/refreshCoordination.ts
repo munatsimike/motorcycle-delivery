@@ -2,6 +2,7 @@ import {
   isRefreshTransportFailure,
   isSessionRejection,
   nextAccessAfterBlockedRefresh,
+  sameSession,
   type AuthSession,
   type KeyValueStore,
 } from './contracts.ts';
@@ -18,17 +19,26 @@ export class SessionRejected extends Error {
   }
 }
 
+export const LOGOUT_LOCK_WAIT_MS = 15_000;
+
 export type RefreshLock = {
-  exclusive<T>(work: () => Promise<T>): Promise<T>;
+  exclusive<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T>;
 };
+
+export class RefreshNeedsRevoke extends Error {
+  constructor() {
+    super('Authentication failed.');
+    this.name = 'RefreshNeedsRevoke';
+  }
+}
 
 export type CustomerRefreshShared = {
   getLock: () => RefreshLock | null;
   read: () => AuthSession | null;
   write: (session: AuthSession) => void;
   remove: () => void;
-  isBlocked: (token: string) => boolean;
-  block: (token: string) => void;
+  isBlocked: (token: string) => boolean | Promise<boolean>;
+  block: (token: string) => void | Promise<void>;
   now: () => number;
   refresh: (refreshToken: string) => Promise<AuthSession>;
 };
@@ -39,8 +49,8 @@ export function browserRefreshLock(): RefreshLock | null {
   }
   const locks = navigator.locks;
   return {
-    exclusive<T>(work: () => Promise<T>): Promise<T> {
-      return locks.request(CUSTOMER_REFRESH_LOCK_NAME, { mode: 'exclusive' }, () => work()).then((value) => value);
+    exclusive<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+      return locks.request(CUSTOMER_REFRESH_LOCK_NAME, { mode: 'exclusive', signal }, () => work()).then((value) => value);
     },
   };
 }
@@ -48,15 +58,34 @@ export function browserRefreshLock(): RefreshLock | null {
 export function queueRefreshLock(): RefreshLock {
   let tail: Promise<unknown> = Promise.resolve();
   return {
-    exclusive<T>(work: () => Promise<T>): Promise<T> {
-      const run = tail.then(() => work());
+    exclusive<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      let rejectWait: ((reason: unknown) => void) | null = null;
+      const abortWait = () => rejectWait?.(signal?.reason);
+      signal?.addEventListener('abort', abortWait, { once: true });
+      const ready = new Promise<void>((resolve, reject) => {
+        rejectWait = reject;
+        tail.then(() => {
+          signal?.removeEventListener('abort', abortWait);
+          if (signal?.aborted) reject(signal.reason);
+          else resolve();
+        }, reject);
+      });
+      const run = ready.then(() => work());
       tail = run.then(() => undefined, () => undefined);
       return run;
     },
   };
 }
 
-export function readBlockedRefreshTokens(storage: KeyValueStore): string[] {
+const REFRESH_FINGERPRINT = /^[0-9a-f]{64}$/;
+
+export async function fingerprintRefreshToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function readBlockedEntries(storage: KeyValueStore): string[] {
   const raw = storage.getItem(BLOCKED_REFRESH_STORAGE_KEY);
   if (!raw) return [];
   try {
@@ -72,10 +101,50 @@ export function readBlockedRefreshTokens(storage: KeyValueStore): string[] {
   }
 }
 
-export function blockRefreshToken(storage: KeyValueStore, token: string): void {
-  const next = readBlockedRefreshTokens(storage).filter((item) => item !== token);
-  next.push(token);
+export async function blockedRefreshFingerprints(storage: KeyValueStore): Promise<string[]> {
+  const entries = readBlockedEntries(storage);
+  const fingerprints: string[] = [];
+  let changed = false;
+  for (const entry of entries) {
+    const fingerprint = REFRESH_FINGERPRINT.test(entry) ? entry : await fingerprintRefreshToken(entry);
+    if (fingerprint !== entry) changed = true;
+    if (!fingerprints.includes(fingerprint)) fingerprints.push(fingerprint);
+  }
+  const kept = fingerprints.slice(-5);
+  if (changed || kept.length !== entries.length) {
+    if (kept.length === 0) storage.removeItem(BLOCKED_REFRESH_STORAGE_KEY);
+    else storage.setItem(BLOCKED_REFRESH_STORAGE_KEY, JSON.stringify(kept));
+  }
+  return kept;
+}
+
+export async function blockRefreshToken(storage: KeyValueStore, token: string): Promise<void> {
+  const fingerprint = await fingerprintRefreshToken(token);
+  const next = (await blockedRefreshFingerprints(storage)).filter((item) => item !== fingerprint);
+  next.push(fingerprint);
   storage.setItem(BLOCKED_REFRESH_STORAGE_KEY, JSON.stringify(next.slice(-5)));
+}
+
+export async function refreshTokenIsBlocked(
+  storage: KeyValueStore,
+  token: string,
+  memory?: ReadonlySet<string>,
+): Promise<boolean> {
+  const fingerprint = await fingerprintRefreshToken(token);
+  if (memory?.has(fingerprint)) return true;
+  return (await blockedRefreshFingerprints(storage)).includes(fingerprint);
+}
+
+export function createSessionRevoker(
+  revoke: (session: AuthSession) => Promise<void>,
+): (session: AuthSession) => Promise<void> {
+  const sent = new Set<string>();
+  return async (session) => {
+    const fingerprint = await fingerprintRefreshToken(session.refreshToken);
+    if (sent.has(fingerprint)) return;
+    sent.add(fingerprint);
+    await revoke(session);
+  };
 }
 
 export function clearBlockedRefreshTokens(storage: KeyValueStore): void {
@@ -137,16 +206,33 @@ export async function clearCustomerSessionIfCurrent(deps: {
     return null;
   };
   if (!deps.lock) return run();
-  let entered = false;
-  try {
-    return await deps.lock.exclusive(async () => {
-      entered = true;
-      return run();
-    });
-  } catch (error) {
-    if (!entered) return run();
-    throw error;
-  }
+  return withRefreshLock(deps.lock, run);
+}
+
+export async function revokeCustomerSessionIfCurrent(deps: {
+  lock: RefreshLock | null;
+  session: AuthSession;
+  read: () => AuthSession | null;
+  remove: () => void;
+  revoke: (session: AuthSession) => Promise<void>;
+}): Promise<AuthSession | null> {
+  const run = async (): Promise<AuthSession | null> => {
+    const stored = deps.read();
+    if (!stored) return null;
+    if (!sameSession(stored, deps.session)) return stored;
+    try {
+      await deps.revoke(deps.session);
+    } catch {
+      // One logout attempt is enough. Local cleanup still removes this session.
+    }
+    const after = deps.read();
+    if (!after) return null;
+    if (!sameSession(after, deps.session)) return after;
+    deps.remove();
+    return null;
+  };
+  if (!deps.lock) return run();
+  return withRefreshLock(deps.lock, run);
 }
 
 export async function logoutUnderRefreshLock(deps: {
@@ -154,36 +240,29 @@ export async function logoutUnderRefreshLock(deps: {
   read: () => AuthSession | null;
   clear: () => void;
   revoke: (accessToken: string | null) => Promise<void>;
+  waitMs?: number;
 }): Promise<void> {
   const run = async () => {
-    const token = deps.read()?.accessToken ?? null;
+    const snapshot = deps.read();
     deps.clear();
-    await deps.revoke(token);
+    try {
+      await deps.revoke(snapshot?.accessToken ?? null);
+    } catch {
+      // Local sign-out has finished. The revocation attempt is not repeated.
+    }
   };
   if (!deps.lock) {
     await run();
     return;
   }
-  let entered = false;
-  try {
-    await deps.lock.exclusive(async () => {
-      entered = true;
-      await run();
-    });
-  } catch (error) {
-    if (!entered) {
-      await run();
-      return;
-    }
-    throw error;
-  }
+  await withRefreshLock(deps.lock, run, deps.waitMs ?? LOGOUT_LOCK_WAIT_MS);
 }
 
 async function refreshWhileHeld(deps: HeldRefresh, allowNetwork: boolean): Promise<AuthSession> {
   const stored = deps.read();
   if (!stored) throw new SessionRejected();
   if (stored.refreshToken !== deps.expectedRefreshToken) return stored;
-  if (deps.isBlocked(stored.refreshToken) || !allowNetwork) return keepOrReject(deps, stored);
+  if (await deps.isBlocked(stored.refreshToken) || !allowNetwork) return keepOrReject(deps, stored);
   try {
     const next = await deps.refresh(stored.refreshToken);
     const after = deps.read();
@@ -196,7 +275,7 @@ async function refreshWhileHeld(deps: HeldRefresh, allowNetwork: boolean): Promi
   } catch (error) {
     if (error instanceof SessionRejected) throw error;
     if (isRefreshTransportFailure(error)) {
-      deps.block(stored.refreshToken);
+      await deps.block(stored.refreshToken);
       const after = deps.read();
       if (after && after.refreshToken !== stored.refreshToken) return after;
       const usable = after ?? stored;
@@ -212,11 +291,30 @@ async function refreshWhileHeld(deps: HeldRefresh, allowNetwork: boolean): Promi
   }
 }
 
-function keepOrReject(deps: Pick<HeldRefresh, 'read' | 'remove' | 'now'>, stored: AuthSession): AuthSession {
+function keepOrReject(deps: Pick<HeldRefresh, 'read' | 'now'>, stored: AuthSession): AuthSession {
   const after = deps.read();
   if (after && after.refreshToken !== stored.refreshToken) return after;
   const usable = after ?? stored;
   if (nextAccessAfterBlockedRefresh(usable, deps.now) === 'use') return usable;
-  if (!after || after.refreshToken === stored.refreshToken) deps.remove();
-  throw new SessionRejected();
+  throw new RefreshNeedsRevoke();
+}
+
+async function withRefreshLock<T>(lock: RefreshLock, work: () => Promise<T> | T, waitMs?: number): Promise<T> {
+  let entered = false;
+  const controller = typeof waitMs === 'number' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => {
+    if (!entered) controller.abort();
+  }, waitMs) : null;
+  try {
+    return await lock.exclusive(async () => {
+      entered = true;
+      if (timer) clearTimeout(timer);
+      return work();
+    }, controller?.signal);
+  } catch (error) {
+    if (!entered) return work();
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

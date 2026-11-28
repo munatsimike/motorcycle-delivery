@@ -1,5 +1,5 @@
-import { canRefreshAfterUnauthorized } from '../auth/contracts';
-import { apiBaseUrl } from '../config/env';
+import { canRefreshAfterUnauthorized } from '../auth/contracts.ts';
+import { apiBaseUrl } from '../config/env.ts';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const ROUTE_MISS = /^Cannot (GET|POST|PUT|PATCH|DELETE) \//;
@@ -22,20 +22,50 @@ export class InvalidResponseError extends Error {
   }
 }
 
+export class DiscardedRequestError extends Error {
+  readonly discarded = true;
+
+  constructor() {
+    super('The signed-in session changed.');
+    this.name = 'DiscardedRequestError';
+  }
+}
+
+export function isDiscardedRequest(error: unknown): boolean {
+  return error instanceof DiscardedRequestError;
+}
+
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   headers?: HeadersInit;
   accessToken?: string;
   timeoutMs?: number;
+  sessionControl?: boolean;
+  signal?: AbortSignal;
 };
 
 type UnauthorizedRecovery = () => Promise<string | null>;
 
 let recoverUnauthorized: UnauthorizedRecovery | null = null;
+const network: { fetch: typeof fetch } = {
+  fetch: (input, init) => fetch(input, init),
+};
+
+export function replaceFetch(next: typeof fetch | null): void {
+  network.fetch = next ?? ((input, init) => fetch(input, init));
+}
+let authenticatedGeneration = 0;
+const authenticatedRequests = new Set<AbortController>();
 
 export function setUnauthorizedRecovery(recovery: UnauthorizedRecovery | null): void {
   recoverUnauthorized = recovery;
+}
+
+export function invalidateAuthenticatedRequests(): void {
+  authenticatedGeneration += 1;
+  for (const controller of authenticatedRequests) controller.abort();
+  authenticatedRequests.clear();
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -44,7 +74,17 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
 async function requestOnce<T>(path: string, options: RequestOptions, retried: boolean): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const startedGeneration = authenticatedGeneration;
+  const tracked = Boolean(options.accessToken) && !options.sessionControl;
+  let timedOut = false;
+  if (tracked && startedGeneration !== authenticatedGeneration) throw new DiscardedRequestError();
+  if (tracked) authenticatedRequests.add(controller);
+  if (options.signal?.aborted) controller.abort();
+  else options.signal?.addEventListener('abort', () => controller.abort(), { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
   const headers = new Headers(options.headers);
   headers.set('Accept', headers.get('Accept') ?? 'application/json');
   if (options.accessToken) {
@@ -56,7 +96,7 @@ async function requestOnce<T>(path: string, options: RequestOptions, retried: bo
   }
 
   try {
-    const response = await fetch(`${apiBaseUrl()}${path}`, {
+    const response = await network.fetch(`${apiBaseUrl()}${path}`, {
       method: options.method ?? (hasBody ? 'POST' : 'GET'),
       headers,
       body: hasBody ? JSON.stringify(options.body) : undefined,
@@ -64,18 +104,22 @@ async function requestOnce<T>(path: string, options: RequestOptions, retried: bo
       cache: 'no-store',
       credentials: 'same-origin',
     });
+    if (tracked && startedGeneration !== authenticatedGeneration) throw new DiscardedRequestError();
     if (response.status === 204) {
       return undefined as T;
     }
     const payload = await readBody(response);
+    if (tracked && startedGeneration !== authenticatedGeneration) throw new DiscardedRequestError();
     if (!response.ok) {
       if (
         options.accessToken
+        && !options.sessionControl
         && recoverUnauthorized
         && canRefreshAfterUnauthorized(path, response.status, retried)
+        && startedGeneration === authenticatedGeneration
       ) {
         const replacement = await recoverUnauthorized();
-        if (replacement) {
+        if (replacement && startedGeneration === authenticatedGeneration) {
           return requestOnce(path, { ...options, accessToken: replacement }, true);
         }
       }
@@ -83,14 +127,20 @@ async function requestOnce<T>(path: string, options: RequestOptions, retried: bo
     }
     return payload as T;
   } catch (error) {
-    if (error instanceof ApiError || error instanceof InvalidResponseError) {
+    if (tracked && (startedGeneration !== authenticatedGeneration || isDiscardedRequest(error))) {
+      throw new DiscardedRequestError();
+    }
+    if (error instanceof ApiError || error instanceof InvalidResponseError || error instanceof DiscardedRequestError) {
       throw error;
     }
     if (error instanceof Error && error.name === 'AbortError') {
+      if (timedOut) throw new Error('The request timed out. Check your connection and try again.');
+      if (tracked) throw new DiscardedRequestError();
       throw new Error('The request timed out. Check your connection and try again.');
     }
     throw new Error('Network request failed. Check your connection and try again.');
   } finally {
+    authenticatedRequests.delete(controller);
     clearTimeout(timer);
   }
 }

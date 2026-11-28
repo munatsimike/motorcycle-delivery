@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isDiscardedRequest } from '../api/client';
 import { useSession } from '../auth/sessionContext';
 import {
   customerAccountId,
@@ -86,6 +87,7 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
         setPage(loaded.page);
         setTotalPages(loaded.totalPages);
       } catch (caught) {
+        if (isDiscardedRequest(caught)) return;
         if (!deliveryResultCurrent(current, request.current, account, accountRef.current)) return;
         if (deliveryFailure(caught) === 'authentication') {
           setOfflineNote(null);

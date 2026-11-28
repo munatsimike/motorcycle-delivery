@@ -11,10 +11,18 @@ import {
   type KeyValueStore,
 } from './contracts.ts';
 import {
+  blockRefreshToken,
+  blockedRefreshFingerprints,
   clearBlockedRefreshTokens,
   createCustomerRefresher,
+  createSessionRevoker,
   logoutUnderRefreshLock,
   queueRefreshLock,
+  RefreshNeedsRevoke,
+  type RefreshLock,
+  refreshTokenIsBlocked,
+  revokeCustomerSessionIfCurrent,
+  BLOCKED_REFRESH_STORAGE_KEY,
   type CustomerRefreshShared,
 } from './refreshCoordination.ts';
 
@@ -197,6 +205,227 @@ function sharedTabs(
 function blockToken(storage: KeyValueStore, token: string): void {
   storage.setItem('riders.customer.refresh.blocked', JSON.stringify([token]));
 }
+
+test('logout revokes an expired access token and still finishes offline', async () => {
+  const { storage, lock } = sharedTabs(async () => session());
+  const expired = session();
+  expired.accessTokenExpiresAt = '2026-11-12T11:00:00.000Z';
+  writePersistedSession(expired, storage);
+  let revoked: string | null = null;
+  await logoutUnderRefreshLock({
+    lock,
+    read: () => readPersistedSession(storage),
+    clear: () => {
+      clearPersistedSession(storage);
+      clearBlockedRefreshTokens(storage);
+    },
+    revoke: async (accessToken) => {
+      revoked = accessToken;
+      throw new Error('Network request failed. Check your connection and try again.');
+    },
+  });
+  assert.equal(revoked, 'access-1');
+  assert.equal(readPersistedSession(storage), null);
+});
+
+test('logout waits for an in-flight refresh and revokes the rotated session', async () => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { storage, lock, openTab } = sharedTabs(async () => {
+    await gate;
+    const rotated = session('refresh-2', 'access-2');
+    writePersistedSession(rotated, storage);
+    return rotated;
+  });
+  writePersistedSession(session(), storage);
+  const refreshing = openTab().refresh(session());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  let revoked: string | null = null;
+  const signingOut = logoutUnderRefreshLock({
+    lock,
+    read: () => readPersistedSession(storage),
+    clear: () => clearPersistedSession(storage),
+    revoke: async (accessToken) => {
+      revoked = accessToken;
+    },
+  });
+  release();
+  await refreshing;
+  await signingOut;
+  assert.equal(revoked, 'access-2');
+  assert.equal(readPersistedSession(storage), null);
+});
+
+test('a logout revocation does not clear a session created while it is in flight', async () => {
+  const { storage, lock } = sharedTabs(async () => session());
+  writePersistedSession(session(), storage);
+  await logoutUnderRefreshLock({
+    lock,
+    read: () => readPersistedSession(storage),
+    clear: () => clearPersistedSession(storage),
+    revoke: async () => {
+      writePersistedSession(session('refresh-new', 'access-new'), storage);
+    },
+  });
+  assert.equal(readPersistedSession(storage)?.refreshToken, 'refresh-new');
+});
+
+test('a newer sign-in is neither revoked nor cleared', async () => {
+  const { storage, lock } = sharedTabs(async () => session());
+  writePersistedSession(session('refresh-new', 'access-new'), storage);
+  let calls = 0;
+  const kept = await revokeCustomerSessionIfCurrent({
+    lock,
+    session: session(),
+    read: () => readPersistedSession(storage),
+    remove: () => clearPersistedSession(storage),
+    revoke: async () => {
+      calls += 1;
+    },
+  });
+  assert.equal(calls, 0);
+  assert.equal(kept?.refreshToken, 'refresh-new');
+});
+
+test('an invalidated session is revoked once and removed after an offline logout', async () => {
+  const { storage, lock } = sharedTabs(async () => session());
+  writePersistedSession(session(), storage);
+  let calls = 0;
+  const revoke = createSessionRevoker(async () => {
+    calls += 1;
+    throw new Error('Network request failed. Check your connection and try again.');
+  });
+  const removed = await revokeCustomerSessionIfCurrent({
+    lock,
+    session: session(),
+    read: () => readPersistedSession(storage),
+    remove: () => clearPersistedSession(storage),
+    revoke,
+  });
+  assert.equal(removed, null);
+  writePersistedSession(session(), storage);
+  await revokeCustomerSessionIfCurrent({
+    lock,
+    session: session(),
+    read: () => readPersistedSession(storage),
+    remove: () => clearPersistedSession(storage),
+    revoke,
+  });
+  assert.equal(calls, 1);
+  assert.equal(readPersistedSession(storage), null);
+});
+
+test('a timed-out refresh stays signed in until the access token expires', async () => {
+  let calls = 0;
+  const { storage, openTab } = sharedTabs(async () => {
+    calls += 1;
+    throw new Error('Network request failed. Check your connection and try again.');
+  });
+  writePersistedSession(session(), storage);
+  const kept = await openTab().refresh(session());
+  assert.equal(calls, 1);
+  assert.equal(kept.accessToken, 'access-1');
+  assert.equal(readPersistedSession(storage)?.refreshToken, 'refresh-1');
+});
+
+test('a blocked refresh is not retried after its access token expires', async () => {
+  const storage = memoryStore();
+  const expired = session();
+  expired.accessTokenExpiresAt = '2026-11-12T11:00:00.000Z';
+  writePersistedSession(expired, storage);
+  await blockRefreshToken(storage, 'refresh-1');
+  const tab = createCustomerRefresher({
+    getLock: () => queueRefreshLock(),
+    read: () => readPersistedSession(storage),
+    write: (next) => writePersistedSession(next, storage),
+    remove: () => clearPersistedSession(storage),
+    isBlocked: (token) => refreshTokenIsBlocked(storage, token),
+    block: (token) => blockRefreshToken(storage, token),
+    now: () => now,
+    refresh: async () => session('refresh-2', 'access-2'),
+  });
+  await assert.rejects(tab.refresh(expired), (error: unknown) => error instanceof RefreshNeedsRevoke);
+  assert.equal(readPersistedSession(storage)?.refreshToken, 'refresh-1');
+  const stored = storage.getItem(BLOCKED_REFRESH_STORAGE_KEY) ?? '';
+  assert.equal(stored.includes('refresh-1'), false);
+  assert.equal(await refreshTokenIsBlocked(storage, 'refresh-1'), true);
+});
+
+test('a delayed logout keeps a same-account session created while revocation is in flight', async () => {
+  const storage = memoryStore();
+  writePersistedSession(session(), storage);
+  let serial = 1;
+  const ownsLogout = () => serial === 1;
+  let revoked: string | null = null;
+  await logoutUnderRefreshLock({
+    lock: queueRefreshLock(),
+    read: () => readPersistedSession(storage),
+    clear: () => {
+      if (!ownsLogout()) return;
+      clearPersistedSession(storage);
+    },
+    revoke: async (accessToken) => {
+      serial += 1;
+      writePersistedSession(session('refresh-same-account', 'access-same-account'), storage);
+      if (!ownsLogout()) return;
+      revoked = accessToken;
+    },
+  });
+  assert.equal(ownsLogout(), false);
+  assert.equal(revoked, null);
+  assert.equal(readPersistedSession(storage)?.refreshToken, 'refresh-same-account');
+});
+
+test('logout finishes when the refresh lock stays busy', async () => {
+  const storage = memoryStore();
+  writePersistedSession(session(), storage);
+  const lock: RefreshLock = {
+    exclusive(_work, signal) {
+      return new Promise((_resolve, reject) => {
+        if (signal?.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+  };
+  await logoutUnderRefreshLock({
+    lock,
+    waitMs: 20,
+    read: () => readPersistedSession(storage),
+    clear: () => clearPersistedSession(storage),
+    revoke: async () => undefined,
+  });
+  assert.equal(readPersistedSession(storage), null);
+});
+
+test('revocation deduplication remembers a fingerprint instead of the raw refresh token', async () => {
+  const storage = memoryStore();
+  let calls = 0;
+  const revoke = createSessionRevoker(async (sessionToRevoke) => {
+    calls += 1;
+    storage.setItem('seen', sessionToRevoke.refreshToken);
+  });
+  await revoke(session());
+  await revoke(session());
+  storage.removeItem('seen');
+  assert.equal(calls, 1);
+  assert.equal(storage.getItem('seen'), null);
+  assert.equal([...storage.values.values()].some((value) => value.includes('refresh-1')), false);
+});
+
+test('an existing raw blocked refresh token is migrated to a fingerprint', async () => {
+  const storage = memoryStore();
+  storage.setItem(BLOCKED_REFRESH_STORAGE_KEY, JSON.stringify(['refresh-1', 'refresh-1']));
+  assert.equal(await refreshTokenIsBlocked(storage, 'refresh-1'), true);
+  const stored = await blockedRefreshFingerprints(storage);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0]?.includes('refresh'), false);
+  assert.equal(storage.getItem(BLOCKED_REFRESH_STORAGE_KEY)?.includes('refresh-1'), false);
+});
 
 function session(refreshToken = 'refresh-1', accessToken = 'access-1'): AuthSession {
   return {

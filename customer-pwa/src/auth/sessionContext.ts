@@ -7,7 +7,7 @@ export type SessionContextValue = {
   status: SessionStatus;
   session: AuthSession | null;
   saveSession: (session: AuthSession) => void;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<boolean>;
   accessToken: () => Promise<string | null>;
 };
 
