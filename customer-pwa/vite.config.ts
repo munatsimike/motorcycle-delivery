@@ -8,7 +8,13 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.png'],
+      includeAssets: [
+        'riders-favicon-16.png',
+        'riders-favicon-32.png',
+        'riders-favicon.ico',
+        'riders-apple-touch-180.png',
+        'notification-icon.png',
+      ],
       manifest: {
         name: 'Riders Delivery',
         short_name: 'Riders',
@@ -21,19 +27,19 @@ export default defineConfig({
         lang: 'en',
         icons: [
           {
-            src: 'icon-192.png',
+            src: '/riders-icon-192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: 'icon-512.png',
+            src: '/riders-icon-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: 'icon-maskable-512.png',
+            src: '/riders-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
