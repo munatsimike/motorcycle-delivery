@@ -82,7 +82,7 @@ npm run lint         # ESLint
 
 ### Icons
 
-`public/icon-192.png`, `public/icon-512.png`, `public/icon-maskable-512.png`, and `public/apple-touch-icon.png` are generated from `public/icon.png`.
+Install icons are `public/riders-icon-192.png`, `public/riders-icon-512.png`, and `public/riders-maskable-512.png`. The home-screen icon is `public/riders-apple-touch-180.png`. Browser favicons are `public/riders-favicon.ico`, `public/riders-favicon-16.png`, and `public/riders-favicon-32.png`. Notifications use `public/notification-icon.png`.
 
 ### Hosting
 

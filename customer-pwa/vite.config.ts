@@ -51,7 +51,7 @@ export default defineConfig({
       filename: 'sw.ts',
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
-        globIgnores: ['**/node_modules/**/*', 'sw.js', 'workbox-*.js', '**/icon.png'],
+        globIgnores: ['**/node_modules/**/*', 'sw.js', 'workbox-*.js'],
       },
       devOptions: {
         enabled: false,
