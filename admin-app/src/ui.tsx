@@ -33,7 +33,16 @@ export function textOf(error: unknown): string {
 }
 
 export function Loading({ label: text }: { label: string }) {
-  return <p className="note" role="status">{text}</p>;
+  return (
+    <p className="note admin-loading" role="status">
+      <span className="admin-loading-spinner" aria-hidden="true">
+        {Array.from({ length: 12 }, (_, index) => (
+          <span className="admin-loading-segment" key={index} />
+        ))}
+      </span>
+      <span>{text}</span>
+    </p>
+  );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
