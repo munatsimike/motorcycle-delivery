@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AddressAvatar } from './AddressAvatar';
 import { AddressSearchField, AddressSearchToggle } from './AddressSearchField';
 import { AddressTypeFilter, type AddressTypeChoice } from './AddressTypeFilter';
-import { filterSavedAddresses, savedAddressLabel, skipsPlacesLookup, type SavedAddress } from './savedAddress';
+import { filterSavedAddresses, placesAutocompleteSignature, savedAddressLabel, skipsPlacesLookup, type SavedAddress } from './savedAddress';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { BackIcon } from '../components/icons';
 import { usePresence } from '../motion/usePresence';
@@ -69,10 +69,11 @@ export function AddressField({
   const resolveRef = useRef(resolvePlace);
   searchRef.current = searchPlaces;
   resolveRef.current = resolvePlace;
+  const [searchAddress, searchLatitude, searchLongitude] = placesAutocompleteSignature(stop);
 
   useEffect(() => {
-    const text = stop.address.trim();
-    if (!typed.current || skipsPlacesLookup(stop)) {
+    const text = searchAddress.trim();
+    if (!typed.current || skipsPlacesLookup({ latitude: searchLatitude, longitude: searchLongitude })) {
       setSuggestions([]);
       setSearching(false);
       setSearched(false);
@@ -109,7 +110,7 @@ export function AddressField({
         });
     }, SEARCH_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [stop.address, stop.latitude, stop.longitude]);
+  }, [searchAddress, searchLatitude, searchLongitude]);
 
   const suggestionsOpen = suggestions.length > 0;
 

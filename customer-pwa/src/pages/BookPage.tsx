@@ -82,9 +82,11 @@ import {
 import {
   automaticGpsMayApply,
   bookingSaveLabel,
+  delayedPickupMayApply,
+  invalidateAutomaticPickup,
   readSavedAddresses,
-  savedAddressLabel,
   saveRequest,
+  scheduleAutomaticPickup,
   stopFromSavedAddress,
   type BookingSaveChoice,
   type SavedAddress,
@@ -160,6 +162,7 @@ export function BookPage() {
   const addressEdited = useRef(draft.pickup.address.trim() !== '' || draft.pickup.latitude.trim() !== '');
   const draftRef = useRef(draft);
   const pickupAttempt = useRef(0);
+  const detectPickupRef = useRef<(manual: boolean, attemptId?: number) => Promise<void>>(async () => undefined);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
   draftRef.current = draft;
@@ -235,11 +238,12 @@ export function BookPage() {
   }, [accessToken]);
 
   useEffect(() => {
-    if (mode !== 'v2' || !addressesSettled) return undefined;
-    const attemptId = ++pickupAttempt.current;
-    void detectPickup(false, attemptId);
+    const scheduled = scheduleAutomaticPickup(mode, addressesSettled, pickupAttempt.current);
+    pickupAttempt.current = scheduled.attempt;
+    if (!scheduled.locate) return undefined;
+    void detectPickupRef.current(false, scheduled.attempt);
     return () => {
-      pickupAttempt.current += 1;
+      pickupAttempt.current = invalidateAutomaticPickup(pickupAttempt.current);
     };
   }, [addressesSettled, mode]);
 
@@ -278,31 +282,36 @@ export function BookPage() {
   }, []);
 
   async function detectPickup(manual: boolean, attemptId = 0) {
-    const stale = () => !manual && attemptId !== pickupAttempt.current;
     const note = (reason: string) => {
       const diagnostic = pickupLocateDiagnostic(reason);
       if (import.meta.env.DEV) console.info(`pickup-locate:${diagnostic}`);
     };
-    const blocked = () => !manual && !automaticGpsMayApply({ addressEdited: addressEdited.current, pickup: draftRef.current.pickup });
-    if (blocked()) {
+    const stillApplies = () => delayedPickupMayApply({
+      manual,
+      attemptId,
+      currentAttempt: pickupAttempt.current,
+      addressEdited: addressEdited.current,
+      pickup: draftRef.current.pickup,
+    });
+    if (!stillApplies()) {
       note('kept-manual');
       return;
     }
     if (!manual) {
       const permission = await geolocationPermission();
-      if (stale() || blocked()) return;
+      if (!stillApplies()) return;
       if (permission === 'denied') {
         note('denied');
         setLocateError(LOCATION_DENIED);
         return;
       }
     }
-    if (stale()) return;
+    if (!stillApplies()) return;
     setLocating(true);
     setLocateError(null);
     try {
       const position = await readCurrentPosition();
-      if (stale() || blocked()) {
+      if (!stillApplies()) {
         note('kept-manual');
         return;
       }
@@ -321,7 +330,7 @@ export function BookPage() {
         return;
       }
       const found = await lookupAddress(accessToken, located.latitude, located.longitude);
-      if (stale() || blocked()) {
+      if (!stillApplies()) {
         note('kept-manual');
         return;
       }
@@ -351,7 +360,7 @@ export function BookPage() {
         };
       });
     } catch (caught) {
-      if (stale() || blocked()) return;
+      if (!stillApplies()) return;
       const code = typeof caught === 'object' && caught && 'code' in caught ? Number(caught.code) : 0;
       const failure = geolocationFailure(code);
       note(failure);
@@ -360,6 +369,7 @@ export function BookPage() {
       if (manual || attemptId === pickupAttempt.current) setLocating(false);
     }
   }
+  detectPickupRef.current = detectPickup;
 
   function updateStop(which: 'pickup' | 'dropoff', patch: Partial<StopDraft>) {
     setError(null);
@@ -701,19 +711,6 @@ export function BookPage() {
           </div>
           {step === 'pickup' || step === 'destination' ? (
             <>
-            {false && savedAddresses.length > 0 ? (
-              <div className="book-saved">
-                <p>{step === 'pickup' ? 'Saved pickup addresses' : 'Saved delivery addresses'}</p>
-                <div>
-                  {savedAddresses.map((entry) => (
-                    <button key={entry.id} type="button" onClick={() => chooseSaved(step === 'pickup' ? 'pickup' : 'dropoff', entry)}>
-                      <strong>{savedAddressLabel(entry)}</strong>
-                      <span>{entry.address}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
             {savedError ? <p className="book-search-status" role="status">{savedError}</p> : null}
             <StopForm
               savedAddresses={savedAddresses}

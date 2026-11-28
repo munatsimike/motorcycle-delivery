@@ -53,6 +53,31 @@ export function skipsPlacesLookup(stop: { latitude: string; longitude: string })
   return stop.latitude.trim() !== '' && stop.longitude.trim() !== '';
 }
 
+/** Address text and coordinates are the only autocomplete inputs. Contact edits stay out of this key. */
+export function placesAutocompleteSignature(stop: { address: string; latitude: string; longitude: string }): readonly [string, string, string] {
+  return [stop.address, stop.latitude, stop.longitude];
+}
+
+export function scheduleAutomaticPickup(mode: string, addressesSettled: boolean, attempt: number): { attempt: number; locate: boolean } {
+  if (mode !== 'v2' || !addressesSettled) return { attempt, locate: false };
+  return { attempt: attempt + 1, locate: true };
+}
+
+export function invalidateAutomaticPickup(attempt: number): number {
+  return attempt + 1;
+}
+
+export function delayedPickupMayApply(input: {
+  manual: boolean;
+  attemptId: number;
+  currentAttempt: number;
+  addressEdited: boolean;
+  pickup: Pick<StopDraft, 'address' | 'latitude'>;
+}): boolean {
+  if (!input.manual && input.attemptId !== input.currentAttempt) return false;
+  return input.manual || automaticGpsMayApply({ addressEdited: input.addressEdited, pickup: input.pickup });
+}
+
 export function stopFromSavedAddress(current: StopDraft, entry: SavedAddress): StopDraft {
   return {
     ...current,

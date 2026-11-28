@@ -5,12 +5,16 @@ import {
   automaticGpsMayApply,
   bookingSaveBody,
   bookingSaveLabel,
+  delayedPickupMayApply,
   emptyAddressList,
+  invalidateAutomaticPickup,
   isRebookState,
+  placesAutocompleteSignature,
   readSavedAddresses,
   filterSavedAddresses,
   savedAddressLabel,
   saveRequest,
+  scheduleAutomaticPickup,
   skipsPlacesLookup,
   stopFromSavedAddress,
   withoutSavedAddress,
@@ -111,6 +115,58 @@ test('changing address text clears stale coordinates and the Place ID', () => {
 test('a typed or rebooked pickup is not treated as an empty address', () => {
   assert.equal(isRebookState({ rebook: {} }), true);
   assert.equal(isRebookState({}), false);
+});
+
+test('editing contact details does not restart address autocomplete', () => {
+  const typed = { ...emptyStop(), address: '12 Samora', contactName: 'Tendai', contactPhone: '+263771111111' };
+  const editedContact = { ...typed, contactName: 'Rudo', contactPhone: '+263772222222' };
+  assert.deepEqual(placesAutocompleteSignature(typed), placesAutocompleteSignature(editedContact));
+  assert.equal(skipsPlacesLookup({ latitude: typed.latitude, longitude: typed.longitude }), false);
+  const resolved = { ...editedContact, latitude: '-17.8292000', longitude: '31.0522000' };
+  assert.notDeepEqual(placesAutocompleteSignature(typed), placesAutocompleteSignature(resolved));
+  assert.equal(skipsPlacesLookup({ latitude: resolved.latitude, longitude: resolved.longitude }), true);
+});
+
+test('automatic pickup starts once and a late fix cannot replace a manual address', () => {
+  let attempt = 0;
+  let requests = 0;
+  const start = () => {
+    const scheduled = scheduleAutomaticPickup('v2', true, attempt);
+    attempt = scheduled.attempt;
+    if (scheduled.locate) requests += 1;
+    return scheduled.attempt;
+  };
+  const first = start();
+  assert.equal(requests, 1);
+  assert.equal(first, 1);
+  assert.equal(requests, 1);
+  assert.equal(delayedPickupMayApply({
+    manual: false,
+    attemptId: first,
+    currentAttempt: attempt,
+    addressEdited: true,
+    pickup: emptyStop(),
+  }), false);
+  const typed = { ...emptyStop(), address: '12 Samora' };
+  assert.equal(delayedPickupMayApply({
+    manual: false,
+    attemptId: first,
+    currentAttempt: attempt,
+    addressEdited: false,
+    pickup: typed,
+  }), false);
+  attempt = invalidateAutomaticPickup(attempt);
+  assert.equal(delayedPickupMayApply({
+    manual: false,
+    attemptId: first,
+    currentAttempt: attempt,
+    addressEdited: false,
+    pickup: emptyStop(),
+  }), false);
+  assert.deepEqual(scheduleAutomaticPickup('v2', false, attempt), { attempt, locate: false });
+  const second = start();
+  assert.equal(requests, 2);
+  assert.notEqual(second, first);
 });
 
 test('automatic GPS stays off after the customer edits the pickup', () => {

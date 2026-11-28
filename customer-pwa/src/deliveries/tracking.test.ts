@@ -50,6 +50,7 @@ import {
   ARRIVAL_MAX_ZOOM,
   capTrackingCameraZoom,
   keepArrivalCamera,
+  trackingMapCreation,
   TRACKING_SHEET_OVERLAP,
   TRACKING_PIN_CLEARANCE,
   TRACKING_SIDE_PADDING,
@@ -225,6 +226,10 @@ test('actions and camera follow the native tracking rules', () => {
   assert.equal(capTrackingCameraZoom(framed, width, height, ARRIVAL_MAX_ZOOM), framed);
   assert.equal(keepArrivalCamera(true), true);
   assert.equal(keepArrivalCamera(false), false);
+  assert.equal(trackingMapCreation(false, false), 'create');
+  assert.equal(trackingMapCreation(true, false), 'keep');
+  assert.equal(trackingMapCreation(false, true), 'skip');
+  assert.equal(trackingMapCreation(true, true), 'skip');
   const drifted = route.map((point) => ({ latitude: point.latitude + 0.0002, longitude: point.longitude }));
   assert.equal(trackingFrameHolds(drifted, framed, width, height, TRACKING_SHEET_OVERLAP), true);
   assert.equal(trackingFrameHolds([{ latitude: -17.7, longitude: 31.2 }], framed, width, height, TRACKING_SHEET_OVERLAP), false);

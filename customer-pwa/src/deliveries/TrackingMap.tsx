@@ -22,6 +22,7 @@ import {
   ARRIVAL_MAX_ZOOM,
   capTrackingCameraZoom,
   keepArrivalCamera,
+  trackingMapCreation,
   trackingRouteCamera,
   PICKUP_ARRIVED_TAG,
   TRACKING_MAP_HEIGHT,
@@ -202,6 +203,16 @@ export function TrackingMap({
   const stopKeyRef = useRef(stopKey);
   const frameRef = useRef(frame);
   const drawRef = useRef(draw);
+  const zoomForFrameRef = useRef<(next: { latitudeDelta: number; longitudeDelta: number }) => number>(() => 0);
+  const rememberOffersRef = useRef<(frame: OffersMapFrame) => void>(() => undefined);
+  const rememberRouteRef = useRef<(frame: OffersMapFrame) => void>(() => undefined);
+  const applyCameraRef = useRef<(next: OffersMapFrame) => void>(() => undefined);
+  const followsActiveRouteRef = useRef<() => boolean>(() => false);
+  const measuredMapRef = useRef<() => { width: number; height: number } | null>(() => null);
+  const sheetOverlapRef = useRef<() => number>(() => 0);
+  const activeRoutePointsRef = useRef<() => RoutePoint[]>(() => []);
+  const cameraOptionsRef = useRef<() => { includeRider: boolean; includeTag: boolean }>(() => ({ includeRider: false, includeTag: false }));
+  const stopSearchPulseRef = useRef<() => void>(() => undefined);
   frameRef.current = frame;
   drawRef.current = draw;
 
@@ -213,7 +224,7 @@ export function TrackingMap({
     const listeners: Listener[] = [];
     loadGoogleMaps(key)
       .then(() => {
-        if (cancelled || !node.current) return;
+        if (trackingMapCreation(mapRef.current !== null, cancelled) !== 'create' || !node.current) return;
         const maps = (window as Window & { google?: { maps?: Maps } }).google
           ?.maps;
         if (!maps) return;
@@ -221,7 +232,7 @@ export function TrackingMap({
         const initial = frameRef.current();
         const map = new maps.Map(node.current, {
           center: { lat: initial.latitude, lng: initial.longitude },
-          zoom: zoomForFrame(initial),
+          zoom: zoomForFrameRef.current(initial),
           disableDefaultUI: true,
           clickableIcons: false,
           gestureHandling: props.current.interactive ? "greedy" : "none",
@@ -244,13 +255,13 @@ export function TrackingMap({
             if (!programmatic.current) gestured.current = true;
           }),
         );
-        rememberOffers(initial);
-        rememberRoute(initial);
+        rememberOffersRef.current(initial);
+        rememberRouteRef.current(initial);
         const resize = new ResizeObserver(() => {
           if (!mapRef.current || gestured.current) return;
           const current = props.current;
-          if (!current.neighborhood && !followsActiveRoute()) return;
-          const size = measuredMap();
+          if (!current.neighborhood && !followsActiveRouteRef.current()) return;
+          const size = measuredMapRef.current();
           if (!size) return;
           const held = current.neighborhood ? heldOffers.current : heldRoute.current;
           if (
@@ -259,7 +270,7 @@ export function TrackingMap({
             Math.abs(size.height - held.height) < 8
           )
             return;
-          applyCamera(frameRef.current());
+          applyCameraRef.current(frameRef.current());
           drawRef.current();
         });
         resize.observe(element);
@@ -281,7 +292,7 @@ export function TrackingMap({
       deliveredMarker.current?.setMap(null);
       stopMarkerRef.current?.setMap(null);
       lineRef.current?.setMap(null);
-      stopSearchPulse();
+      stopSearchPulseRef.current();
       const maps = mapsRef.current;
       if (maps && mapRef.current)
         maps.event.clearInstanceListeners(mapRef.current);
@@ -300,7 +311,7 @@ export function TrackingMap({
     const destinationChanged = stopKeyRef.current !== stopKey;
     const identityChanged = framedIdentity.current !== deliveryId;
     stopKeyRef.current = stopKey;
-    if (followsActiveRoute()) {
+    if (followsActiveRouteRef.current()) {
       const switchingDelivery = identityChanged && framedIdentity.current !== "";
       if (switchingDelivery) gestured.current = false;
       if (gestured.current) {
@@ -314,8 +325,8 @@ export function TrackingMap({
         drawRef.current();
         return;
       }
-      const size = measuredMap();
-      const bottom = sheetOverlap();
+      const size = measuredMapRef.current();
+      const bottom = sheetOverlapRef.current();
       const held = heldRoute.current;
       const sameSize =
         size !== null &&
@@ -328,14 +339,14 @@ export function TrackingMap({
         !destinationChanged &&
         sameSize &&
         size &&
-        trackingFrameHolds(activeRoutePoints(), held.frame, size.width, size.height, bottom, cameraOptions())
+        trackingFrameHolds(activeRoutePointsRef.current(), held.frame, size.width, size.height, bottom, cameraOptionsRef.current())
       ) {
         drawRef.current();
         return;
       }
       if (!mapRef.current) return;
       framedIdentity.current = deliveryId;
-      applyCamera(frameRef.current());
+      applyCameraRef.current(frameRef.current());
       drawRef.current();
       return;
     }
@@ -355,7 +366,7 @@ export function TrackingMap({
       props.current.stop &&
       heldOffers.current
     ) {
-      const size = measuredMap();
+      const size = measuredMapRef.current();
       const held = heldOffers.current;
       const sameSize =
         size !== null &&
@@ -371,12 +382,15 @@ export function TrackingMap({
         return;
       }
     }
-    applyCamera(frameRef.current());
+    applyCameraRef.current(frameRef.current());
     drawRef.current();
   }, [deliveryId, live, stopKey, markerKey, neighborhood, routeKey, riderShown, tagShown]);
 
   useEffect(() => {
-    if (props.current.live && rider) followHeading(rider);
+    const point = props.current.rider;
+    if (props.current.live && point) {
+      headingTrack.current = advanceMotorcycleHeading(headingTrack.current, point, point.bearingDegrees);
+    }
     drawRef.current();
   }, [
     deliveryId,
@@ -395,14 +409,6 @@ export function TrackingMap({
     deliveredCallout?.when,
     pickupLabel,
   ]);
-
-  function followHeading(point: RiderMarkerPoint) {
-    headingTrack.current = advanceMotorcycleHeading(
-      headingTrack.current,
-      point,
-      point.bearingDegrees,
-    );
-  }
 
   function zoomForFrame(next: {
     latitudeDelta: number;
@@ -806,6 +812,16 @@ export function TrackingMap({
   }
   pausePulseRef.current = pauseSearchPulse;
   syncPulseRef.current = syncSearchPulse;
+  zoomForFrameRef.current = zoomForFrame;
+  rememberOffersRef.current = rememberOffers;
+  rememberRouteRef.current = rememberRoute;
+  applyCameraRef.current = applyCamera;
+  followsActiveRouteRef.current = followsActiveRoute;
+  measuredMapRef.current = measuredMap;
+  sheetOverlapRef.current = sheetOverlap;
+  activeRoutePointsRef.current = activeRoutePoints;
+  cameraOptionsRef.current = cameraOptions;
+  stopSearchPulseRef.current = stopSearchPulse;
 
   function drawPin(
     maps: Maps,

@@ -678,6 +678,13 @@ export function keepArrivalCamera(alreadyFramed: boolean): boolean {
   return alreadyFramed;
 }
 
+/** One Google map per mount. A late script load after navigation does not attach another. */
+export function trackingMapCreation(existing: boolean, cancelled: boolean): 'create' | 'keep' | 'skip' {
+  if (cancelled) return 'skip';
+  if (existing) return 'keep';
+  return 'create';
+}
+
 /** Widens a frame so its zoom does not pass the street-level arrival ceiling. */
 export function capTrackingCameraZoom(
   frame: OffersMapFrame,
