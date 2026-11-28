@@ -1,13 +1,37 @@
 import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
-import { label, when } from '../lib/labels';
-import type { CustomerRow, Page } from '../lib/types';
+import { when } from '../lib/labels';
+import type { CustomerRow, DashboardSummary, Page } from '../lib/types';
 import { Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
+
+function Icon({ children }: { children: ReactNode }) {
+  return <svg className="customer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+}
+
+function Avatar({ name }: { name: string }) {
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] ?? '').join('').toUpperCase() || '?';
+  const tone = Array.from(name).reduce((sum, character) => sum + (character.codePointAt(0) ?? 0), 0) % 5;
+  return <span className={`customer-avatar customer-avatar-${tone}`} aria-hidden="true">{initials}</span>;
+}
+
+function CustomerName({ customer }: { customer: CustomerRow }) {
+  return (
+    <div className="customer-identity">
+      <Avatar name={customer.name} />
+      <div>
+        <Link to={`/customers/${customer.customerAccountId}`}><strong>{customer.name}</strong></Link>
+        {customer.contactName ? <small>{customer.contactName}</small> : null}
+      </div>
+    </div>
+  );
+}
 
 export function CustomersPage() {
   const [params, setParams] = useSearchParams();
-  const page = Number(params.get('page') ?? '1') || 1;
+  const requestedPage = Number(params.get('page') ?? '1');
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const q = params.get('q') ?? '';
   const query = new URLSearchParams({ page: String(page), limit: '20' });
   if (q) query.set('q', q);
@@ -15,6 +39,15 @@ export function CustomersPage() {
     queryKey: ['customers', query.toString()],
     queryFn: () => adminApi.request<Page<CustomerRow>>(`/admin/customers?${query.toString()}`),
   });
+  const summary = useQuery({
+    queryKey: ['dashboard'],
+    queryFn: () => adminApi.request<DashboardSummary>('/admin/dashboard/summary'),
+  });
+  const stats = summary.data?.customers;
+  const pagination = customers.data?.pagination;
+  const rows = customers.data?.data ?? [];
+  const first = pagination && rows.length ? (pagination.page - 1) * pagination.limit + 1 : 0;
+  const last = first ? first + rows.length - 1 : 0;
 
   function update(next: Record<string, string>) {
     const values = new URLSearchParams(params);
@@ -27,76 +60,110 @@ export function CustomersPage() {
   }
 
   return (
-    <div className="stack">
-      <div className="page-head">
+    <div className="stack customers-page">
+      <header className="page-head customers-header">
         <div>
           <p className="eyebrow">People</p>
           <h1>Customers</h1>
+          <p className="muted customers-subtitle">Manage and view all registered customers.</p>
         </div>
-      </div>
-      <form className="filters" onSubmit={(event) => {
+        <button className="button-secondary customer-secondary" type="button" disabled={customers.isFetching || summary.isFetching} onClick={() => {
+          void customers.refetch();
+          void summary.refetch();
+        }}><Icon><path d="M20 11a8 8 0 1 1-3-5.3L20 9M20 4v5h-5" /></Icon>Refresh</button>
+      </header>
+
+      <section className="customer-metrics" aria-label="All customer statistics">
+        <article className="kpi customer-metric customer-metric-total">
+          <span className="customer-metric-icon"><Icon><circle cx="9" cy="8" r="2.5"/><circle cx="16" cy="9" r="2"/><path d="M3 19v-2a6 6 0 0 1 12 0v2M16 14a5 5 0 0 1 5 5"/></Icon></span>
+          <div><span>Total customers</span><b>{stats?.total ?? (!q ? pagination?.total : undefined) ?? '—'}</b></div>
+        </article>
+        <article className="kpi customer-metric customer-metric-individual">
+          <span className="customer-metric-icon"><Icon><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></Icon></span>
+          <div><span>Individual</span><b>{stats?.individual ?? '—'}</b></div>
+        </article>
+        <article className="kpi customer-metric customer-metric-business">
+          <span className="customer-metric-icon"><Icon><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V4h6v3M4 13h16M10 13v2h4v-2"/></Icon></span>
+          <div><span>Business</span><b>{stats?.business ?? '—'}</b></div>
+        </article>
+        <article className="kpi customer-metric customer-metric-recent">
+          <span className="customer-metric-icon"><Icon><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></Icon></span>
+          <div><span>New (24 hours)</span><b>{stats?.last24Hours ?? '—'}</b></div>
+        </article>
+      </section>
+      {summary.error ? <ErrorNote>Customer statistics could not be refreshed. The customer list is still available.</ErrorNote> : null}
+
+      <form className="filters customer-search" key={q} onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         update({ q: String(data.get('q') ?? '').trim() });
       }}>
-        <label>Name or phone
-          <input name="q" defaultValue={q} placeholder="Name or phone" />
+        <label className="customer-search-field">
+          <span className="customer-visually-hidden">Name or phone</span>
+          <Icon><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></Icon>
+          <input name="q" defaultValue={q} placeholder="Search by name or phone…" />
         </label>
         <button className="button" type="submit">Search</button>
+        <button className="button-secondary customer-secondary customer-reset" type="reset" onClick={() => update({ q: '' })}>
+          <Icon><path d="M20 11a8 8 0 1 1-3-5.3L20 9M20 4v5h-5"/></Icon>Reset
+        </button>
       </form>
+
       {customers.isLoading ? <Loading label="Loading customers" /> : null}
       {customers.error ? <ErrorNote>{textOf(customers.error)}</ErrorNote> : null}
-      {customers.data && customers.data.data.length === 0 ? <Empty>{q ? 'No customers match this search.' : 'No customers are registered.'}</Empty> : null}
-      {customers.data && customers.data.data.length > 0 ? (
+      {customers.data && rows.length === 0 ? <Empty>{q ? 'No customers match this search.' : 'No customers are registered.'}</Empty> : null}
+      {customers.data && rows.length > 0 ? (
         <>
-          <div className="table-scroll panel">
-            <table>
+          <div className="table-scroll panel customer-table-panel">
+            <table className="customer-table" aria-label="Registered customers">
               <thead>
                 <tr>
-                  <th>Customer</th>
-                  <th>Phone</th>
-                  <th>Account</th>
-                  <th>Address</th>
-                  <th>Joined</th>
+                  <th scope="col">#</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Phone</th>
+                  <th scope="col">Account</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Address</th>
+                  <th scope="col">Joined</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {customers.data.data.map((customer) => (
+                {rows.map((customer, index) => (
                   <tr key={customer.customerAccountId}>
-                    <td>
-                      <Link to={`/customers/${customer.customerAccountId}`}><strong>{customer.name}</strong></Link>
-                      {customer.contactName ? <span className="muted"> · {customer.contactName}</span> : null}
-                    </td>
-                    <td>{customer.phone}</td>
-                    <td><Status value={customer.kind} /> <Status value={customer.accountStatus} /></td>
-                    <td>{customer.address}</td>
-                    <td>{when(customer.createdAt)}</td>
+                    <td className="customer-row-number">{first + index}</td>
+                    <td><CustomerName customer={customer} /></td>
+                    <td className="customer-phone">{customer.phone}</td>
+                    <td><span className="customer-kind"><Status value={customer.kind} /></span></td>
+                    <td><span className="customer-status"><Status value={customer.accountStatus} /></span></td>
+                    <td><span className="customer-with-icon"><Icon><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></Icon><span>{customer.address || '—'}</span></span></td>
+                    <td><span className="customer-with-icon customer-joined"><Icon><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></Icon>{when(customer.createdAt)}</span></td>
+                    <td><Link className="customer-view" to={`/customers/${customer.customerAccountId}`} aria-label={`View ${customer.name}`} title="View customer"><Icon><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></Icon></Link></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <ul className="cards">
-            {customers.data.data.map((customer) => (
+          <ul className="cards customer-mobile-cards">
+            {rows.map((customer) => (
               <li key={customer.customerAccountId}>
                 <article>
-                  <Link to={`/customers/${customer.customerAccountId}`}><strong>{customer.name}</strong></Link>
+                  <div className="customer-mobile-head"><CustomerName customer={customer}/><span className="customer-status"><Status value={customer.accountStatus}/></span></div>
                   <span>{customer.phone}</span>
-                  <span>{label(customer.kind)} · {customer.address}</span>
+                  <span className="customer-kind"><Status value={customer.kind}/></span>
+                  <span className="customer-with-icon"><Icon><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></Icon><span>{customer.address || '—'}</span></span>
+                  <small className="muted">Joined {when(customer.createdAt)}</small>
                 </article>
               </li>
             ))}
           </ul>
-          <Pager
-            page={customers.data.pagination.page}
-            totalPages={customers.data.pagination.totalPages}
-            onPage={(next) => {
-              const values = new URLSearchParams(params);
-              values.set('page', String(next));
-              setParams(values);
-            }}
-          />
         </>
+      ) : null}
+      {pagination ? (
+        <footer className="customer-pagination">
+          <span className="muted" role="status">Showing {first}–{last} of {pagination.total} customers</span>
+          <Pager page={pagination.page} totalPages={pagination.totalPages} onPage={(next) => update({ page: String(next) })}/>
+        </footer>
       ) : null}
     </div>
   );

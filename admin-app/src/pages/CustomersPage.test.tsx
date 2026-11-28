@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CustomersPage } from './CustomersPage';
@@ -31,6 +31,9 @@ afterEach(() => {
 
 function renderPage(path = '/customers') {
   request.mockImplementation(async (requested: string) => {
+    if (requested === '/admin/dashboard/summary') {
+      return { customers: { total: 45, individual: 40, business: 5, last24Hours: 3 } };
+    }
     const url = new URL(requested, 'http://admin.local');
     return {
       data: url.searchParams.get('page') === '2' ? [] : [customer],
@@ -50,6 +53,18 @@ function renderPage(path = '/customers') {
 }
 
 describe('customer search', () => {
+  it('uses global customer statistics rather than the current page and exposes customer details', async () => {
+    renderPage('/customers?q=Ada');
+    expect(await screen.findByText('45')).toBeTruthy();
+    expect(screen.getByText('40')).toBeTruthy();
+    expect(screen.getByText('New (24 hours)')).toBeTruthy();
+    expect((await screen.findAllByRole('link', { name: 'Ada Stores' }))[0].getAttribute('href')).toBe(`/customers/${customer.customerAccountId}`);
+    expect(screen.getByRole('link', { name: 'View Ada Stores' }).getAttribute('href')).toBe(`/customers/${customer.customerAccountId}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect((await screen.findByLabelText('Name or phone') as HTMLInputElement).value).toBe('');
+    await waitFor(() => expect(request.mock.calls.some((call) => String(call[0]) === '/admin/customers?page=1&limit=20')).toBe(true));
+  });
+
   it('sends the search to the server and keeps it on the next page', async () => {
     renderPage();
     expect((await screen.findAllByText('Ada Stores')).length).toBeGreaterThan(0);
@@ -59,7 +74,7 @@ describe('customer search', () => {
     expect(request.mock.calls.some((call) => String(call[0]).includes('q=Ada'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     await screen.findByText('No customers match this search.');
-    const last = String(request.mock.calls.at(-1)?.[0]);
+    const last = String(request.mock.calls.filter((call) => String(call[0]).startsWith('/admin/customers?')).at(-1)?.[0]);
     expect(last).toContain('page=2');
     expect(last).toContain('q=Ada');
   });
