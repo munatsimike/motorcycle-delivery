@@ -109,7 +109,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .shell { min-height: 100vh; display: grid; grid-template-columns: 240px 1fr; }
 .sidebar {
   background: var(--green);
-  color: var(--text);
+  color: white;
   padding: 20px 16px;
   display: flex;
   flex-direction: column;
@@ -138,9 +138,12 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   border-radius: 12px;
   padding: 10px 12px;
 }
-.sidebar a { color: var(--text); }
-.sidebar a:focus-visible { outline-color: var(--text); }
-.sidebar a[aria-current="page"] { background: rgba(255, 255, 255, 0.1); }
+/* The sidebar stays brand green; a subtle darker green behind links keeps white labels legible. */
+.sidebar nav a { display: flex; align-items: center; gap: 12px; color: #fff; background: #138552; font-weight: 600; }
+.sidebar nav a[aria-current="page"] { background: #07653e; }
+.admin-icon { width: 20px; height: 20px; display: block; flex: 0 0 auto; }
+.sidebar footer .button-secondary, .menu-button { align-items: center; gap: 8px; }
+.sidebar footer .button-secondary { display: inline-flex; }
 .sidebar footer { margin-top: auto; }
 .menu-button, .scrim { display: none; }
 .workspace { padding: 24px; display: grid; gap: 18px; align-content: start; }
@@ -347,13 +350,14 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   outline-offset: 3px;
 }
 .sidebar nav a:focus-visible {
-  outline-color: var(--text);
-  background: rgba(255, 255, 255, .18);
+  outline-color: #fff;
+  background: #087a4a;
 }
 .overview-text-link:focus-visible { text-decoration: underline; }
 
 @media (hover: hover) and (pointer: fine) {
-  .sidebar nav a:hover { background: rgba(255, 255, 255, .18); }
+  .sidebar nav a:hover { background: #087a4a; }
+  .sidebar nav a[aria-current="page"]:hover { background: #065b38; }
   .button:hover:not(:disabled) { background: var(--green-dark); }
   .button-secondary:hover:not(:disabled) { background: var(--green-light); }
   .button-danger:hover:not(:disabled) { background: #fee2e2; }
@@ -483,7 +487,7 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
 .customers-subtitle { font-size: .9rem; margin-top: 4px; }
 .customer-icon { width: 18px; height: 18px; flex: 0 0 auto; display: block; }
 .customer-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.customer-metric { display: flex; align-items: center; gap: 13px; padding: 18px 16px; min-width: 0; background: var(--metric-bg); border-color: var(--metric-line); border-left: 4px solid var(--metric-accent); box-shadow: none; }
+.customer-metric { display: flex; align-items: center; gap: 13px; padding: 18px 16px; min-width: 0; background: var(--metric-bg); border-color: var(--metric-line); box-shadow: none; }
 .customer-metric > div { min-width: 0; display: grid; gap: 3px; }
 .customer-metric > div > span { color: var(--text); font-size: .85rem; font-weight: 650; overflow-wrap: anywhere; }
 .customer-metric b { font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text); }
@@ -548,11 +552,49 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
 @media (max-width: 520px) {
   .customers-page { gap: 14px; }
   .customer-metric { padding: 12px 8px; gap: 7px; }
-  .customer-metric-icon { width: 28px; height: 28px; }
+  .customer-metric .customer-metric-icon { width: 28px; height: 28px; }
   .customer-metric-icon .customer-icon { width: 17px; height: 17px; }
   .customer-metric > div > span { font-size: .74rem; }
   .customer-metric b { font-size: 1.55rem; }
   .customer-search-field { flex: 1 1 100%; }
   .customer-reset { margin-left: 0; }
   .customer-pagination { align-items: start; flex-direction: column; }
+}
+
+/* Riders, deliveries and fleet list pages: same visual system as Customers. */
+.workspace:has(.admin-list-page) { background: #f4f6f9; min-width: 0; }
+.admin-list-page { gap: 20px; min-width: 0; }
+.admin-list-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.customer-metric-danger { --metric-bg: #fef0f0; --metric-line: #f2d0d0; --metric-accent: #b42318; --metric-icon: #fbd7d7; }
+.customer-metric-neutral { --metric-bg: #f0f3f6; --metric-line: #dce3e9; --metric-accent: #546478; --metric-icon: #dfe6ee; }
+.admin-list-metrics .admin-icon { width: 23px; height: 23px; }
+.admin-list-filters { gap: 12px; }
+.admin-list-filters input, .admin-list-filters select { min-height: 42px; padding: 10px 12px; border-radius: 10px; }
+.admin-list-filters .button { min-height: 42px; border-radius: 10px; }
+.admin-list-table-panel { min-width: 0; padding: 9px; gap: 0; border-color: #dfe5eb; box-shadow: 0 3px 12px rgba(23,33,29,.035); }
+.admin-list-table { font-size: .85rem; }
+.admin-list-table th { background: #e9f4ee; color: var(--text); text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 700; padding: 12px 10px; white-space: nowrap; }
+.admin-list-table th:first-child { border-radius: 8px 0 0 0; }
+.admin-list-table th:last-child { border-radius: 0 8px 0 0; }
+.admin-list-table td { vertical-align: middle; padding: 11px 10px; overflow-wrap: anywhere; }
+.admin-list-table tr:last-child td { border-bottom: 0; }
+.admin-list-table td a { font-weight: 650; text-decoration: none; }
+.admin-list-table td a:hover { text-decoration: underline; }
+.admin-list-mobile article { gap: 9px; overflow-wrap: anywhere; }
+.admin-list-page > .pager { flex-wrap: wrap; }
+.admin-list-page > .pager .button-secondary { border-radius: 9px; border: 1px solid var(--line); background: var(--bg); }
+@media (hover: hover) and (pointer: fine) {
+  .admin-list-table tbody tr:hover { background: #f3faf6; }
+  .admin-list-page > .pager .button-secondary:hover:not(:disabled) { background: var(--green-light); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .admin-list-table tbody tr { transition: background-color 160ms ease; }
+}
+@media (max-width: 1200px) { .admin-list-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .admin-list-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) {
+  .admin-list-page { gap: 14px; }
+  .admin-list-metrics .admin-icon { width: 17px; height: 17px; }
+  .admin-list-filters label { flex: 1 1 100%; }
+  .admin-list-filters .button { width: 100%; }
 }

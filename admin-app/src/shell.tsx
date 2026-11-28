@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from './auth';
+import { AdminIcon } from './AdminIcon';
 import brandR from './assets/riders-brand-r.webp';
 import riderCutout from './assets/rider-cutout.webp';
 
 const LINKS = [
-  ['/', 'Overview'],
-  ['/customers', 'Customers'],
-  ['/riders', 'Riders'],
-  ['/motorcycles', 'Motorcycles'],
-  ['/deliveries', 'Deliveries'],
-  ['/notifications', 'Notifications'],
-  ['/settings', 'Settings'],
+  ['/', 'Overview', 'home'],
+  ['/customers', 'Customers', 'customers'],
+  ['/riders', 'Riders', 'rider'],
+  ['/motorcycles', 'Motorcycles', 'motorcycle'],
+  ['/deliveries', 'Deliveries', 'parcel'],
+  ['/notifications', 'Notifications', 'bell'],
+  ['/settings', 'Settings', 'settings'],
 ] as const;
 
 export function Shell() {
@@ -40,17 +41,17 @@ export function Shell() {
           <span className="sidebar-brand-caption" aria-hidden="true">Admin</span>
         </div>
         <nav aria-label="Administration">
-          {LINKS.map(([to, name]) => (
-            <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)}>{name}</NavLink>
+          {LINKS.map(([to, name, icon]) => (
+            <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)}><AdminIcon name={icon}/><span>{name}</span></NavLink>
           ))}
         </nav>
         <footer>
           <img className="sidebar-rider" src={riderCutout} alt="" width={180} height={161} />
-          <button className="button-secondary" type="button" onClick={() => void logout()}>Log out</button>
+          <button className="button-secondary" type="button" onClick={() => void logout()}><AdminIcon name="logout"/>Log out</button>
         </footer>
       </aside>
       <div className="workspace">
-        <button className="menu-button" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>Menu</button>
+        <button className="menu-button" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}><AdminIcon name="menu"/>Menu</button>
         <main id="content">
           <Outlet />
         </main>

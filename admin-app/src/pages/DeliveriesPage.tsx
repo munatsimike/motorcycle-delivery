@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
+import { ListRefresh, ListSummary, useListSummary } from '../ListSummary';
 import { DELIVERY_STATUSES, label, when } from '../lib/labels';
 
 const OVERVIEW_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'FAILED']);
@@ -19,6 +20,9 @@ export function DeliveriesPage() {
     queryFn: () => adminApi.request<Page<DeliveryRow>>(`/admin/deliveries?${query.toString()}`),
   });
 
+  const summary = useListSummary();
+  const stats = summary.data?.deliveries;
+
   function update(next: Record<string, string>) {
     const values = new URLSearchParams(params);
     for (const [key, value] of Object.entries(next)) {
@@ -30,15 +34,27 @@ export function DeliveriesPage() {
   }
 
   return (
-    <div className="stack">
-      <div className="page-head">
+    <div className="stack admin-list-page">
+      <header className="page-head customers-header">
         <div>
           <p className="eyebrow">Trips</p>
           <h1>Deliveries</h1>
+          <p className="muted customers-subtitle">View and monitor delivery records and their current status.</p>
         </div>
-      </div>
+        <ListRefresh refreshing={deliveries.isFetching || summary.isFetching} onRefresh={() => {
+          void deliveries.refetch();
+          void summary.refetch();
+        }}/>
+      </header>
+      <ListSummary title="All deliveries statistics" failed={Boolean(summary.error)} metrics={[
+        { label: "Total deliveries", value: stats?.total, icon: "parcel", tone: "total" },
+        { label: "Active deliveries", value: stats?.active, icon: "truck", tone: "recent" },
+        { label: "Delivered", value: stats?.completed, icon: "check", tone: "individual" },
+        { label: "Cancelled", value: stats?.cancelled, icon: "cross", tone: "danger" },
+        { label: "Failed", value: stats?.failed, icon: "alert", tone: "danger" },
+      ]}/>
       <p className="note">Delivery records are read only. Cancel and reassign are not available here.</p>
-      <form className="filters" onSubmit={(event) => {
+      <form className="filters admin-list-filters" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         update({ status: String(data.get('status') ?? '') });
@@ -57,8 +73,8 @@ export function DeliveriesPage() {
       {deliveries.data && deliveries.data.data.length === 0 ? <Empty>No deliveries match this status.</Empty> : null}
       {deliveries.data && deliveries.data.data.length > 0 ? (
         <>
-          <div className="table-scroll panel">
-            <table>
+          <div className="table-scroll panel admin-list-table-panel">
+            <table className="admin-list-table" aria-label="Deliveries">
               <thead><tr><th>Trip</th><th>Status</th><th>Pickup</th><th>Drop-off</th><th>Price</th><th>Created</th></tr></thead>
               <tbody>
                 {deliveries.data.data.map((delivery) => (
@@ -74,7 +90,7 @@ export function DeliveriesPage() {
               </tbody>
             </table>
           </div>
-          <ul className="cards">
+          <ul className="cards admin-list-mobile">
             {deliveries.data.data.map((delivery) => (
               <li key={delivery.deliveryId}><article>
                 <Link to={`/deliveries/${delivery.deliveryId}`}><strong>{label(delivery.deliveryType)}</strong></Link>

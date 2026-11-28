@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
+import { ListRefresh, ListSummary, useListSummary } from '../ListSummary';
 import { when } from '../lib/labels';
 import type { Page, RiderRow } from '../lib/types';
 import { Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
@@ -23,6 +24,9 @@ export function RidersPage() {
     queryFn: () => adminApi.request<Page<RiderRow>>(`/admin/riders?${query.toString()}`),
   });
 
+  const summary = useListSummary();
+  const stats = summary.data?.riders;
+
   function update(next: Record<string, string>) {
     const values = new URLSearchParams(params);
     for (const [key, value] of Object.entries(next)) {
@@ -34,14 +38,26 @@ export function RidersPage() {
   }
 
   return (
-    <div className="stack">
-      <div className="page-head">
+    <div className="stack admin-list-page">
+      <header className="page-head customers-header">
         <div>
           <p className="eyebrow">People</p>
           <h1>Riders</h1>
+          <p className="muted customers-subtitle">Manage rider registrations, approvals and availability.</p>
         </div>
-      </div>
-      <form className="filters" onSubmit={(event) => {
+        <ListRefresh refreshing={riders.isFetching || summary.isFetching} onRefresh={() => {
+          void riders.refetch();
+          void summary.refetch();
+        }}/>
+      </header>
+      <ListSummary title="All riders statistics" failed={Boolean(summary.error)} metrics={[
+        { label: "Total riders", value: stats?.total, icon: "rider", tone: "total" },
+        { label: "Approved", value: stats?.approved, icon: "check", tone: "individual" },
+        { label: "Pending approval", value: stats?.pending, icon: "clock", tone: "business" },
+        { label: "Suspended", value: stats?.suspended, icon: "pause", tone: "neutral" },
+        { label: "Rejected", value: stats?.rejected, icon: "cross", tone: "danger" },
+      ]}/>
+      <form className="filters admin-list-filters" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const nextPhone = String(data.get('phone') ?? '').trim();
@@ -80,8 +96,8 @@ export function RidersPage() {
       {riders.data && riders.data.data.length === 0 ? <Empty>No riders match these filters.</Empty> : null}
       {riders.data && riders.data.data.length > 0 ? (
         <>
-          <div className="table-scroll panel">
-            <table>
+          <div className="table-scroll panel admin-list-table-panel">
+            <table className="admin-list-table" aria-label="Riders">
               <thead><tr><th>Rider</th><th>Phone</th><th>Approval</th><th>Licence</th><th>Availability</th><th>Joined</th></tr></thead>
               <tbody>
                 {riders.data.data.map((rider) => (
@@ -97,7 +113,7 @@ export function RidersPage() {
               </tbody>
             </table>
           </div>
-          <ul className="cards">
+          <ul className="cards admin-list-mobile">
             {riders.data.data.map((rider) => (
               <li key={rider.riderProfileId}><article>
                 <Link to={`/riders/${rider.riderProfileId}`}><strong>{rider.fullName}</strong></Link>

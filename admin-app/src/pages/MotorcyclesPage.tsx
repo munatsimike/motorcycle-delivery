@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
+import { ListRefresh, ListSummary, useListSummary } from '../ListSummary';
 import { label } from '../lib/labels';
 import type { MotorcycleRow, Page } from '../lib/types';
 import { Dialog, Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
@@ -27,9 +28,15 @@ export function MotorcyclesPage() {
     }),
     onSuccess: async () => {
       setChoice(null);
-      await queryClient.invalidateQueries({ queryKey: ['motorcycles'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['motorcycles'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
     },
   });
+
+  const summary = useListSummary();
+  const stats = summary.data?.motorcycles;
 
   function update(next: Record<string, string>) {
     const values = new URLSearchParams(params);
@@ -42,15 +49,26 @@ export function MotorcyclesPage() {
   }
 
   return (
-    <div className="stack">
-      <div className="page-head">
+    <div className="stack admin-list-page">
+      <header className="page-head customers-header">
         <div>
           <p className="eyebrow">Fleet</p>
           <h1>Motorcycles</h1>
           <p className="muted">Verification uses the registration, make, model, and colour on file. Motorcycle documents and photographs are not stored.</p>
         </div>
-      </div>
-      <form className="filters" onSubmit={(event) => {
+        <ListRefresh refreshing={motorcycles.isFetching || summary.isFetching} onRefresh={() => {
+          void motorcycles.refetch();
+          void summary.refetch();
+        }}/>
+      </header>
+      <ListSummary title="All motorcycles statistics" failed={Boolean(summary.error)} metrics={[
+        { label: "Total motorcycles", value: stats?.total, icon: "motorcycle", tone: "total" },
+        { label: "Verified", value: stats?.verified, icon: "check", tone: "individual" },
+        { label: "Pending review", value: stats?.pending, icon: "clock", tone: "business" },
+        { label: "Rejected", value: stats?.rejected, icon: "cross", tone: "danger" },
+        { label: "Revoked", value: stats?.revoked, icon: "alert", tone: "neutral" },
+      ]}/>
+      <form className="filters admin-list-filters" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         update({
@@ -77,8 +95,8 @@ export function MotorcyclesPage() {
       {motorcycles.data && motorcycles.data.data.length === 0 ? <Empty>No motorcycles match these filters.</Empty> : null}
       {motorcycles.data && motorcycles.data.data.length > 0 ? (
         <>
-          <div className="table-scroll panel">
-            <table>
+          <div className="table-scroll panel admin-list-table-panel">
+            <table className="admin-list-table" aria-label="Motorcycles">
               <thead><tr><th>Registration</th><th>Rider</th><th>Vehicle</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {motorcycles.data.data.map((bike) => (
@@ -93,7 +111,7 @@ export function MotorcyclesPage() {
               </tbody>
             </table>
           </div>
-          <ul className="cards">
+          <ul className="cards admin-list-mobile">
             {motorcycles.data.data.map((bike) => (
               <li key={bike.id}><article>
                 <strong>{bike.registrationNumber}</strong>
