@@ -26,7 +26,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = scheme;
     document.documentElement.style.colorScheme = scheme;
     const color = systemBarColor(scheme);
-    document.querySelectorAll('meta[name="theme-color"]').forEach((theme) => theme.setAttribute('content', color));
+    document.querySelectorAll('meta[name="theme-color"]:not([media])').forEach((theme) => theme.setAttribute('content', color));
   }, [scheme]);
 
   const value = useMemo(() => ({

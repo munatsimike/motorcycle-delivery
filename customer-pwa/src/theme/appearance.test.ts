@@ -32,8 +32,18 @@ test('light system bars are white and dark system bars stay dark', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8');
   const css = readFileSync(join(root, 'src/styles/app.css'), 'utf8');
   assert.match(html, /content="#ffffff"/);
+  assert.match(html, /media="\(prefers-color-scheme: light\)"/);
+  assert.match(html, /content="#101614" media="\(prefers-color-scheme: dark\)"/);
   assert.match(html, /scheme === 'dark' \? '#101614' : '#ffffff'/);
+  assert.match(html, /meta\[name="theme-color"\]:not\(\[media\]\)/);
   assert.equal(html.includes('#169B62'), false);
+  const manifest = readFileSync(join(root, 'vite.config.ts'), 'utf8');
+  assert.match(manifest, /theme_color: '#ffffff'/);
+  assert.match(manifest, /background_color: '#FFFFFF'/);
+  assert.match(manifest, /theme_colors: \[\{ color: '#101614', media: '\(prefers-color-scheme: dark\)' \}\]/);
+  assert.match(manifest, /background_colors: \[\{ color: '#101614', media: '\(prefers-color-scheme: dark\)' \}\]/);
+  assert.match(manifest, /theme_color: '#101614'/);
+  assert.match(manifest, /background_color: '#101614'/);
   const home = css.slice(css.indexOf('.home {'), css.indexOf('.home-map {'));
   assert.match(home, /overflow:\s*hidden/);
   assert.match(home, /overscroll-behavior:\s*none/);

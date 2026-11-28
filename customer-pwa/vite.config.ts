@@ -21,6 +21,18 @@ export default defineConfig({
         description: 'Book motorcycle deliveries with Riders.',
         theme_color: '#ffffff',
         background_color: '#FFFFFF',
+        // The installed Android package paints the system navigation bar from these
+        // manifest colors. The page theme-color meta updates the status bar only.
+        theme_colors: [{ color: '#101614', media: '(prefers-color-scheme: dark)' }],
+        background_colors: [{ color: '#101614', media: '(prefers-color-scheme: dark)' }],
+        user_preferences: {
+          color_scheme: {
+            dark: {
+              theme_color: '#101614',
+              background_color: '#101614',
+            },
+          },
+        },
         display: 'standalone',
         start_url: '/',
         scope: '/',
