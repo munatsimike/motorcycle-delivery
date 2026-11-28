@@ -12,16 +12,16 @@ export function useListSummary() {
   });
 }
 
-type Metric = { label: string; value: number | undefined; icon: AdminIconName; tone: 'total' | 'individual' | 'business' | 'recent' | 'danger' | 'neutral' };
+type Metric = { label: string; value: number | undefined; icon: AdminIconName; tone: 'total' | 'individual' | 'business' | 'recent' | 'danger' | 'neutral'; selected: boolean; onSelect: () => void };
 
 export function ListSummary({ title, metrics, failed }: { title: string; metrics: Metric[]; failed: boolean }) {
   return <>
     <section className="customer-metrics admin-list-metrics" aria-label={title}>
       {metrics.map((metric) => (
-        <article className={`kpi customer-metric customer-metric-${metric.tone}`} key={metric.label}>
+        <button type="button" className={`kpi customer-metric customer-metric-${metric.tone}`} key={metric.label} aria-pressed={metric.selected} aria-label={metric.label} onClick={metric.onSelect}>
           <span className="customer-metric-icon"><AdminIcon name={metric.icon}/></span>
-          <div><span>{metric.label}</span><b>{metric.value ?? '—'}</b></div>
-        </article>
+          <span className="customer-metric-copy"><span>{metric.label}</span><b>{metric.value ?? '—'}</b></span>
+        </button>
       ))}
     </section>
     {failed ? <ErrorNote>Summary statistics could not be refreshed. The list is still available.</ErrorNote> : null}

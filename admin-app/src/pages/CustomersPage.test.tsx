@@ -65,6 +65,23 @@ describe('customer search', () => {
     await waitFor(() => expect(request.mock.calls.some((call) => String(call[0]) === '/admin/customers?page=1&limit=20')).toBe(true));
   });
 
+  it('filters business customers across server pages and resets to all customers', async () => {
+    renderPage('/customers');
+    request.mockImplementation(async (requested: string) => {
+      if (requested === '/admin/dashboard/summary') return { customers: { total: 101, individual: 100, business: 1, last24Hours: 0 } };
+      const url = new URL(requested, 'http://admin.local');
+      const page = Number(url.searchParams.get('page'));
+      const scanning = url.searchParams.get('limit') === '100';
+      return { data: scanning && page === 2 ? [{ ...customer, customerAccountId: 'business', name: 'Business account', kind: 'BUSINESS' }] : [customer], pagination: { page, limit: scanning ? 100 : 20, total: 101, totalPages: scanning ? 2 : 6 } };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Business' }));
+    await waitFor(() => expect(screen.getAllByText('Business account').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Ada Stores')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Business' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Total customers' }));
+    await waitFor(() => expect(screen.getAllByText('Ada Stores').length).toBeGreaterThan(0));
+  });
+
   it('sends the search to the server and keeps it on the next page', async () => {
     renderPage();
     expect((await screen.findAllByText('Ada Stores')).length).toBeGreaterThan(0);

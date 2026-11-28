@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
+import { loadMatchingRows, localPage, customerMatchesSummary } from '../lib/listFilters';
 import { when } from '../lib/labels';
 import type { CustomerRow, DashboardSummary, Page } from '../lib/types';
 import { Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
@@ -33,11 +34,16 @@ export function CustomersPage() {
   const requestedPage = Number(params.get('page') ?? '1');
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const q = params.get('q') ?? '';
+  const requestedFilter = params.get('summary') ?? '';
+  const filter = ['INDIVIDUAL', 'BUSINESS', 'RECENT'].includes(requestedFilter) ? requestedFilter : '';
   const query = new URLSearchParams({ page: String(page), limit: '20' });
   if (q) query.set('q', q);
   const customers = useQuery({
-    queryKey: ['customers', query.toString()],
-    queryFn: () => adminApi.request<Page<CustomerRow>>(`/admin/customers?${query.toString()}`),
+    queryKey: filter ? ['customers', 'summary-filter', filter, q] : ['customers', query.toString()],
+    queryFn: ({ signal }) => filter
+      ? loadMatchingRows<CustomerRow>('/admin/customers', new URLSearchParams(q ? { q } : {}), customerMatchesSummary(filter), signal)
+      : adminApi.request<Page<CustomerRow>>(`/admin/customers?${query.toString()}`),
+    select: (result) => filter ? localPage(result, page) : result,
   });
   const summary = useQuery({
     queryKey: ['dashboard'],
@@ -74,26 +80,26 @@ export function CustomersPage() {
       </header>
 
       <section className="customer-metrics" aria-label="All customer statistics">
-        <article className="kpi customer-metric customer-metric-total">
+        <button type="button" className="kpi customer-metric customer-metric-total" aria-label="Total customers" aria-pressed={filter === "" && !q} onClick={() => update({ summary: "", q: "" })}>
           <span className="customer-metric-icon"><Icon><circle cx="9" cy="8" r="2.5"/><circle cx="16" cy="9" r="2"/><path d="M3 19v-2a6 6 0 0 1 12 0v2M16 14a5 5 0 0 1 5 5"/></Icon></span>
-          <div><span>Total customers</span><b>{stats?.total ?? (!q ? pagination?.total : undefined) ?? '—'}</b></div>
-        </article>
-        <article className="kpi customer-metric customer-metric-individual">
+          <span className="customer-metric-copy"><span>Total customers</span><b>{stats?.total ?? (!q && !filter ? pagination?.total : undefined) ?? '—'}</b></span>
+        </button>
+        <button type="button" className="kpi customer-metric customer-metric-individual" aria-label="Individual" aria-pressed={filter === "INDIVIDUAL" && !q} onClick={() => update({ summary: "INDIVIDUAL", q: "" })}>
           <span className="customer-metric-icon"><Icon><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></Icon></span>
-          <div><span>Individual</span><b>{stats?.individual ?? '—'}</b></div>
-        </article>
-        <article className="kpi customer-metric customer-metric-business">
+          <span className="customer-metric-copy"><span>Individual</span><b>{stats?.individual ?? '—'}</b></span>
+        </button>
+        <button type="button" className="kpi customer-metric customer-metric-business" aria-label="Business" aria-pressed={filter === "BUSINESS" && !q} onClick={() => update({ summary: "BUSINESS", q: "" })}>
           <span className="customer-metric-icon"><Icon><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V4h6v3M4 13h16M10 13v2h4v-2"/></Icon></span>
-          <div><span>Business</span><b>{stats?.business ?? '—'}</b></div>
-        </article>
-        <article className="kpi customer-metric customer-metric-recent">
+          <span className="customer-metric-copy"><span>Business</span><b>{stats?.business ?? '—'}</b></span>
+        </button>
+        <button type="button" className="kpi customer-metric customer-metric-recent" aria-label="New (24 hours)" aria-pressed={filter === "RECENT" && !q} onClick={() => update({ summary: "RECENT", q: "" })}>
           <span className="customer-metric-icon"><Icon><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></Icon></span>
-          <div><span>New (24 hours)</span><b>{stats?.last24Hours ?? '—'}</b></div>
-        </article>
+          <span className="customer-metric-copy"><span>New (24 hours)</span><b>{stats?.last24Hours ?? '—'}</b></span>
+        </button>
       </section>
       {summary.error ? <ErrorNote>Customer statistics could not be refreshed. The customer list is still available.</ErrorNote> : null}
 
-      <form className="filters customer-search" key={q} onSubmit={(event) => {
+      <form className="filters customer-search" key={JSON.stringify([q, filter])} onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         update({ q: String(data.get('q') ?? '').trim() });
@@ -104,14 +110,14 @@ export function CustomersPage() {
           <input name="q" defaultValue={q} placeholder="Search by name or phone…" />
         </label>
         <button className="button" type="submit">Search</button>
-        <button className="button-secondary customer-secondary customer-reset" type="reset" onClick={() => update({ q: '' })}>
+        <button className="button-secondary customer-secondary customer-reset" type="reset" onClick={() => update({ q: '', summary: '' })}>
           <Icon><path d="M20 11a8 8 0 1 1-3-5.3L20 9M20 4v5h-5"/></Icon>Reset
         </button>
       </form>
 
       {customers.isLoading ? <Loading label="Loading customers" /> : null}
       {customers.error ? <ErrorNote>{textOf(customers.error)}</ErrorNote> : null}
-      {customers.data && rows.length === 0 ? <Empty>{q ? 'No customers match this search.' : 'No customers are registered.'}</Empty> : null}
+      {customers.data && rows.length === 0 ? <Empty>{q ? 'No customers match this search.' : filter ? 'No customers match this filter.' : 'No customers are registered.'}</Empty> : null}
       {customers.data && rows.length > 0 ? (
         <>
           <div className="table-scroll panel customer-table-panel">

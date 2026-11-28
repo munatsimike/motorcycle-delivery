@@ -62,13 +62,13 @@ export function MotorcyclesPage() {
         }}/>
       </header>
       <ListSummary title="All motorcycles statistics" failed={Boolean(summary.error)} metrics={[
-        { label: "Total motorcycles", value: stats?.total, icon: "motorcycle", tone: "total" },
-        { label: "Verified", value: stats?.verified, icon: "check", tone: "individual" },
-        { label: "Pending review", value: stats?.pending, icon: "clock", tone: "business" },
-        { label: "Rejected", value: stats?.rejected, icon: "cross", tone: "danger" },
-        { label: "Revoked", value: stats?.revoked, icon: "alert", tone: "neutral" },
+        { label: "Total motorcycles", value: stats?.total, icon: "motorcycle", tone: "total", selected: verificationStatus === "" && !registrationNumber, onSelect: () => { update({ verificationStatus: "", registrationNumber: "" }); } },
+        { label: "Verified", value: stats?.verified, icon: "check", tone: "individual", selected: verificationStatus === "VERIFIED" && !registrationNumber, onSelect: () => { update({ verificationStatus: "VERIFIED", registrationNumber: "" }); } },
+        { label: "Pending review", value: stats?.pending, icon: "clock", tone: "business", selected: verificationStatus === "PENDING" && !registrationNumber, onSelect: () => { update({ verificationStatus: "PENDING", registrationNumber: "" }); } },
+        { label: "Rejected", value: stats?.rejected, icon: "cross", tone: "danger", selected: verificationStatus === "REJECTED" && !registrationNumber, onSelect: () => { update({ verificationStatus: "REJECTED", registrationNumber: "" }); } },
+        { label: "Revoked", value: stats?.revoked, icon: "alert", tone: "neutral", selected: verificationStatus === "REVOKED" && !registrationNumber, onSelect: () => { update({ verificationStatus: "REVOKED", registrationNumber: "" }); } },
       ]}/>
-      <form className="filters admin-list-filters" onSubmit={(event) => {
+      <form key={JSON.stringify([verificationStatus, registrationNumber])} className="filters admin-list-filters" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         update({

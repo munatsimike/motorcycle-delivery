@@ -51,13 +51,13 @@ export function RidersPage() {
         }}/>
       </header>
       <ListSummary title="All riders statistics" failed={Boolean(summary.error)} metrics={[
-        { label: "Total riders", value: stats?.total, icon: "rider", tone: "total" },
-        { label: "Approved", value: stats?.approved, icon: "check", tone: "individual" },
-        { label: "Pending approval", value: stats?.pending, icon: "clock", tone: "business" },
-        { label: "Suspended", value: stats?.suspended, icon: "pause", tone: "neutral" },
-        { label: "Rejected", value: stats?.rejected, icon: "cross", tone: "danger" },
+        { label: "Total riders", value: stats?.total, icon: "rider", tone: "total", selected: approvalStatus === "" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "", verificationStatus: "", phone: "" }); } },
+        { label: "Approved", value: stats?.approved, icon: "check", tone: "individual", selected: approvalStatus === "APPROVED" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "APPROVED", verificationStatus: "", phone: "" }); } },
+        { label: "Pending approval", value: stats?.pending, icon: "clock", tone: "business", selected: approvalStatus === "PENDING" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "PENDING", verificationStatus: "", phone: "" }); } },
+        { label: "Suspended", value: stats?.suspended, icon: "pause", tone: "neutral", selected: approvalStatus === "SUSPENDED" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "SUSPENDED", verificationStatus: "", phone: "" }); } },
+        { label: "Rejected", value: stats?.rejected, icon: "cross", tone: "danger", selected: approvalStatus === "REJECTED" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "REJECTED", verificationStatus: "", phone: "" }); } },
       ]}/>
-      <form className="filters admin-list-filters" onSubmit={(event) => {
+      <form key={JSON.stringify([approvalStatus, verificationStatus, phone])} className="filters admin-list-filters" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const nextPhone = String(data.get('phone') ?? '').trim();

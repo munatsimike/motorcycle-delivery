@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import type { DashboardSummary } from '../lib/types';
@@ -40,6 +40,40 @@ describe('admin list summaries', () => {
     const region = screen.getByRole('region', { name: `All ${entry.name} statistics` });
     await waitFor(() => expect(within(region).getByText(entry.total).parentElement?.querySelector('b')?.textContent).toBe(entry.value));
     expect(await screen.findByText(entry.empty)).toBeTruthy();
+  });
+
+  it.each([
+    { ...cases[0], path: '/riders?page=3&verificationStatus=VERIFIED', card: 'Pending approval', param: 'approvalStatus=PENDING', select: 'Approval', value: 'PENDING' },
+    { ...cases[1], path: '/motorcycles?page=3&registrationNumber=ABC', card: 'Verified', param: 'verificationStatus=VERIFIED', select: 'Verification', value: 'VERIFIED' },
+    { ...cases[2], path: '/deliveries?page=3', card: 'Cancelled', param: 'status=CANCELLED', select: 'Status', value: 'CANCELLED' },
+  ])('filters $name from the summary card and resets pagination', async (entry) => {
+    request.mockImplementation((path: string) => Promise.resolve(path === '/admin/dashboard/summary' ? summary : emptyPage));
+    renderPage(entry);
+    const card = screen.getByRole('button', { name: entry.card });
+    fireEvent.click(card);
+    await waitFor(() => expect(request.mock.calls.some(([path]) => String(path) === `/admin/${entry.name}?page=1&limit=20&${entry.param}`)).toBe(true));
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    expect((screen.getByLabelText(entry.select) as HTMLSelectElement).value).toBe(entry.value);
+    fireEvent.click(screen.getByRole('button', { name: entry.total }));
+    await waitFor(() => expect(request.mock.calls.some(([path]) => String(path) === `/admin/${entry.name}?page=1&limit=20`)).toBe(true));
+  });
+
+  it('finds active deliveries beyond the first server page', async () => {
+    const row = { deliveryId: 'trip', deliveryType: 'EXPRESS', status: 'COLLECTED', pickupAddress: 'Active pickup', dropoffAddress: 'Destination', price: null, currency: 'USD', createdAt: '2026-11-28T10:00:00Z' };
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/dashboard/summary') return summary;
+      if (path.includes('limit=100')) {
+        const page = Number(new URL(path, 'http://admin.local').searchParams.get('page'));
+        return { data: page === 1 ? [{ ...row, deliveryId: 'done', status: 'DELIVERED', pickupAddress: 'Completed pickup' }] : [row], pagination: { page, limit: 100, total: 101, totalPages: 2 } };
+      }
+      return emptyPage;
+    });
+    renderPage({ ...cases[2], path: '/deliveries' });
+    fireEvent.click(screen.getByRole('button', { name: 'Active deliveries' }));
+    await waitFor(() => expect(screen.getAllByText('Active pickup').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Completed pickup')).toBeNull();
+    expect(request.mock.calls.some(([path]) => String(path).includes('page=2&limit=100'))).toBe(true);
+    expect(request.mock.calls.every(([path]) => !String(path).includes('status=ACTIVE'))).toBe(true);
   });
 
   it.each(cases)('keeps the $name list visible when summary loading fails', async (entry) => {

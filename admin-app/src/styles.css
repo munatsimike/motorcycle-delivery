@@ -138,9 +138,9 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   border-radius: 12px;
   padding: 10px 12px;
 }
-/* The sidebar stays brand green; a subtle darker green behind links keeps white labels legible. */
-.sidebar nav a { display: flex; align-items: center; gap: 12px; color: #fff; background: #138552; font-weight: 600; }
-.sidebar nav a[aria-current="page"] { background: #07653e; }
+/* Flat menu: no filled tiles until hover or focus. */
+.sidebar nav a { display: flex; align-items: center; gap: 12px; color: #fff; background: transparent; font-weight: 600; border-radius: 6px; }
+.sidebar nav a[aria-current="page"] { background: transparent; font-weight: 750; box-shadow: inset 3px 0 #fff; }
 .admin-icon { width: 20px; height: 20px; display: block; flex: 0 0 auto; }
 .sidebar footer .button-secondary, .menu-button { align-items: center; gap: 8px; }
 .sidebar footer .button-secondary { display: inline-flex; }
@@ -357,7 +357,7 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
 
 @media (hover: hover) and (pointer: fine) {
   .sidebar nav a:hover { background: #087a4a; }
-  .sidebar nav a[aria-current="page"]:hover { background: #065b38; }
+  .sidebar nav a[aria-current="page"]:hover { background: #087a4a; }
   .button:hover:not(:disabled) { background: var(--green-dark); }
   .button-secondary:hover:not(:disabled) { background: var(--green-light); }
   .button-danger:hover:not(:disabled) { background: #fee2e2; }
@@ -487,9 +487,19 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
 .customers-subtitle { font-size: .9rem; margin-top: 4px; }
 .customer-icon { width: 18px; height: 18px; flex: 0 0 auto; display: block; }
 .customer-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.customer-metric { display: flex; align-items: center; gap: 13px; padding: 18px 16px; min-width: 0; background: var(--metric-bg); border-color: var(--metric-line); box-shadow: none; }
-.customer-metric > div { min-width: 0; display: grid; gap: 3px; }
-.customer-metric > div > span { color: var(--text); font-size: .85rem; font-weight: 650; overflow-wrap: anywhere; }
+.customer-metric { display: flex; align-items: center; gap: 13px; padding: 18px 16px; min-width: 0; background: var(--bg); border: 1px solid var(--line); box-shadow: none; text-align: left; cursor: pointer; }
+.customer-metric[aria-pressed="true"] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.customer-metric:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .customer-metric:hover { background: #f7faf8; border-color: #9dc8b0; box-shadow: 0 4px 12px rgba(23,33,29,.07); }
+  .customer-metric[aria-pressed="true"]:hover { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green), 0 4px 12px rgba(23,33,29,.07); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .customer-metric { transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
+  .customer-metric:hover { transform: translateY(-2px); }
+}
+.customer-metric > .customer-metric-copy { min-width: 0; display: grid; gap: 3px; }
+.customer-metric > .customer-metric-copy > span { color: var(--text); font-size: .85rem; font-weight: 650; overflow-wrap: anywhere; }
 .customer-metric b { font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text); }
 .customer-metric .customer-metric-icon { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--metric-accent); background: var(--metric-icon); }
 .customer-metric-icon .customer-icon { width: 23px; height: 23px; }
@@ -554,7 +564,7 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   .customer-metric { padding: 12px 8px; gap: 7px; }
   .customer-metric .customer-metric-icon { width: 28px; height: 28px; }
   .customer-metric-icon .customer-icon { width: 17px; height: 17px; }
-  .customer-metric > div > span { font-size: .74rem; }
+  .customer-metric > .customer-metric-copy > span { font-size: .74rem; }
   .customer-metric b { font-size: 1.55rem; }
   .customer-search-field { flex: 1 1 100%; }
   .customer-reset { margin-left: 0; }

@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
+import { loadMatchingRows, localPage, ACTIVE_DELIVERY_STATUSES } from '../lib/listFilters';
 import { ListRefresh, ListSummary, useListSummary } from '../ListSummary';
 import { DELIVERY_STATUSES, label, when } from '../lib/labels';
 
-const OVERVIEW_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'FAILED']);
 import { deliveryMoney } from '../lib/money';
 import type { DeliveryRow, Page } from '../lib/types';
 import { Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
@@ -14,10 +14,14 @@ export function DeliveriesPage() {
   const page = Number(params.get('page') ?? '1') || 1;
   const status = params.get('status') ?? '';
   const query = new URLSearchParams({ page: String(page), limit: '20' });
-  if (status) query.set('status', status);
+  const active = status === 'ACTIVE';
+  if (status && !active) query.set('status', status);
   const deliveries = useQuery({
-    queryKey: ['deliveries', query.toString()],
-    queryFn: () => adminApi.request<Page<DeliveryRow>>(`/admin/deliveries?${query.toString()}`),
+    queryKey: active ? ['deliveries', 'active-summary'] : ['deliveries', query.toString()],
+    queryFn: ({ signal }) => active
+      ? loadMatchingRows<DeliveryRow>('/admin/deliveries', new URLSearchParams(), (row) => ACTIVE_DELIVERY_STATUSES.has(row.status), signal)
+      : adminApi.request<Page<DeliveryRow>>(`/admin/deliveries?${query.toString()}`),
+    select: (result) => active ? localPage(result, page) : result,
   });
 
   const summary = useListSummary();
@@ -47,14 +51,14 @@ export function DeliveriesPage() {
         }}/>
       </header>
       <ListSummary title="All deliveries statistics" failed={Boolean(summary.error)} metrics={[
-        { label: "Total deliveries", value: stats?.total, icon: "parcel", tone: "total" },
-        { label: "Active deliveries", value: stats?.active, icon: "truck", tone: "recent" },
-        { label: "Delivered", value: stats?.completed, icon: "check", tone: "individual" },
-        { label: "Cancelled", value: stats?.cancelled, icon: "cross", tone: "danger" },
-        { label: "Failed", value: stats?.failed, icon: "alert", tone: "danger" },
+        { label: "Total deliveries", value: stats?.total, icon: "parcel", tone: "total", selected: status === "", onSelect: () => { update({ status: "" }); } },
+        { label: "Active deliveries", value: stats?.active, icon: "truck", tone: "recent", selected: status === "ACTIVE", onSelect: () => { update({ status: "ACTIVE" }); } },
+        { label: "Delivered", value: stats?.completed, icon: "check", tone: "individual", selected: status === "DELIVERED", onSelect: () => { update({ status: "DELIVERED" }); } },
+        { label: "Cancelled", value: stats?.cancelled, icon: "cross", tone: "danger", selected: status === "CANCELLED", onSelect: () => { update({ status: "CANCELLED" }); } },
+        { label: "Failed", value: stats?.failed, icon: "alert", tone: "danger", selected: status === "FAILED", onSelect: () => { update({ status: "FAILED" }); } },
       ]}/>
       <p className="note">Delivery records are read only. Cancel and reassign are not available here.</p>
-      <form className="filters admin-list-filters" onSubmit={(event) => {
+      <form key={status} className="filters admin-list-filters" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         update({ status: String(data.get('status') ?? '') });
@@ -62,8 +66,8 @@ export function DeliveriesPage() {
         <label>Status
           <select name="status" defaultValue={status}>
             <option value="">Any</option>
-            {status && OVERVIEW_STATUSES.has(status) ? <option value={status}>{label(status)}</option> : null}
-            {DELIVERY_STATUSES.filter((item) => !OVERVIEW_STATUSES.has(item)).map((item) => <option key={item} value={item}>{label(item)}</option>)}
+            <option value="ACTIVE">Active deliveries</option>
+            {DELIVERY_STATUSES.map((item) => <option key={item} value={item}>{label(item)}</option>)}
           </select>
         </label>
         <button className="button" type="submit">Apply</button>
