@@ -71,6 +71,8 @@ import com.riders.rider.core.design.RidersFailureNotice
 import com.riders.rider.core.design.RidersTransientNotice
 import com.riders.rider.core.design.NetworkLink
 import com.riders.rider.core.design.NotificationSnackbarHost
+import com.riders.rider.core.design.NotificationMessage
+import com.riders.rider.core.design.SnackbarSeverity
 import com.riders.rider.core.design.RiderNetwork
 import com.riders.rider.core.design.isConnectionFailure
 import com.riders.rider.core.design.RidersPrimaryButton
@@ -89,6 +91,7 @@ import com.riders.rider.core.design.PhoneWithFlag
 import com.riders.rider.core.design.ZimbabweFlag
 import com.riders.rider.feature.auth.domain.OTP_BOX_COUNT
 import com.riders.rider.feature.auth.domain.showsSignedOutDialog
+import com.riders.rider.feature.auth.domain.isSessionSignInNotice
 import com.riders.rider.feature.auth.domain.fitOtpDigits
 import com.riders.rider.feature.auth.domain.isVerificationCode
 import com.riders.rider.feature.auth.domain.looksLikeDutchTestNumber
@@ -193,11 +196,17 @@ fun SignInScreen(
         val completed = ui.completedPhone ?: return@LaunchedEffect
         onCodeSent(completed)
     }
+    var noticeConsumed by rememberSaveable(notice) { mutableStateOf(false) }
+    val sessionNotice = notice?.takeIf { isSessionSignInNotice(it) && !noticeConsumed }?.let {
+        NotificationMessage(id = "session-sign-in", text = it, severity = SnackbarSeverity.Warning)
+    }
     SignInContent(
         phone = phone,
         onPhone = { phone = it },
         loading = ui.loading,
-        error = ui.error ?: notice?.takeUnless { showsSignedOutDialog(it) },
+        error = ui.error ?: notice?.takeUnless { showsSignedOutDialog(it) || isSessionSignInNotice(it) },
+        sessionNotice = sessionNotice,
+        onSessionNoticeConsumed = { noticeConsumed = true },
         onSubmit = { model.startWhatsAppLogin(riderPhoneEntry(phone, allowDutchTestNumbers = BuildConfig.DEBUG)) },
         onCreateAccount = onCreateAccount,
     )
@@ -275,8 +284,10 @@ private fun SignInContent(
     error: String?,
     onSubmit: () -> Unit,
     onCreateAccount: () -> Unit,
+    sessionNotice: NotificationMessage? = null,
+    onSessionNoticeConsumed: (NotificationMessage) -> Unit = {},
 ) {
-    AuthScaffold {
+    AuthScaffold(incoming = sessionNotice, onConsumed = onSessionNoticeConsumed) {
         RidersBrandMark()
         Spacer(Modifier.height(RidersSpacing.xxxl))
         Text(
@@ -683,12 +694,16 @@ private fun OtpDigitRow(
 }
 
 @Composable
-private fun AuthScaffold(content: @Composable ColumnScope.() -> Unit) {
+private fun AuthScaffold(
+    incoming: NotificationMessage? = null,
+    onConsumed: (NotificationMessage) -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val link by RiderNetwork.link.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(RidersColors.background).imePadding()) {
         NotificationSnackbarHost(
-            incoming = null,
-            onConsumed = {},
+            incoming = incoming,
+            onConsumed = onConsumed,
             suppress = link == NetworkLink.Disconnected,
         ) {
             val horizontal = RidersSpacing.lg

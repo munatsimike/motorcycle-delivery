@@ -11,6 +11,7 @@ import com.riders.rider.feature.auth.data.VerifyOutcome
 import com.riders.rider.feature.auth.domain.AppEntry
 import com.riders.rider.feature.auth.domain.DeviceReplacementNotice
 import com.riders.rider.feature.auth.domain.appEntry
+import com.riders.rider.feature.auth.domain.recoverUncertainSession
 import com.riders.rider.feature.availability.data.AvailabilityRepository
 import com.riders.rider.feature.auth.domain.isVerificationCode
 import com.riders.rider.feature.auth.domain.normalizeRiderAddress
@@ -222,7 +223,7 @@ private const val RESEND_COOLDOWN_MS = 60_000L
 data class SessionUi(
     val entry: AppEntry = AppEntry.SignedOut,
     val notice: String? = null,
-    val sessionUncertain: Boolean = false,
+    val identity: String? = null,
 )
 
 @HiltViewModel
@@ -237,26 +238,31 @@ class SessionViewModel @Inject constructor(
         publish()
         viewModelScope.launch {
             sessions.session.collect {
+                publish()
                 if (sessions.read() == null) {
                     runCatching { availability.applySharing() }
                 }
-                publish()
             }
         }
         viewModelScope.launch {
             sessions.refreshUncertain.collect { publish() }
         }
+        viewModelScope.launch {
+            sessions.identity.collect { publish() }
+        }
     }
 
-    private fun publish() {
-        val signedIn = sessions.read() != null
+    private fun publish() = synchronized(sessions) {
+        recoverUncertainSession(sessions)
+        val snapshot = sessions.snapshot()
+        val signedIn = snapshot.session != null
         if (signedIn) {
             DeviceReplacementNotice.clear()
         }
         state.value = SessionUi(
             entry = appEntry(signedIn),
             notice = if (signedIn) null else DeviceReplacementNotice.peek(),
-            sessionUncertain = signedIn && sessions.refreshUncertain.value,
+            identity = snapshot.identity,
         )
     }
 }

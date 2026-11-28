@@ -43,7 +43,13 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import com.riders.rider.core.refresh.acceptManualPull
+import com.riders.rider.core.refresh.showPullSpinner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -462,19 +468,33 @@ fun RidersPullRefresh(
     content: @Composable () -> Unit,
 ) {
     val state = rememberPullToRefreshState()
+    var fingerDown by remember { mutableStateOf(false) }
     PullToRefreshBox(
         isRefreshing = refreshing,
-        onRefresh = onRefresh,
-        modifier = modifier,
+        onRefresh = {
+            if (acceptManualPull(fingerDown)) onRefresh()
+        },
+        modifier = modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val first = awaitPointerEvent(PointerEventPass.Initial)
+                    if (first.changes.any { it.pressed }) fingerDown = true
+                    val settled = awaitPointerEvent(PointerEventPass.Final)
+                    if (settled.changes.none { it.pressed }) fingerDown = false
+                }
+            }
+        },
         state = state,
         indicator = {
-            PullToRefreshDefaults.Indicator(
-                state = state,
-                isRefreshing = refreshing,
-                modifier = Modifier.align(Alignment.TopCenter),
-                color = RidersColors.primary,
-                containerColor = RidersColors.background,
-            )
+            if (showPullSpinner(refreshing, fingerDown && state.distanceFraction > 0f)) {
+                PullToRefreshDefaults.Indicator(
+                    state = state,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    color = RidersColors.primary,
+                    containerColor = RidersColors.background,
+                )
+            }
         },
     ) {
         content()

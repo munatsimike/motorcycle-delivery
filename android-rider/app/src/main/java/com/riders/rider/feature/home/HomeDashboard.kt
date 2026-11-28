@@ -581,6 +581,10 @@ fun HomeScreen(
                             model.pullRefresh()
                             if (pollOffers) offersModel.pullRefresh()
                         },
+                        onRetry = {
+                            model.refresh()
+                            if (pollOffers) offersModel.refresh()
+                        },
                         permissionAction = permissionAction,
                         onAllowLocation = {
                             if (permissionAction == LocationPermissionAction.Request) {
@@ -765,6 +769,7 @@ fun HomeDashboard(
     settledRequests: Set<String> = emptySet(),
     onDelivery: (String) -> Unit = { _ -> },
     onRefresh: () -> Unit = {},
+    onRetry: () -> Unit = {},
     permissionAction: LocationPermissionAction = LocationPermissionAction.Request,
     onAllowLocation: () -> Unit = {},
     onOpenPermissionSettings: () -> Unit = {},
@@ -870,7 +875,7 @@ fun HomeDashboard(
                             RidersFailureNotice(
                                 message = accountMessage,
                                 title = accountLoadFailureTitle(ui.error),
-                                onRetry = onRefresh,
+                                onRetry = onRetry,
                             )
                         }
                     }
@@ -1003,7 +1008,7 @@ fun HomeDashboard(
                         )
                     ) {
                         HomeConnectionWarning.Snackbar -> RidersNetworkNotice(
-                            onRetry = onRefresh,
+                            onRetry = onRetry,
                             modifier = Modifier.padding(horizontal = horizontal),
                         )
                         HomeConnectionWarning.Message -> if (failureText != null) {

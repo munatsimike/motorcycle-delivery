@@ -12,6 +12,7 @@ import com.riders.rider.feature.wallet.domain.WalletRefresh
 import com.riders.rider.feature.wallet.domain.WalletSummary
 import com.riders.rider.feature.wallet.domain.walletAfterPage
 import com.riders.rider.feature.wallet.domain.walletAfterRefresh
+import com.riders.rider.core.refresh.listedRefresh
 import com.riders.rider.feature.wallet.domain.shouldLoadWalletPage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -47,8 +48,14 @@ class WalletViewModel @Inject constructor(
         request?.cancel()
         request = viewModelScope.launch {
                 val hasSummary = state.value.board.summary != null
-                // Only user-initiated refreshes show the pull-to-refresh indicator.
-                state.update { it.copy(refreshing = fromUser && hasSummary, loading = !hasSummary, paging = false) }
+                val chrome = listedRefresh(fromUser, blank = !hasSummary)
+                state.update {
+                    it.copy(
+                        refreshing = chrome.refreshing,
+                        loading = chrome.loading,
+                        paging = if (chrome.refreshing || chrome.loading) false else it.paging,
+                    )
+                }
                 try {
                     val summary = wallets.summary()
                     val serverWallet = (summary as? ApiResult.Ok)?.value?.activeWallet
@@ -73,7 +80,7 @@ class WalletViewModel @Inject constructor(
                         }
                     }
                 } finally {
-                    if (token == generation) state.update { it.copy(loading = false, refreshing = false) }
+                    if (token == generation) state.update { it.copy(loading = false, refreshing = false, paging = false) }
                 }
         }
     }
@@ -131,10 +138,10 @@ class WalletViewModel @Inject constructor(
                     nextCursor = null,
                     error = null,
                 ),
+                paging = true,
             )
         }
-        // Preserve the loading feedback for an explicit currency change.
-        refresh(fromUser = true)
+        refresh()
     }
 
 }

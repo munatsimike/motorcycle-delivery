@@ -343,12 +343,15 @@ class RiderSessionTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"message":"Unauthorized"}""").addHeader("Content-Type", "application/json"))
         server.start()
         try {
+            DeviceReplacementNotice.clear()
             val store = MemorySessionStore(AuthSession("access-1", "refresh-1", "soon", "later"))
             val result = apiCall { server.riders(store).onboarding() }
             assertEquals("Your session has ended. Sign in again.", (result as ApiResult.Err).error.text())
             assertNull(store.read())
+            assertEquals(DeviceReplacementNotice.EXPIRED_MESSAGE, DeviceReplacementNotice.peek())
             assertEquals(1, server.refreshCount())
         } finally {
+            DeviceReplacementNotice.clear()
             server.shutdown()
         }
     }

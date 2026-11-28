@@ -199,6 +199,13 @@ class RiderDomainTest {
         assertEquals(AppEntry.Home, appEntry(true))
     }
 
+    @Test fun internalServerErrorGivesRetryAdvice() {
+        assertEquals("Internal server error. Please try again later.",
+            mapHttpFailure(500, """{"message":"Internal server error"}""").text())
+        assertEquals("Specific server message", mapHttpFailure(500, """{"message":"Specific server message"}""").text())
+        assertEquals("This offer has expired", mapHttpFailure(409, """{"message":"This offer has expired"}""").text())
+    }
+
     private fun readiness(json: String) = riderReadiness(ApiJson.decodeFromString(OnboardingResponse.serializer(), json).toOnboarding())
 
     private fun assertInvalid(input: String) {

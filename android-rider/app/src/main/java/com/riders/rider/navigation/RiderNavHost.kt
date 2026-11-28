@@ -22,8 +22,6 @@ import com.riders.rider.core.design.RidersDialogBody
 import com.riders.rider.core.design.RidersDialogTextButton
 import com.riders.rider.core.design.RidersDialogTitle
 import com.riders.rider.core.design.rememberRidersMotion
-import com.riders.rider.core.network.ApiError
-import com.riders.rider.core.network.text
 import com.riders.rider.feature.auth.domain.DeviceReplacementNotice
 import com.riders.rider.feature.auth.domain.showsSignedOutDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,8 +43,6 @@ import com.riders.rider.feature.onboarding.presentation.OnboardingScreen
 fun RiderNavHost(
     signedIn: Boolean,
     notice: String? = null,
-    sessionUncertain: Boolean = false,
-    onSignInAgain: () -> Unit = {},
 ) {
     val motion = rememberRidersMotion()
     val sessionMs = motion.millis(RiderTransition.DeliveryForward)
@@ -63,7 +59,7 @@ fun RiderNavHost(
         label = "rider-session",
     ) { signed ->
         key(signed) {
-            RiderGraph(signed, notice, sessionUncertain, onSignInAgain)
+            RiderGraph(signed, notice)
         }
     }
 }
@@ -72,8 +68,6 @@ fun RiderNavHost(
 private fun RiderGraph(
     signedIn: Boolean,
     notice: String?,
-    sessionUncertain: Boolean,
-    onSignInAgain: () -> Unit,
 ) {
     val controller = rememberNavController()
     var showSignedOut by remember(notice) { mutableStateOf(showsSignedOutDialog(notice)) }
@@ -248,9 +242,8 @@ private fun RiderGraph(
     if (signedIn) {
         val pending = rememberOfferInbox()
         val acceptedDelivery by pending.acceptedTaps.collectAsStateWithLifecycle()
-        LaunchedEffect(controller, acceptedDelivery, sessionUncertain) {
+        LaunchedEffect(controller, acceptedDelivery) {
             val deliveryId = acceptedDelivery ?: return@LaunchedEffect
-            if (sessionUncertain) return@LaunchedEffect
             // A cold-start tap can arrive before NavHost has installed its graph.
             if (controller.currentBackStackEntry == null) {
                 controller.currentBackStackEntryFlow.first()
@@ -269,9 +262,8 @@ private fun RiderGraph(
             pending.acknowledgeAcceptedTap(deliveryId)
         }
         val cancelledDelivery by pending.customerCancelledTaps.collectAsStateWithLifecycle()
-        LaunchedEffect(controller, cancelledDelivery, sessionUncertain) {
+        LaunchedEffect(controller, cancelledDelivery) {
             val id = cancelledDelivery ?: return@LaunchedEffect
-            if (sessionUncertain) return@LaunchedEffect
             if (controller.currentBackStackEntry == null) controller.currentBackStackEntryFlow.first()
             if (pending.customerCancelledTaps.value != id) return@LaunchedEffect
             val current = controller.currentBackStackEntry
@@ -280,18 +272,6 @@ private fun RiderGraph(
                 controller.navigate(parcelRoute(Uri.encode(id)))
             }
             pending.acknowledgeCustomerCancelledTap(id)
-        }
-        SessionRecoveryDialog(visible = sessionUncertain, onSignInAgain = onSignInAgain)
-    }
-}
-
-@Composable
-private fun SessionRecoveryDialog(visible: Boolean, onSignInAgain: () -> Unit) {
-    RidersDialog(visible = visible, onDismiss = {}) {
-        RidersDialogTitle("Sign in again")
-        RidersDialogBody(ApiError.SessionUncertain.text())
-        RidersDialogActions {
-            RidersDialogTextButton(label = "Sign in again", onClick = onSignInAgain)
         }
     }
 }

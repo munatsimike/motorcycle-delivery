@@ -105,6 +105,8 @@ class ProfileViewModel @Inject constructor(
 
     fun refresh(force: Boolean = false, fromUser: Boolean = false) {
         if (!shouldLoadProfile(state.value.board.loaded, force, busy)) {
+            val visible = state.value.board.loaded || state.value.board.onboarding != null || state.value.board.fullName.isNotBlank()
+            if (fromUser && busy && visible) state.update { it.copy(refreshing = true) }
             return
         }
         busy = true

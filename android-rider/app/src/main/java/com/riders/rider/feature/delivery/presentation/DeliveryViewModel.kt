@@ -1,9 +1,5 @@
 package com.riders.rider.feature.delivery.presentation
 
-import com.riders.rider.core.design.RidersToastEvent
-import com.riders.rider.core.design.ridersSuccessToast
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riders.rider.core.network.ApiResult
@@ -122,8 +118,6 @@ class DeliveryViewModel @Inject constructor(
 ) : ViewModel() {
     private val state = MutableStateFlow(DeliveryUi())
     val ui: StateFlow<DeliveryUi> = state.asStateFlow()
-    private val toasts = MutableSharedFlow<RidersToastEvent>(extraBufferCapacity = 4)
-    val successToasts = toasts.asSharedFlow()
     private val actions = DeliveryActionGate()
     private var opening = false
     private var eventReload: String? = null
@@ -145,6 +139,10 @@ class DeliveryViewModel @Inject constructor(
 
     private val sessionIdentity = sessions.snapshot().identity
 
+    private fun hasDeliveryContent(ui: DeliveryUi): Boolean {
+        return ui.status.isNotBlank() || ui.pickupAddress.isNotBlank() || ui.parcelDescription.isNotBlank()
+    }
+
     fun load(deliveryId: String, fromUser: Boolean = false, completed: Boolean = false, assignmentId: String = "") {
         if (!sessions.isCurrent(sessionIdentity)) return
         if (completed) {
@@ -152,10 +150,13 @@ class DeliveryViewModel @Inject constructor(
             return
         }
         if (state.value.riderCancelled || opening || state.value.busy != DeliveryBusy.None) {
+            if (fromUser && opening && hasDeliveryContent(state.value)) {
+                state.update { it.copy(refreshing = true) }
+            }
             return
         }
-        if (state.value.status.isBlank() && state.value.pickupAddress.isBlank() && state.value.parcelDescription.isBlank()) {
-            state.value = DeliveryUi(deliveryId = deliveryId, syncing = true, refreshing = fromUser)
+        if (!hasDeliveryContent(state.value)) {
+            state.value = DeliveryUi(deliveryId = deliveryId, syncing = true, refreshing = false)
         } else if (fromUser) {
             state.update { it.copy(refreshing = true) }
         }
@@ -223,6 +224,9 @@ class DeliveryViewModel @Inject constructor(
 
     private fun loadCompleted(deliveryId: String, fromUser: Boolean, assignmentId: String) {
         if (opening || state.value.busy != DeliveryBusy.None) {
+            if (fromUser && opening && hasDeliveryContent(state.value)) {
+                state.update { it.copy(refreshing = true) }
+            }
             return
         }
         val assignment = assignmentId.trim()
@@ -233,7 +237,9 @@ class DeliveryViewModel @Inject constructor(
         }
         opening = true
         if (cached == null) {
-            state.value = DeliveryUi(deliveryId = deliveryId, assignmentId = assignment, syncing = true, refreshing = fromUser, readOnly = true, title = "Delivery")
+            state.value = DeliveryUi(deliveryId = deliveryId, assignmentId = assignment, syncing = true, refreshing = false, readOnly = true, title = "Delivery")
+        } else if (fromUser) {
+            state.value = presentCompleted(cached, null).copy(refreshing = true)
         }
         viewModelScope.launch {
             try {
@@ -303,7 +309,7 @@ class DeliveryViewModel @Inject constructor(
             return
         }
         state.value = if (stored == null) {
-            DeliveryUi(deliveryId = deliveryId, syncing = true, refreshing = fromUser, readOnly = true)
+            DeliveryUi(deliveryId = deliveryId, syncing = true, refreshing = false, readOnly = true)
         } else {
             presentParcel(stored, null).copy(syncing = true, refreshing = fromUser)
         }
@@ -336,7 +342,7 @@ class DeliveryViewModel @Inject constructor(
                             .copy(refreshing = fromUser)
                     }
                 } else {
-                    state.update { DeliveryUi(deliveryId = deliveryId, syncing = true, refreshing = fromUser) }
+                    state.update { DeliveryUi(deliveryId = deliveryId, syncing = true, refreshing = false) }
                 }
                 val sync = syncOpenDelivery(deliveryId, stored, assignments.lookup())
                 if (!sessions.isCurrent(identity)) return
@@ -505,7 +511,6 @@ class DeliveryViewModel @Inject constructor(
                                     error = null,
                                 )
                             }
-                            if (sessions.isCurrent(sessionIdentity)) toasts.tryEmit(ridersSuccessToast(DELIVERY_COMPLETED))
                         } else {
                             val selected = assignments.parcel(current.deliveryId)?.copy(status = confirmed)
                             if (selected == null) {

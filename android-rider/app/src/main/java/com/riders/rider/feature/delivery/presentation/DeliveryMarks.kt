@@ -157,12 +157,38 @@ fun LocationPin(
     width: Dp = locationPinWidth,
     height: Dp = locationPinHeight,
 ) {
-    Icon(
-        painter = painterResource(if (dropoff) R.drawable.ic_solid_dropoff_location else R.drawable.ic_solid_pickup_location),
-        contentDescription = if (dropoff) "Drop-off" else "Pickup",
+    val label = if (dropoff) "2" else "1"
+    val headHeight = width
+    Box(
         modifier = modifier.size(width = width, height = height),
-        tint = Color.Unspecified,
-    )
+    ) {
+        Icon(
+            painter = painterResource(if (dropoff) R.drawable.ic_dropoff_location_base else R.drawable.ic_pickup_location_base),
+            contentDescription = if (dropoff) "Drop-off" else "Pickup",
+            modifier = Modifier.matchParentSize(),
+            tint = Color.Unspecified,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(headHeight)
+                .align(Alignment.TopCenter),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = TextStyle(
+                    fontSize = (width.value * 0.53f).sp,
+                    lineHeight = (width.value * 0.53f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    platformStyle = noFontPadding,
+                ),
+                color = Color.White,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 private val placeText = TextStyle(
@@ -332,6 +358,7 @@ fun DeliveryDetailsSummary(
     senderName: String = "",
     customerSender: Boolean = false,
     dateFirst: Boolean = false,
+    priceCaption: String = "Price",
 ) {
     val shape = RoundedCornerShape(RidersRadius.lg)
     val whenLabel = deliveryWhenLabel(createdAt)
@@ -453,19 +480,19 @@ fun DeliveryDetailsSummary(
         }
         if (parcelSheet && !spacious) {
             Column(Modifier.fillMaxWidth()) {
-                DistancePrice(distanceMeters, price, currency, paymentMethod)
+                DistancePrice(distanceMeters, price, currency, paymentMethod, priceCaption)
             }
         } else {
             if (customerSender || !spacious) {
                 Spacer(Modifier.height(RidersSpacing.md))
             }
-            DistancePrice(distanceMeters, price, currency, paymentMethod)
+            DistancePrice(distanceMeters, price, currency, paymentMethod, priceCaption)
         }
     }
 }
 
 @Composable
-private fun DistancePrice(distanceMeters: Int?, price: String?, currency: String, paymentMethod: String?) {
+private fun DistancePrice(distanceMeters: Int?, price: String?, currency: String, paymentMethod: String?, priceCaption: String) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -483,7 +510,7 @@ private fun DistancePrice(distanceMeters: Int?, price: String?, currency: String
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
         ) {
-            Text("Price", style = RidersType.caption, color = RidersColors.textSecondary)
+            Text(priceCaption, style = RidersType.caption, color = RidersColors.textSecondary)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),

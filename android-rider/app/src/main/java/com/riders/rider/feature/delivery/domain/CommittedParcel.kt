@@ -71,7 +71,13 @@ fun completedDeliveries(parcels: List<CommittedParcel>): List<CommittedParcel> {
 enum class HistoryStatus(val label: String, val query: String) {
     All("All", "all"),
     Delivered("Delivered", "delivered"),
-    Cancelled("Cancelled", "cancelled"),
+    Cancelled("Cancelled", "cancelled");
+
+    fun matches(status: String): Boolean = when (this) {
+        All -> status == "DELIVERED" || status == "CANCELLED"
+        Delivered -> status == "DELIVERED"
+        Cancelled -> status == "CANCELLED"
+    }
 }
 
 const val HISTORY_CACHE_LIMIT = 5

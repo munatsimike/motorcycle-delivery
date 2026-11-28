@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -34,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
@@ -62,6 +59,7 @@ import com.riders.rider.core.design.RidersEmptyState
 import com.riders.rider.core.design.RidersFailureNotice
 import com.riders.rider.core.design.RidersTransientNotice
 import com.riders.rider.core.design.RidersLoadingState
+import com.riders.rider.core.design.RidersMintBackdrop
 import com.riders.rider.core.design.RidersPullRefresh
 import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersSpacing
@@ -123,7 +121,7 @@ fun WalletScreen(
     val historyMinHeight = (maxHeight - 280.dp).coerceAtLeast(360.dp)
     if (board.summary == null) {
         Box(Modifier.fillMaxSize()) {
-            WalletBackdrop(Modifier.fillMaxSize())
+            RidersMintBackdrop(Modifier.fillMaxSize())
             Column(
                 Modifier
                     .fillMaxSize()
@@ -140,7 +138,7 @@ fun WalletScreen(
                         board.error != null -> RidersFailureNotice(
                             message = board.error.orEmpty(),
                             title = "Wallet unavailable",
-                            onRetry = { model.refresh(fromUser = true) },
+                            onRetry = { model.refresh() },
                         )
                     }
                 }
@@ -153,7 +151,7 @@ fun WalletScreen(
     ) {
         val summary = board.summary
         Box(Modifier.fillMaxWidth().clipToBounds()) {
-            WalletBackdrop(Modifier.matchParentSize())
+            RidersMintBackdrop(Modifier.matchParentSize())
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -245,39 +243,6 @@ private fun WalletTitle(onBack: () -> Unit) {
             .clickable(role = Role.Button, onClick = onBack),
         tint = RidersColors.text,
     )
-}
-
-@Composable
-private fun WalletBackdrop(modifier: Modifier = Modifier) {
-    Box(modifier.clipToBounds()) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to RidersColors.mintStart.copy(alpha = 0.72f),
-                        0.62f to RidersColors.mintMid.copy(alpha = 0.35f),
-                        1f to RidersColors.mintEnd.copy(alpha = 0.55f),
-                    ),
-                ),
-        )
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 50.dp, y = (-90).dp)
-                .size(220.dp)
-                .clip(CircleShape)
-                .background(RidersColors.sheet.copy(alpha = 0.45f)),
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = (-120).dp, y = 280.dp)
-                .size(720.dp)
-                .clip(CircleShape)
-                .background(RidersColors.sheet.copy(alpha = 0.55f)),
-        )
-    }
 }
 
 @Composable

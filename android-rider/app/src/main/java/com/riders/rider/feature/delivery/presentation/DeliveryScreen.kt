@@ -87,7 +87,6 @@ import com.riders.rider.core.design.RidersColors
 import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersEmptyState
 import com.riders.rider.core.design.RidersFailureNotice
-import com.riders.rider.core.design.LocalRidersToast
 import com.riders.rider.core.design.RidersTransientNotice
 import com.riders.rider.core.design.RidersLoadingState
 import com.riders.rider.core.design.RidersMintBackdrop
@@ -131,10 +130,6 @@ fun DeliveryScreen(
     guidanceModel: TurnByTurnModel = hiltViewModel(),
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
-    val showToast = LocalRidersToast.current
-    androidx.compose.runtime.LaunchedEffect(model, completed) {
-        if (!completed) model.successToasts.collect { event -> showToast(event) }
-    }
     val riderArrived by mapModel.arrived.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var detailsOpen by remember(ui.deliveryId) { mutableStateOf(false) }
@@ -465,7 +460,7 @@ fun DeliveryScreen(
             ui.pickupAddress.isBlank() && ui.parcelDescription.isBlank() && ui.error != null -> RidersFailureNotice(
                 message = ui.error.orEmpty(),
                 title = "Delivery unavailable",
-                onRetry = { model.load(deliveryId, fromUser = true, completed = completed, assignmentId = assignmentId) },
+                onRetry = { model.load(deliveryId, completed = completed, assignmentId = assignmentId) },
                 modifier = Modifier.padding(RidersSpacing.lg),
             )
             else -> {
@@ -638,7 +633,7 @@ private fun CollectionMapPage(
                 ui.pickupAddress.isBlank() && ui.parcelDescription.isBlank() && ui.error != null -> RidersFailureNotice(
                     message = ui.error,
                     title = "Delivery unavailable",
-                    onRetry = { model.load(ui.deliveryId, fromUser = true) },
+                    onRetry = { model.load(ui.deliveryId) },
                 )
                 else -> {
                     Column(Modifier.fillMaxWidth()) {
@@ -816,7 +811,7 @@ private fun DeliveryActionBlock(
             }
                 }
         if (ui.error != null && deliveryErrorNeedsInline(ui)) {
-            RidersFailureNotice(message = ui.error, onRetry = { model.load(ui.deliveryId, fromUser = true, completed = completed) })
+            RidersFailureNotice(message = ui.error, onRetry = { model.load(ui.deliveryId, completed = completed) })
         }
         ui.completionMessage?.takeUnless { ui.status == "DELIVERED" }?.let { message ->
             Text(
@@ -1410,7 +1405,7 @@ private fun CollectedPage(
                     ui.pickupAddress.isBlank() && ui.parcelDescription.isBlank() && ui.error != null -> RidersFailureNotice(
                         message = ui.error.orEmpty(),
                         title = "Delivery unavailable",
-                        onRetry = { model.load(deliveryId, fromUser = true, completed = completed) },
+                        onRetry = { model.load(deliveryId, completed = completed) },
                         modifier = Modifier.padding(RidersSpacing.lg),
                     )
                     else -> {
@@ -1460,7 +1455,7 @@ private fun CollectedPage(
                                 )
                             }
                             if (!ui.error.isNullOrBlank() && deliveryErrorNeedsInline(ui)) {
-                                RidersFailureNotice(message = ui.error, onRetry = { model.load(deliveryId, fromUser = true, completed = completed) })
+                                RidersFailureNotice(message = ui.error, onRetry = { model.load(deliveryId, completed = completed) })
                             }
                             if (canFinish) {
                                 RidersPrimaryButton(

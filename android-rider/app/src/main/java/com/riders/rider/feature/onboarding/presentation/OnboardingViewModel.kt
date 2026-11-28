@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class OnboardingUi(
@@ -64,36 +65,51 @@ class OnboardingViewModel @Inject constructor(
     val ui: StateFlow<OnboardingUi> = state.asStateFlow()
     private val toasts = MutableSharedFlow<RidersToastEvent>(extraBufferCapacity = 4)
     val successToasts: SharedFlow<RidersToastEvent> = toasts.asSharedFlow()
+    private var refreshJob: Job? = null
+    private var refreshToken = 0
 
     fun refresh(fromUser: Boolean = false) {
-        viewModelScope.launch {
-            val previous = state.value
-            val chrome = com.riders.rider.core.refresh.listedRefresh(fromUser, previous.onboarding == null)
-            state.value = previous.copy(
-                loading = chrome.loading,
-                refreshing = chrome.refreshing,
-                syncing = true,
-                error = null,
-            )
-            val profile = verification.profile()
-            val onboard = verification.onboarding()
-            val licence = verification.licence()
-            val motorcycles = verification.motorcycles()
-            val loadedOnboarding = (onboard as? ApiResult.Ok)?.value ?: previous.onboarding
-            val failure = firstFailure(profile, onboard, licence, motorcycles)
-            state.value = previous.copy(
-                loading = false,
-                refreshing = false,
-                syncing = false,
-                fullName = (profile as? ApiResult.Ok)?.value?.fullName ?: previous.fullName,
-                phone = (profile as? ApiResult.Ok)?.value?.phone ?: previous.phone,
-                onboarding = loadedOnboarding,
-                licence = (licence as? ApiResult.Ok)?.value ?: previous.licence,
-                motorcycles = (motorcycles as? ApiResult.Ok)?.value ?: previous.motorcycles,
-                draft = retainDraft(previous.draft),
-                preview = previous.preview,
-                error = failure?.text(),
-            )
+        if (refreshJob?.isActive == true && fromUser) {
+            if (state.value.onboarding != null) state.value = state.value.copy(refreshing = true)
+            return
+        }
+        refreshJob?.cancel()
+        val token = ++refreshToken
+        val previous = state.value
+        val chrome = com.riders.rider.core.refresh.listedRefresh(fromUser, previous.onboarding == null)
+        state.value = previous.copy(
+            loading = chrome.loading,
+            refreshing = chrome.refreshing,
+            syncing = true,
+            error = null,
+        )
+        refreshJob = viewModelScope.launch {
+            try {
+                val profile = verification.profile()
+                val onboard = verification.onboarding()
+                val licence = verification.licence()
+                val motorcycles = verification.motorcycles()
+                if (token != refreshToken) return@launch
+                val loadedOnboarding = (onboard as? ApiResult.Ok)?.value ?: previous.onboarding
+                val failure = firstFailure(profile, onboard, licence, motorcycles)
+                state.value = previous.copy(
+                    loading = false,
+                    refreshing = false,
+                    syncing = false,
+                    fullName = (profile as? ApiResult.Ok)?.value?.fullName ?: previous.fullName,
+                    phone = (profile as? ApiResult.Ok)?.value?.phone ?: previous.phone,
+                    onboarding = loadedOnboarding,
+                    licence = (licence as? ApiResult.Ok)?.value ?: previous.licence,
+                    motorcycles = (motorcycles as? ApiResult.Ok)?.value ?: previous.motorcycles,
+                    draft = retainDraft(previous.draft),
+                    preview = previous.preview,
+                    error = failure?.text(),
+                )
+            } finally {
+                if (token == refreshToken) {
+                    state.value = state.value.copy(loading = false, refreshing = false, syncing = false)
+                }
+            }
         }
     }
 

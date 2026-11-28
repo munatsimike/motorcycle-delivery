@@ -1,10 +1,12 @@
 package com.riders.rider
 
+import com.riders.rider.core.refresh.acceptManualPull
 import com.riders.rider.core.refresh.clearListedRefresh
 import com.riders.rider.core.refresh.goOnlineEnabled
 import com.riders.rider.core.refresh.homePageLoading
 import com.riders.rider.core.refresh.homePullIndicator
 import com.riders.rider.core.refresh.listedRefresh
+import com.riders.rider.core.refresh.showPullSpinner
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,5 +85,33 @@ class RiderRefreshChromeTest {
     @Test
     fun availabilityActionStillDisablesGoOnline() {
         assertFalse(goOnlineEnabled(pageLoading = false, changingAvailability = true))
+    }
+
+    @Test
+    fun reopeningWalletWithDataDoesNotShowThePullSpinner() {
+        val reopen = listedRefresh(fromUser = false, blank = false)
+        assertFalse(reopen.refreshing)
+        assertFalse(reopen.loading)
+        val firstOpen = listedRefresh(fromUser = false, blank = true)
+        assertTrue(firstOpen.loading)
+        assertFalse(firstOpen.refreshing)
+    }
+
+    @Test
+    fun currencyChangeAndFailureRetryStayOffThePullSpinner() {
+        val currency = listedRefresh(fromUser = false, blank = false)
+        val retry = listedRefresh(fromUser = false, blank = true)
+        assertFalse(currency.refreshing)
+        assertFalse(retry.refreshing)
+        assertTrue(retry.loading)
+    }
+
+    @Test
+    fun pullSpinnerRequiresAFingerOrAnAcceptedRefresh() {
+        assertFalse(showPullSpinner(refreshing = false, dragging = false))
+        assertTrue(showPullSpinner(refreshing = true, dragging = false))
+        assertTrue(showPullSpinner(refreshing = false, dragging = true))
+        assertFalse(acceptManualPull(fingerDown = false))
+        assertTrue(acceptManualPull(fingerDown = true))
     }
 }

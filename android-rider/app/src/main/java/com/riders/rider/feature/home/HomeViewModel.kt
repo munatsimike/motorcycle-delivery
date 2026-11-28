@@ -179,6 +179,9 @@ class HomeViewModel @Inject constructor(
 
     private fun startRefresh(fromUser: Boolean) {
         if (dashboardBusy.value) {
+            if (fromUser && homePullIndicator(true, state.value.readiness != null, state.value.error != null)) {
+                state.value = state.value.copy(refreshing = true)
+            }
             return
         }
         dashboardBusy.value = true

@@ -23,6 +23,7 @@ data class NotificationMessage(
     val text: String,
     val passive: Boolean = false,
     val temporary: Boolean = false,
+    val severity: SnackbarSeverity = SnackbarSeverity.Information,
 )
 val LocalNotificationSnackbar = staticCompositionLocalOf<(NotificationMessage) -> Unit> { {} }
 private class NoticeClearance { var bottom by mutableStateOf(0.dp) }
@@ -87,7 +88,8 @@ fun NotificationSnackbarHost(
             ) {
                 Snackbar(
                     shape = RoundedCornerShape(RidersRadius.md),
-                    containerColor = Color(0xFF2C3330), contentColor = Color.White,
+                    containerColor = Color((lastMessage?.severity ?: SnackbarSeverity.Information).backgroundArgb),
+                    contentColor = Color.White,
                     dismissAction = {
                         IconButton(onClick = { active = null }) {
                             Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss notification", tint = Color.White)

@@ -98,7 +98,11 @@ class RefreshAuthenticator(
                             }
                             attempt.session
                         }
-                        RefreshAttempt.Rejected -> { store.clearIfCurrent(id); null }
+                        RefreshAttempt.Rejected -> {
+                            DeviceReplacementNotice.rememberExpired()
+                            store.clearIfCurrent(id)
+                            null
+                        }
                         RefreshAttempt.Replaced -> {
                             DeviceReplacementNotice.remember()
                             store.clearIfCurrent(id)

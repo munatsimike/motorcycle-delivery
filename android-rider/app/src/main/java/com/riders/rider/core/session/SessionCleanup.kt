@@ -28,6 +28,7 @@ class SessionCleanup @Inject constructor(
     private val acceptKeys: com.riders.rider.feature.offers.data.DataStoreAcceptKeyStore,
     private val freshness: com.riders.rider.feature.availability.domain.LocationFreshness,
     private val locations: com.riders.rider.feature.availability.RiderLocationHub,
+    private val mapLegs: com.riders.rider.feature.delivery.data.LiveMapLegStore,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) {
     private val lock = Mutex()
@@ -48,6 +49,7 @@ class SessionCleanup @Inject constructor(
             push.resetRegistration(clearNotifications = true)
             freshness.invalidate()
             locations.clear()
+            mapLegs.clear()
             context.stopService(android.content.Intent(context, com.riders.rider.feature.availability.RiderLocationService::class.java))
         }
         withContext(Dispatchers.IO) {

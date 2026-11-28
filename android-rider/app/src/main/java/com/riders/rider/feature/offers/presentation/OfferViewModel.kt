@@ -31,6 +31,7 @@ import com.riders.rider.feature.bids.domain.formatBidDollars
 import com.riders.rider.feature.bids.domain.keepsBidAttempt
 import com.riders.rider.feature.bids.domain.marketplaceBidButtonsVisible
 import com.riders.rider.feature.offers.data.OfferRepository
+import com.riders.rider.core.refresh.listedRefresh
 import com.riders.rider.feature.offers.domain.OfferActionProgress
 import com.riders.rider.feature.offers.domain.OfferSubmitTarget
 import com.riders.rider.feature.offers.domain.bidSubmissionAfterResult
@@ -270,8 +271,15 @@ class OfferViewModel @Inject constructor(
     }
 
     fun pullRefresh() {
+        val current = state.value
+        val blank = !current.requestsConfirmed && current.offers.isEmpty() && current.error == null
+        val chrome = listedRefresh(fromUser = true, blank = blank)
+        if (refreshInFlight) {
+            if (chrome.refreshing) state.update { it.copy(refreshing = true) }
+            return
+        }
         viewModelScope.launch {
-            state.update { it.copy(refreshing = true) }
+            state.update { it.copy(refreshing = chrome.refreshing, loading = chrome.loading || it.loading) }
             try {
                 refreshOffers(forceBids = true)
             } finally {
@@ -550,9 +558,12 @@ class OfferViewModel @Inject constructor(
         }
     }
 
+    private var refreshInFlight = false
+
     private suspend fun refreshOffers(reuseRecent: Boolean = false, forceBids: Boolean = false) {
         try {
             refreshLock.withLock {
+                refreshInFlight = true
                 coroutineScope {
                     val due = bidStatusDue(forceBids)
                     val own = if (due) async { refreshBidStatus(force = true) } else null
@@ -570,7 +581,8 @@ class OfferViewModel @Inject constructor(
                 }
             }
         } finally {
-            state.update { if (it.loading) it.copy(loading = false) else it }
+            refreshInFlight = false
+            state.update { current -> current.copy(loading = false, refreshing = false) }
         }
     }
 

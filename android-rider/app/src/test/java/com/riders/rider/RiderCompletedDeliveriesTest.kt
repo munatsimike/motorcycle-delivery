@@ -145,6 +145,19 @@ class RiderCompletedDeliveriesTest {
     }
 
     @Test
+    fun historyStatusFiltersCachedAssignmentsWithoutParcelCategories() {
+        val records = listOf(
+            parcel("delivered", "DELIVERED", null).copy(parcelDescription = "Food"),
+            parcel("cancelled", "CANCELLED", null).copy(parcelDescription = "Documents"),
+            parcel("active", "RIDER_ASSIGNED", null),
+        )
+        fun matching(status: HistoryStatus) = records.filter { status.matches(it.status) }.map { it.deliveryId }
+        assertEquals(listOf("delivered", "cancelled"), matching(HistoryStatus.All))
+        assertEquals(listOf("delivered"), matching(HistoryStatus.Delivered))
+        assertEquals(listOf("cancelled"), matching(HistoryStatus.Cancelled))
+    }
+
+    @Test
     fun cancelledHistoryKeepsBothAddressesAndSkipsDeliveredConfirmation() {
         assertTrue(showsDeliveredConfirmation("DELIVERED"))
         assertFalse(showsDeliveredConfirmation("CANCELLED"))

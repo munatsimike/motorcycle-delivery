@@ -31,6 +31,7 @@ fun RidersTransientNotice(
                 text = text,
                 passive = passive,
                 temporary = true,
+                severity = transientSnackbarSeverity(text, transportFailure),
             ))
         }
     }

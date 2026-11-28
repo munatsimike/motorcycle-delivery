@@ -74,17 +74,17 @@ class MainActivity : FragmentActivity() {
                         if (sessions.isCurrent(identity)) offerPush.onHome()
                     }
                 }
-                if (prepared == identity) key(identity) {
+                if (prepared == identity && ui.identity == identity) key(identity) {
                     // Navigation graph is recreated for a new login, even if a null state was conflated.
                     val profile: ProfileViewModel = hiltViewModel(key = "session-profile:$identity")
                     DisposableEffect(identity) { onDispose { if (!sessions.isCurrent(identity)) profile.clearPrivateState() } }
                     if (sessions.isCurrent(identity) && ui.entry == AppEntry.Home) {
                         val message by notice.collectAsStateWithLifecycle()
                         com.riders.rider.core.design.NotificationSnackbarHost(
-                            incoming = message.takeIf { noticeOwner == identity && !ui.sessionUncertain },
+                            incoming = message.takeIf { noticeOwner == identity },
                             onConsumed = { notice.compareAndSet(it, null) },
                         ) {
-                            RiderNavHost(signedIn = true, sessionUncertain = ui.sessionUncertain, onSignInAgain = profile::logout)
+                            RiderNavHost(signedIn = true)
                         }
                     } else if (!sessions.isCurrent(identity)) {
                         RiderNavHost(signedIn = false, notice = ui.notice)

@@ -39,7 +39,11 @@ fun ApiError.text(): String = when (this) {
     is ApiError.Conflict -> message
     is ApiError.TooManyRequests -> message
     ApiError.Unavailable -> "WhatsApp verification is unavailable."
-    is ApiError.Unexpected -> message
+    is ApiError.Unexpected -> if (message.trim().trimEnd('.').equals("Internal server error", ignoreCase = true)) {
+        "Internal server error. Please try again later."
+    } else {
+        message
+    }
 }
 
 fun mapHttpFailure(code: Int, body: String?, establishedSession: Boolean = true): ApiError {

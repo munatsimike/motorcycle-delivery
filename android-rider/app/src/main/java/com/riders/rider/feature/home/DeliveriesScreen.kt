@@ -46,9 +46,10 @@ import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersType
 import com.riders.rider.feature.delivery.domain.DeliveryListSort
+import com.riders.rider.feature.delivery.domain.HistoryStatus
 import com.riders.rider.feature.delivery.presentation.AssignmentListPane
 import com.riders.rider.feature.delivery.presentation.CompletedDeliveriesPane
-import com.riders.rider.feature.delivery.presentation.filteredContentTitle
+import com.riders.rider.feature.delivery.presentation.CompletedDeliveriesViewModel
 import com.riders.rider.feature.bids.presentation.BidBoardScreen
 import com.riders.rider.core.network.OfferResponse
 import com.riders.rider.feature.offers.presentation.OffersScreen
@@ -114,6 +115,8 @@ fun DeliveriesScreen(
         val tabs = deliveryBoardTabs()
         val selected = if (tab in tabs) tab else defaultDeliveryBoardTab()
         val contentKind = content.kind()
+        val historyModel = if (selected == DeliveryBoardTab.Completed) hiltViewModel<CompletedDeliveriesViewModel>() else null
+        val historyStatus = if (historyModel != null) historyModel.ui.collectAsStateWithLifecycle().value.historyStatus else HistoryStatus.All
         Column(
             Modifier.padding(horizontal = RidersSpacing.lg, vertical = RidersSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
@@ -126,7 +129,7 @@ fun DeliveriesScreen(
                 )
             }
             DeliveryToolbar(
-                content = content,
+                filterLabel = if (historyModel != null) historyStatus.label else content.label,
                 sort = sort,
                 onFilter = {
                     sortOpen = false
@@ -138,15 +141,27 @@ fun DeliveriesScreen(
                 },
             )
         }
-        DeliveryFilterSheet(
-            visible = filterOpen,
-            selected = content,
-            onSelect = {
-                content = if (it == content || it == DeliveryContent.All) DeliveryContent.All else it
-                filterOpen = false
-            },
-            onDismiss = { filterOpen = false },
-        )
+        if (historyModel != null) {
+            HistoryFilterSheet(
+                visible = filterOpen,
+                selected = historyStatus,
+                onSelect = {
+                    historyModel.selectHistory(it)
+                    filterOpen = false
+                },
+                onDismiss = { filterOpen = false },
+            )
+        } else {
+            DeliveryFilterSheet(
+                visible = filterOpen,
+                selected = content,
+                onSelect = {
+                    content = if (it == content || it == DeliveryContent.All) DeliveryContent.All else it
+                    filterOpen = false
+                },
+                onDismiss = { filterOpen = false },
+            )
+        }
         DeliverySortSheet(
             visible = sortOpen,
             selected = sort,
@@ -166,9 +181,9 @@ fun DeliveriesScreen(
             )
             DeliveryBoardTab.Completed -> CompletedDeliveriesPane(
                 onOpen = onOpenCompleted,
-                contentKind = contentKind,
                 sort = sort,
                 modifier = Modifier.weight(1f),
+                model = checkNotNull(historyModel),
             )
             DeliveryBoardTab.New,
             DeliveryBoardTab.Active -> AssignmentListPane(
@@ -186,7 +201,7 @@ fun DeliveriesScreen(
 
 @Composable
 private fun DeliveryToolbar(
-    content: DeliveryContent,
+    filterLabel: String,
     sort: DeliveryListSort,
     onFilter: () -> Unit,
     onSort: () -> Unit,
@@ -199,9 +214,9 @@ private fun DeliveryToolbar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ToolbarMenu(
-            label = content.label,
+            label = filterLabel,
             leading = R.drawable.ic_filter,
-            contentDescription = "Filter deliveries, ${content.label}",
+            contentDescription = "Filter deliveries, $filterLabel",
             onClick = onFilter,
         )
         ToolbarMenu(
@@ -260,6 +275,29 @@ private fun DeliveryFilterSheet(
                 icon = item.icon,
                 selected = isSelected,
                 onClick = { onSelect(item) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryFilterSheet(
+    visible: Boolean,
+    selected: HistoryStatus,
+    onSelect: (HistoryStatus) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ChoiceSheet(visible = visible, title = "Filter", onDismiss = onDismiss) {
+        HistoryStatus.entries.forEach { status ->
+            SheetOption(
+                label = status.label,
+                icon = when (status) {
+                    HistoryStatus.All -> R.drawable.ic_view_grid_outline
+                    HistoryStatus.Delivered -> R.drawable.ic_check
+                    HistoryStatus.Cancelled -> R.drawable.ic_close
+                },
+                selected = status == selected,
+                onClick = { onSelect(status) },
             )
         }
     }
@@ -375,7 +413,7 @@ fun AvailableRequestsPage(
             verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
         ) {
             DeliveryToolbar(
-                content = content,
+                filterLabel = content.label,
                 sort = sort,
                 onFilter = {
                     sortOpen = false

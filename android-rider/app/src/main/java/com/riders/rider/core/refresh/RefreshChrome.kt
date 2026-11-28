@@ -22,6 +22,12 @@ fun listedRefresh(fromUser: Boolean, blank: Boolean): ListedRefresh {
     )
 }
 
+/** The spinner is visible for an accepted pull, or while the finger is dragging. */
+fun showPullSpinner(refreshing: Boolean, dragging: Boolean): Boolean = refreshing || dragging
+
+/** A refresh callback counts as a pull only while the finger is down. */
+fun acceptManualPull(fingerDown: Boolean): Boolean = fingerDown
+
 fun clearListedRefresh(owner: Int, current: Int, loading: Boolean, refreshing: Boolean): ListedRefresh {
     return if (owner == current) {
         ListedRefresh(loading = false, refreshing = false)

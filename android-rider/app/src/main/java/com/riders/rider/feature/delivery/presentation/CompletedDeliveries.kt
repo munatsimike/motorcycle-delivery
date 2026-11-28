@@ -1,16 +1,10 @@
 package com.riders.rider.feature.delivery.presentation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,10 +31,7 @@ import com.riders.rider.core.design.RidersFailureNotice
 import com.riders.rider.core.design.RidersTransientNotice
 import com.riders.rider.core.design.RidersLoadingState
 import com.riders.rider.core.design.RidersPullRefresh
-import com.riders.rider.core.design.RidersColors
-import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersSpacing
-import com.riders.rider.core.design.RidersType
 import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.text
 import com.riders.rider.feature.delivery.data.AssignmentRepository
@@ -169,7 +160,6 @@ class CompletedDeliveriesViewModel @Inject constructor(
 @Composable
 fun CompletedDeliveriesPane(
     onOpen: (String) -> Unit,
-    contentKind: String?,
     sort: DeliveryListSort = DeliveryListSort.Newest,
     modifier: Modifier = Modifier,
     model: CompletedDeliveriesViewModel = hiltViewModel(),
@@ -186,16 +176,19 @@ fun CompletedDeliveriesPane(
     }
     if (offline || (ui.error != null && saved != null)) {
         if (!offline) RidersTransientNotice(ui.error, passive = true)
-        OfflineDeliveryList(saved, contentKind, sort, completed = true, modifier = modifier, reportOffline = offline)
+        val filtered = saved?.let { snapshot ->
+            snapshot.copy(parcels = snapshot.parcels.filter { ui.historyStatus.matches(it.status) })
+        }
+        OfflineDeliveryList(filtered, null, sort, completed = true, modifier = modifier, reportOffline = offline)
         return
     }
     val revision by model.completedChanges.collectAsStateWithLifecycle()
     LaunchedEffect(revision) {
         model.ensureLoaded()
     }
-    val visible = remember(ui.deliveries, contentKind, sort) {
+    val visible = remember(ui.deliveries, sort) {
         sortDeliveries(
-            ui.deliveries.filter { deliveryContentMatches(it.parcelDescription, contentKind) },
+            ui.deliveries,
             sort,
             { historySortTime(it) },
             { it.distanceMeters },
@@ -210,8 +203,8 @@ fun CompletedDeliveriesPane(
         val layout = listState.layoutInfo
         layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 4
     } }
-    LaunchedEffect(nearEnd, ui.nextCursor, ui.paging, ui.syncing, ui.loading, ui.pageError, ui.error, sort, contentKind) {
-        if (nearEnd && sort == DeliveryListSort.Newest && contentKind == null && !ui.paging && !ui.syncing && !ui.loading && ui.pageError == null && ui.error == null) model.loadMore()
+    LaunchedEffect(nearEnd, ui.nextCursor, ui.paging, ui.syncing, ui.loading, ui.pageError, ui.error, sort) {
+        if (nearEnd && sort == DeliveryListSort.Newest && !ui.paging && !ui.syncing && !ui.loading && ui.pageError == null && ui.error == null) model.loadMore()
     }
     val centered = (ui.loading && ui.deliveries.isEmpty()) || (ui.deliveries.isEmpty() && ui.error != null) || (visible.isEmpty() && ui.nextCursor == null)
     val emptyTitle = when (ui.historyStatus) {
@@ -219,9 +212,7 @@ fun CompletedDeliveriesPane(
         HistoryStatus.Cancelled -> "No cancelled deliveries yet"
         HistoryStatus.All -> "No history yet"
     }
-    Column(modifier) {
-    HistoryStatusFilters(ui.historyStatus, model::selectHistory)
-    RidersPullRefresh(refreshing = ui.refreshing, onRefresh = { model.refresh(fromUser = true) }, modifier = Modifier.weight(1f)) {
+    RidersPullRefresh(refreshing = ui.refreshing, onRefresh = { model.refresh(fromUser = true) }, modifier = modifier) {
         if (centered) {
             RidersCenteredContent(
                 Modifier
@@ -237,7 +228,7 @@ fun CompletedDeliveriesPane(
                         onRetry = { model.refresh() },
                     )
                     else -> RidersEmptyState(
-                        title = filteredContentTitle(contentKind, emptyTitle),
+                        title = emptyTitle,
                         body = "Delivered and cancelled deliveries appear here.",
                         image = R.drawable.parcel_box,
                         modifier = Modifier.fillMaxWidth(),
@@ -255,8 +246,8 @@ fun CompletedDeliveriesPane(
                 ),
                 verticalArrangement = Arrangement.spacedBy(RidersSpacing.lg),
             ) {
-                if (ui.nextCursor != null && (sort != DeliveryListSort.Newest || contentKind != null)) {
-                    item(key = "partial") { Text("Showing matches from loaded deliveries. Load more to search or sort older history.") }
+                if (ui.nextCursor != null && (sort != DeliveryListSort.Newest)) {
+                    item(key = "partial") { Text("Showing loaded deliveries. Load more to sort older history.") }
                 }
                 items(visible, key = { "assignment:${it.assignmentId}" }, contentType = { "delivery" }) { parcel ->
                     CompletedDeliveryCard(parcel, onOpen)
@@ -266,33 +257,6 @@ fun CompletedDeliveriesPane(
                     TextButton(onClick = model::loadMore, enabled = !ui.syncing && !ui.loading) { Text("Load more") }
                 }
             }
-        }
-    }
-    }
-}
-
-@Composable
-private fun HistoryStatusFilters(selected: HistoryStatus, onSelect: (HistoryStatus) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = RidersSpacing.lg)
-            .padding(bottom = RidersSpacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(RidersSpacing.sm),
-    ) {
-        HistoryStatus.entries.forEach { status ->
-            val active = status == selected
-            val shape = RoundedCornerShape(RidersRadius.pill)
-            Text(
-                status.label,
-                style = RidersType.caption,
-                color = if (active) RidersColors.primaryDark else RidersColors.textSecondary,
-                modifier = Modifier
-                    .clip(shape)
-                    .background(if (active) RidersColors.primaryLight else RidersColors.sheet, shape)
-                    .clickable { onSelect(status) }
-                    .padding(horizontal = RidersSpacing.md, vertical = RidersSpacing.sm),
-            )
         }
     }
 }
