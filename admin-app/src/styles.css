@@ -368,8 +368,23 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   }
   .overview-metrics a.kpi-active:hover { border-color: #9dc8b0; border-left-color: var(--green); }
   .overview-metrics a.kpi-customers:hover { border-color: #c6b5ec; border-left-color: #7152b5; }
-  .overview-reviews a:hover { background: var(--surface); border-color: #9dc8b0; }
-  .overview-reviews a.review-attention:hover { background: var(--warn-bg); border-color: #d7ad64; }
+  /* Keep the base colour in place; sweep a subtle shade behind the content. */
+  .overview-reviews a { position: relative; isolation: isolate; overflow: hidden; }
+  .overview-reviews a::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: rgba(23, 33, 29, .065);
+    border-radius: inherit;
+    transform: scaleX(0);
+    transform-origin: left center;
+  }
+  .overview-reviews a.review-attention::before { background: rgba(181, 107, 17, .09); }
+  .overview-reviews a:hover { border-color: #9dc8b0; }
+  .overview-reviews a.review-attention:hover { border-color: #d7ad64; }
+  .overview-reviews a:hover::before { transform: scaleX(1); }
   .overview-status-link:hover { background: var(--surface); }
   .overview-text-link:hover { text-decoration: underline; }
   .donut-segment:hover circle { stroke-width: 36; }
@@ -393,6 +408,7 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   .overview-reviews a {
     transition: background-color 160ms ease, border-color 160ms ease;
   }
+  .overview-reviews a::before { transition: transform 260ms ease-in-out; }
   .overview-reviews a > .overview-icon:last-child {
     transition: transform 160ms ease;
   }
