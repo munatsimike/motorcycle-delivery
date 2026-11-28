@@ -1,7 +1,6 @@
 package com.riders.rider.feature.offers.presentation
 
 import android.os.SystemClock
-import com.riders.rider.core.design.NetworkLink
 import com.riders.rider.core.design.RiderNetwork
 import com.riders.rider.core.design.RidersToastEvent
 import com.riders.rider.core.design.ridersSuccessToast
@@ -307,7 +306,7 @@ class OfferViewModel @Inject constructor(
     }
 
     fun decline(request: OfferResponse) {
-        if (!sessions.isCurrent(sessionIdentity) || RiderNetwork.link.value == NetworkLink.Disconnected) return
+        if (!sessions.isCurrent(sessionIdentity) || !RiderNetwork.requestActionsReachable()) return
         val deliveryId = request.deliveryId
         val current = state.value
         // Settle the exact search attempt that the rider saw.
@@ -351,7 +350,7 @@ class OfferViewModel @Inject constructor(
         request: OfferResponse? = null,
         target: OfferSubmitTarget = OfferSubmitTarget.Accept,
     ) {
-        if (!sessions.isCurrent(sessionIdentity) || RiderNetwork.link.value == NetworkLink.Disconnected) return
+        if (!sessions.isCurrent(sessionIdentity) || !RiderNetwork.requestActionsReachable()) return
         val cents = bidAmountCents(amountText)
         val now = nowMillis()
         if (cents == null) {
@@ -446,7 +445,7 @@ class OfferViewModel @Inject constructor(
 
     fun accept(offer: OfferResponse) {
         val identity = sessionIdentity
-        if (!sessions.isCurrent(identity) || RiderNetwork.link.value == NetworkLink.Disconnected) return
+        if (!sessions.isCurrent(identity) || !RiderNetwork.requestActionsReachable()) return
         val current = state.value
         val now = nowMillis()
         if (!requestActionAllowed(offer.deliveryId, current.settledIds, current.accepting, current.submittingBid, current.declining, offer.searchExpiresAt)) {

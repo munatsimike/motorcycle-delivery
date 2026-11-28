@@ -40,8 +40,9 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.riders.rider.core.design.NetworkLink
+import android.os.SystemClock
 import com.riders.rider.core.design.RiderNetwork
+import com.riders.rider.core.design.requestConnectivityAllowsAction
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptor
@@ -142,6 +143,14 @@ fun RequestMapOverlay(
     routes: RequestRouteModel = hiltViewModel(),
 ) {
     val link by RiderNetwork.link.collectAsStateWithLifecycle()
+    val transport by RiderNetwork.transportKind.collectAsStateWithLifecycle()
+    val authenticatedSuccess by RiderNetwork.authenticatedSuccessAtElapsed.collectAsStateWithLifecycle()
+    val networkAllowsActions = requestConnectivityAllowsAction(
+        link,
+        transport,
+        authenticatedSuccess,
+        SystemClock.elapsedRealtime(),
+    )
     val pickup = remember(offer.deliveryId, offer.pickup.latitude, offer.pickup.longitude) {
         parseGeoPoint(offer.pickup.latitude, offer.pickup.longitude)
     }
@@ -207,7 +216,7 @@ fun RequestMapOverlay(
                 submitProgress = submitProgress,
                 statusLabel = statusLabel,
                 sentAmount = sentAmount,
-                bidsOpen = bidsOpen && link != NetworkLink.Disconnected,
+                bidsOpen = bidsOpen && networkAllowsActions,
                 onAccept = onAccept,
                 onBid = onBid,
                 onSubmitBid = onSubmitBid,

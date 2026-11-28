@@ -1,17 +1,31 @@
 package com.riders.rider.core.network
 
+import android.os.SystemClock
+import com.riders.rider.core.design.RiderNetwork
 import retrofit2.HttpException
+import retrofit2.Response
 import java.io.IOException
 import java.io.InterruptedIOException
 
 suspend fun <T> apiCall(establishedSession: Boolean = true, block: suspend () -> T): ApiResult<T> {
     return try {
-        ApiResult.Ok(block())
+        val value = block()
+        if (recordsAuthenticatedReachability(establishedSession, value)) {
+            RiderNetwork.noteAuthenticatedSuccess(SystemClock.elapsedRealtime())
+        }
+        ApiResult.Ok(value)
     } catch (error: HttpException) {
         ApiResult.Err(mapHttpFailure(error.code(), error.response()?.errorBody()?.string(), establishedSession))
     } catch (error: IOException) {
         ApiResult.Err(ioFailure(error))
     }
+}
+
+/** A decoded body is a 2xx. A raw response counts only when the status is successful. */
+internal fun recordsAuthenticatedReachability(establishedSession: Boolean, value: Any?): Boolean {
+    if (!establishedSession) return false
+    val response = value as? Response<*> ?: return true
+    return response.isSuccessful
 }
 
 /**

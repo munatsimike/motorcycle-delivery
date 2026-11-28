@@ -16,10 +16,20 @@ import kotlinx.coroutines.flow.asStateFlow
 
 const val NETWORK_NOTICE_HOLD_MS = 2_000L
 
+/** A successful signed-in response stays proof that an unvalidated network can reach the backend. */
+const val AUTHENTICATED_REACHABILITY_MS = 45_000L
+
 enum class NetworkLink {
     Initialising,
     Connected,
     Disconnected,
+}
+
+/** Android validation is separate from whether a network exists. */
+enum class NetworkTransport {
+    Unavailable,
+    Unvalidated,
+    Validated,
 }
 
 enum class NetworkAvailability {
@@ -35,6 +45,52 @@ data class NetworkLinkSnapshot(
 )
 
 fun networkIsValidated(hasInternet: Boolean, validated: Boolean): Boolean = hasInternet && validated
+
+fun networkTransport(hasInternet: Boolean, validated: Boolean): NetworkTransport = when {
+    !hasInternet -> NetworkTransport.Unavailable
+    validated -> NetworkTransport.Validated
+    else -> NetworkTransport.Unvalidated
+}
+
+fun authenticatedReachabilityFresh(
+    successAtElapsed: Long?,
+    nowElapsed: Long,
+    windowMs: Long = AUTHENTICATED_REACHABILITY_MS,
+): Boolean {
+    val at = successAtElapsed ?: return false
+    return nowElapsed - at in 0..windowMs
+}
+
+/**
+ * A confirmed loss disables actions. An internet connection Android has not validated
+ * stays usable once a recent signed-in response has reached the backend.
+ * The short handover hold still leaves the previous link in place.
+ */
+fun requestConnectivityAllowsAction(
+    link: NetworkLink,
+    transport: NetworkTransport,
+    authenticatedSuccessAtElapsed: Long?,
+    nowElapsed: Long,
+): Boolean {
+    if (link == NetworkLink.Disconnected) return false
+    return when (transport) {
+        NetworkTransport.Validated -> true
+        NetworkTransport.Unavailable -> true
+        NetworkTransport.Unvalidated -> authenticatedReachabilityFresh(authenticatedSuccessAtElapsed, nowElapsed)
+    }
+}
+
+fun requestMapActionsEnabled(
+    reachable: Boolean,
+    bidsOpen: Boolean,
+    countdownExpired: Boolean,
+    accepting: Boolean,
+    submitting: Boolean,
+    declining: Boolean,
+): Boolean {
+    return reachable && bidsOpen && acceptPressEnabled(!countdownExpired, confirmed = false) &&
+        !accepting && !submitting && !declining
+}
 
 fun onNetworkUp(snapshot: NetworkLinkSnapshot): NetworkLinkSnapshot {
     return NetworkLinkSnapshot(NetworkLink.Connected, null)
@@ -121,12 +177,29 @@ fun networkWarningPending(availability: NetworkAvailability, transportFailure: B
 object RiderNetwork {
     private val linkState = MutableStateFlow(NetworkLink.Initialising)
     private val transportState = MutableStateFlow<Long?>(null)
+    private val transportKindState = MutableStateFlow(NetworkTransport.Unavailable)
+    private val authenticatedSuccessAtState = MutableStateFlow<Long?>(null)
     private val revisionState = MutableStateFlow(0L)
     private val restored = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
     val link: StateFlow<NetworkLink> = linkState.asStateFlow()
     val transportSince: StateFlow<Long?> = transportState.asStateFlow()
+    val transportKind: StateFlow<NetworkTransport> = transportKindState.asStateFlow()
+    val authenticatedSuccessAtElapsed: StateFlow<Long?> = authenticatedSuccessAtState.asStateFlow()
     val revision: StateFlow<Long> = revisionState.asStateFlow()
     val connectivityRestored: SharedFlow<Unit> = restored.asSharedFlow()
+
+    fun noteAuthenticatedSuccess(nowElapsed: Long) {
+        authenticatedSuccessAtState.value = nowElapsed
+    }
+
+    fun requestActionsReachable(nowElapsed: Long = SystemClock.elapsedRealtime()): Boolean {
+        return requestConnectivityAllowsAction(
+            linkState.value,
+            transportKindState.value,
+            authenticatedSuccessAtState.value,
+            nowElapsed,
+        )
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private val reporters = LinkedHashMap<Any, Boolean>()
@@ -199,14 +272,19 @@ object RiderNetwork {
 
     private fun publish(network: Network) {
         val capabilities = connectivity?.getNetworkCapabilities(network)
-        val validated = networkIsValidated(
+        val transport = networkTransport(
             hasInternet = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
             validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true,
         )
-        if (!validated) {
+        if (transport == NetworkTransport.Unavailable) {
             markDown()
             return
         }
+        markReachable(transport)
+    }
+
+    private fun markReachable(transport: NetworkTransport) {
+        transportKindState.value = transport
         val entered = snapshot.link != NetworkLink.Connected
         handler.removeCallbacks(tick)
         snapshot = onNetworkUp(snapshot)
@@ -220,6 +298,7 @@ object RiderNetwork {
 
     private fun markDown() {
         val now = SystemClock.elapsedRealtime()
+        transportKindState.value = NetworkTransport.Unavailable
         snapshot = settleNetworkLink(onNetworkDown(snapshot, now), now)
         linkState.value = snapshot.link
         revisionState.value = now
