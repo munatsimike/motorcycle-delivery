@@ -60,10 +60,15 @@ import {
   consumeAddressSuggestionHistory,
   nextBookingStep,
   previousBookingStep,
-  type AttemptStore,
   type BookingBusy,
   type BookingStep,
 } from '../booking/flow';
+import {
+  bookingAttemptStorageKey,
+  bookingFingerprint,
+  customerAccountId,
+  forgetLegacyPrivateEntries,
+} from '../privacy/privateCache';
 import {
   canRetryLocation,
   decideAddressAutofill,
@@ -106,7 +111,6 @@ function metres(aLat: number, aLng: number, bLat: number, bLng: number): number 
   return 12742000 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
 }
 
-const ATTEMPT_KEY = 'customer_delivery_create_v1';
 
 type QuotedPrice = DeliveryQuote & { pinKey: string };
 
@@ -160,7 +164,6 @@ export function BookPage() {
   const [locateError, setLocateError] = useState<string | null>(null);
   draftRef.current = draft;
   const leaving = useRef(false);
-  const attempts = useRef<AttemptStore>(persistentAttemptStore(localStorage, ATTEMPT_KEY));
   const mode = bookingMode(account ? account.marketplaceEnabled : accountLoading ? null : false);
 
   useEffect(() => {
@@ -506,6 +509,7 @@ export function BookPage() {
     creating.current = true;
     setBusy('create');
     setError(null);
+    let attempts: ReturnType<typeof persistentAttemptStore> | null = null;
     try {
       const token = await accessToken();
       if (!token) throw new Error('The delivery could not be booked.');
@@ -524,13 +528,17 @@ export function BookPage() {
       }
       const previous = await findExisting(token, prepared.booking.pickup, prepared.booking.dropoff);
       if (previous) { setExistingRequest(previous); setRouteNow(Date.now()); return; }
-      const fingerprint = JSON.stringify(v2CreateBody(prepared.booking, decision.offeredPrice));
-      const idempotencyKey = bookingKeyFor(attempts.current, fingerprint, () => crypto.randomUUID());
+      const accountId = customerAccountId(token);
+      if (!accountId) throw new Error('The delivery could not be booked.');
+      forgetLegacyPrivateEntries(localStorage);
+      attempts = persistentAttemptStore(localStorage, bookingAttemptStorageKey(accountId));
+      const fingerprint = await bookingFingerprint(accountId, JSON.stringify(v2CreateBody(prepared.booking, decision.offeredPrice)));
+      const idempotencyKey = bookingKeyFor(attempts, fingerprint, () => crypto.randomUUID());
       const created = await createDelivery(token, prepared.booking, decision.offeredPrice, idempotencyKey);
-      clearBookingAttempt(attempts.current);
+      clearBookingAttempt(attempts);
       finish(created.id);
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409) clearBookingAttempt(attempts.current);
+      if (caught instanceof ApiError && caught.status === 409 && attempts) clearBookingAttempt(attempts);
       const message = deliveryErrorMessage(caught, 'The delivery could not be booked.');
       const deadline = routeCooldownErrorDeadline(message);
       if (deadline !== null) { setRouteDeadline(deadline); setRouteNow(Date.now()); }

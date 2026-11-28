@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearStoredProfile } from '../account/profileLoad';
+import { clearOtherAccountCaches, clearPrivateCustomerCaches, customerAccountId } from '../privacy/privateCache';
 import { setUnauthorizedRecovery } from '../api/client';
 import { SessionContext, type SessionContextValue, type SessionStatus } from './sessionContext';
 import { logoutSession, refreshSession } from './api';
@@ -55,7 +56,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const sessionRef = useRef<AuthSession | null>(null);
 
   const adopt = useCallback((next: AuthSession | null, nextStatus: SessionStatus) => {
-    if (!next) clearStoredProfile();
+    const previousAccount = customerAccountId(sessionRef.current?.accessToken);
+    const nextAccount = customerAccountId(next?.accessToken);
+    if (!next || (previousAccount !== null && previousAccount !== nextAccount)) clearStoredProfile();
+    if (previousAccount !== null && previousAccount !== nextAccount) {
+      clearPrivateCustomerCaches(localStorage, sessionStorage);
+    } else if (nextAccount && previousAccount !== nextAccount) {
+      clearOtherAccountCaches(nextAccount, localStorage, sessionStorage);
+    }
     sessionRef.current = next;
     setSession(next);
     setStatus(nextStatus);
