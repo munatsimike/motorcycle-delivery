@@ -76,7 +76,9 @@ describe('admin overview', () => {
     request.mockImplementation((path: string) => Promise.resolve(String(path).includes('verificationStatus=PENDING') ? licencePage : summary));
     renderPage();
     expect(screen.getByText('Loading the overview')).toBeTruthy();
-    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: /Active deliveries/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Overview' })).toBeTruthy();
+    await screen.findByText('4', { selector: '.review-count' });
     expect(screen.getByRole('link', { name: /Active deliveries/ }).textContent).toContain('2');
     expect(screen.getByRole('link', { name: /Completed/ }).textContent).toContain('4');
     expect(screen.getByRole('link', { name: /^Cancelled/ }).textContent).toContain('1');
@@ -102,6 +104,8 @@ describe('admin overview', () => {
     expect(chart.textContent).not.toContain('Failed');
     const shown = [...chart.querySelectorAll('.bars b')].map((node) => Number(node.textContent));
     expect(shown).toEqual([2, 4, 1]);
+    expect(screen.getByRole('link', { name: 'View deliveries: Searching, 2' }).getAttribute('href')).toBe('/deliveries?status=SEARCHING');
+    expect(parseFloat((chart.querySelector('.tone-search .track span') as HTMLElement).style.width)).toBeCloseTo(2 / 7 * 100, 4);
     expect(shown.reduce((sum, value) => sum + value, 0)).toBe(summary.deliveries.total);
     expect(Object.values(summary.deliveries.byStatus).reduce((sum, value) => sum + value, 0)).toBe(summary.deliveries.total);
     fireEvent.click(screen.getByRole('button', { name: 'Show all statuses' }));
@@ -115,6 +119,15 @@ describe('admin overview', () => {
     expect(screen.getByText('3 approved riders · 2 verified motorcycles')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(request).toHaveBeenCalledTimes(4));
+  });
+
+  it('keeps the dashboard usable when licence counts fail', async () => {
+    request.mockImplementation((path: string) => String(path).includes('verificationStatus=PENDING') ? Promise.reject(new Error('Unavailable')) : Promise.resolve(summary));
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Deliveries by status' })).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('Licence review count could not be refreshed');
+    expect(screen.getByRole('link', { name: /Licence reviews/ }).textContent).toContain('—');
+    expect(screen.getByRole('link', { name: /Rider approvals/ }).textContent).toContain('2');
   });
 
   it('shows an error without replacing the status counts', async () => {
