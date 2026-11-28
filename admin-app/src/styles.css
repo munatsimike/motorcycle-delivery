@@ -140,7 +140,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 }
 /* Flat menu: only the current page has a persistent fill. */
 .sidebar nav a { display: flex; align-items: center; gap: 12px; color: #fff; background: transparent; font-weight: 600; border-radius: 6px; }
-.sidebar nav a[aria-current="page"] { background: #fff; color: var(--green-dark); font-weight: 750; }
+.sidebar nav a[aria-current="page"] { background: #087a4a; color: #fff; font-weight: 750; }
 .admin-icon { width: 20px; height: 20px; display: block; flex: 0 0 auto; }
 .sidebar footer .button-secondary, .menu-button { align-items: center; gap: 8px; }
 .sidebar footer .button-secondary { display: inline-flex; }
@@ -353,12 +353,12 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   outline-color: #fff;
   background: #087a4a;
 }
-.sidebar nav a[aria-current="page"]:focus-visible { background: #fff; }
+.sidebar nav a[aria-current="page"]:focus-visible { background: #087a4a; }
 .overview-text-link:focus-visible { text-decoration: underline; }
 
 @media (hover: hover) and (pointer: fine) {
   .sidebar nav a:hover { background: #087a4a; }
-  .sidebar nav a[aria-current="page"]:hover { background: var(--green-light); }
+  .sidebar nav a[aria-current="page"]:hover { background: #076b42; }
   .button:hover:not(:disabled) { background: var(--green-dark); }
   .button-secondary:hover:not(:disabled) { background: var(--green-light); }
   .button-danger:hover:not(:disabled) { background: #fee2e2; }
