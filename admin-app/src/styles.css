@@ -138,9 +138,9 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   border-radius: 12px;
   padding: 10px 12px;
 }
-/* Flat menu: no filled tiles until hover or focus. */
+/* Flat menu: only the current page has a persistent fill. */
 .sidebar nav a { display: flex; align-items: center; gap: 12px; color: #fff; background: transparent; font-weight: 600; border-radius: 6px; }
-.sidebar nav a[aria-current="page"] { background: transparent; font-weight: 750; box-shadow: inset 3px 0 #fff; }
+.sidebar nav a[aria-current="page"] { background: #fff; color: var(--green-dark); font-weight: 750; }
 .admin-icon { width: 20px; height: 20px; display: block; flex: 0 0 auto; }
 .sidebar footer .button-secondary, .menu-button { align-items: center; gap: 8px; }
 .sidebar footer .button-secondary { display: inline-flex; }
@@ -353,11 +353,12 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   outline-color: #fff;
   background: #087a4a;
 }
+.sidebar nav a[aria-current="page"]:focus-visible { background: #fff; }
 .overview-text-link:focus-visible { text-decoration: underline; }
 
 @media (hover: hover) and (pointer: fine) {
   .sidebar nav a:hover { background: #087a4a; }
-  .sidebar nav a[aria-current="page"]:hover { background: #087a4a; }
+  .sidebar nav a[aria-current="page"]:hover { background: var(--green-light); }
   .button:hover:not(:disabled) { background: var(--green-dark); }
   .button-secondary:hover:not(:disabled) { background: var(--green-light); }
   .button-danger:hover:not(:disabled) { background: #fee2e2; }
@@ -488,11 +489,11 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
 .customer-icon { width: 18px; height: 18px; flex: 0 0 auto; display: block; }
 .customer-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .customer-metric { display: flex; align-items: center; gap: 13px; padding: 18px 16px; min-width: 0; background: var(--bg); border: 1px solid var(--line); box-shadow: none; text-align: left; cursor: pointer; }
-.customer-metric[aria-pressed="true"] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.customer-metric[aria-pressed="true"] { background: var(--green-light); border-color: #9dc8b0; box-shadow: none; }
 .customer-metric:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) {
   .customer-metric:hover { background: #f7faf8; border-color: #9dc8b0; box-shadow: 0 4px 12px rgba(23,33,29,.07); }
-  .customer-metric[aria-pressed="true"]:hover { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green), 0 4px 12px rgba(23,33,29,.07); }
+  .customer-metric[aria-pressed="true"]:hover { background: var(--green-light); border-color: #9dc8b0; box-shadow: 0 4px 12px rgba(23,33,29,.07); }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .customer-metric { transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
