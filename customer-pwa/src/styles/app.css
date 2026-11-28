@@ -240,8 +240,9 @@ input:focus-visible {
 }
 
 .brand-mark > img {
-  width: 129px;
-  height: 97px;
+  width: 116px;
+  height: 87px;
+  flex: 0 0 auto;
   object-fit: contain;
 }
 
@@ -249,7 +250,13 @@ input:focus-visible {
   min-width: 0;
   max-width: 100%;
   flex-wrap: wrap;
-  margin-bottom: 36px;
+  margin-bottom: 32px;
+}
+
+/* Match the native sign-in/register entry inset without changing later steps. */
+.auth-screen .page:has(> .brand-mark) {
+  padding-top: var(--space-lg);
+  padding-inline: var(--space-lg);
 }
 
 /* Android RidersBrandLogo: 60 × 48 mark, 36/40 wordmark, 12/16 caption. */
@@ -956,12 +963,12 @@ button.home-status:disabled {
   display: block;
   position: absolute;
   left: 50%;
-  bottom: 8%;
-  transform: translateX(-50%);
+  top: 50%;
+  transform: translate(-50%, -50%);
   width: 83%;
   height: 85%;
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center;
 }
 
 .welcome-card {
@@ -977,7 +984,7 @@ button.home-status:disabled {
 
 .welcome-panel h1 {
   margin: 0;
-  padding: 24px 16px 12px;
+  padding: 0 16px 12px;
   background: linear-gradient(to bottom, var(--welcome-mint), var(--background));
   font-size: 25px;
   font-weight: 700;
@@ -1011,7 +1018,6 @@ button.home-status:disabled {
 /* Small/landscape viewports scroll instead of clipping the actions. */
 @media (max-height: 600px) {
   .welcome-logo { padding-top: 16px; }
-  .welcome-panel h1 { padding-top: 16px; }
   .welcome-actions { margin-top: 16px; }
 }
 

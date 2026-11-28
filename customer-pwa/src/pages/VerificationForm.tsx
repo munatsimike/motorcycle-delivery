@@ -115,8 +115,6 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
   }
 
   return (
-    <>
-    <AuthBack to="/" />
     <Page title={title} leading={<BrandMark />}>
       <p className="lede">We will send a verification code on WhatsApp.</p>
       {notice ? <ErrorMessage>{notice}</ErrorMessage> : null}
@@ -141,7 +139,6 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
         </p>
       </form>
     </Page>
-    </>
   );
 }
 
