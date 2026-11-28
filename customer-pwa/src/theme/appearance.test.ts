@@ -6,8 +6,12 @@ import {
   profileSignOutRequest,
   readStoredAppearance,
   resolvedScheme,
+  systemBarColor,
   writeStoredAppearance,
 } from './appearance.ts';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 test('appearance preference is saved and restored', () => {
   const values = new Map<string, string>();
@@ -19,6 +23,22 @@ test('appearance preference is saved and restored', () => {
   writeStoredAppearance(storage, 'dark');
   assert.equal(readStoredAppearance(storage), 'dark');
   assert.equal(parseAppearanceMode('nope'), 'system');
+});
+
+test('light system bars are white and dark system bars stay dark', () => {
+  assert.equal(systemBarColor('light'), '#ffffff');
+  assert.equal(systemBarColor('dark'), '#101614');
+  const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+  const html = readFileSync(join(root, 'index.html'), 'utf8');
+  const css = readFileSync(join(root, 'src/styles/app.css'), 'utf8');
+  assert.match(html, /content="#ffffff"/);
+  assert.match(html, /scheme === 'dark' \? '#101614' : '#ffffff'/);
+  assert.equal(html.includes('#169B62'), false);
+  const home = css.slice(css.indexOf('.home {'), css.indexOf('.home-map {'));
+  assert.match(home, /overflow:\s*hidden/);
+  assert.match(home, /overscroll-behavior:\s*none/);
+  assert.doesNotMatch(home, /overflow-y:\s*auto/);
+  assert.match(css, /\.home-map \{[^}]*flex:\s*1 1 auto/s);
 });
 
 test('system appearance follows the device scheme', () => {

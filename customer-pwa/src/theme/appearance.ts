@@ -1,6 +1,13 @@
 export type AppearanceMode = 'system' | 'light' | 'dark';
 export type ColorScheme = 'light' | 'dark';
 
+export const LIGHT_SYSTEM_BAR = '#ffffff';
+export const DARK_SYSTEM_BAR = '#101614';
+
+export function systemBarColor(scheme: ColorScheme): string {
+  return scheme === 'dark' ? DARK_SYSTEM_BAR : LIGHT_SYSTEM_BAR;
+}
+
 export const APPEARANCE_STORAGE_KEY = 'riders.customer.appearance';
 
 export function parseAppearanceMode(value: string | null | undefined): AppearanceMode {

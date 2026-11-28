@@ -19,7 +19,7 @@ export default defineConfig({
         name: 'Riders Delivery',
         short_name: 'Riders',
         description: 'Book motorcycle deliveries with Riders.',
-        theme_color: '#169B62',
+        theme_color: '#ffffff',
         background_color: '#FFFFFF',
         display: 'standalone',
         start_url: '/',

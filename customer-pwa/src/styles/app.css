@@ -7,6 +7,10 @@ html, body, #root {
   min-height: 100%;
 }
 
+html {
+  background: var(--background);
+}
+
 body {
   margin: 0;
   overflow-x: clip;
@@ -472,16 +476,19 @@ body:has(.auth-screen),
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
-  overflow-x: clip;
-  overflow-y: auto;
+  max-width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--background);
 }
 
 .home-map {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
   background: var(--map-canvas);
 }
 
@@ -531,7 +538,7 @@ body:has(.auth-screen),
   position: relative;
   z-index: 2;
   flex: 0 0 auto;
-  margin-top: auto;
+  margin-top: 0;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -4037,6 +4044,28 @@ html.is-page-transition .page-stage {
 .shell-main:has(> .home),
 .shell-main:has(> .deliveries) {
   overflow: hidden;
+}
+html:has(.home),
+html:has(.home) body,
+html:has(.home) #root {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html:has(.home) #root {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html:has(.home) .shell {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+}
+html:has(.home) .shell-main:has(> .home) {
+  overscroll-behavior: none;
 }
 .book, .book-column, .book-fields, .book-block, .book-review {
   min-width: 0;
