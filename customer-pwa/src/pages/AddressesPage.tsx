@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import addressBookImage from '../assets/address-book.png';
+import addressBookImage from '../assets/address-book.webp';
 import { Link, useNavigate } from 'react-router-dom';
 import { deleteSavedAddress, listSavedAddresses } from '../booking/addressApi';
 import { AddressAvatar } from '../booking/AddressAvatar';

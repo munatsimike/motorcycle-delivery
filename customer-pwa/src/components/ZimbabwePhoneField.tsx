@@ -1,4 +1,4 @@
-import flag from '../assets/zimbabwe-flag.png';
+import flag from '../assets/zimbabwe-flag.webp';
 import { localPhoneEntry } from '../auth/phone';
 
 type ZimbabwePhoneFieldProps = {

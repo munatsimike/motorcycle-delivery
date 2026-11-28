@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useContainedScroll } from '../app/useContainedScroll';
-import parcelBox from '../assets/parcel-box.png';
+import parcelBox from '../assets/parcel-box.webp';
 import { Button } from '../components/Button';
 import { AddIcon, ChevronIcon } from '../components/icons';
 import { ButtonSpinner } from '../components/ButtonSpinner';

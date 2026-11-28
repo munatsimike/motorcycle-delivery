@@ -1,11 +1,11 @@
-import riderNorth from '../assets/motorcycle/rider-north.png';
-import riderNortheast from '../assets/motorcycle/rider-northeast.png';
-import riderEast from '../assets/motorcycle/rider-east.png';
-import riderSoutheast from '../assets/motorcycle/rider-southeast.png';
-import riderSouth from '../assets/motorcycle/rider-south.png';
-import riderSouthwest from '../assets/motorcycle/rider-southwest.png';
-import riderWest from '../assets/motorcycle/rider-west.png';
-import riderNorthwest from '../assets/motorcycle/rider-northwest.png';
+import riderNorth from '../assets/motorcycle/rider-north.webp';
+import riderNortheast from '../assets/motorcycle/rider-northeast.webp';
+import riderEast from '../assets/motorcycle/rider-east.webp';
+import riderSoutheast from '../assets/motorcycle/rider-southeast.webp';
+import riderSouth from '../assets/motorcycle/rider-south.webp';
+import riderSouthwest from '../assets/motorcycle/rider-southwest.webp';
+import riderWest from '../assets/motorcycle/rider-west.webp';
+import riderNorthwest from '../assets/motorcycle/rider-northwest.webp';
 import {
   preloadDirectionalMotorcycles,
   stableMotorcycleDirection,
