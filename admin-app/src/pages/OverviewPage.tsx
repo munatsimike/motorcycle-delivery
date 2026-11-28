@@ -35,8 +35,8 @@ export function OverviewPage() {
   const data = summary.data;
   const licenceCount = licenceReviews.data?.pagination.total;
   const refreshing = summary.isFetching || licenceReviews.isFetching;
-  const deliveryBars = Object.entries(data?.deliveries.byStatus ?? {}).map(([status, value]) => ({ status, label: label(status), value }));
-  const visibleBars = showAllStatuses ? deliveryBars : deliveryBars.filter((item) => item.value > 0);
+  const deliveryBars = Object.entries(data ? { ...data.deliveries.byStatus, FAILED: data.deliveries.byStatus.FAILED ?? data.deliveries.failed } : {}).map(([status, value]) => ({ status, label: label(status), value }));
+  const visibleBars = showAllStatuses ? deliveryBars : deliveryBars.filter((item) => item.value > 0 || item.status === 'FAILED');
   const barTotal = deliveryBars.reduce((total, item) => total + item.value, 0);
   const updated = summary.dataUpdatedAt ? new Date(summary.dataUpdatedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
 
@@ -65,59 +65,68 @@ export function OverviewPage() {
         <>
           {summary.error ? <ErrorNote>Could not refresh the summary. Showing the last loaded figures. {textOf(summary.error)}</ErrorNote> : null}
           <section className="overview-metric-section" aria-label="Key figures">
-            <div className="overview-section-head"><h2>Delivery &amp; customer activity</h2><span className="muted">Snapshot · 24-hour activity noted</span></div>
             <div className="kpis overview-metrics">
               <Link className="kpi kpi-active" to="/deliveries">
                 <span className="kpi-label"><Icon><path d="M3 8h11v7H3zM14 11h4l3 3v1h-7" /><circle cx="7" cy="17" r="1.4" /><circle cx="17" cy="17" r="1.4" /></Icon>Active deliveries</span>
                 <b className="kpi-good">{data.deliveries.active}</b>
-                <small>View all deliveries <span aria-hidden="true">↗</span></small>
+                <small>View deliveries <span aria-hidden="true">↗</span></small>
               </Link>
-              <Link className="kpi" to="/deliveries?status=DELIVERED">
-                <span className="kpi-label"><Icon><circle cx="12" cy="12" r="8" /><path d="m8.5 12.2 2.4 2.4 4.6-5" /></Icon>Completed</span>
-                <b>{data.deliveries.completed}</b>
-                <small>Delivered parcels <span aria-hidden="true">↗</span></small>
-              </Link>
-              <Link className="kpi" to="/deliveries?status=CANCELLED">
-                <span className="kpi-label"><Icon><circle cx="12" cy="12" r="8" /><path d="m9 9 6 6M15 9l-6 6" /></Icon>Cancelled</span>
-                <b className={data.deliveries.cancelled > 0 ? 'kpi-alert' : undefined}>{data.deliveries.cancelled}</b>
-                <small>View cancellations <span aria-hidden="true">↗</span></small>
-              </Link>
-              <Link className="kpi" to="/customers">
+              <article className="kpi kpi-recent">
+                <span className="kpi-label"><Icon><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></Icon>Last 24 hours</span>
+                <b>{data.deliveries.last24Hours}</b>
+                <small>Deliveries</small>
+              </article>
+              <Link className="kpi kpi-customers" to="/customers">
                 <span className="kpi-label"><Icon><circle cx="9" cy="8" r="2.3" /><circle cx="16" cy="9" r="1.8" /><path d="M3.8 18c1.1-2.5 2.8-3.7 5.2-3.7s4.1 1.2 5.2 3.7M14 14.5c1.4.2 2.6.9 3.5 2.3" /></Icon>Customers</span>
                 <b>{data.customers.total}</b>
                 <small>{data.customers.individual} individual · {data.customers.business} business</small>
               </Link>
             </div>
           </section>
-          <section className="overview-activity" aria-label="Recent activity">
-            <article><span>Total deliveries</span><b>{data.deliveries.total}</b></article>
-            <article><span>Deliveries in the last 24 hours</span><b>{data.deliveries.last24Hours}</b></article>
-            <Link to="/deliveries?status=FAILED"><span>Failed deliveries <span aria-hidden="true">↗</span></span><b className={data.deliveries.failed > 0 ? 'kpi-alert' : undefined}>{data.deliveries.failed}</b></Link>
-          </section>
           <div className="overview-board">
             <section className="panel overview-status-panel">
               <div className="overview-panel-head">
-                <div><h2>Deliveries by status</h2><p className="muted">Share of deliveries by current status</p></div>
+                <div><h2>Deliveries by status</h2><p className="muted">Counts and share by current status</p></div>
                 <button className="button-secondary" type="button" aria-expanded={showAllStatuses} onClick={() => setShowAllStatuses((current) => !current)}>
                   {showAllStatuses ? 'Show fewer' : 'Show all statuses'}
                 </button>
               </div>
-              {visibleBars.length === 0 ? <Empty>No deliveries are in a status yet.</Empty> : (
-                <ul className="bars">
+              <div className="overview-chart-layout">
+                <div className="overview-donut">
+                  <svg viewBox="0 0 220 220" aria-hidden="true" focusable="false">
+                    <circle className="donut-track" cx="110" cy="110" r="84" fill="none" strokeWidth="32" />
+                    {deliveryBars.filter((item) => item.value > 0).map((item, index, nonzero) => {
+                      const share = barTotal > 0 ? item.value / barTotal * 100 : 0;
+                      const offset = nonzero.slice(0, index).reduce((sum, previous) => sum + previous.value, 0) / barTotal * 100;
+                      const gap = nonzero.length > 1 ? Math.min(.7, share / 4) : 0;
+                      return (
+                        <Link key={item.status} to={`/deliveries?status=${encodeURIComponent(item.status)}`} tabIndex={-1} aria-hidden="true" className={`donut-segment tone-${STATUS_TONE[item.status] ?? 'created'}`}>
+                          <circle data-status={item.status} cx="110" cy="110" r="84" fill="none" strokeWidth="32" pathLength="100" strokeDasharray={`${share - gap} ${100 - share + gap}`} strokeDashoffset={-offset} transform="rotate(-90 110 110)">
+                            <title>{item.label}: {item.value}</title>
+                          </circle>
+                        </Link>
+                      );
+                    })}
+                  </svg>
+                  <div className="donut-center"><b>{data.deliveries.total}</b><span>Total deliveries</span></div>
+                </div>
+                <ul className="overview-status-list" aria-label="Delivery status breakdown">
                   {visibleBars.map((item) => {
-                    const share = barTotal > 0 ? (item.value / barTotal) * 100 : 0;
+                    const share = barTotal > 0 ? item.value / barTotal * 100 : 0;
                     return (
                       <li key={item.status} className={`tone-${STATUS_TONE[item.status] ?? 'created'}`}>
                         <Link className="overview-status-link" aria-label={`View deliveries: ${item.label}, ${item.value}`} to={`/deliveries?status=${encodeURIComponent(item.status)}`}>
                           <span className="status-name">{item.label}</span>
-                          <span className="track" aria-hidden="true"><span style={{ width: `${share}%` }} /></span>
                           <b>{item.value}</b>
+                          <span className="status-share">{share.toFixed(1)}%</span>
                         </Link>
                       </li>
                     );
                   })}
                 </ul>
-              )}
+              </div>
+              {barTotal === 0 ? <Empty>No deliveries are in a status yet.</Empty> : null}
+              {barTotal !== data.deliveries.total ? <p className="muted">Status counts cover {barTotal} of {data.deliveries.total} deliveries. Percentages use the reported status counts.</p> : null}
             </section>
             <div className="overview-side">
               <section className="panel overview-review-panel" aria-label="Pending reviews">
@@ -130,7 +139,7 @@ export function OverviewPage() {
                 </div>
               </section>
               <section className="panel overview-riders-panel">
-                <div className="overview-panel-head"><h2>Approved riders</h2><Link className="overview-text-link" to="/riders">View riders <span aria-hidden="true">↗</span></Link></div>
+                <div className="overview-panel-head"><h2>Rider availability</h2><Link className="overview-text-link" to="/riders">View riders <span aria-hidden="true">↗</span></Link></div>
                 <p className="muted">{data.riders.approved} approved riders · {data.motorcycles.verified} verified motorcycles</p>
                 <ul className="overview-indicators">
                   <li className="indicator-available"><span>Available</span><b>{data.riders.availability.available}</b></li>
