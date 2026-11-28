@@ -23,7 +23,10 @@ export const DIRECTIONAL_MOTORCYCLE_ICONS: Record<MotorcycleDirection, string> =
   northwest: riderNorthwest,
 };
 
-preloadDirectionalMotorcycles(Object.values(DIRECTIONAL_MOTORCYCLE_ICONS));
+/** Decode the eight sprites once a home or tracking map is actually mounting. */
+export function preloadMapMotorcycles(): void {
+  preloadDirectionalMotorcycles(Object.values(DIRECTIONAL_MOTORCYCLE_ICONS));
+}
 
 export function directionalMotorcycleUrl(id: string): string {
   return DIRECTIONAL_MOTORCYCLE_ICONS[stableMotorcycleDirection(id)];

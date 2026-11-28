@@ -3,6 +3,7 @@ import { isDiscardedRequest } from '../api/client';
 import { useSession } from '../auth/sessionContext';
 import { mapsBrowserKey } from '../config/env';
 import { readBrowserLocation } from './browserLocation';
+import { preloadMapMotorcycles } from './directionalMotorcycles';
 import { createHomeMap, loadGoogleMaps, type HomeMap } from './googleMap';
 import { fetchNearbyRiders } from './nearbyApi';
 import {
@@ -48,6 +49,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
       setMapProblem('Map is unavailable');
       return undefined;
     }
+    preloadMapMotorcycles();
     let cancelled = false;
     let created: HomeMap | null = null;
     loadGoogleMaps(key).then((loaded) => {

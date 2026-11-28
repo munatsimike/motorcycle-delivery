@@ -27,6 +27,13 @@ export function signedInDestination(pathname: string): '/home' | null {
   return AUTH_PATHS.has(path) ? '/home' : null;
 }
 
+/** Home is the screen a stored session opens, so its chunk can load during session restore. */
+export function shouldPrefetchHome(pathname: string, hasStoredSession: boolean): boolean {
+  if (!hasStoredSession) return false;
+  const path = pathname.split('?')[0]?.split('#')[0] ?? '';
+  return path === '/home' || signedInDestination(path) === '/home';
+}
+
 export function visibleTree(status: 'loading' | 'signed-in' | 'signed-out'): 'session-check' | 'signed-in' | 'signed-out' {
   if (status === 'loading') {
     return 'session-check';

@@ -64,10 +64,25 @@ export function motorcycleDirection(
   return next;
 }
 
+/** URLs that still need a decode. Repeats and overlapping calls are skipped. */
+export function motorcycleUrlsToPreload(alreadyStarted: ReadonlySet<string>, urls: readonly string[]): string[] {
+  const next: string[] = [];
+  const batch = new Set<string>();
+  for (const url of urls) {
+    if (alreadyStarted.has(url) || batch.has(url)) continue;
+    batch.add(url);
+    next.push(url);
+  }
+  return next;
+}
+
+const startedMotorcyclePreloads = new Set<string>();
+
 /** Starts a decode for every directional sprite before the first GPS fix. */
 export function preloadDirectionalMotorcycles(urls: readonly string[]): void {
   if (typeof Image === 'undefined') return;
-  for (const url of urls) {
+  for (const url of motorcycleUrlsToPreload(startedMotorcyclePreloads, urls)) {
+    startedMotorcyclePreloads.add(url);
     const image = new Image();
     image.decoding = 'async';
     image.src = url;

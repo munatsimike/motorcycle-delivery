@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   isProtectedPath,
+  shouldPrefetchHome,
   showsTabBar,
   visibleTree,
   signedInDestination,
@@ -44,6 +45,18 @@ test('bottom navigation is only on the three main tabs', () => {
   assert.equal(showsTabBar('/deliveries/parcel-1'), false);
   assert.equal(showsTabBar('/'), false);
   assert.equal(showsTabBar('/sign-in'), false);
+});
+
+test('a stored session prefetches Home only when Home is the screen being opened', () => {
+  assert.equal(shouldPrefetchHome('/', true), true);
+  assert.equal(shouldPrefetchHome('/sign-in', true), true);
+  assert.equal(shouldPrefetchHome('/create-account', true), true);
+  assert.equal(shouldPrefetchHome('/home', true), true);
+  assert.equal(shouldPrefetchHome('/home?ready=1', true), true);
+  assert.equal(shouldPrefetchHome('/book', true), false);
+  assert.equal(shouldPrefetchHome('/deliveries/parcel-1', true), false);
+  assert.equal(shouldPrefetchHome('/', false), false);
+  assert.equal(shouldPrefetchHome('/home', false), false);
 });
 
 test('session restoration stays on the session check instead of a protected screen', () => {

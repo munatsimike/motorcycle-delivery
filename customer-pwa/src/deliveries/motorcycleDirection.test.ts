@@ -2,10 +2,34 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   motorcycleDirection,
+  motorcycleUrlsToPreload,
   nearestMotorcycleDirection,
+  preloadDirectionalMotorcycles,
   stableMotorcycleDirection,
   MOTORCYCLE_DIRECTIONS,
 } from './motorcycleDirection.ts';
+
+test('concurrent motorcycle preloads keep one request per sprite', () => {
+  const started = new Set(['/north.webp']);
+  assert.deepEqual(
+    motorcycleUrlsToPreload(started, ['/north.webp', '/east.webp', '/east.webp', '/south.webp']),
+    ['/east.webp', '/south.webp'],
+  );
+  const sources: string[] = [];
+  class FakeImage {
+    decoding = '';
+    set src(value: string) { sources.push(value); }
+  }
+  const previous = globalThis.Image;
+  globalThis.Image = FakeImage as unknown as typeof Image;
+  try {
+    preloadDirectionalMotorcycles(['/sprites/north.webp', '/sprites/east.webp']);
+    preloadDirectionalMotorcycles(['/sprites/east.webp', '/sprites/south.webp']);
+  } finally {
+    globalThis.Image = previous;
+  }
+  assert.deepEqual(sources, ['/sprites/north.webp', '/sprites/east.webp', '/sprites/south.webp']);
+});
 
 test('the nearest sprite is one of the eight compass directions', () => {
   assert.equal(nearestMotorcycleDirection(0), 'north');

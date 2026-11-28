@@ -6,25 +6,34 @@ import { SuccessToastHost } from '../components/SuccessToastHost';
 import { CustomerPush } from '../pwa/CustomerPush';
 import { UpdateNotice } from '../components/UpdateNotice';
 import { Loading } from '../components/Loading';
-import { AddressEditorPage } from '../pages/AddressEditorPage';
-import { AddressesPage } from '../pages/AddressesPage';
-import { BookPage } from '../pages/BookPage';
-import { HomePage } from '../pages/HomePage';
 import { CreateAccountPage } from '../pages/CreateAccountPage';
-import { DeliveriesPage } from '../pages/DeliveriesPage';
-import { DeliveryDetailsPage } from '../pages/DeliveryDetailsPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
-import { ProfilePage } from '../pages/ProfilePage';
 import { SignInPage } from '../pages/SignInPage';
 import { WelcomePage } from '../pages/WelcomePage';
+import { LazyScreen } from './lazyPages';
+import {
+  isChunkLoadError,
+  prepareLazyPage,
+  loadAddressEditorPage,
+  loadAddressesPage,
+  loadBookPage,
+  loadDeliveriesPage,
+  loadDeliveryDetailsPage,
+  loadHomePage,
+  loadProfilePage,
+  loaderForPath,
+  prefetchHomePage,
+} from './lazyRoute';
 import { readPersistedSession } from '../auth/contracts';
 import { useSession } from '../auth/sessionContext';
 import { clearReturnPath, readReturnPath, rememberReturnPath } from '../auth/returnPath';
-import { signedOutDestination, visibleTree } from './navigation';
+import { shouldPrefetchHome, signedOutDestination, visibleTree } from './navigation';
 import { Shell } from './Shell';
 import { clearReplacementSignOut, replacementSignOutPending, subscribeReplacementSignOut } from '../auth/replacementSignOut';
 import { applyStatusBarColor, showsWelcomeStatusBar, statusBarColor } from '../theme/appearance';
 import { useAppearance } from '../theme/appearanceContext';
+
+prefetchStoredHome();
 
 export function App() {
   const { status } = useSession();
@@ -80,7 +89,8 @@ function PageTransitionLinks() {
       if (url.origin !== window.location.origin || samePageLink(url)) return;
       event.preventDefault();
       event.stopPropagation();
-      beginPageTransition(() => navigate(`${url.pathname}${url.search}${url.hash}`));
+      const destination = `${url.pathname}${url.search}${url.hash}`;
+      void openPreparedRoute(url.pathname, () => navigate(destination));
     }
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
@@ -140,16 +150,16 @@ function SignedInRoutes() {
       <Route path="/sign-in" element={<SignedInHomeRedirect />} />
       <Route path="/create-account" element={<SignedInHomeRedirect />} />
       <Route element={<Shell />}>
-        <Route path="/home" element={<HomePage />} />
-        <Route path="/deliveries" element={<DeliveriesPage />} />
-        <Route path="/more" element={<ProfilePage />} />
+        <Route path="/home" element={<LazyScreen load={loadHomePage} />} />
+        <Route path="/deliveries" element={<LazyScreen load={loadDeliveriesPage} />} />
+        <Route path="/more" element={<LazyScreen load={loadProfilePage} />} />
         <Route path="/profile" element={<Navigate to="/more" replace />} />
       </Route>
-      <Route path="/book" element={<><ConsumedReturnPath /><BookPage /></>} />
-      <Route path="/addresses" element={<><ConsumedReturnPath /><AddressesPage /></>} />
-      <Route path="/addresses/new" element={<><ConsumedReturnPath /><AddressEditorPage /></>} />
-      <Route path="/addresses/:id" element={<><ConsumedReturnPath /><AddressEditorPage /></>} />
-      <Route path="/deliveries/:id" element={<><ConsumedReturnPath /><DeliveryDetailsPage /></>} />
+      <Route path="/book" element={<><ConsumedReturnPath /><LazyScreen load={loadBookPage} /></>} />
+      <Route path="/addresses" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressesPage} /></>} />
+      <Route path="/addresses/new" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressEditorPage} /></>} />
+      <Route path="/addresses/:id" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressEditorPage} /></>} />
+      <Route path="/deliveries/:id" element={<><ConsumedReturnPath /><LazyScreen load={loadDeliveryDetailsPage} /></>} />
       <Route path="*" element={<NotFoundPage home />} />
     </Routes>
   );
@@ -181,6 +191,32 @@ function ConsumedReturnPath() {
     if (stored && location.pathname === stored) clearReturnPath();
   }, [location.pathname]);
   return null;
+}
+
+async function openPreparedRoute(pathname: string, update: () => void): Promise<void> {
+  const load = loaderForPath(pathname);
+  if (!load) {
+    beginPageTransition(update);
+    return;
+  }
+  try {
+    await prepareLazyPage(load);
+    beginPageTransition(update);
+  } catch (error) {
+    if (!isChunkLoadError(error)) throw error;
+    update();
+  }
+}
+
+function prefetchStoredHome(): void {
+  try {
+    if (typeof localStorage === 'undefined' || typeof window === 'undefined') return;
+    const legacy = typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    const hasStoredSession = readPersistedSession(localStorage, legacy) !== null;
+    if (shouldPrefetchHome(window.location.pathname, hasStoredSession)) prefetchHomePage();
+  } catch {
+    // Blocked storage should not stop the welcome screen.
+  }
 }
 
 function isLeavingAccount(state: unknown): boolean {

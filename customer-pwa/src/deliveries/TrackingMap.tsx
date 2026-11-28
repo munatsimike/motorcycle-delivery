@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { CrosshairIcon } from "../components/CrosshairIcon";
 import { mapsBrowserKey } from "../config/env";
 import { zoomForSpan } from "../home/camera";
-import { DIRECTIONAL_MOTORCYCLE_ICONS, directionalMotorcycleUrl } from "../home/directionalMotorcycles";
+import { DIRECTIONAL_MOTORCYCLE_ICONS, directionalMotorcycleUrl, preloadMapMotorcycles } from "../home/directionalMotorcycles";
 import { squareMotorcycleMarkerIcon } from "../home/motorcycleMarker";
 import { motorcycleDirection, type MotorcycleDirection } from "./motorcycleDirection";
 import { loadGoogleMaps } from "../home/googleMap";
@@ -220,6 +220,7 @@ export function TrackingMap({
     const element = node.current;
     const key = mapsBrowserKey();
     if (!element || !key) return undefined;
+    preloadMapMotorcycles();
     let cancelled = false;
     const listeners: Listener[] = [];
     loadGoogleMaps(key)
