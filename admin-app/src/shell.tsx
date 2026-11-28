@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from './auth';
+import brandR from './assets/riders-brand-r.webp';
+import riderCutout from './assets/rider-cutout.webp';
 
 const LINKS = [
   ['/', 'Overview'],
@@ -30,13 +32,20 @@ export function Shell() {
       <a className="skip" href="#content">Skip to content</a>
       {open ? <button className="scrim" type="button" aria-label="Close menu" onClick={() => setOpen(false)} /> : null}
       <aside className={open ? 'sidebar open' : 'sidebar'}>
-        <div className="brand"><strong>Riders</strong><span>Admin</span></div>
+        <div className="sidebar-brand" aria-label="Riders Delivery Admin">
+          <div className="sidebar-brand-wordmark" aria-hidden="true">
+            <img src={brandR} alt="" width={50} height={40} />
+            <div className="sidebar-brand-type"><strong>iders</strong><span>DELIVERY</span></div>
+          </div>
+          <span className="sidebar-brand-caption" aria-hidden="true">Admin</span>
+        </div>
         <nav aria-label="Administration">
           {LINKS.map(([to, name]) => (
             <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)}>{name}</NavLink>
           ))}
         </nav>
         <footer>
+          <img className="sidebar-rider" src={riderCutout} alt="" width={180} height={161} />
           <button className="button-secondary" type="button" onClick={() => void logout()}>Log out</button>
         </footer>
       </aside>

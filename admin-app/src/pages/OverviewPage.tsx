@@ -84,6 +84,26 @@ export function OverviewPage() {
             </div>
           </section>
           <div className="overview-board">
+            <div className="overview-side">
+              <section className="panel overview-review-panel" aria-label="Pending reviews">
+                <div><h2>Pending reviews</h2><p className="muted">Open a queue to review outstanding applications.</p></div>
+                {licenceReviews.error ? <ErrorNote>Licence review count could not be refreshed.{licenceCount !== undefined ? ' Showing the last loaded count.' : ''}</ErrorNote> : null}
+                <div className="overview-reviews">
+                  <ReviewLink to="/riders?approvalStatus=PENDING" title="Rider approvals" count={data.riders.pending} icon={<Icon><circle cx="12" cy="8" r="3" /><path d="M5 19c1.4-3 3.6-4.5 7-4.5s5.6 1.5 7 4.5" /></Icon>} />
+                  <ReviewLink to="/riders?verificationStatus=PENDING" title="Licence reviews" count={licenceCount} loading={licenceReviews.isLoading} icon={<Icon><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2" /><path d="M14 10h4M14 14h4" /></Icon>} />
+                  <ReviewLink to="/motorcycles?verificationStatus=PENDING" title="Motorcycle reviews" count={data.motorcycles.pending} icon={<Icon><circle cx="6.5" cy="16.5" r="2.2" /><circle cx="17.5" cy="16.5" r="2.2" /><path d="M6.5 16.5H11l1.5-5H16l1.5 5M8.5 11.5 11 16.5" /></Icon>} />
+                </div>
+              </section>
+              <section className="panel overview-riders-panel">
+                <div className="overview-panel-head"><h2>Rider availability</h2><Link className="overview-text-link" to="/riders">View riders <span aria-hidden="true">↗</span></Link></div>
+                <p className="muted">{data.riders.approved} approved riders · {data.motorcycles.verified} verified motorcycles</p>
+                <ul className="overview-indicators">
+                  <li className="indicator-available"><span>Available</span><b>{data.riders.availability.available}</b></li>
+                  <li className="indicator-busy"><span>Busy</span><b>{data.riders.availability.busy}</b></li>
+                  <li className="indicator-offline"><span>Offline</span><b>{data.riders.availability.offline}</b></li>
+                </ul>
+              </section>
+            </div>
             <section className="panel overview-status-panel">
               <div className="overview-panel-head">
                 <div><h2>Deliveries by status</h2><p className="muted">Counts and share by current status</p></div>
@@ -128,26 +148,6 @@ export function OverviewPage() {
               {barTotal === 0 ? <Empty>No deliveries are in a status yet.</Empty> : null}
               {barTotal !== data.deliveries.total ? <p className="muted">Status counts cover {barTotal} of {data.deliveries.total} deliveries. Percentages use the reported status counts.</p> : null}
             </section>
-            <div className="overview-side">
-              <section className="panel overview-review-panel" aria-label="Pending reviews">
-                <div><h2>Pending reviews</h2><p className="muted">Open a queue to review outstanding applications.</p></div>
-                {licenceReviews.error ? <ErrorNote>Licence review count could not be refreshed.{licenceCount !== undefined ? ' Showing the last loaded count.' : ''}</ErrorNote> : null}
-                <div className="overview-reviews">
-                  <ReviewLink to="/riders?approvalStatus=PENDING" title="Rider approvals" count={data.riders.pending} icon={<Icon><circle cx="12" cy="8" r="3" /><path d="M5 19c1.4-3 3.6-4.5 7-4.5s5.6 1.5 7 4.5" /></Icon>} />
-                  <ReviewLink to="/riders?verificationStatus=PENDING" title="Licence reviews" count={licenceCount} loading={licenceReviews.isLoading} icon={<Icon><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2" /><path d="M14 10h4M14 14h4" /></Icon>} />
-                  <ReviewLink to="/motorcycles?verificationStatus=PENDING" title="Motorcycle reviews" count={data.motorcycles.pending} icon={<Icon><circle cx="6.5" cy="16.5" r="2.2" /><circle cx="17.5" cy="16.5" r="2.2" /><path d="M6.5 16.5H11l1.5-5H16l1.5 5M8.5 11.5 11 16.5" /></Icon>} />
-                </div>
-              </section>
-              <section className="panel overview-riders-panel">
-                <div className="overview-panel-head"><h2>Rider availability</h2><Link className="overview-text-link" to="/riders">View riders <span aria-hidden="true">↗</span></Link></div>
-                <p className="muted">{data.riders.approved} approved riders · {data.motorcycles.verified} verified motorcycles</p>
-                <ul className="overview-indicators">
-                  <li className="indicator-available"><span>Available</span><b>{data.riders.availability.available}</b></li>
-                  <li className="indicator-busy"><span>Busy</span><b>{data.riders.availability.busy}</b></li>
-                  <li className="indicator-offline"><span>Offline</span><b>{data.riders.availability.offline}</b></li>
-                </ul>
-              </section>
-            </div>
           </div>
         </>
       )}
