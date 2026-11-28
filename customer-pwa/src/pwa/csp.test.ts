@@ -39,4 +39,14 @@ test('the report-only policy matches the theme script and does not collect repor
   assert.equal(policy.value.includes('report-uri'), false);
   assert.equal(policy.value.includes('report-to'), false);
   assert.equal(JSON.stringify(config).includes('Reporting-Endpoints'), false);
+  const headers = config.headers.flatMap((group) => group.headers);
+  assert.equal(headers.filter((header) => header.key === 'Content-Security-Policy-Report-Only').length, 1);
+  assert.equal(headers.find((header) => header.key === 'X-Content-Type-Options')?.value, 'nosniff');
+  assert.equal(headers.find((header) => header.key === 'X-Frame-Options')?.value, 'DENY');
+  assert.equal(headers.find((header) => header.key === 'Referrer-Policy')?.value, 'strict-origin-when-cross-origin');
+  assert.equal(
+    headers.find((header) => header.key === 'Permissions-Policy')?.value,
+    'accelerometer=(), camera=(), geolocation=(self), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
+  );
+  assert.equal(headers.some((header) => header.key === 'Strict-Transport-Security'), false);
 });
