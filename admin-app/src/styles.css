@@ -183,10 +183,11 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .workspace:has(.overview) { background: #f4f6f9; min-width: 0; }
 .overview .panel .muted { font-size: .82rem; }
 .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.overview-metrics .kpi { min-width: 0; box-shadow: none; align-content: start; gap: 9px; padding: 20px; background: var(--bg); border-color: var(--line); }
+.overview-metrics .kpi { min-width: 0; box-shadow: none; display: flex; align-items: flex-start; gap: 13px; padding: 20px; background: var(--bg); border-color: var(--line); }
 .overview-metrics .kpi b { font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .overview-metrics .kpi small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
-.kpi-label { display: flex; align-items: center; gap: 9px; color: var(--text); font-weight: 650; font-size: .9rem; }
+.overview-metrics .overview-metric-copy { min-width: 0; display: grid; gap: 3px; color: inherit; }
+.kpi-label { color: var(--text); font-weight: 650; font-size: .9rem; overflow-wrap: anywhere; }
 .overview-metric-icon .overview-icon { width: 23px; height: 23px; }
 .kpi-active .kpi-label, .kpi-active .kpi-good { color: #000; }
 .overview-board { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); align-items: start; }
@@ -352,8 +353,8 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .overview-board { grid-template-columns: minmax(0, 1fr); }
   .overview .panel { padding: 14px; }
   .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .overview-metrics .kpi { padding: 12px; }
-  .overview-metrics .kpi-label .overview-metric-icon { width: 32px; height: 32px; }
+  .overview-metrics .kpi { padding: 12px; gap: 7px; }
+  .overview-metrics .overview-metric-icon { width: 32px; height: 32px; }
   .overview-metric-icon .overview-icon { width: 19px; height: 19px; }
   .overview-metrics .kpi b { font-size: 1.75rem; }
   .overview-metrics .kpi-customers { grid-column: 1 / -1; }
@@ -509,7 +510,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .customers-subtitle { font-size: .9rem; margin-top: 4px; }
 .customer-icon { width: 18px; height: 18px; flex: 0 0 auto; display: block; }
 .customer-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.customer-metric { display: flex; align-items: center; gap: 13px; padding: 18px 16px; min-width: 0; background: var(--bg); border: 1px solid var(--line); box-shadow: none; text-align: left; cursor: pointer; }
+.customer-metric { display: flex; align-items: flex-start; gap: 13px; padding: 18px 16px; min-width: 0; background: var(--bg); border: 1px solid var(--line); box-shadow: none; text-align: left; cursor: pointer; }
 .customer-metric[aria-pressed="true"] { background: var(--green-light); border-color: var(--summary-selected-border); box-shadow: none; }
 .customer-metric:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) {
@@ -525,7 +526,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .customer-metric b { font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text); }
 /* Neutral icon treatment shared by all dashboard and list summary cards. */
 .customer-metric .customer-metric-icon,
-.kpi-label .overview-metric-icon,
+.overview-metrics .overview-metric-icon,
 .overview-review-icon { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--summary-icon-color); background: var(--summary-icon-bg); }
 .overview-review-icon { width: 36px; height: 36px; }
 .customer-metric-icon .customer-icon { width: 23px; height: 23px; }
