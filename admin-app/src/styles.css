@@ -536,16 +536,11 @@ th { background: var(--table-header-bg); font-size: 0.75rem; letter-spacing: 0.0
 .customer-table td:nth-child(2) { min-width: 155px; }
 .customer-table td:nth-child(6) { min-width: 155px; }
 .customer-row-number { color: var(--muted); font-variant-numeric: tabular-nums; }
-.customer-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.customer-identity { min-width: 0; }
 .customer-identity > div { min-width: 0; overflow-wrap: anywhere; }
 .customer-identity small { display: block; color: var(--muted); font-size: .75rem; }
 .customer-identity a { text-decoration: none; }
 .customer-identity a:hover { text-decoration: underline; }
-.customer-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; flex: 0 0 auto; font-size: .73rem; font-weight: 750; background: #e2eafc; color: #3158ad; }
-.customer-avatar-1 { background: #d8f3e5; color: #087a4a; }
-.customer-avatar-2 { background: #ffecd5; color: #a45b0a; }
-.customer-avatar-3 { background: #eee5fb; color: #6945a4; }
-.customer-avatar-4 { background: #e0effa; color: #2365ad; }
 .customer-phone, .customer-joined { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .customer-kind .pill { background: #edf1f7; color: #46566b; }
 .customer-status .pill { gap: 5px; white-space: nowrap; }

@@ -62,6 +62,8 @@ describe('customer search', () => {
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'View Ada Stores' })).toBeNull();
     expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+    expect(document.querySelector('.customer-avatar')).toBeNull();
+    expect(screen.queryByText('AS')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     expect((await screen.findByLabelText('Name or phone') as HTMLInputElement).value).toBe('');
     await waitFor(() => expect(request.mock.calls.some((call) => String(call[0]) === '/admin/customers?page=1&limit=20')).toBe(true));

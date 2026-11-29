@@ -11,16 +11,9 @@ function Icon({ children }: { children: ReactNode }) {
   return <svg className="customer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 }
 
-function Avatar({ name }: { name: string }) {
-  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] ?? '').join('').toUpperCase() || '?';
-  const tone = Array.from(name).reduce((sum, character) => sum + (character.codePointAt(0) ?? 0), 0) % 5;
-  return <span className={`customer-avatar customer-avatar-${tone}`} aria-hidden="true">{initials}</span>;
-}
-
 function CustomerName({ customer }: { customer: CustomerRow }) {
   return (
     <div className="customer-identity">
-      <Avatar name={customer.name} />
       <div>
         <Link to={`/customers/${customer.customerAccountId}`}><strong>{customer.name}</strong></Link>
         {customer.contactName ? <small>{customer.contactName}</small> : null}
