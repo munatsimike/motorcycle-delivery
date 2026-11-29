@@ -131,7 +131,6 @@ export function CustomersPage() {
                   <th scope="col">Status</th>
                   <th scope="col">Address</th>
                   <th scope="col">Joined</th>
-                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -144,7 +143,6 @@ export function CustomersPage() {
                     <td><span className="customer-status"><Status value={customer.accountStatus} /></span></td>
                     <td><span className="customer-with-icon"><Icon><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></Icon><span>{customer.address || '—'}</span></span></td>
                     <td><span className="customer-with-icon customer-joined"><Icon><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></Icon>{when(customer.createdAt)}</span></td>
-                    <td><Link className="customer-view" to={`/customers/${customer.customerAccountId}`} aria-label={`View ${customer.name}`} title="View customer"><Icon><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></Icon></Link></td>
                   </tr>
                 ))}
               </tbody>

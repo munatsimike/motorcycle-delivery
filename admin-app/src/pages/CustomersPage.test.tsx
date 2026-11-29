@@ -59,7 +59,9 @@ describe('customer search', () => {
     expect(screen.getByText('40')).toBeTruthy();
     expect(screen.getByText('New (24 hours)')).toBeTruthy();
     expect((await screen.findAllByRole('link', { name: 'Ada Stores' }))[0].getAttribute('href')).toBe(`/customers/${customer.customerAccountId}`);
-    expect(screen.getByRole('link', { name: 'View Ada Stores' }).getAttribute('href')).toBe(`/customers/${customer.customerAccountId}`);
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View Ada Stores' })).toBeNull();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(7);
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     expect((await screen.findByLabelText('Name or phone') as HTMLInputElement).value).toBe('');
     await waitFor(() => expect(request.mock.calls.some((call) => String(call[0]) === '/admin/customers?page=1&limit=20')).toBe(true));
