@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { CrosshairIcon } from "../components/CrosshairIcon";
 import { mapsBrowserKey } from "../config/env";
 import { zoomForSpan } from "../home/camera";
+import { releaseMarkerMap } from "../home/mapCleanup";
 import { DIRECTIONAL_MOTORCYCLE_ICONS, directionalMotorcycleUrl, preloadMapMotorcycles } from "../home/directionalMotorcycles";
 import { squareMotorcycleMarkerIcon } from "../home/motorcycleMarker";
 import { motorcycleDirection, type MotorcycleDirection } from "./motorcycleDirection";
@@ -281,6 +282,7 @@ export function TrackingMap({
         drawRef.current();
       })
       .catch(() => undefined);
+    const extraMarkers = extras.current;
     const onVisibility = () => {
       if (document.visibilityState === "hidden") pausePulseRef.current();
       else syncPulseRef.current();
@@ -290,17 +292,31 @@ export function TrackingMap({
       cancelled = true;
       document.removeEventListener("visibilitychange", onVisibility);
       for (const listener of listeners) listener.remove();
-      riderMarkerRef.current?.setMap(null);
-      labelMarker.current?.setMap(null);
-      deliveredMarker.current?.setMap(null);
-      stopMarkerRef.current?.setMap(null);
-      stopIconKey.current = null;
-      lineRef.current?.setMap(null);
+      listeners.length = 0;
       stopSearchPulseRef.current();
+      releaseMarkerMap(extraMarkers);
+      for (const marker of [
+        riderMarkerRef.current,
+        pickupMarker.current,
+        labelMarker.current,
+        deliveredMarker.current,
+        stopMarkerRef.current,
+        lineRef.current,
+      ]) marker?.setMap(null);
+      riderMarkerRef.current = null;
+      pickupMarker.current = null;
+      labelMarker.current = null;
+      deliveredMarker.current = null;
+      stopMarkerRef.current = null;
+      stopIconKey.current = null;
+      lineRef.current = null;
+      motorcycleIconUrl.current = null;
+      labelText.current = null;
       const maps = mapsRef.current;
       if (maps && mapRef.current)
         maps.event.clearInstanceListeners(mapRef.current);
       mapRef.current = null;
+      mapsRef.current = null;
     };
   }, []);
 

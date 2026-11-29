@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { HARARE } from '../home/camera';
+import { emptyMapSession, releaseMapSession, shouldStartMap } from '../home/mapCleanup';
 import { loadGoogleMaps } from '../home/googleMap';
 import { mapsBrowserKey } from '../config/env';
 
@@ -46,15 +47,17 @@ export function AddressPinDialog({
       if (event.key === 'Escape') cancelRef.current();
     };
     window.addEventListener('keydown', closeOnEscape);
-    let marker: { setPosition: (position: { lat: number; lng: number }) => void; getPosition: () => { lat: () => number; lng: () => number } | null } | null = null;
-    let active = true;
+    let closed = false;
+    let mapsApi: PinMaps | null = null;
+    const session = emptyMapSession();
     void Promise.all([loadGoogleMaps(mapsBrowserKey()), currentMapCenter()]).then(([, center]) => {
-      if (!active || !node.current) return;
+      if (!shouldStartMap(closed, node.current !== null) || !node.current) return;
       const maps = (window as Window & { google?: { maps?: PinMaps } }).google?.maps;
       if (!maps) {
         setMapError('The map is unavailable. Try again when the map loads.');
         return;
       }
+      mapsApi = maps;
       const map = new maps.Map(node.current, {
         center,
         zoom: 13,
@@ -63,25 +66,28 @@ export function AddressPinDialog({
         streetViewControl: false,
         fullscreenControl: false,
       });
-      marker = new maps.Marker({ map, position: center, draggable: true });
+      session.map = map;
+      const marker = new maps.Marker({ map, position: center, draggable: true });
+      session.markers.push(marker);
       const remember = () => {
-        const position = marker?.getPosition();
-        if (!position) return;
+        const position = marker.getPosition();
+        if (!position || closed) return;
         setMoved(true);
         setPoint({ latitude: position.lat().toFixed(7), longitude: position.lng().toFixed(7) });
       };
-      maps.event.addListener(marker, 'dragend', remember);
-      maps.event.addListener(map, 'click', (event) => {
-        if (!event?.latLng) return;
-        marker?.setPosition({ lat: event.latLng.lat(), lng: event.latLng.lng() });
+      session.listeners.push(maps.event.addListener(marker, 'dragend', remember));
+      session.listeners.push(maps.event.addListener(map, 'click', (event) => {
+        if (!event?.latLng || closed) return;
+        marker.setPosition({ lat: event.latLng.lat(), lng: event.latLng.lng() });
         remember();
-      });
+      }));
     }).catch(() => {
-      if (active) setMapError('The map is unavailable. Try again when the map loads.');
+      if (!closed) setMapError('The map is unavailable. Try again when the map loads.');
     });
     return () => {
-      active = false;
+      closed = true;
       window.removeEventListener('keydown', closeOnEscape);
+      releaseMapSession(session, mapsApi ? (instance) => mapsApi?.event.clearInstanceListeners(instance) : null);
     };
   }, []);
 
@@ -104,10 +110,12 @@ export function AddressPinDialog({
 type PinMaps = {
   Map: new (element: HTMLElement, options: Record<string, unknown>) => object;
   Marker: new (options: Record<string, unknown>) => {
+    setMap: (map: object | null) => void;
     setPosition: (position: { lat: number; lng: number }) => void;
     getPosition: () => { lat: () => number; lng: () => number } | null;
   };
   event: {
-    addListener: (instance: object, name: string, handler: (event?: { latLng?: { lat: () => number; lng: () => number } | null }) => void) => void;
+    addListener: (instance: object, name: string, handler: (event?: { latLng?: { lat: () => number; lng: () => number } | null }) => void) => { remove: () => void };
+    clearInstanceListeners: (instance: object) => void;
   };
 };
