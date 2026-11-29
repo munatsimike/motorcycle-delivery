@@ -106,9 +106,13 @@ export function Dialog({ title, children, confirmLabel, busy, danger, confirmDis
   useEffect(() => {
     const node = ref.current;
     const previous = document.activeElement as HTMLElement | null;
-    node?.querySelector<HTMLElement>('button, input, textarea, select')?.focus();
+    // Start on the safe action for confirmation dialogs.
+    node?.querySelector<HTMLElement>('.dialog-actions .button-cancel')?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape' && !busyRef.current) {
+        event.preventDefault();
         closeRef.current();
       }
       if (event.key !== 'Tab' || !node) {
@@ -116,11 +120,16 @@ export function Dialog({ title, children, confirmLabel, busy, danger, confirmDis
       }
       const items = [...node.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href]')].filter((item) => !item.hasAttribute('disabled'));
       if (items.length === 0) {
+        event.preventDefault();
+        node.focus();
         return;
       }
       const first = items[0];
       const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (!items.includes(document.activeElement as HTMLElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -131,20 +140,21 @@ export function Dialog({ title, children, confirmLabel, busy, danger, confirmDis
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
       previous?.focus();
     };
   }, []);
 
   return (
     <div className="dialog-scrim">
-      <div ref={ref} className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div ref={ref} className="dialog" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId}>{title}</h2>
-        {children}
-        <div className="actions">
-          <button className={danger ? 'button-danger' : 'button'} type="button" disabled={busy || confirmDisabled} onClick={onConfirm}>
-            {busy ? 'Working' : confirmLabel}
-          </button>
+        <div className="dialog-body">{children}</div>
+        <div className="dialog-actions">
           <button className="button-cancel" type="button" disabled={busy} onClick={onClose}>Cancel</button>
+          <button className={danger ? 'button-danger' : 'button'} type="button" disabled={busy || confirmDisabled} onClick={onConfirm}>
+            {busy ? 'Working…' : confirmLabel}
+          </button>
         </div>
       </div>
     </div>

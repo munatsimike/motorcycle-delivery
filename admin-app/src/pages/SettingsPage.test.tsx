@@ -131,14 +131,35 @@ describe('admin wallet settings', () => {
     expect(screen.getByLabelText('Default negative wallet limit')).toBeTruthy();
     expect(screen.queryByLabelText('Default borrowing limit')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Review wallet settings' }));
-    expect(screen.getByText('Welcome bonus USD 0.00, default negative wallet limit USD 0.00, platform fee USD 0.00.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = screen.getByRole('dialog', { name: 'Save wallet settings?' });
+    expect(within(dialog).getByText('Welcome bonus')).toBeTruthy();
+    expect(within(dialog).getByText('Default negative wallet limit')).toBeTruthy();
+    expect(within(dialog).getByText('Platform fee')).toBeTruthy();
+    expect(within(dialog).getAllByText('USD 0.00')).toHaveLength(3);
+    expect(within(dialog).getAllByRole('button').map(button => button.textContent)).toEqual(['Cancel', 'Save settings']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(world.walletPuts).toEqual([{
       currency: 'USD',
       welcomeBonus: '0.00',
       defaultBorrowingLimit: '0.00',
       platformFee: '0.00',
     }]));
+  });
+
+  it('uses the secondary action first and cancels without saving', async () => {
+    await renderReady();
+    const review = screen.getByRole('button', { name: 'Review wallet settings' });
+    review.focus();
+    fireEvent.click(review);
+    const dialog = screen.getByRole('dialog', { name: 'Save wallet settings?' });
+    const [cancel, save] = within(dialog).getAllByRole('button');
+    expect(cancel.className).toBe('button-cancel');
+    expect(save.className).toBe('button');
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(world.walletPuts).toEqual([]);
+    expect(document.activeElement).toBe(review);
   });
 
   it('loads another settings section only after its tab is opened', async () => {
@@ -238,9 +259,9 @@ describe('admin pricing settings', () => {
     expect((within(panel).getByLabelText('Included distance (km)') as HTMLInputElement).value).toBe('5.5');
     expect((within(panel).getByLabelText('Additional price per kilometre (USD)') as HTMLInputElement).value).toBe('0.80');
     fireEvent.change(within(panel).getByLabelText('Included distance (km)'), { target: { value: '5' } });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Review and publish' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
     expect(screen.getByRole('dialog').textContent).toContain('includes 5000 metres');
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish pricing' }));
     await waitFor(() => expect(world.posts).toHaveLength(1));
     expect(world.posts[0]).toEqual({
       path: '/admin/delivery-pricing/classes/EXPRESS',
@@ -273,16 +294,16 @@ describe('admin pricing settings', () => {
     fireEvent.change(within(second).getByLabelText('Upper boundary in metres'), { target: { value: '5000' } });
     fireEvent.change(within(second).getByLabelText('Rate per kilometre'), { target: { value: '2.00' } });
     fireEvent.click(within(second).getByRole('button', { name: 'Move tier earlier' }));
-    fireEvent.click(within(panel).getByRole('button', { name: 'Review and publish' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
     expect(panel.textContent).toContain('Tier boundaries must increase');
     expect((within(panel).getByRole('region', { name: 'Tier 1' }).querySelector('input') as HTMLInputElement).value).toBe('5000');
     expect((within(panel).getByRole('region', { name: 'Tier 2' }).querySelector('input') as HTMLInputElement).value).toBe('1000');
     fireEvent.click(within(panel).getByRole('region', { name: 'Tier 2' }).querySelector('button') as HTMLButtonElement);
     world.flexible = classTariff('FLEXIBLE', 2);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Review and publish' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
     expect(screen.getByRole('dialog').textContent).toContain('USD 1.00');
     expect(screen.getByRole('dialog').textContent).toContain('USD 2.00');
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish pricing' }));
     await waitFor(() => expect(world.posts).toHaveLength(1));
     expect(world.posts[0]).toEqual({
       path: '/admin/delivery-pricing/classes/FLEXIBLE',
@@ -332,14 +353,14 @@ describe('admin pricing settings', () => {
     fireEvent.change(within(window).getByLabelText('Window'), { target: { value: 'NIGHT' } });
     fireEvent.click(within(window).getByRole('checkbox', { name: 'Monday' }));
     fillWindow(window, '22:00', '02:00', '-5');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Review and publish' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('Model: Fixed');
     expect(dialog.textContent).toContain('Base fee USD 3.50');
     expect(dialog.textContent).toContain('crosses midnight');
     expect(dialog.textContent).toContain('-5%');
     world.express = classTariff('EXPRESS', 3);
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish pricing' }));
     await waitFor(() => expect(world.posts).toHaveLength(1));
     expect(world.posts[0]).toEqual({
       path: '/admin/delivery-pricing/classes/EXPRESS',
@@ -372,8 +393,8 @@ describe('admin pricing settings', () => {
     fireEvent.change(within(panel).getByLabelText('Base fee'), { target: { value: '4.25' } });
     fireEvent.change(within(panel).getByLabelText('Minimum trip metres'), { target: { value: '0' } });
     fireEvent.change(within(panel).getByLabelText('Maximum trip metres'), { target: { value: '1000' } });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Review and publish' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish pricing' }));
     expect(await screen.findByText('Suggested price is negative')).toBeTruthy();
     expect((within(panel).getByLabelText('Base fee') as HTMLInputElement).value).toBe('4.25');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -393,8 +414,8 @@ describe('admin pricing settings', () => {
     fireEvent.change(within(panel).getByLabelText('Minimum trip metres'), { target: { value: '0' } });
     fireEvent.change(within(panel).getByLabelText('Maximum trip metres'), { target: { value: '1000' } });
     fireEvent.change(within(panel).getByLabelText('Base fee'), { target: { value: '1.00' } });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Review and publish' }));
-    const publish = within(screen.getByRole('dialog')).getByRole('button', { name: 'Publish' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
+    const publish = within(screen.getByRole('dialog')).getByRole('button', { name: 'Publish pricing' });
     fireEvent.click(publish);
     fireEvent.click(publish);
     await waitFor(() => expect(world.posts).toHaveLength(1));
@@ -415,7 +436,7 @@ describe('admin pricing settings', () => {
     expect(screen.getByRole('dialog').textContent).toContain('new Express tariff version');
     expect(screen.getByRole('dialog').textContent).toContain('previous version stays unchanged');
     world.express = classTariff('EXPRESS', 2, { windows: [windowRow('window-2', false)] });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish window' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disable window' }));
     await waitFor(() => expect(panel.querySelector('[data-window-id="window-2"]')).toBeTruthy());
     expect(world.posts[0]).toEqual({
       path: '/admin/delivery-pricing/classes/EXPRESS/windows/window-1',
@@ -424,7 +445,7 @@ describe('admin pricing settings', () => {
     expect(panel.querySelector('[data-window-id="window-1"]')).toBeNull();
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Enabled' }));
     world.express = classTariff('EXPRESS', 3, { windows: [windowRow('window-3', true)] });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish window' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enable window' }));
     await waitFor(() => expect(world.posts[1]?.path).toBe('/admin/delivery-pricing/classes/EXPRESS/windows/window-2'));
     expect(world.posts[1]?.body).toEqual({ enabled: true });
   });
@@ -489,15 +510,16 @@ describe('admin pricing settings', () => {
     await renderReady('commission');
     const section = v2Section();
     fireEvent.change(within(section).getByLabelText('Percentage'), { target: { value: '101' } });
-    fireEvent.click(within(section).getByRole('button', { name: 'Review V2 commission' }));
+    fireEvent.click(within(section).getByRole('button', { name: 'Review commission' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(world.v2Posts).toEqual([]);
     expect(screen.getByText('Enter a commission percentage from 0 to 100, with at most two decimal places.')).toBeTruthy();
     fireEvent.change(within(section).getByLabelText('Percentage'), { target: { value: '100' } });
-    fireEvent.click(within(section).getByRole('button', { name: 'Review V2 commission' }));
-    expect(screen.getByRole('dialog').textContent).toContain('V2 commission 100% for Express and Flexible deliveries.');
+    fireEvent.click(within(section).getByRole('button', { name: 'Review commission' }));
+    expect(within(screen.getByRole('dialog')).getByText('100%')).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).toContain('Applies to Express and Flexible deliveries.');
     expect(world.v2Posts).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish rate' }));
     await waitFor(() => expect(world.v2Posts).toEqual([{ percentage: '100' }]));
     expect(screen.getByRole('heading', { name: 'V2 commission percentage' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Commission policy' })).toBeNull();
@@ -534,7 +556,7 @@ describe('admin pricing settings', () => {
     fireEvent.change(within(section).getByLabelText('ZiG per 1 USD'), { target: { value: '34.5' } });
     fireEvent.click(within(section).getByRole('button', { name: 'Review exchange rate' }));
     expect(screen.getByRole('dialog').textContent).toContain('1 USD = 34.5 ZiG');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish rate' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/admin/exchange-rate', expect.objectContaining({ method: 'POST', body: { zigPerUsd: '34.5' } })));
   });
 });

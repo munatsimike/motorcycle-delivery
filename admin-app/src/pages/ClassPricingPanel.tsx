@@ -141,7 +141,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
         setConfirm(reviewed.body);
       }}>
         <p className="muted">{saved ? `Version ${saved.pricingVersion}. ` : ''}Currency USD.</p>
-        <label>Pricing model
+        <label className="settings-model-field">Pricing model
           <select value={draft.pricingModel} onChange={(event) => change({ ...draft, pricingModel: readModel(event.target.value) })}>
             <option value="">Choose a model</option>
             {MODELS.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
@@ -149,43 +149,49 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
         </label>
         {draft.pricingModel ? (
           <>
-            {draft.pricingModel === 'INCLUDED_DISTANCE' ? (
-              <>
-                <label>Base price (USD)<input value={draft.baseFee} onChange={(event) => change({ ...draft, baseFee: event.target.value })} /></label>
-                <label>Included distance (km)<input inputMode="decimal" value={draft.includedKilometres} onChange={(event) => change({ ...draft, includedKilometres: event.target.value })} /></label>
-                <label>Additional price per kilometre (USD)<input value={draft.pricePerKilometre} onChange={(event) => change({ ...draft, pricePerKilometre: event.target.value })} /></label>
-              </>
-            ) : (
-              <>
-                {usesBaseFee(draft.pricingModel) ? (
-                  <label>Base fee<input value={draft.baseFee} onChange={(event) => change({ ...draft, baseFee: event.target.value })} /></label>
-                ) : null}
-                {usesPerKilometre(draft.pricingModel) ? (
-                  <label>Price per kilometre<input value={draft.pricePerKilometre} onChange={(event) => change({ ...draft, pricePerKilometre: event.target.value })} /></label>
-                ) : null}
-              </>
-            )}
-            <label>Minimum trip metres<input inputMode="numeric" value={draft.minimumTripMetres} onChange={(event) => change({ ...draft, minimumTripMetres: event.target.value })} /></label>
-            <label>Maximum trip metres<input inputMode="numeric" value={draft.maximumTripMetres} onChange={(event) => change({ ...draft, maximumTripMetres: event.target.value })} /></label>
+            <div className="settings-fields pricing-fields">
+              {draft.pricingModel === 'INCLUDED_DISTANCE' ? (
+                <>
+                  <label>Base price (USD)<input value={draft.baseFee} onChange={(event) => change({ ...draft, baseFee: event.target.value })} /></label>
+                  <label>Included distance (km)<input inputMode="decimal" value={draft.includedKilometres} onChange={(event) => change({ ...draft, includedKilometres: event.target.value })} /></label>
+                  <label>Additional price per kilometre (USD)<input value={draft.pricePerKilometre} onChange={(event) => change({ ...draft, pricePerKilometre: event.target.value })} /></label>
+                </>
+              ) : (
+                <>
+                  {usesBaseFee(draft.pricingModel) ? (
+                    <label>Base fee<input value={draft.baseFee} onChange={(event) => change({ ...draft, baseFee: event.target.value })} /></label>
+                  ) : null}
+                  {usesPerKilometre(draft.pricingModel) ? (
+                    <label>Price per kilometre<input value={draft.pricePerKilometre} onChange={(event) => change({ ...draft, pricePerKilometre: event.target.value })} /></label>
+                  ) : null}
+                </>
+              )}
+              <label>Minimum trip metres<input inputMode="numeric" value={draft.minimumTripMetres} onChange={(event) => change({ ...draft, minimumTripMetres: event.target.value })} /></label>
+              <label>Maximum trip metres<input inputMode="numeric" value={draft.maximumTripMetres} onChange={(event) => change({ ...draft, maximumTripMetres: event.target.value })} /></label>
+            </div>
             {draft.pricingModel === 'DISTANCE_TIERS' ? (
               <div className="stack">
+                <h3>Distance tiers</h3>
                 <p className="muted">Each tier applies only to its own slice. The first slice starts at 0 metres. The next slice starts at the previous boundary, and the last boundary must equal the maximum trip. Quotes outside the minimum and maximum are still rejected.</p>
                 {draft.tiers.map((tier, index) => (
                   <section className="editor-card" key={tier.key} aria-label={`Tier ${index + 1}`}>
                     <h4>Tier {index + 1}</h4>
-                    <label>Upper boundary in metres<input inputMode="numeric" value={tier.upToMetres} onChange={(event) => change(updateTier(draft, tier.key, { upToMetres: event.target.value }))} /></label>
-                    <label>Rate per kilometre<input value={tier.amount} onChange={(event) => change(updateTier(draft, tier.key, { amount: event.target.value }))} /></label>
-                    <div className="actions">
+                    <div className="settings-fields">
+                      <label>Upper boundary in metres<input inputMode="numeric" value={tier.upToMetres} onChange={(event) => change(updateTier(draft, tier.key, { upToMetres: event.target.value }))} /></label>
+                      <label>Rate per kilometre<input value={tier.amount} onChange={(event) => change(updateTier(draft, tier.key, { amount: event.target.value }))} /></label>
+                    </div>
+                    <div className="actions settings-editor-actions">
                       <button className="button-secondary" type="button" disabled={index === 0} onClick={() => change({ ...draft, tiers: moveItem(draft.tiers, index, -1) })}>Move tier earlier</button>
                       <button className="button-secondary" type="button" disabled={index === draft.tiers.length - 1} onClick={() => change({ ...draft, tiers: moveItem(draft.tiers, index, 1) })}>Move tier later</button>
                       <button className="button-secondary" type="button" onClick={() => change({ ...draft, tiers: draft.tiers.filter((item) => item.key !== tier.key) })}>Remove tier</button>
                     </div>
                   </section>
                 ))}
-                <button className="button-secondary" type="button" onClick={() => change({ ...draft, tiers: [...draft.tiers, { key: newKey(), upToMetres: '', amount: '' }] })}>Add tier</button>
+                <div className="settings-add-action"><button className="button-secondary" type="button" onClick={() => change({ ...draft, tiers: [...draft.tiers, { key: newKey(), upToMetres: '', amount: '' }] })}>Add tier</button></div>
               </div>
             ) : null}
             <div className="stack">
+              <h3>Pricing windows</h3>
               <p className="muted">Only one window applies. Night takes priority over Peak, and Peak takes priority over Off-peak. Windows do not stack. The end minute is not included. A published window is turned on or off by publishing the next version, and the previous version stays unchanged.</p>
               {warnings.map((warning, index) => <p className="note" role="status" key={`${warning}-${index}`}>{warning}</p>)}
               {draft.windows.map((window, index) => {
@@ -216,8 +222,10 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
                         ))}
                       </div>
                     </fieldset>
-                    <label>Starts<input value={window.startsAt} placeholder="HH:MM" onChange={(event) => change(updateWindow(draft, window.key, { startsAt: event.target.value }))} /></label>
-                    <label>Ends<input value={window.endsAt} placeholder="HH:MM" onChange={(event) => change(updateWindow(draft, window.key, { endsAt: event.target.value }))} /></label>
+                    <div className="settings-fields">
+                      <label>Starts<input value={window.startsAt} placeholder="HH:MM" onChange={(event) => change(updateWindow(draft, window.key, { startsAt: event.target.value }))} /></label>
+                      <label>Ends<input value={window.endsAt} placeholder="HH:MM" onChange={(event) => change(updateWindow(draft, window.key, { endsAt: event.target.value }))} /></label>
+                    </div>
                     {crossesMidnight(window.startsAt, window.endsAt) ? <p className="muted">This window crosses midnight. An end time equal to the start stays open for 24 hours from that time.</p> : null}
                     <label>Price adjustment (%)
                       <input value={window.percent} onChange={(event) => change(updateWindow(draft, window.key, { percent: event.target.value }))} />
@@ -238,11 +246,11 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
                       Enabled
                     </label>
                     {window.id ? <p className="muted">{publishedMatch ? 'This saved window publishes a new version when enabled or disabled.' : 'Unpublished window edits are included when you publish the tariff.'}</p> : <p className="muted">This window is included when you publish the tariff.</p>}
-                    <button className="button-secondary" type="button" onClick={() => change({ ...draft, windows: draft.windows.filter((item) => item.key !== window.key) })}>Remove window</button>
+                    <div className="settings-editor-actions"><button className="button-secondary" type="button" onClick={() => change({ ...draft, windows: draft.windows.filter((item) => item.key !== window.key) })}>Remove window</button></div>
                   </section>
                 );
               })}
-              <button className="button-secondary" type="button" onClick={() => change({
+              <div className="settings-add-action"><button className="button-secondary" type="button" onClick={() => change({
                 ...draft,
                 windows: [...draft.windows, {
                   key: newKey(),
@@ -254,15 +262,15 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
                   endsAt: '',
                   percent: '',
                 }],
-              })}>Add window</button>
+              })}>Add window</button></div>
               <p className="muted">Removing a window takes effect on the next published version. Older versions keep their windows.</p>
             </div>
-            <button className="button" type="submit" disabled={publish.isPending}>Review and publish</button>
+            <div className="settings-form-actions"><button className="button" type="submit" disabled={publish.isPending}>Review pricing</button></div>
           </>
         ) : null}
       </form>
       {confirm ? (
-        <Dialog title={`Publish ${name} pricing`} confirmLabel="Publish" busy={publish.isPending} onClose={() => { if (!publish.isPending) { setConfirm(null); publish.reset(); } }} onConfirm={() => {
+        <Dialog title={`Publish ${name} pricing?`} confirmLabel="Publish pricing" busy={publish.isPending} onClose={() => { if (!publish.isPending) { setConfirm(null); publish.reset(); } }} onConfirm={() => {
           if (publishLock.current) {
             return;
           }
@@ -274,7 +282,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
         </Dialog>
       ) : null}
       {toggle ? (
-        <Dialog title={`Publish ${name} window`} confirmLabel="Publish window" busy={toggleWindow.isPending} onClose={() => { if (!toggleWindow.isPending) { setToggle(null); toggleWindow.reset(); } }} onConfirm={() => {
+        <Dialog title={`${toggle.enabled ? 'Enable' : 'Disable'} ${name} window?`} confirmLabel={toggle.enabled ? 'Enable window' : 'Disable window'} busy={toggleWindow.isPending} onClose={() => { if (!toggleWindow.isPending) { setToggle(null); toggleWindow.reset(); } }} onConfirm={() => {
           if (toggleLock.current) {
             return;
           }

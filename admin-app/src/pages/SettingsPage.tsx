@@ -70,17 +70,18 @@ export function SettingsPage() {
   });
 
   return (
-    <div className="stack">
-      <div>
+    <div className="stack settings-page">
+      <header className="settings-heading">
         <p className="eyebrow">Platform</p>
         <h1>Settings</h1>
-      </div>
+        <p className="muted">Manage wallet rules, delivery pricing, commission and exchange rates.</p>
+      </header>
       <div className="settings-tabs" role="tablist" aria-label="Settings">
         {SETTINGS_TABS.map(([id, title]) => (
           <button
             key={id}
             id={`settings-tab-${id}`}
-            className={tab === id ? 'button' : 'button-secondary'}
+            className="settings-tab"
             type="button"
             role="tab"
             aria-selected={tab === id}
@@ -96,7 +97,7 @@ export function SettingsPage() {
         ))}
       </div>
       {success ? <SuccessNote>{success}</SuccessNote> : null}
-      {error || save.error ? <ErrorNote>{error ?? textOf(save.error)}</ErrorNote> : null}
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
       <div role="tabpanel" id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`}>
         {tab === 'wallet' ? <WalletSettings setError={setError} setDraft={setDraft} /> : null}
         {tab === 'pricing' ? <PricingSettings /> : null}
@@ -104,7 +105,13 @@ export function SettingsPage() {
         {tab === 'exchange' ? <ExchangeSettings setError={setError} setDraft={setDraft} /> : null}
       </div>
       {draft ? (
-        <Dialog title="Save settings" busy={save.isPending} confirmLabel="Save" onClose={() => { if (!save.isPending) setDraft(null); }} onConfirm={() => save.mutate(draft)}>
+        <Dialog
+          title={draft.kind === 'wallet' ? 'Save wallet settings?' : draft.kind === 'v2-commission' ? 'Publish commission rate?' : 'Publish exchange rate?'}
+          busy={save.isPending}
+          confirmLabel={draft.kind === 'wallet' ? 'Save settings' : 'Publish rate'}
+          onClose={() => { if (!save.isPending) { setDraft(null); save.reset(); } }}
+          onConfirm={() => save.mutate(draft)}
+        >
           <DraftSummary draft={draft} />
           {save.error ? <ErrorNote>{textOf(save.error)}</ErrorNote> : null}
         </Dialog>
@@ -119,6 +126,7 @@ function WalletSettings({ setError, setDraft }: { setError: (value: string | nul
     <div className="stack">
       <section className="panel">
         <h2>Wallet configuration</h2>
+        <p className="muted">Set the default wallet amounts for riders. Review the values before saving.</p>
         {wallet.isLoading ? <Loading label="Loading wallet configuration" /> : null}
         {wallet.error ? <ErrorNote>{textOf(wallet.error)}</ErrorNote> : null}
         {wallet.data ? (
@@ -156,7 +164,7 @@ function PricingSettings() {
     <div className="stack">
       <section className="panel">
         <h2>Delivery pricing</h2>
-        <div className="tabs" role="tablist" aria-label="Pricing sections">
+        <div className="settings-tabs settings-subtabs" role="tablist" aria-label="Pricing sections">
           {([
             ['express', 'Express'],
             ['flexible', 'Flexible'],
@@ -164,7 +172,7 @@ function PricingSettings() {
             <button
               key={id}
               id={`pricing-tab-${id}`}
-              className={section === id ? 'button' : 'button-secondary'}
+              className="settings-tab"
               type="button"
               role="tab"
               aria-selected={section === id}
@@ -214,8 +222,10 @@ function CommissionSettings({ setError, setDraft }: { setError: (value: string |
             ) : (
               <p>No V2 commission percentage has been published.</p>
             )}
-            <label>Percentage<input name="percentage" inputMode="decimal" defaultValue={v2Commission.data.configured ? v2Commission.data.percentage : ''} /></label>
-            <button className="button" type="submit">Review V2 commission</button>
+            <div className="settings-fields settings-fields-single">
+              <label>Percentage<input name="percentage" inputMode="decimal" defaultValue={v2Commission.data.configured ? v2Commission.data.percentage : ''} /></label>
+            </div>
+            <div className="settings-form-actions"><button className="button" type="submit">Review commission</button></div>
           </form>
         ) : null}
       </section>
@@ -245,8 +255,10 @@ function ExchangeSettings({ setError, setDraft }: { setError: (value: string | n
             setDraft({ kind: 'exchange-rate', zigPerUsd });
           }}>
             <p className="muted">Current rate: 1 USD = {exchangeRate.data.zigPerUsd} ZiG · Version {exchangeRate.data.rateVersion}</p>
-            <label>ZiG per 1 USD<input name="zigPerUsd" inputMode="decimal" defaultValue={exchangeRate.data.zigPerUsd} /></label>
-            <button className="button" type="submit">Review exchange rate</button>
+            <div className="settings-fields settings-fields-single">
+              <label>ZiG per 1 USD<input name="zigPerUsd" inputMode="decimal" defaultValue={exchangeRate.data.zigPerUsd} /></label>
+            </div>
+            <div className="settings-form-actions"><button className="button" type="submit">Review exchange rate</button></div>
           </form>
         ) : null}
       </section>
@@ -270,7 +282,7 @@ function WalletConfigHistory() {
       {audits.data && audits.data.data.length === 0 ? <Empty>No wallet configuration changes are recorded.</Empty> : null}
       {audits.data && audits.data.data.length > 0 ? (
         <>
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
             <table>
               <thead>
                 <tr><th>When</th><th>Administrator</th><th>Welcome bonus</th><th>Default limit</th><th>Platform fee</th></tr>
@@ -326,7 +338,7 @@ function BorrowingLimitHistory() {
       {audits.data && audits.data.data.length === 0 ? <Empty>No negative wallet limit changes are recorded.</Empty> : null}
       {audits.data && audits.data.data.length > 0 ? (
         <>
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
             <table>
               <thead>
                 <tr><th>When</th><th>Rider</th><th>Administrator</th><th>Previous</th><th>New</th></tr>
@@ -373,7 +385,7 @@ function PricingHistory() {
       {audits.data && audits.data.data.length === 0 ? <Empty>No pricing changes have been published.</Empty> : null}
       {audits.data && audits.data.data.length > 0 ? (
         <>
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
             <table>
               <thead>
                 <tr><th>When</th><th>Actor</th><th>Previous version</th><th>Next version</th></tr>
@@ -419,7 +431,7 @@ function V2CommissionHistory() {
       {audits.data && audits.data.data.length === 0 ? <Empty>No V2 commission changes have been published.</Empty> : null}
       {audits.data && audits.data.data.length > 0 ? (
         <>
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
             <table>
               <thead>
                 <tr><th>When</th><th>Actor</th><th>Previous</th><th>Next</th></tr>
@@ -453,22 +465,37 @@ function MoneyForm({ fields, version, onSubmit }: { fields: Array<[string, strin
       onSubmit(Object.fromEntries([...data.entries()].map(([key, value]) => [key, String(value)])));
     }}>
       <p className="muted">{version}. Currency stays USD.</p>
-      {fields.map(([name, title, value]) => (
-        <label key={name}>{title}<input name={name} defaultValue={value} /></label>
-      ))}
-      <button className="button" type="submit">Review wallet settings</button>
+      <div className="settings-fields">
+        {fields.map(([name, title, value]) => (
+          <label key={name}>{title}<input name={name} inputMode="decimal" defaultValue={value} /></label>
+        ))}
+      </div>
+      <div className="settings-form-actions"><button className="button" type="submit">Review wallet settings</button></div>
     </form>
   );
 }
 
 function DraftSummary({ draft }: { draft: Exclude<Draft, null> }) {
   if (draft.kind === 'wallet') {
-    return <p>Welcome bonus USD {draft.welcomeBonus}, default negative wallet limit USD {draft.defaultBorrowingLimit}, platform fee USD {draft.platformFee}.</p>;
+    return <>
+      <p>Review the wallet amounts before saving.</p>
+      <dl className="settings-review">
+        <div><dt>Welcome bonus</dt><dd>USD {draft.welcomeBonus}</dd></div>
+        <div><dt>Default negative wallet limit</dt><dd>USD {draft.defaultBorrowingLimit}</dd></div>
+        <div><dt>Platform fee</dt><dd>USD {draft.platformFee}</dd></div>
+      </dl>
+    </>;
   }
   if (draft.kind === 'exchange-rate') {
-    return <p>Publish 1 USD = {draft.zigPerUsd} ZiG. Existing deliveries keep the rate already stored on them.</p>;
+    return <>
+      <dl className="settings-review"><div><dt>New rate</dt><dd>1 USD = {draft.zigPerUsd} ZiG</dd></div></dl>
+      <p>Existing deliveries keep the rate already stored on them.</p>
+    </>;
   }
-  return <p>V2 commission {draft.percentage}% for Express and Flexible deliveries.</p>;
+  return <>
+    <dl className="settings-review"><div><dt>Commission rate</dt><dd>{draft.percentage}%</dd></div></dl>
+    <p>Applies to Express and Flexible deliveries.</p>
+  </>;
 }
 
 function ExchangeRateHistory() {
@@ -486,7 +513,7 @@ function ExchangeRateHistory() {
       {audits.data && audits.data.data.length === 0 ? <Empty>No exchange rate changes are recorded.</Empty> : null}
       {audits.data && audits.data.data.length > 0 ? (
         <>
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
             <table>
               <thead>
                 <tr><th>When</th><th>Administrator</th><th>Rate</th></tr>
