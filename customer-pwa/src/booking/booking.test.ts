@@ -23,8 +23,15 @@ import {
   v2CreateBody,
 } from './draft.ts';
 import {
+  BOOKING_LOCK_UNAVAILABLE,
+  BOOKING_RESULT_HOLD_MS,
+  BOOKING_STORAGE_UNAVAILABLE,
+  BOOKING_UNFINISHED,
+  bookingAttemptRejected,
   bookingBackAction,
   bookingKeyFor,
+  bookingLockName,
+  bookingOutcomeUncertain,
   bookingPopResult,
   bookingStepAfterAddressResult,
   consumeAddressSuggestionHistory,
@@ -36,6 +43,8 @@ import {
   canStartBookingSubmit,
   clearBookingAttempt,
   memoryAttemptStore,
+  runCustomerBooking,
+  type BookingLock,
 } from './flow.ts';
 import { acceptSearchResult, canRetryLocation, decideAddressAutofill, geolocationFailure, manualGeocodeAccepts, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
@@ -176,6 +185,248 @@ test('a changed price requires another confirmation and the same body reuses its
   assert.equal(bookingKeyFor(restarted, JSON.stringify({ offeredPrice: '9.00' }), () => 'fresh'), 'fresh');
   clearBookingAttempt(restarted);
   assert.equal(saved.has('customer_delivery_create_v1'), false);
+});
+
+test('one tab cannot confirm twice while a booking is being created', async () => {
+  assert.equal(canStartBookingSubmit(true, 'create'), false);
+  const saved = new Map<string, string>();
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const keys: string[] = [];
+  const input = bookingInput(saved, () => 'key-1');
+  const first = runCustomerBooking({
+    ...input,
+    send: async (key) => {
+      keys.push(key);
+      await gate;
+      return 'delivery-1';
+    },
+  });
+  const second = runCustomerBooking({ ...input, createKey: () => 'key-2', send: async (key) => { keys.push(key); return 'delivery-2'; } });
+  release();
+  const [created, resumed] = await Promise.all([first, second]);
+  assert.deepEqual(created, { action: 'created', deliveryId: 'delivery-1' });
+  assert.deepEqual(resumed, { action: 'resume', deliveryId: 'delivery-1' });
+  assert.deepEqual(keys, ['key-1']);
+});
+
+test('two tabs share one key and the second tab keeps the first delivery', async () => {
+  const saved = new Map<string, string>();
+  const input = bookingInput(saved, () => 'shared-key');
+  const created = await runCustomerBooking({ ...input, send: async () => 'delivery-1' });
+  assert.deepEqual(created, { action: 'created', deliveryId: 'delivery-1' });
+  const otherTab = await runCustomerBooking({
+    ...input,
+    memory: new Map(),
+    createKey: () => 'new-key',
+    send: async () => 'delivery-2',
+  });
+  assert.deepEqual(otherTab, { action: 'resume', deliveryId: 'delivery-1' });
+  assert.equal(saved.get('attempt')?.includes('new-key'), false);
+});
+
+test('a lost booking response keeps the key and a timeout retries it', async () => {
+  const saved = new Map<string, string>();
+  const input = bookingInput(saved, () => 'kept-key');
+  const lost = await runCustomerBooking({
+    ...input,
+    send: async () => { throw new Error('The request timed out. Check your connection and try again.'); },
+  });
+  assert.equal(lost.action, 'failed');
+  assert.equal(bookingOutcomeUncertain(lost.action === 'failed' ? lost.error : null), true);
+  const keys: string[] = [];
+  const retried = await runCustomerBooking({
+    ...input,
+    createKey: () => 'replacement',
+    send: async (key) => { keys.push(key); return 'delivery-9'; },
+  });
+  assert.deepEqual(keys, ['kept-key']);
+  assert.deepEqual(retried, { action: 'created', deliveryId: 'delivery-9' });
+});
+
+test('a closed tab leaves the saved key for the next confirmation', async () => {
+  const saved = new Map<string, string>();
+  saved.set('attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'orphan-key' }));
+  const keys: string[] = [];
+  const continued = await runCustomerBooking({
+    ...bookingInput(saved, () => 'fresh-key'),
+    memory: new Map(),
+    send: async (key) => { keys.push(key); return 'delivery-4'; },
+  });
+  assert.deepEqual(keys, ['orphan-key']);
+  assert.equal(continued.action, 'created');
+});
+
+test('unavailable or full storage does not start an unremembered booking', async () => {
+  const blocked = await runCustomerBooking({
+    ...bookingInput(new Map(), () => 'key-1'),
+    storage: null,
+    send: async () => 'delivery-1',
+  });
+  assert.deepEqual(blocked, { action: 'blocked', message: BOOKING_STORAGE_UNAVAILABLE });
+  let writes = 0;
+  const full = {
+    getItem: () => null,
+    setItem: () => { writes += 1; throw new Error('QuotaExceededError'); },
+    removeItem: () => {},
+  };
+  const fullResult = await runCustomerBooking({
+    ...bookingInput(new Map(), () => 'key-2'),
+    storage: full,
+    send: async () => 'delivery-2',
+  });
+  assert.equal(writes, 1);
+  assert.deepEqual(fullResult, { action: 'blocked', message: BOOKING_STORAGE_UNAVAILABLE });
+  const unlocked = await runCustomerBooking({
+    ...bookingInput(new Map(), () => 'key-3'),
+    lock: null,
+    send: async () => 'delivery-3',
+  });
+  assert.equal(BOOKING_LOCK_UNAVAILABLE, 'Your browser does not support secure booking. Please update your browser or use a supported browser.');
+  assert.deepEqual(unlocked, { action: 'blocked', message: BOOKING_LOCK_UNAVAILABLE });
+});
+
+test('an uncertain booking is not replaced for another trip or another account', async () => {
+  const saved = new Map<string, string>();
+  const input = bookingInput(saved, () => 'pending-key');
+  await runCustomerBooking({
+    ...input,
+    send: async () => { throw new Error('Network request failed. Check your connection and try again.'); },
+  });
+  const changed = await runCustomerBooking({
+    ...input,
+    fingerprint: 'different-trip',
+    createKey: () => 'other-key',
+    send: async () => 'delivery-2',
+  });
+  assert.deepEqual(changed, { action: 'blocked', message: BOOKING_UNFINISHED });
+  const otherAccount = await runCustomerBooking({
+    ...input,
+    accountId: 'account-b',
+    storageKey: 'attempt-b',
+    memory: new Map(),
+    createKey: () => 'account-b-key',
+    send: async (key) => key,
+  });
+  assert.deepEqual(otherAccount, { action: 'created', deliveryId: 'account-b-key' });
+  assert.equal(bookingLockName('account-a') === bookingLockName('account-b'), false);
+});
+
+test('a later identical booking can be created after the first result is no longer held', async () => {
+  const saved = new Map<string, string>();
+  const input = bookingInput(saved, () => 'first-key');
+  await runCustomerBooking({ ...input, send: async () => 'delivery-1' });
+  const again = await runCustomerBooking({
+    ...input,
+    now: input.now + BOOKING_RESULT_HOLD_MS,
+    memory: new Map(),
+    createKey: () => 'second-key',
+    send: async (key) => key,
+  });
+  assert.deepEqual(again, { action: 'created', deliveryId: 'second-key' });
+});
+
+test('an ambiguous conflict keeps the key and a resolved conflict can start again', async () => {
+  const saved = new Map<string, string>();
+  const input = bookingInput(saved, () => 'first-key');
+  const conflict = await runCustomerBooking({
+    ...input,
+    send: async () => { throw Object.assign(new Error('This idempotency key was already used'), { status: 409 }); },
+  });
+  assert.equal(conflict.action, 'failed');
+  assert.equal(bookingOutcomeUncertain(conflict.action === 'failed' ? conflict.error : null), true);
+  assert.equal(bookingAttemptRejected(conflict.action === 'failed' ? conflict.error : null), false);
+  const blocked = await runCustomerBooking({
+    ...input,
+    fingerprint: 'different-trip',
+    createKey: () => 'different-key',
+    send: async () => 'delivery-2',
+  });
+  assert.deepEqual(blocked, { action: 'blocked', message: BOOKING_UNFINISHED });
+  const keys: string[] = [];
+  const retried = await runCustomerBooking({
+    ...input,
+    createKey: () => 'replacement',
+    send: async (key) => { keys.push(key); return 'delivery-1'; },
+  });
+  assert.deepEqual(keys, ['first-key']);
+  assert.equal(retried.action, 'created');
+
+  const ambiguous = new Map<string, string>();
+  const lost = bookingInput(ambiguous, () => 'lost-key');
+  const invalid = await runCustomerBooking({
+    ...lost,
+    send: async () => { throw Object.assign(new Error('Invalid response from server (200).'), { status: 200 }); },
+  });
+  assert.equal(bookingOutcomeUncertain(invalid.action === 'failed' ? invalid.error : null), true);
+  const serverError = await runCustomerBooking({
+    ...lost,
+    fingerprint: 'different-trip',
+    memory: new Map(),
+    createKey: () => 'server-key',
+    send: async () => 'delivery-3',
+  });
+  assert.deepEqual(serverError, { action: 'blocked', message: BOOKING_UNFINISHED });
+
+  const cooldownSaved = new Map<string, string>();
+  const cooldown = bookingInput(cooldownSaved, () => 'cooldown-key');
+  const resolved = await runCustomerBooking({
+    ...cooldown,
+    send: async () => { throw Object.assign(new Error('ROUTE_COOLDOWN_UNTIL 2026-11-29T20:00:00.000Z'), { status: 409 }); },
+  });
+  assert.equal(bookingAttemptRejected(resolved.action === 'failed' ? resolved.error : null), true);
+  assert.equal(cooldownSaved.has('attempt'), false);
+  const afterCooldown = await runCustomerBooking({
+    ...cooldown,
+    memory: new Map(),
+    createKey: () => 'after-cooldown',
+    send: async (key) => key,
+  });
+  assert.deepEqual(afterCooldown, { action: 'created', deliveryId: 'after-cooldown' });
+});
+
+test('a queued booking does not run after logout or an account switch', async () => {
+  const saved = new Map<string, string>();
+  let account: string | null = 'account-a';
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const keys: string[] = [];
+  let entered: () => void = () => {};
+  const started = new Promise<void>((resolve) => { entered = resolve; });
+  const input = bookingInput(saved, () => 'key-1');
+  const first = runCustomerBooking({
+    ...input,
+    activeAccount: () => account,
+    send: async (key) => {
+      keys.push(key);
+      entered();
+      await gate;
+      return 'delivery-1';
+    },
+  });
+  const queued = runCustomerBooking({
+    ...input,
+    activeAccount: () => account,
+    createKey: () => 'key-2',
+    send: async (key) => { keys.push(key); return 'delivery-2'; },
+  });
+  await started;
+  account = null;
+  release();
+  const [created, stopped] = await Promise.all([first, queued]);
+  assert.equal(created.action, 'cancelled');
+  assert.equal(stopped.action, 'cancelled');
+  assert.deepEqual(keys, ['key-1']);
+  account = 'account-b';
+  const switched = await runCustomerBooking({
+    ...input,
+    activeAccount: () => account,
+    createKey: () => 'key-3',
+    send: async (key) => { keys.push(key); return key; },
+  });
+  assert.equal(switched.action, 'cancelled');
+  assert.deepEqual(keys, ['key-1']);
+  assert.equal(saved.get('attempt')?.includes('delivery-1'), true);
 });
 
 test('confirmation cannot start twice and eligibility must be explicit', () => {
@@ -413,6 +664,30 @@ test('the booking sheet grows only while the keyboard covers the page', () => {
   assert.equal(keyboardViewportInset(800, 490, 20), 290);
   assert.equal(keyboardViewportInset(800, 900, 0), 0);
 });
+
+function bookingInput(saved: Map<string, string>, createKey: () => string) {
+  return {
+    accountId: 'account-a',
+    fingerprint: 'same-trip',
+    now: 1_000,
+    createKey,
+    storage: mapStorage(saved),
+    lock: serialLock(),
+    memory: new Map<string, string>(),
+    storageKey: 'attempt',
+  };
+}
+
+function serialLock(): BookingLock {
+  let chain = Promise.resolve();
+  return {
+    exclusive<T>(_name: string, run: () => Promise<T>): Promise<T> {
+      const result = chain.then(run, run);
+      chain = result.then(() => undefined, () => undefined);
+      return result;
+    },
+  };
+}
 
 function mapStorage(saved: Map<string, string>) {
   return {

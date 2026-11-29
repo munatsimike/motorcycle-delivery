@@ -129,6 +129,202 @@ export function persistentAttemptStore(storage: AttemptStorage, storageKey: stri
   };
 }
 
+export const bookingAttemptMemory = new Map<string, string>();
+export const BOOKING_RESULT_HOLD_MS = 30_000;
+export const BOOKING_LOCK_UNAVAILABLE = 'Your browser does not support secure booking. Please update your browser or use a supported browser.';
+export const BOOKING_STORAGE_UNAVAILABLE = 'This booking could not be saved on this device. Check Deliveries before trying again.';
+export const BOOKING_UNFINISHED = 'A booking may already exist. Check Deliveries before trying a different trip.';
+
+export type BookingLock = {
+  exclusive<T>(name: string, run: () => Promise<T>): Promise<T>;
+};
+
+export function browserBookingLock(): BookingLock | null {
+  if (typeof navigator === 'undefined' || !navigator.locks?.request) return null;
+  const locks = navigator.locks;
+  return {
+    exclusive(name, run) {
+      return locks.request(name, () => run()) as Promise<Awaited<ReturnType<typeof run>>>;
+    },
+  };
+}
+
+export function bookingLockName(accountId: string): string {
+  return `riders.customer.booking.${encodeURIComponent(accountId)}`;
+}
+
+export function bookingOutcomeUncertain(error: unknown): boolean {
+  if (bookingAttemptRejected(error)) return false;
+  if (typeof error === 'object' && error !== null && 'discarded' in error && (error as { discarded: unknown }).discarded === true) return true;
+  const message = error instanceof Error ? error.message : '';
+  if (/timed out|network request failed|connection|invalid response/i.test(message)) return true;
+  const status = errorStatus(error);
+  return status === 409 || status === 408 || status === 429 || (status !== null && status >= 500);
+}
+
+export function bookingAttemptRejected(error: unknown): boolean {
+  if (errorStatus(error) !== 409) return false;
+  const message = error instanceof Error ? error.message : '';
+  return message.startsWith('ROUTE_COOLDOWN_UNTIL ')
+    || message === 'Express pricing is not available'
+    || message === 'Flexible pricing is not available'
+    || message === 'The published tariff cannot be quoted';
+}
+
+function errorStatus(error: unknown): number | null {
+  if (typeof error !== 'object' || error === null || !('status' in error)) return null;
+  const status = (error as { status: unknown }).status;
+  return typeof status === 'number' ? status : null;
+}
+
+type HeldAttempt = {
+  fingerprint: string;
+  key: string;
+  deliveryId?: string;
+  completedAt?: number;
+  uncertain?: boolean;
+};
+
+export type BookingRun =
+  | { action: 'created' | 'resume'; deliveryId: string }
+  | { action: 'blocked'; message: string }
+  | { action: 'cancelled' }
+  | { action: 'failed'; error: unknown };
+
+export async function runCustomerBooking(input: {
+  accountId: string;
+  fingerprint: string;
+  now: number;
+  createKey: () => string;
+  storage: AttemptStorage | null;
+  lock: BookingLock | null;
+  memory: Map<string, string>;
+  storageKey: string;
+  activeAccount?: () => string | null;
+  send: (key: string) => Promise<string>;
+}): Promise<BookingRun> {
+  if (!input.lock) return { action: 'blocked', message: BOOKING_LOCK_UNAVAILABLE };
+  return input.lock.exclusive(bookingLockName(input.accountId), async () => {
+    if (!bookingStillBelongsToAccount(input)) return { action: 'cancelled' };
+    const claim = claimAttempt(input);
+    if (claim.action !== 'send') return claim;
+    if (!bookingStillBelongsToAccount(input)) return { action: 'cancelled' };
+    try {
+      const deliveryId = await input.send(claim.key);
+      rememberAttempt(input, { fingerprint: input.fingerprint, key: claim.key, deliveryId, completedAt: input.now });
+      if (!bookingStillBelongsToAccount(input)) return { action: 'cancelled' };
+      return { action: 'created', deliveryId };
+    } catch (error) {
+      if (bookingAttemptRejected(error)) {
+        forgetAttempt(input);
+      } else if (bookingOutcomeUncertain(error)) {
+        rememberAttempt(input, { fingerprint: input.fingerprint, key: claim.key, uncertain: true });
+      }
+      return { action: 'failed', error };
+    }
+  });
+}
+
+function bookingStillBelongsToAccount(input: { accountId: string; activeAccount?: () => string | null }): boolean {
+  return !input.activeAccount || input.activeAccount() === input.accountId;
+}
+
+function claimAttempt(input: {
+  accountId: string;
+  fingerprint: string;
+  now: number;
+  createKey: () => string;
+  storage: AttemptStorage | null;
+  memory: Map<string, string>;
+  storageKey: string;
+}): BookingRun | { action: 'send'; key: string } {
+  const current = readHeldAttempt(input);
+  if (current?.fingerprint === input.fingerprint) {
+    if (current.deliveryId && current.completedAt !== undefined && input.now - current.completedAt < BOOKING_RESULT_HOLD_MS) {
+      return { action: 'resume', deliveryId: current.deliveryId };
+    }
+    if (current.uncertain || !current.deliveryId) return { action: 'send', key: current.key };
+  } else if (current?.uncertain) {
+    return { action: 'blocked', message: BOOKING_UNFINISHED };
+  }
+  const key = input.createKey().trim();
+  if (!key || key.length > 200) throw new Error('The delivery could not be booked.');
+  const saved = rememberAttempt(input, { fingerprint: input.fingerprint, key }, true);
+  if (!saved) return { action: 'blocked', message: BOOKING_STORAGE_UNAVAILABLE };
+  return { action: 'send', key };
+}
+
+function readHeldAttempt(input: {
+  accountId: string;
+  storage: AttemptStorage | null;
+  memory: Map<string, string>;
+  storageKey: string;
+}): HeldAttempt | null {
+  if (input.storage) {
+    try {
+      const stored = parseHeldAttempt(input.storage.getItem(input.storageKey));
+      if (!stored) {
+        input.memory.delete(input.accountId);
+        return null;
+      }
+      input.memory.set(input.accountId, JSON.stringify(stored));
+      return stored;
+    } catch {
+      return parseHeldAttempt(input.memory.get(input.accountId) ?? null);
+    }
+  }
+  return parseHeldAttempt(input.memory.get(input.accountId) ?? null);
+}
+
+function rememberAttempt(
+  input: { accountId: string; storage: AttemptStorage | null; memory: Map<string, string>; storageKey: string },
+  attempt: HeldAttempt,
+  requireStorage = false,
+): boolean {
+  const raw = JSON.stringify(attempt);
+  input.memory.set(input.accountId, raw);
+  if (!input.storage) {
+    if (requireStorage) input.memory.delete(input.accountId);
+    return !requireStorage;
+  }
+  try {
+    input.storage.setItem(input.storageKey, raw);
+    return true;
+  } catch {
+    if (requireStorage) input.memory.delete(input.accountId);
+    return !requireStorage;
+  }
+}
+
+function forgetAttempt(input: { accountId: string; storage: AttemptStorage | null; memory: Map<string, string>; storageKey: string }): void {
+  input.memory.delete(input.accountId);
+  try {
+    input.storage?.removeItem(input.storageKey);
+  } catch {
+    // The rejected key is already gone from this tab. Another tab must not reuse it.
+  }
+}
+
+function parseHeldAttempt(raw: string | null): HeldAttempt | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || typeof parsed.fingerprint !== 'string' || !parsed.fingerprint) return null;
+    if (typeof parsed.key !== 'string' || !parsed.key.trim() || parsed.key.trim().length > 200) return null;
+    const deliveryId = typeof parsed.deliveryId === 'string' && parsed.deliveryId.trim() ? parsed.deliveryId : undefined;
+    const completedAt = typeof parsed.completedAt === 'number' && Number.isFinite(parsed.completedAt) ? parsed.completedAt : undefined;
+    return {
+      fingerprint: parsed.fingerprint,
+      key: parsed.key,
+      deliveryId,
+      completedAt,
+      uncertain: parsed.uncertain === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function readAttempt(raw: string | null): SavedAttempt | null {
   if (!raw) return null;
   try {

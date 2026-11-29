@@ -4,13 +4,14 @@ import { keyboardViewportInset } from '../booking/keyboardInset';
 import { beginPageTransition } from '../motion/pageTransition';
 import { motionClass, usePresence } from '../motion/usePresence';
 import { routeCooldownErrorDeadline, offerResponseLabel } from '../deliveries/offerResponse';
-import { ApiError, isDiscardedRequest } from '../api/client';
+import { isDiscardedRequest } from '../api/client';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { loadSessionAccount, loadSessionAddresses } from '../account/sessionDataCache';
 import { offerFieldText } from '../deliveries/tracking';
 import { deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
 import { deliveryErrorMessage, listDeliveries, loadDelivery, searchForRider } from '../deliveries/api';
 import type { CustomerAccount } from '../auth/contracts';
+import { readStoredSession } from '../auth/contracts';
 import { useSession } from '../auth/sessionContext';
 import { Button } from '../components/Button';
 import { BackIcon } from '../components/icons';
@@ -50,18 +51,18 @@ import {
 } from '../booking/draft';
 import {
   bookingBackAction,
-  bookingKeyFor,
   bookingMode,
   bookingPopResult,
-  persistentAttemptStore,
+  browserBookingLock,
   bookingStepIndex,
   bookingStepTitle,
   BOOKING_STEPS,
   canStartBookingSubmit,
-  clearBookingAttempt,
   consumeAddressSuggestionHistory,
   nextBookingStep,
   previousBookingStep,
+  bookingAttemptMemory,
+  runCustomerBooking,
   type BookingBusy,
   type BookingStep,
 } from '../booking/flow';
@@ -116,6 +117,22 @@ function metres(aLat: number, aLng: number, bLat: number, bLng: number): number 
 
 
 type QuotedPrice = DeliveryQuote & { pinKey: string };
+
+function bookingStorage(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function currentBookingAccount(): string | null {
+  try {
+    return customerAccountId(readStoredSession(localStorage)?.accessToken);
+  } catch {
+    return null;
+  }
+}
 
 export function BookPage() {
   const navigate = useNavigate();
@@ -564,7 +581,6 @@ export function BookPage() {
     creating.current = true;
     setBusy('create');
     setError(null);
-    let attempts: ReturnType<typeof persistentAttemptStore> | null = null;
     try {
       const token = await accessToken();
       if (!token) throw new Error('The delivery could not be booked.');
@@ -586,14 +602,27 @@ export function BookPage() {
       const accountId = customerAccountId(token);
       if (!accountId) throw new Error('The delivery could not be booked.');
       forgetLegacyPrivateEntries(localStorage);
-      attempts = persistentAttemptStore(localStorage, bookingAttemptStorageKey(accountId));
       const fingerprint = await bookingFingerprint(accountId, JSON.stringify(v2CreateBody(prepared.booking, decision.offeredPrice)));
-      const idempotencyKey = bookingKeyFor(attempts, fingerprint, () => crypto.randomUUID());
-      const created = await createDelivery(token, prepared.booking, decision.offeredPrice, idempotencyKey);
-      clearBookingAttempt(attempts);
-      finish(created.id);
+      const outcome = await runCustomerBooking({
+        accountId,
+        fingerprint,
+        now: Date.now(),
+        createKey: () => crypto.randomUUID(),
+        storage: bookingStorage(),
+        lock: browserBookingLock(),
+        memory: bookingAttemptMemory,
+        storageKey: bookingAttemptStorageKey(accountId),
+        activeAccount: currentBookingAccount,
+        send: async (key) => (await createDelivery(token, prepared.booking, decision.offeredPrice, key)).id,
+      });
+      if (outcome.action === 'cancelled') return;
+      if (outcome.action === 'blocked') {
+        setError(outcome.message);
+        return;
+      }
+      if (outcome.action === 'failed') throw outcome.error;
+      finish(outcome.deliveryId);
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409 && attempts) clearBookingAttempt(attempts);
       const message = deliveryErrorMessage(caught, 'The delivery could not be booked.');
       const deadline = routeCooldownErrorDeadline(message);
       if (deadline !== null) { setRouteDeadline(deadline); setRouteNow(Date.now()); }
