@@ -183,10 +183,14 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .workspace:has(.overview) { background: #f4f6f9; min-width: 0; }
 .overview .panel .muted { font-size: .82rem; }
 .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.overview-metrics .kpi { min-width: 0; box-shadow: none; display: flex; align-items: flex-start; gap: 13px; padding: 20px; background: var(--bg); border-color: var(--line); }
+.overview-metrics .kpi { min-width: 0; box-shadow: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; gap: 3px 13px; padding: 20px; background: var(--bg); border-color: var(--line); }
 .overview-metrics .kpi b { font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .overview-metrics .kpi small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
-.overview-metrics .overview-metric-copy { min-width: 0; display: grid; gap: 3px; color: inherit; }
+.overview-metrics .overview-metric-copy { display: contents; color: inherit; }
+.overview-metrics .overview-metric-icon { grid-column: 1; grid-row: 1; }
+.overview-metrics .overview-metric-copy > .kpi-label { grid-column: 2; grid-row: 1; min-width: 0; }
+.overview-metrics .overview-metric-copy > b { grid-column: 2; grid-row: 2; min-width: 0; }
+.overview-metrics .overview-metric-copy > small { grid-column: 2; grid-row: 3; min-width: 0; }
 .kpi-label { color: var(--text); font-weight: 650; font-size: .9rem; overflow-wrap: anywhere; }
 .overview-metric-icon .overview-icon { width: 23px; height: 23px; }
 .kpi-active .kpi-label, .kpi-active .kpi-good { color: #000; }
@@ -353,7 +357,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .overview-board { grid-template-columns: minmax(0, 1fr); }
   .overview .panel { padding: 14px; }
   .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .overview-metrics .kpi { padding: 12px; gap: 7px; }
+  .overview-metrics .kpi { padding: 12px; column-gap: 7px; }
   .overview-metrics .overview-metric-icon { width: 32px; height: 32px; }
   .overview-metric-icon .overview-icon { width: 19px; height: 19px; }
   .overview-metrics .kpi b { font-size: 1.75rem; }
@@ -510,7 +514,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .customers-subtitle { font-size: .9rem; margin-top: 4px; }
 .customer-icon { width: 18px; height: 18px; flex: 0 0 auto; display: block; }
 .customer-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.customer-metric { display: flex; align-items: flex-start; gap: 13px; padding: 18px 16px; min-width: 0; background: var(--bg); border: 1px solid var(--line); box-shadow: none; text-align: left; cursor: pointer; }
+.customer-metric { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; gap: 3px 13px; padding: 18px 16px; min-width: 0; background: var(--bg); border: 1px solid var(--line); box-shadow: none; text-align: left; cursor: pointer; }
 .customer-metric[aria-pressed="true"] { background: var(--green-light); border-color: var(--summary-selected-border); box-shadow: none; }
 .customer-metric:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) {
@@ -521,7 +525,10 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .customer-metric { transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
   .customer-metric:hover { transform: translateY(-2px); }
 }
-.customer-metric > .customer-metric-copy { min-width: 0; display: grid; gap: 3px; }
+.customer-metric > .customer-metric-copy { display: contents; }
+.customer-metric > .customer-metric-icon { grid-column: 1; grid-row: 1; }
+.customer-metric > .customer-metric-copy > span { grid-column: 2; grid-row: 1; min-width: 0; }
+.customer-metric > .customer-metric-copy > b { grid-column: 2; grid-row: 2; min-width: 0; }
 .customer-metric > .customer-metric-copy > span { color: var(--text); font-size: .85rem; font-weight: 650; overflow-wrap: anywhere; }
 .customer-metric b { font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text); }
 /* Neutral icon treatment shared by all dashboard and list summary cards. */
@@ -578,7 +585,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 }
 @media (max-width: 520px) {
   .customers-page { gap: 14px; }
-  .customer-metric { padding: 12px 8px; gap: 7px; }
+  .customer-metric { padding: 12px 8px; column-gap: 7px; }
   .customer-metric .customer-metric-icon { width: 28px; height: 28px; }
   .customer-metric-icon .customer-icon { width: 17px; height: 17px; }
   .customer-metric > .customer-metric-copy > span { font-size: .74rem; }
