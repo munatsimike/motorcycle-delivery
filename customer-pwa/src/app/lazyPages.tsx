@@ -3,6 +3,7 @@ import { Button } from '../components/Button';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { Loading } from '../components/Loading';
 import { chunkFailureAction, isChunkLoadError, resolvedLazyPage, type PageLoader } from './lazyRoute';
+import { ScreenErrorBoundary } from './screenError';
 
 function RouteLoading() {
   return <Loading label="Loading" />;
@@ -57,21 +58,23 @@ export function LazyScreen({ load }: { load: PageLoader }) {
   if (recovery) return <ChunkRecovery />;
 
   return (
-    <ChunkErrorBoundary
-      key={attempt}
-      onFail={(error) => {
-        if (!isChunkLoadError(error) || handledAttempt.current === attempt) return;
-        handledAttempt.current = attempt;
-        if (chunkFailureAction(attempt) === 'retry') {
-          setAttempt((current) => current + 1);
-          return;
-        }
-        setRecovery(true);
-      }}
-    >
-      <Suspense fallback={<RouteLoading />}>
-        <Page />
-      </Suspense>
-    </ChunkErrorBoundary>
+    <ScreenErrorBoundary>
+      <ChunkErrorBoundary
+        key={attempt}
+        onFail={(error) => {
+          if (!isChunkLoadError(error) || handledAttempt.current === attempt) return;
+          handledAttempt.current = attempt;
+          if (chunkFailureAction(attempt) === 'retry') {
+            setAttempt((current) => current + 1);
+            return;
+          }
+          setRecovery(true);
+        }}
+      >
+        <Suspense fallback={<RouteLoading />}>
+          <Page />
+        </Suspense>
+      </ChunkErrorBoundary>
+    </ScreenErrorBoundary>
   );
 }

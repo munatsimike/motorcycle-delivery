@@ -28,6 +28,7 @@ import { readPersistedSession } from '../auth/contracts';
 import { useSession } from '../auth/sessionContext';
 import { clearReturnPath, readReturnPath, rememberReturnPath } from '../auth/returnPath';
 import { shouldPrefetchHome, signedOutDestination, visibleTree } from './navigation';
+import { ScreenErrorBoundary } from './screenError';
 import { Shell } from './Shell';
 import { clearReplacementSignOut, replacementSignOutPending, subscribeReplacementSignOut } from '../auth/replacementSignOut';
 import { applyStatusBarColor, showsWelcomeStatusBar, statusBarColor } from '../theme/appearance';
@@ -125,10 +126,10 @@ function SessionCheck() {
 function SignedOutRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<WelcomePage />} />
-      <Route path="/sign-in" element={<SignInPage />} />
-      <Route path="/create-account" element={<CreateAccountPage />} />
-      <Route path="*" element={<SignedOutFallback />} />
+      <Route path="/" element={<ScreenErrorBoundary><WelcomePage /></ScreenErrorBoundary>} />
+      <Route path="/sign-in" element={<ScreenErrorBoundary><SignInPage /></ScreenErrorBoundary>} />
+      <Route path="/create-account" element={<ScreenErrorBoundary><CreateAccountPage /></ScreenErrorBoundary>} />
+      <Route path="*" element={<ScreenErrorBoundary><SignedOutFallback /></ScreenErrorBoundary>} />
     </Routes>
   );
 }
@@ -145,23 +146,25 @@ function SignedOutFallback() {
 
 function SignedInRoutes() {
   return (
-    <Routes>
-      <Route path="/" element={<SignedInHomeRedirect />} />
-      <Route path="/sign-in" element={<SignedInHomeRedirect />} />
-      <Route path="/create-account" element={<SignedInHomeRedirect />} />
-      <Route element={<Shell />}>
-        <Route path="/home" element={<LazyScreen load={loadHomePage} />} />
-        <Route path="/deliveries" element={<LazyScreen load={loadDeliveriesPage} />} />
-        <Route path="/more" element={<LazyScreen load={loadProfilePage} />} />
-        <Route path="/profile" element={<Navigate to="/more" replace />} />
-      </Route>
-      <Route path="/book" element={<><ConsumedReturnPath /><LazyScreen load={loadBookPage} /></>} />
-      <Route path="/addresses" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressesPage} /></>} />
-      <Route path="/addresses/new" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressEditorPage} /></>} />
-      <Route path="/addresses/:id" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressEditorPage} /></>} />
-      <Route path="/deliveries/:id" element={<><ConsumedReturnPath /><LazyScreen load={loadDeliveryDetailsPage} /></>} />
-      <Route path="*" element={<NotFoundPage home />} />
-    </Routes>
+    <ScreenErrorBoundary>
+      <Routes>
+        <Route path="/" element={<SignedInHomeRedirect />} />
+        <Route path="/sign-in" element={<SignedInHomeRedirect />} />
+        <Route path="/create-account" element={<SignedInHomeRedirect />} />
+        <Route element={<Shell />}>
+          <Route path="/home" element={<LazyScreen load={loadHomePage} />} />
+          <Route path="/deliveries" element={<LazyScreen load={loadDeliveriesPage} />} />
+          <Route path="/more" element={<LazyScreen load={loadProfilePage} />} />
+          <Route path="/profile" element={<Navigate to="/more" replace />} />
+        </Route>
+        <Route path="/book" element={<><ConsumedReturnPath /><LazyScreen load={loadBookPage} /></>} />
+        <Route path="/addresses" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressesPage} /></>} />
+        <Route path="/addresses/new" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressEditorPage} /></>} />
+        <Route path="/addresses/:id" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressEditorPage} /></>} />
+        <Route path="/deliveries/:id" element={<><ConsumedReturnPath /><LazyScreen load={loadDeliveryDetailsPage} /></>} />
+        <Route path="*" element={<NotFoundPage home />} />
+      </Routes>
+    </ScreenErrorBoundary>
   );
 }
 
