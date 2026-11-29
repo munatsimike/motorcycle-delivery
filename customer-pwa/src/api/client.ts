@@ -68,6 +68,46 @@ export function invalidateAuthenticatedRequests(): void {
   authenticatedRequests.clear();
 }
 
+export function customerFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return network.fetch(input, init);
+}
+
+export type AuthenticatedAttempt = {
+  generation: number;
+  signal: AbortSignal;
+  stale: () => boolean;
+  release: () => void;
+};
+
+export function bindAuthenticatedAttempt(signal?: AbortSignal): AuthenticatedAttempt {
+  const controller = new AbortController();
+  const generation = authenticatedGeneration;
+  const stopCaller = () => controller.abort();
+  if (signal?.aborted || generation !== authenticatedGeneration) controller.abort();
+  else {
+    authenticatedRequests.add(controller);
+    signal?.addEventListener('abort', stopCaller, { once: true });
+  }
+  return {
+    generation,
+    signal: controller.signal,
+    stale: () => generation !== authenticatedGeneration,
+    release: () => {
+      authenticatedRequests.delete(controller);
+      signal?.removeEventListener('abort', stopCaller);
+    },
+  };
+}
+
+export async function refreshedAccessToken(path: string, status: number, retried: boolean, generation: number): Promise<string | null> {
+  if (!recoverUnauthorized || !canRefreshAfterUnauthorized(path, status, retried) || generation !== authenticatedGeneration) {
+    return null;
+  }
+  const replacement = await recoverUnauthorized();
+  if (!replacement || generation !== authenticatedGeneration) return null;
+  return replacement;
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   return requestOnce(path, options, false);
 }
