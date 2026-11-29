@@ -31,6 +31,23 @@
 $ npm install
 ```
 
+## Production administrators
+
+There is no public admin registration endpoint. The first production administrator is created once with `npm run admin:bootstrap:production`. That command refuses to run after any administrator exists.
+
+Additional production administrators are created with a separate operator command. It does not change an existing customer, rider, or administrator. From `backend`, after `npm run build`, set the database environment in the shell rather than on the command line:
+
+```powershell
+$env:RIDERS_PRODUCTION_ADMIN_CREATE = 'true'
+$env:DATABASE_URL = '<production connection string>'
+$env:DATABASE_SSL_CA = '<database CA PEM>'
+npm run admin:create:production
+```
+
+Run it from an interactive terminal. A remote database requires `DATABASE_SSL_CA`. The command asks for the full name, email, Zimbabwe mobile number, password, and password confirmation. The password is not shown and must not be passed as an argument. Type `CREATE PRODUCTION ADMIN` before any account is written. The new account is an active administrator and signs in with the existing email and password check, then the email verification code.
+
+The command prints `Additional production administrator created.` and one audit line. The audit includes the new account id and the operating-system user running the command when that identity can be read. It does not include the password. Do not run this command as part of tests or deployment.
+
 ## Compile and run the project
 
 ```bash

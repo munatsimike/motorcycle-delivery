@@ -17,6 +17,7 @@
     "migrate:deploy": "node scripts/deploy-migrations.mjs",
     "retention:once": "node dist/delivery/coordinate-retention.main.js",
     "admin:bootstrap:production": "node dist/auth/bootstrap-production-admin.js",
+    "admin:create:production": "node dist/auth/create-production-admin.js",
     "lint": "oxlint src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",
