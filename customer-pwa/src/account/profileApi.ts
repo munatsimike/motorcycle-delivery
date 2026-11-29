@@ -2,11 +2,12 @@ import { apiBaseUrl } from '../config/env';
 import { ApiError, DiscardedRequestError, apiRequest } from '../api/client';
 import { readCancellation } from '../api/screenRecovery';
 import { readCustomerAccount, type CustomerAccount } from '../auth/contracts';
+import { noteSessionProfilePhoto } from './sessionDataCache';
 
 export function uploadProfilePhoto(accessToken: string, file: File, onProgress?: (percent: number) => void): Promise<void> {
   const body = new FormData();
   body.append('image', file, file.name);
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open('POST', `${apiBaseUrl()}/customers/me/profile-photo`);
     request.setRequestHeader('Accept', 'application/json');
@@ -20,11 +21,14 @@ export function uploadProfilePhoto(accessToken: string, file: File, onProgress?:
     };
     request.onerror = () => reject(new Error('Network request failed. Check your connection and try again.'));
     request.send(body);
+  }).then(() => {
+    noteSessionProfilePhoto(accessToken, true);
   });
 }
 
-export function deleteProfilePhoto(accessToken: string): Promise<void> {
-  return apiRequest('/customers/me/profile-photo', { method: 'DELETE', accessToken }).then(() => undefined);
+export async function deleteProfilePhoto(accessToken: string): Promise<void> {
+  await apiRequest('/customers/me/profile-photo', { method: 'DELETE', accessToken });
+  noteSessionProfilePhoto(accessToken, false);
 }
 
 export function loadCustomerAccount(accessToken: string, signal?: AbortSignal): Promise<CustomerAccount> {

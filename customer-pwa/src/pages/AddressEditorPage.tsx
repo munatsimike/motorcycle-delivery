@@ -3,10 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AddressField } from '../booking/AddressField';
 import { AddressPinDialog } from '../booking/AddressPinDialog';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
-import { createSavedAddress, listSavedAddresses, updateSavedAddress } from '../booking/addressApi';
+import { createSavedAddress, updateSavedAddress } from '../booking/addressApi';
+import { loadSessionAddresses } from '../account/sessionDataCache';
 import { resolvePlace, searchPlaces } from '../booking/api';
 import { applyManualPoint, bookingPhoneDisplay, bookingPhoneStored, contactPhoneError, emptyStop, hasSelectedCoordinates, zimbabweMobileE164, type StopDraft } from '../booking/draft';
-import { readSavedAddress, readSavedAddresses, type SavedAddressLabel } from '../booking/savedAddress';
+import { readSavedAddress, type SavedAddressLabel } from '../booking/savedAddress';
 import { isDiscardedRequest } from '../api/client';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { isSessionRejection } from '../auth/contracts';
@@ -61,7 +62,7 @@ export function AddressEditorPage() {
           navigate('/sign-in', { replace: true, state: { from: `/addresses/${id}` } });
           return;
         }
-        const rows = readSavedAddresses(await listSavedAddresses(token, started.signal));
+        const rows = await loadSessionAddresses(token, started.signal, reason);
         const entry = rows.find((row) => row.id === id);
         if (!entry) throw new Error('Saved address not found.');
         if (!active || started.signal.aborted) {

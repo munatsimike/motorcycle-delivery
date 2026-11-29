@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearStoredProfile } from '../account/profileLoad';
+import { clearSessionDataCache } from '../account/sessionDataCache';
 import { clearOtherAccountCaches, clearPrivateCustomerCaches, customerAccountId } from '../privacy/privateCache';
 import { invalidateAuthenticatedRequests, isDiscardedRequest, setUnauthorizedRecovery } from '../api/client';
 import { SessionContext, type SessionContextValue, type SessionStatus } from './sessionContext';
@@ -73,6 +74,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!next || (previousAccount !== null && previousAccount !== nextAccount)) {
       invalidateAuthenticatedRequests();
       clearStoredProfile();
+      clearSessionDataCache();
     }
     if (previousAccount !== null && previousAccount !== nextAccount) {
       clearPrivateCustomerCaches(localStorage, sessionStorage);
@@ -184,6 +186,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const abort = new AbortController();
     logoutRequest = abort;
     logoutInProgress = true;
+    clearSessionDataCache();
     invalidateAuthenticatedRequests();
     try {
       await logoutUnderRefreshLock({

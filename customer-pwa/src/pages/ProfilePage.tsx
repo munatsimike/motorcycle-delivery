@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { deleteProfilePhoto, loadCustomerAccount, loadProfilePhoto, uploadProfilePhoto } from '../account/profileApi';
+import { deleteProfilePhoto, loadProfilePhoto, uploadProfilePhoto } from '../account/profileApi';
+import { loadSessionAccount } from '../account/sessionDataCache';
 import { ApiError, isDiscardedRequest } from '../api/client';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { customerAvatarColors, customerPhotoFileIssue, profileAvatarMark, profileRows } from '../account/profile';
@@ -78,7 +79,7 @@ export function ProfilePage() {
           navigate('/sign-in', { replace: true, state: { from: '/more' } });
           return;
         }
-        const next = await loadCustomerAccount(token, started.signal);
+        const next = await loadSessionAccount(token, started.signal, reason);
         if (!active || started.signal.aborted) {
           settle('discarded');
           return;

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import addressBookImage from '../assets/address-book.webp';
 import { Link, useNavigate } from 'react-router-dom';
-import { deleteSavedAddress, listSavedAddresses } from '../booking/addressApi';
+import { deleteSavedAddress } from '../booking/addressApi';
+import { loadSessionAddresses, rememberSessionAddresses } from '../account/sessionDataCache';
 import { AddressAvatar } from '../booking/AddressAvatar';
 import { AddressSearchField, AddressSearchToggle } from '../booking/AddressSearchField';
 import { AddressTypeFilter, type AddressTypeChoice } from '../booking/AddressTypeFilter';
 import {
   emptyAddressList,
   filterSavedAddresses,
-  readSavedAddresses,
   savedAddressLabel,
   withoutSavedAddress,
   type SavedAddress,
@@ -64,7 +64,7 @@ export function AddressesPage() {
           navigate('/sign-in', { replace: true, state: { from: '/addresses' } });
           return;
         }
-        const rows = readSavedAddresses(await listSavedAddresses(token, started.signal));
+        const rows = await loadSessionAddresses(token, started.signal, reason);
         if (!active || started.signal.aborted) {
           settle('discarded');
           return;
@@ -124,7 +124,11 @@ export function AddressesPage() {
       const token = await accessToken();
       if (!token) throw new Error('Saved addresses are unavailable.');
       await deleteSavedAddress(token, entry.id);
-      setAddresses((current) => withoutSavedAddress(current, entry.id));
+      setAddresses((current) => {
+        const next = withoutSavedAddress(current, entry.id);
+        rememberSessionAddresses(token, next);
+        return next;
+      });
       setPendingDelete(null);
     } catch (caught) {
       setError(deliveryErrorMessage(caught, 'The address could not be deleted.'));

@@ -6,7 +6,7 @@ import { motionClass, usePresence } from '../motion/usePresence';
 import { routeCooldownErrorDeadline, offerResponseLabel } from '../deliveries/offerResponse';
 import { ApiError, isDiscardedRequest } from '../api/client';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
-import { loadCustomerAccount } from '../account/profileApi';
+import { loadSessionAccount, loadSessionAddresses } from '../account/sessionDataCache';
 import { offerFieldText } from '../deliveries/tracking';
 import { deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
 import { deliveryErrorMessage, listDeliveries, loadDelivery, searchForRider } from '../deliveries/api';
@@ -86,7 +86,6 @@ import {
   bookingSaveLabel,
   delayedPickupMayApply,
   invalidateAutomaticPickup,
-  readSavedAddresses,
   saveRequest,
   scheduleAutomaticPickup,
   stopFromSavedAddress,
@@ -94,7 +93,7 @@ import {
   type SavedAddress,
   type SaveState,
 } from '../booking/savedAddress';
-import { createSavedAddress, listSavedAddresses } from '../booking/addressApi';
+import { createSavedAddress } from '../booking/addressApi';
 import {
   bookingSuccessPath,
   confirmQuoteDecision,
@@ -193,7 +192,7 @@ export function BookPage() {
           settle('error');
           return;
         }
-        const next = await loadCustomerAccount(token, started.signal);
+        const next = await loadSessionAccount(token, started.signal, reason);
         if (!active || started.signal.aborted) {
           settle('discarded');
           return;
@@ -257,7 +256,7 @@ export function BookPage() {
           settle('error');
           return;
         }
-        const rows = readSavedAddresses(await listSavedAddresses(token, started.signal));
+        const rows = await loadSessionAddresses(token, started.signal, reason);
         if (!active || started.signal.aborted) {
           settle('discarded');
           return;
@@ -698,7 +697,7 @@ export function BookPage() {
       savedRefresh.current?.abort();
       const refresh = new AbortController();
       savedRefresh.current = refresh;
-      const latest = readSavedAddresses(await listSavedAddresses(token, refresh.signal));
+      const latest = await loadSessionAddresses(token, refresh.signal, 'explicit');
       setSavedAddresses(latest);
       setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'saved' } }));
       setInlineSaveOpen(null);
