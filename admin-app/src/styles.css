@@ -63,9 +63,9 @@ h3 { font-size: 1rem; }
 }
 .auth-card { width: min(480px, 100%); padding: 28px 24px 24px; }
 .brand-mark { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.brand-mark img { width: 129px; height: 97px; object-fit: contain; }
+.brand-mark .brand-rider { width: 129px; height: 97px; object-fit: contain; }
 .brand-logo { display: flex; align-items: center; }
-.brand-logo .letter { color: var(--green); font-size: 66px; font-weight: 900; line-height: 1; }
+.brand-logo .brand-letter { display: block; flex-shrink: 0; width: 60px; height: auto; object-fit: contain; }
 .brand-logo .name, .brand-logo .caption { display: block; }
 .brand-logo .name { color: var(--text); font-size: 36px; font-weight: 800; line-height: 1.05; }
 .brand-logo .caption { color: var(--muted); font-size: 12px; letter-spacing: 4px; line-height: 1.2; }
@@ -300,8 +300,8 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .licence-image { width: min(100%, 420px); border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
 
 @media (max-width: 420px) {
-  .brand-mark img { width: 88px; height: 66px; }
-  .brand-logo .letter { font-size: 46px; }
+  .brand-mark .brand-rider { width: 88px; height: 66px; }
+  .brand-logo .brand-letter { width: 42px; }
   .brand-logo .name { font-size: 26px; }
   .brand-logo .caption { letter-spacing: 2px; font-size: 10px; }
 }
