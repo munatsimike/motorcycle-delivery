@@ -11,6 +11,7 @@ export function searchPlaces(
   text: string,
   bias: { latitude: number; longitude: number } | null,
   sessionToken: string,
+  signal?: AbortSignal,
 ): Promise<PlaceSuggestion[]> {
   const params = new URLSearchParams({ text, sessionToken });
   if (bias && Number.isFinite(bias.latitude) && Number.isFinite(bias.longitude)) {
@@ -20,7 +21,7 @@ export function searchPlaces(
   const key = `${sessionToken}|${text.trim().toLowerCase()}|${bias ? `${bias.latitude.toFixed(3)},${bias.longitude.toFixed(3)}` : ''}`;
   const saved = searchCache.get(key);
   if (saved && Date.now() - saved.at < SEARCH_CACHE_MS) return Promise.resolve(saved.suggestions);
-  return apiRequest<unknown>(`/customers/me/places?${params.toString()}`, { accessToken }).then((body) => {
+  return apiRequest<unknown>(`/customers/me/places?${params.toString()}`, { accessToken, signal }).then((body) => {
     const suggestions = readPlaceSuggestions(body);
     searchCache.set(key, { at: Date.now(), suggestions });
     if (searchCache.size > 20) {
@@ -31,14 +32,14 @@ export function searchPlaces(
   });
 }
 
-export function reverseGeocodePlace(accessToken: string, latitude: number, longitude: number) {
+export function reverseGeocodePlace(accessToken: string, latitude: number, longitude: number, signal?: AbortSignal) {
   const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
-  return apiRequest<unknown>(`/customers/me/places/reverse?${params.toString()}`, { accessToken }).then(readReverseGeocodeBody);
+  return apiRequest<unknown>(`/customers/me/places/reverse?${params.toString()}`, { accessToken, signal }).then(readReverseGeocodeBody);
 }
 
-export function resolvePlace(accessToken: string, placeId: string, sessionToken: string): Promise<ResolvedPlace> {
+export function resolvePlace(accessToken: string, placeId: string, sessionToken: string, signal?: AbortSignal): Promise<ResolvedPlace> {
   const params = new URLSearchParams({ placeId, sessionToken });
-  return apiRequest<unknown>(`/customers/me/places/detail?${params.toString()}`, { accessToken }).then(readResolvedPlace);
+  return apiRequest<unknown>(`/customers/me/places/detail?${params.toString()}`, { accessToken, signal }).then(readResolvedPlace);
 }
 
 export function quoteDelivery(accessToken: string, booking: PreparedBooking): Promise<DeliveryQuote> {

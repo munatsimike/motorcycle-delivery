@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isDiscardedRequest } from '../api/client';
 import { AddressAvatar } from './AddressAvatar';
 import { AddressSearchField, AddressSearchToggle } from './AddressSearchField';
 import { AddressTypeFilter, type AddressTypeChoice } from './AddressTypeFilter';
@@ -40,8 +41,8 @@ export function AddressField({
   placeholder?: string;
   locating?: boolean;
   locateError?: string | null;
-  searchPlaces: (text: string, sessionToken: string) => Promise<PlaceSuggestion[]>;
-  resolvePlace: (placeId: string, sessionToken: string) => Promise<{ label: string; latitude: string; longitude: string; suburb?: string; locality?: string }>;
+  searchPlaces: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<PlaceSuggestion[]>;
+  resolvePlace: (placeId: string, sessionToken: string, signal?: AbortSignal) => Promise<{ label: string; latitude: string; longitude: string; suburb?: string; locality?: string }>;
 }) {
   const [savedOpen, setSavedOpen] = useState(false);
   const selection = usePresence(savedOpen, 180);
@@ -65,11 +66,14 @@ export function AddressField({
   const historyPushed = useRef(false);
   const sessionToken = useRef(createPlaceSessionToken());
   const requestId = useRef(0);
+  const lifetime = useRef(new AbortController());
   const searchRef = useRef(searchPlaces);
   const resolveRef = useRef(resolvePlace);
   searchRef.current = searchPlaces;
   resolveRef.current = resolvePlace;
   const [searchAddress, searchLatitude, searchLongitude] = placesAutocompleteSignature(stop);
+
+  useEffect(() => () => lifetime.current.abort(), []);
 
   useEffect(() => {
     const text = searchAddress.trim();
@@ -91,8 +95,9 @@ export function AddressField({
     const started = requestId.current + 1;
     requestId.current = started;
     setSearching(true);
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void searchRef.current(text, sessionToken.current)
+      void searchRef.current(text, sessionToken.current, controller.signal)
         .then((next) => {
           if (!acceptSearchResult(started, requestId.current, next)) return;
           setSuggestions(next.slice(0, 10));
@@ -100,7 +105,7 @@ export function AddressField({
           setSearchError(null);
         })
         .catch((caught: unknown) => {
-          if (!acceptSearchResult(started, requestId.current, true)) return;
+          if (isDiscardedRequest(caught) || !acceptSearchResult(started, requestId.current, true)) return;
           setSuggestions([]);
           setSearched(false);
           setSearchError(deliveryErrorMessage(caught, 'Address suggestions are unavailable. You can type the address.'));
@@ -109,7 +114,10 @@ export function AddressField({
           if (acceptSearchResult(started, requestId.current, true)) setSearching(false);
         });
     }, SEARCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [searchAddress, searchLatitude, searchLongitude]);
 
   const suggestionsOpen = suggestions.length > 0;
@@ -169,7 +177,7 @@ export function AddressField({
     try {
       let chosen = suggestion;
       if (suggestion.placeId && !suggestion.latitude.trim()) {
-        const resolved = await resolveRef.current(suggestion.placeId, suggestion.sessionToken || sessionToken.current);
+        const resolved = await resolveRef.current(suggestion.placeId, suggestion.sessionToken || sessionToken.current, lifetime.current.signal);
         chosen = {
           ...suggestion,
           label: selectedAddressLabel(suggestion.label, resolved),
@@ -196,6 +204,7 @@ export function AddressField({
         resolvedAddress: '',
       });
     } catch (caught) {
+      if (isDiscardedRequest(caught)) return;
       setSearchError(deliveryErrorMessage(caught, 'Address suggestions are unavailable. You can type the address.'));
     } finally {
       setSearching(false);

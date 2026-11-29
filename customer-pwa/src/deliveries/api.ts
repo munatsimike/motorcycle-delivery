@@ -2,16 +2,16 @@ import { ApiError, apiRequest, isDiscardedRequest } from '../api/client';
 import { customerDeliveryListPath, readCustomerDeliveryPage, type CustomerDelivery, type DeliveryStatus } from './rules';
 import { readBidAcceptance, readCustomerBids, readCustomerDeliveryDetail, readRouteLine, type BidAcceptance, type CustomerBid, type CustomerDeliveryDetail, type RoutePoint } from './tracking';
 
-export function listDeliveries(accessToken: string, page: number, statuses: readonly DeliveryStatus[]) {
-  return apiRequest<unknown>(customerDeliveryListPath(page, statuses), { accessToken }).then(readCustomerDeliveryPage);
+export function listDeliveries(accessToken: string, page: number, statuses: readonly DeliveryStatus[], signal?: AbortSignal) {
+  return apiRequest<unknown>(customerDeliveryListPath(page, statuses), { accessToken, signal }).then(readCustomerDeliveryPage);
 }
 
-export function loadDelivery(accessToken: string, deliveryId: string): Promise<CustomerDeliveryDetail> {
-  return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}`, { accessToken }).then(readCustomerDeliveryDetail);
+export function loadDelivery(accessToken: string, deliveryId: string, signal?: AbortSignal): Promise<CustomerDeliveryDetail> {
+  return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}`, { accessToken, signal }).then(readCustomerDeliveryDetail);
 }
 
-export function loadOffers(accessToken: string, deliveryId: string): Promise<CustomerBid[]> {
-  return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}/bids`, { accessToken }).then(readCustomerBids);
+export function loadOffers(accessToken: string, deliveryId: string, signal?: AbortSignal): Promise<CustomerBid[]> {
+  return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}/bids`, { accessToken, signal }).then(readCustomerBids);
 }
 
 export function adjustOffer(accessToken: string, deliveryId: string, offeredPrice: string): Promise<void> {
@@ -30,8 +30,8 @@ export function dismissOffer(accessToken: string, deliveryId: string, bidId: str
   }).then(() => undefined);
 }
 
-export function loadDeliveryRoute(accessToken: string, deliveryId: string): Promise<RoutePoint[]> {
-  return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}/route`, { accessToken }).then(readRouteLine);
+export function loadDeliveryRoute(accessToken: string, deliveryId: string, signal?: AbortSignal): Promise<RoutePoint[]> {
+  return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}/route`, { accessToken, signal }).then(readRouteLine);
 }
 
 export function acceptOffer(accessToken: string, deliveryId: string, bidId: string, idempotencyKey: string): Promise<BidAcceptance> {

@@ -1,8 +1,8 @@
 import { apiRequest } from '../api/client';
 import type { SavedAddress } from './savedAddress';
 
-export function listSavedAddresses(accessToken: string): Promise<unknown> {
-  return apiRequest('/customers/me/addresses', { accessToken });
+export function listSavedAddresses(accessToken: string, signal?: AbortSignal): Promise<unknown> {
+  return apiRequest('/customers/me/addresses', { accessToken, signal });
 }
 
 export function createSavedAddress(accessToken: string, body: unknown): Promise<unknown> {

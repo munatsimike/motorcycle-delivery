@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ApiError } from '../api/client';
 import { deleteProfilePhoto, loadCustomerAccount, loadProfilePhoto, uploadProfilePhoto } from '../account/profileApi';
+import { ApiError, isDiscardedRequest } from '../api/client';
+import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { customerAvatarColors, customerPhotoFileIssue, profileAvatarMark, profileRows } from '../account/profile';
 import { clearStoredProfilePhoto, readStoredProfile, storeProfileAccount, storeProfilePhoto } from '../account/profileLoad';
 import { isSessionRejection, type CustomerAccount } from '../auth/contracts';
@@ -53,37 +54,60 @@ export function ProfilePage() {
   const screenRef = useContainedScroll<HTMLElement>();
 
   useEffect(() => {
+    const screen = new RecoverableRead();
     let active = true;
 
-    async function load() {
+    async function load(reason: ReadReason) {
+      const started = screen.start(reason);
+      if (!started) return;
+      let followUp: ReadFollowUp = 'idle';
+      const settle = (result: 'ok' | 'error' | 'discarded') => {
+        followUp = screen.finish(started.flight, result);
+      };
       if (!readStoredProfile()) setIsLoading(true);
       setError(null);
       try {
         const token = await accessToken();
-        if (!active) return;
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
         if (!token) {
+          settle('discarded');
           rememberReturnPath('/more');
           navigate('/sign-in', { replace: true, state: { from: '/more' } });
           return;
         }
-        const next = await loadCustomerAccount(token);
-        if (!active) return;
+        const next = await loadCustomerAccount(token, started.signal);
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
         const painted = storeProfileAccount(next);
         setAccount(next);
         setPhotoUrl(painted.photoUrl);
         setIsLoading(false);
-        if (!painted.fetchPhoto) return;
+        if (!painted.fetchPhoto) {
+          settle('ok');
+          return;
+        }
         const request = ++photoRequest.current;
-        const url = await photoObjectUrl(token);
+        const url = await photoObjectUrl(token, started.signal);
         if (request !== photoRequest.current) {
           if (url) URL.revokeObjectURL(url);
+          settle('discarded');
           return;
         }
         storeProfilePhoto(next.id, url);
         if (active) setPhotoUrl(url);
+        settle('ok');
       } catch (caught) {
-        if (!active) return;
+        if (!active || isDiscardedRequest(caught)) {
+          settle('discarded');
+          return;
+        }
         if (isSessionRejection(caught)) {
+          settle('discarded');
           rememberReturnPath('/more');
           const signedOut = await signOut();
           if (!signedOut) return;
@@ -93,17 +117,23 @@ export function ProfilePage() {
           });
           return;
         }
+        settle('error');
         if (!readStoredProfile()) {
           setError(caught instanceof Error ? caught.message : 'Account details are unavailable.');
         }
       } finally {
         if (active) setIsLoading(false);
+        if (deferredRecovery(followUp, active, navigator.onLine)) void load('recovery');
       }
     }
 
-    void load();
+    void load('mount');
+    const onOnline = () => { void load('recovery'); };
+    window.addEventListener('online', onOnline);
     return () => {
       active = false;
+      screen.cancel();
+      window.removeEventListener('online', onOnline);
     };
   }, [accessToken, navigate, signOut]);
 
@@ -293,11 +323,12 @@ function ProfileUserIcon() {
   );
 }
 
-async function photoObjectUrl(token: string): Promise<string | null> {
+async function photoObjectUrl(token: string, signal?: AbortSignal): Promise<string | null> {
   try {
-    const blob = await loadProfilePhoto(token);
+    const blob = await loadProfilePhoto(token, signal);
     return blob ? URL.createObjectURL(blob) : null;
   } catch (error) {
+    if (isDiscardedRequest(error)) throw error;
     if (error instanceof ApiError && error.status === 404) return null;
     if (isSessionRejection(error)) throw error;
     console.warn('Profile photo could not be loaded', error);

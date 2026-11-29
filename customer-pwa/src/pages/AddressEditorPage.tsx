@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AddressField } from '../booking/AddressField';
 import { AddressPinDialog } from '../booking/AddressPinDialog';
@@ -7,6 +7,8 @@ import { createSavedAddress, listSavedAddresses, updateSavedAddress } from '../b
 import { resolvePlace, searchPlaces } from '../booking/api';
 import { applyManualPoint, bookingPhoneDisplay, bookingPhoneStored, contactPhoneError, emptyStop, hasSelectedCoordinates, zimbabweMobileE164, type StopDraft } from '../booking/draft';
 import { readSavedAddress, readSavedAddresses, type SavedAddressLabel } from '../booking/savedAddress';
+import { isDiscardedRequest } from '../api/client';
+import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { isSessionRejection } from '../auth/contracts';
 import { rememberReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
@@ -34,24 +36,45 @@ export function AddressEditorPage() {
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
+  const edited = useRef(false);
 
   useEffect(() => {
     if (!id) return undefined;
+    const screen = new RecoverableRead();
     let active = true;
-    void accessToken().then(async (token) => {
-      if (!active) return;
-      if (!token) {
-        rememberReturnPath(`/addresses/${id}`);
-        navigate('/sign-in', { replace: true, state: { from: `/addresses/${id}` } });
-        return;
-      }
+    async function load(reason: ReadReason) {
+      const started = screen.start(reason);
+      if (!started) return;
+      let followUp: ReadFollowUp = 'idle';
+      const settle = (result: 'ok' | 'error' | 'discarded') => {
+        followUp = screen.finish(started.flight, result);
+      };
       try {
-        const rows = readSavedAddresses(await listSavedAddresses(token));
+        const token = await accessToken();
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
+        if (!token) {
+          settle('discarded');
+          rememberReturnPath(`/addresses/${id}`);
+          navigate('/sign-in', { replace: true, state: { from: `/addresses/${id}` } });
+          return;
+        }
+        const rows = readSavedAddresses(await listSavedAddresses(token, started.signal));
         const entry = rows.find((row) => row.id === id);
         if (!entry) throw new Error('Saved address not found.');
-        if (!active) return;
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
         const full = readSavedAddress(entry);
         if (!full) throw new Error('Saved address not found.');
+        if (reason === 'recovery' && edited.current) {
+          setError(null);
+          settle('ok');
+          return;
+        }
         setLabel(full.label === 'HOME' || full.label === 'WORK' ? full.label : null);
         setStop({
           ...emptyStop(),
@@ -65,25 +88,35 @@ export function AddressEditorPage() {
           coordinateSource: full.coordinateSource,
           precision: 'exact',
         });
+        setError(null);
+        settle('ok');
       } catch (caught) {
-        if (!active) return;
+        if (!active || isDiscardedRequest(caught)) {
+          settle('discarded');
+          return;
+        }
         if (isSessionRejection(caught)) {
+          settle('discarded');
           const signedOut = await signOut();
           if (!signedOut) return;
           navigate('/sign-in', { replace: true });
           return;
         }
         setError(deliveryErrorMessage(caught, 'Saved address not found.'));
+        settle('error');
       } finally {
         if (active) setLoading(false);
+        if (deferredRecovery(followUp, active, navigator.onLine)) void load('recovery');
       }
-    }).catch(() => {
-      if (active) {
-        setError('Saved address not found.');
-        setLoading(false);
-      }
-    });
-    return () => { active = false; };
+    }
+    void load('mount');
+    const onOnline = () => { void load('recovery'); };
+    window.addEventListener('online', onOnline);
+    return () => {
+      active = false;
+      screen.cancel();
+      window.removeEventListener('online', onOnline);
+    };
   }, [accessToken, id, navigate, signOut]);
 
   async function save(confirmed?: StopDraft) {
@@ -160,7 +193,7 @@ export function AddressEditorPage() {
                 <legend>Label</legend>
                 <div className="book-choice">
                   {LABELS.map((option) => (
-                    <button key={option} type="button" aria-pressed={label === option} className={label === option ? 'is-selected' : undefined} onClick={() => setLabel(option)}>
+                    <button key={option} type="button" aria-pressed={label === option} className={label === option ? 'is-selected' : undefined} onClick={() => { edited.current = true; setLabel(option); }}>
                       {option === 'HOME' ? 'Home' : 'Work'}
                     </button>
                   ))}
@@ -169,10 +202,10 @@ export function AddressEditorPage() {
               <AddressField
                 stop={stop}
                 placeholder="Search for an address"
-                onChange={(patch) => setStop((current) => ({ ...current, ...patch }))}
+                onChange={(patch) => { edited.current = true; setStop((current) => ({ ...current, ...patch })); }}
                 onManualInput={() => undefined}
-                searchPlaces={(text, sessionToken) => searchWithToken(accessToken, text, sessionToken)}
-                resolvePlace={(placeId, sessionToken) => resolveWithToken(accessToken, placeId, sessionToken)}
+                searchPlaces={(text, sessionToken, signal) => searchWithToken(accessToken, text, sessionToken, signal)}
+                resolvePlace={(placeId, sessionToken, signal) => resolveWithToken(accessToken, placeId, sessionToken, signal)}
               />
               <label className="field">
                 Contact name
@@ -180,7 +213,7 @@ export function AddressEditorPage() {
                   value={stop.contactName}
                   maxLength={200}
                   autoComplete="name"
-                  onChange={(event) => setStop((current) => ({ ...current, contactName: event.target.value }))}
+                  onChange={(event) => { edited.current = true; setStop((current) => ({ ...current, contactName: event.target.value })); }}
                   onBlur={() => setStop((current) => ({ ...current, contactName: formatPersonName(current.contactName) }))}
                 />
               </label>
@@ -189,7 +222,7 @@ export function AddressEditorPage() {
                 label="Contact phone"
                 value={bookingPhoneDisplay(stop.contactPhone)}
                 autoComplete="tel"
-                onChange={(local) => setStop((current) => ({ ...current, contactPhone: bookingPhoneStored(local) }))}
+                onChange={(local) => { edited.current = true; setStop((current) => ({ ...current, contactPhone: bookingPhoneStored(local) })); }}
               />
               {error ? <ErrorMessage>{error}</ErrorMessage> : null}
               {pinOpen ? (
@@ -197,6 +230,7 @@ export function AddressEditorPage() {
                   address={stop.address}
                   onCancel={() => setPinOpen(false)}
                   onConfirm={(point) => {
+                    edited.current = true;
                     const next = applyManualPoint(stop, point);
                     setStop(next);
                     setPinOpen(false);
@@ -224,14 +258,24 @@ function formIssue(label: SavedAddressLabel | null, stop: StopDraft): string | n
   return null;
 }
 
-async function searchWithToken(accessToken: () => Promise<string | null>, text: string, sessionToken: string) {
+async function searchWithToken(
+  accessToken: () => Promise<string | null>,
+  text: string,
+  sessionToken: string,
+  signal?: AbortSignal,
+) {
   const token = await accessToken();
   if (!token) throw new Error('Address suggestions are unavailable. You can type the address.');
-  return searchPlaces(token, text, null, sessionToken);
+  return searchPlaces(token, text, null, sessionToken, signal);
 }
 
-async function resolveWithToken(accessToken: () => Promise<string | null>, placeId: string, sessionToken: string) {
+async function resolveWithToken(
+  accessToken: () => Promise<string | null>,
+  placeId: string,
+  sessionToken: string,
+  signal?: AbortSignal,
+) {
   const token = await accessToken();
   if (!token) throw new Error('Address suggestions are unavailable. You can type the address.');
-  return resolvePlace(token, placeId, sessionToken);
+  return resolvePlace(token, placeId, sessionToken, signal);
 }

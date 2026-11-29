@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { isDiscardedRequest } from '../api/client';
+import { DeliveryPoll, deliveryPollOutcome } from '../api/screenRecovery';
 import { useSession } from '../auth/sessionContext';
 import { Button } from '../components/Button';
 import { BackIcon } from '../components/icons';
@@ -337,62 +339,69 @@ export function DeliveryDetailsPage() {
   }, [decline]);
 
   useEffect(() => {
-    let stopped = false;
+    const poll = new DeliveryPoll();
     async function load() {
-      if (document.visibilityState === 'hidden') return;
       const current = latest.current;
       if (current && !shouldPollDelivery(current) && !showsRiderOffers(current)) return;
-      const token = await accessToken();
-      if (stopped) return;
-      if (!token) {
-        setToken(null);
-        setError('Delivery details are unavailable.');
-        setIsLoading(false);
-        setDetailsRetrying(false);
-        setOffersRetrying(false);
-        return;
-      }
-      setToken(token);
+      const started = poll.start(document.visibilityState === 'hidden');
+      if (!started) return;
       try {
-        const loaded = await loadDelivery(token, id);
-        if (stopped) return;
+        const token = await accessToken();
+        if (!poll.applies(started.generation)) return;
+        if (!token) {
+          setToken(null);
+          setError('Delivery details are unavailable.');
+          return;
+        }
+        setToken(token);
+        const loaded = await loadDelivery(token, id, started.signal);
+        if (!poll.applies(started.generation)) return;
         latest.current = loaded;
         setDelivery(loaded);
         setError(null);
         if (showsRiderOffers(loaded)) {
           try {
-            const bids = await loadOffers(token, id);
-            if (!stopped) {
-              const open = activeCustomerBids(bids, dismissedOffers.current);
-              const ids = open.map((bid) => bid.id);
-              if (offersMissingSince(seenOffers.current, ids)) setOfferNotice('An offer is no longer available.');
-              seenOffers.current = ids;
-              setOffers(open);
-              setOffersError(null);
-              setOffersLoaded(true);
-            }
+            const bids = await loadOffers(token, id, started.signal);
+            if (!poll.applies(started.generation)) return;
+            const open = activeCustomerBids(bids, dismissedOffers.current);
+            const ids = open.map((bid) => bid.id);
+            if (offersMissingSince(seenOffers.current, ids)) setOfferNotice('An offer is no longer available.');
+            seenOffers.current = ids;
+            setOffers(open);
+            setOffersError(null);
+            setOffersLoaded(true);
           } catch (caught) {
-            if (!stopped) {
-              setOffers((current) => withoutBidMapPoints(current));
-              setOffersError(deliveryErrorMessage(caught, 'Offers are unavailable.'));
-              setOffersLoaded(true);
-            }
+            if (isDiscardedRequest(caught) || !poll.applies(started.generation)) return;
+            setOffers((existing) => withoutBidMapPoints(existing));
+            setOffersError(deliveryErrorMessage(caught, 'Offers are unavailable.'));
+            setOffersLoaded(true);
           }
-        } else if (!stopped) {
+        } else if (poll.applies(started.generation)) {
           setOffers([]);
           seenOffers.current = [];
           setOffersLoaded(true);
           setOffersError(null);
           setOfferNotice(null);
         }
-        if (!stopped && showsCompletedRoute(loaded)) {
-          const line = await loadDeliveryRoute(token, id).catch(() => []);
-          if (!stopped) setRouteLine(line);
+        if (poll.applies(started.generation) && showsCompletedRoute(loaded)) {
+          try {
+            const line = await loadDeliveryRoute(token, id, started.signal);
+            if (poll.applies(started.generation)) setRouteLine(line);
+          } catch (caught) {
+            if (isDiscardedRequest(caught) || !poll.applies(started.generation)) return;
+          }
         }
       } catch (caught) {
-        if (!stopped && !latest.current) setError(deliveryErrorMessage(caught, 'Delivery details are unavailable.'));
+        const outcome = deliveryPollOutcome({
+          current: poll.applies(started.generation),
+          discarded: isDiscardedRequest(caught),
+          ok: false,
+          hasDelivery: latest.current !== null,
+        });
+        if (outcome === 'show-error') setError(deliveryErrorMessage(caught, 'Delivery details are unavailable.'));
       } finally {
-        if (!stopped) {
+        if (poll.applies(started.generation)) {
+          poll.settle(started.generation);
           setIsLoading(false);
           setDetailsRetrying(false);
           setOffersRetrying(false);
@@ -413,8 +422,7 @@ export function DeliveryDetailsPage() {
       setIsLoading(true);
     }
     void load();
-    const poll = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
+    const pollTimer = window.setInterval(() => {
       void load();
     }, TRACKING_POLL_MS);
     const onVisible = () => {
@@ -422,8 +430,8 @@ export function DeliveryDetailsPage() {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      stopped = true;
-      window.clearInterval(poll);
+      poll.stop();
+      window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [accessToken, attempt, id]);
@@ -436,17 +444,19 @@ export function DeliveryDetailsPage() {
     const [latitude, longitude] = nearbyPickup.split(',').map(Number);
     let stopped = false;
     let pending = false;
+    const controller = new AbortController();
     const hidden = () => document.visibilityState === 'hidden';
     async function loadNearby() {
-      if (stopped || pending || hidden()) return;
+      if (stopped || pending || hidden() || controller.signal.aborted) return;
       pending = true;
       try {
         const token = await accessToken();
-        if (!token || stopped || hidden()) return;
-        const result = await fetchNearbyRiders(token, latitude, longitude);
-        if (!stopped) setNearby(result.points);
-      } catch {
-        if (!stopped) setNearby([]);
+        if (!token || stopped || hidden() || controller.signal.aborted) return;
+        const result = await fetchNearbyRiders(token, latitude, longitude, controller.signal);
+        if (!stopped && !controller.signal.aborted) setNearby(result.points);
+      } catch (caught) {
+        if (stopped || isDiscardedRequest(caught)) return;
+        setNearby([]);
       } finally {
         pending = false;
       }
@@ -459,6 +469,7 @@ export function DeliveryDetailsPage() {
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       stopped = true;
+      controller.abort();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };

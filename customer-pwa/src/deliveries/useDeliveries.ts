@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isDiscardedRequest } from '../api/client';
+import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { useSession } from '../auth/sessionContext';
 import {
   customerAccountId,
@@ -33,6 +34,8 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
   const [error, setError] = useState<string | null>(null);
   const [offlineNote, setOfflineNote] = useState<string | null>(null);
   const request = useRef(0);
+  const screen = useRef(new RecoverableRead());
+  const moreAbort = useRef<AbortController | null>(null);
   const fetchedKey = useRef<string | null>(null);
   const statusKey = statuses.join(',');
   const caches = sameStatuses(statuses, ACTIVE_LIST_STATUSES);
@@ -47,28 +50,51 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
     setError(null);
     request.current += 1;
     fetchedKey.current = null;
+    screen.current.cancel();
+    screen.current = new RecoverableRead();
   }
 
-  const load = useCallback((nextPage: number, refresh = false) => {
+  const load = useCallback((nextPage: number, reason: ReadReason = 'mount', presentation: 'loading' | 'refresh' = 'loading') => {
+    let signal: AbortSignal | undefined;
+    let flight = 0;
+    if (nextPage === 1) {
+      const started = screen.current.start(reason);
+      if (!started) return;
+      signal = started.signal;
+      flight = started.flight;
+      moreAbort.current?.abort();
+    } else if (screen.current.busy) {
+      return;
+    } else {
+      moreAbort.current?.abort();
+      moreAbort.current = new AbortController();
+      signal = moreAbort.current.signal;
+    }
     const current = request.current + 1;
     request.current = current;
     const startedAccount = accountRef.current;
-    if (refresh) setIsRefreshing(true);
-    else if (nextPage === 1) setIsLoading(true);
-    else setIsLoadingMore(true);
+    if (nextPage > 1) setIsLoadingMore(true);
+    else if (presentation === 'refresh' || reason === 'recovery') setIsRefreshing(true);
+    else setIsLoading(true);
     const requested = statusKey.split(',') as DeliveryStatus[];
     void (async () => {
+      let followUp: ReadFollowUp = 'idle';
+      const finish = (result: 'ok' | 'error' | 'discarded') => {
+        if (nextPage === 1) followUp = screen.current.finish(flight, result);
+      };
       let account: string | null = startedAccount;
       try {
         const token = await accessToken();
         account = customerAccountId(token);
         if (!deliveryResultCurrent(current, request.current, startedAccount, accountRef.current) || account !== startedAccount) {
+          finish('discarded');
           return;
         }
         if (!token || !account) {
           setDeliveries([]);
           setError('Deliveries are unavailable.');
           setOfflineNote(null);
+          finish('error');
           return;
         }
         if (nextPage === 1 && caches) {
@@ -78,17 +104,24 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
             setOfflineNote(null);
           }
         }
-        const loaded = await listDeliveries(token, nextPage, requested);
-        if (!deliveryResultCurrent(current, request.current, account, accountRef.current)) return;
+        const loaded = await listDeliveries(token, nextPage, requested, signal);
+        if (!deliveryResultCurrent(current, request.current, account, accountRef.current)) {
+          finish('discarded');
+          return;
+        }
         if (nextPage === 1 && caches) writeActiveDeliveryCache(sessionStorage, account, loaded.deliveries, new Date().toISOString());
         setOfflineNote(null);
         setError(null);
         setDeliveries((existing) => nextPage === 1 ? replaceDeliveries(loaded.deliveries) : appendDeliveries(existing, loaded.deliveries));
         setPage(loaded.page);
         setTotalPages(loaded.totalPages);
+        finish('ok');
       } catch (caught) {
-        if (isDiscardedRequest(caught)) return;
-        if (!deliveryResultCurrent(current, request.current, account, accountRef.current)) return;
+        if (isDiscardedRequest(caught) || !deliveryResultCurrent(current, request.current, account, accountRef.current)) {
+          finish('discarded');
+          return;
+        }
+        finish('error');
         if (deliveryFailure(caught) === 'authentication') {
           setOfflineNote(null);
           setError(deliveryErrorMessage(caught, 'Sign in again.'));
@@ -117,6 +150,7 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
           setIsLoadingMore(false);
           setIsRefreshing(false);
         }
+        if (deferredRecovery(followUp, request.current === current, navigator.onLine)) load(1, 'recovery');
       }
     })();
   }, [accessToken, caches, statusKey]);
@@ -128,14 +162,19 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
     const seen = loadOnce && fetchedKey.current === seenKey;
     if (!seen) {
       if (loadOnce) fetchedKey.current = seenKey;
-      load(1);
+      load(1, 'mount');
     }
     const onVisible = () => {
-      if (document.visibilityState === 'visible') load(1);
+      if (document.visibilityState === 'visible') load(1, 'visibility');
     };
+    const onOnline = () => load(1, 'recovery');
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      screen.current.cancel();
+      moreAbort.current?.abort();
       if (!loadOnce || seen) request.current += 1;
     };
   }, [enabled, load, loadOnce, seenKey, statusKey]);
@@ -149,8 +188,8 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
     error,
     offlineNote,
     hasMore,
-    refresh: () => load(1, true),
-    reload: () => load(1),
+    refresh: () => load(1, 'explicit', 'refresh'),
+    reload: () => load(1, 'explicit'),
     loadMore: () => {
       if (!hasMore || isLoading || isLoadingMore) return;
       load(page + 1);

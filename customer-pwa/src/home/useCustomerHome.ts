@@ -34,6 +34,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
   const blockLocation = useRef(false);
   const refreshing = useRef(false);
   const request = useRef(0);
+  const readAbort = useRef<AbortController | null>(null);
   customerRef.current = customer;
   cardRef.current = cardHeight;
 
@@ -112,9 +113,11 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
         publish(retainMarkers(), { status: 'check-failed', message: 'Rider availability is unavailable.' });
         return;
       }
+      const controller = new AbortController();
+      readAbort.current = controller;
       try {
-        const nearby = await fetchNearbyRiders(token, point.latitude, point.longitude);
-        if (request.current !== current) return;
+        const nearby = await fetchNearbyRiders(token, point.latitude, point.longitude, controller.signal);
+        if (request.current !== current || controller.signal.aborted) return;
         const shown = nextNearbyMarkers(pointsRef.current, { status: 'ready', points: nearby.points }, new Date());
         publish(shown, { status: 'ready', count: shown.length });
       } catch (error) {
@@ -135,6 +138,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
     document.addEventListener('visibilitychange', tick);
     return () => {
       request.current += 1;
+      readAbort.current?.abort();
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', tick);
     };

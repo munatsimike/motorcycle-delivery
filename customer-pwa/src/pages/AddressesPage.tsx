@@ -13,6 +13,8 @@ import {
   withoutSavedAddress,
   type SavedAddress,
 } from '../booking/savedAddress';
+import { isDiscardedRequest } from '../api/client';
+import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { isSessionRejection } from '../auth/contracts';
 import { rememberReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
@@ -41,20 +43,42 @@ export function AddressesPage() {
   const dialog = usePresence(pendingDelete !== null, 150);
 
   useEffect(() => {
+    const screen = new RecoverableRead();
     let active = true;
-    void accessToken().then(async (token) => {
-      if (!active) return;
-      if (!token) {
-        rememberReturnPath('/addresses');
-        navigate('/sign-in', { replace: true, state: { from: '/addresses' } });
-        return;
-      }
+    async function load(reason: ReadReason) {
+      const started = screen.start(reason);
+      if (!started) return;
+      let followUp: ReadFollowUp = 'idle';
+      const settle = (result: 'ok' | 'error' | 'discarded') => {
+        followUp = screen.finish(started.flight, result);
+      };
       try {
-        const rows = readSavedAddresses(await listSavedAddresses(token));
-        if (active) setAddresses(rows);
+        const token = await accessToken();
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
+        if (!token) {
+          settle('discarded');
+          rememberReturnPath('/addresses');
+          navigate('/sign-in', { replace: true, state: { from: '/addresses' } });
+          return;
+        }
+        const rows = readSavedAddresses(await listSavedAddresses(token, started.signal));
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
+        setAddresses(rows);
+        setError(null);
+        settle('ok');
       } catch (caught) {
-        if (!active) return;
+        if (!active || isDiscardedRequest(caught)) {
+          settle('discarded');
+          return;
+        }
         if (isSessionRejection(caught)) {
+          settle('discarded');
           rememberReturnPath('/addresses');
           const signedOut = await signOut();
           if (!signedOut) return;
@@ -62,16 +86,20 @@ export function AddressesPage() {
           return;
         }
         setError(deliveryErrorMessage(caught, 'Saved addresses are unavailable.'));
+        settle('error');
       } finally {
         if (active) setLoading(false);
+        if (deferredRecovery(followUp, active, navigator.onLine)) void load('recovery');
       }
-    }).catch(() => {
-      if (active) {
-        setError('Saved addresses are unavailable.');
-        setLoading(false);
-      }
-    });
-    return () => { active = false; };
+    }
+    void load('mount');
+    const onOnline = () => { void load('recovery'); };
+    window.addEventListener('online', onOnline);
+    return () => {
+      active = false;
+      screen.cancel();
+      window.removeEventListener('online', onOnline);
+    };
   }, [accessToken, navigate, signOut]);
 
   useEffect(() => {

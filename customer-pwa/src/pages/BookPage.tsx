@@ -5,6 +5,7 @@ import { beginPageTransition } from '../motion/pageTransition';
 import { motionClass, usePresence } from '../motion/usePresence';
 import { routeCooldownErrorDeadline, offerResponseLabel } from '../deliveries/offerResponse';
 import { ApiError, isDiscardedRequest } from '../api/client';
+import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { loadCustomerAccount } from '../account/profileApi';
 import { offerFieldText } from '../deliveries/tracking';
 import { deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
@@ -167,33 +168,59 @@ export function BookPage() {
   const [locateError, setLocateError] = useState<string | null>(null);
   draftRef.current = draft;
   const leaving = useRef(false);
+  const locateRead = useRef<AbortController | null>(null);
+  const savedRefresh = useRef<AbortController | null>(null);
   const mode = bookingMode(account ? account.marketplaceEnabled : accountLoading ? null : false);
 
   useEffect(() => {
+    const screen = new RecoverableRead();
     let active = true;
-    void accessToken().then(async (token) => {
-      if (!active) return;
-      if (!token) {
-        setAccountLoading(false);
-        setAccountError('Account details are unavailable.');
-        return;
-      }
+    async function load(reason: ReadReason) {
+      const started = screen.start(reason);
+      if (!started) return;
+      let followUp: ReadFollowUp = 'idle';
+      const settle = (result: 'ok' | 'error' | 'discarded') => {
+        followUp = screen.finish(started.flight, result);
+      };
       try {
-        const next = await loadCustomerAccount(token);
-        if (active) setAccount(next);
+        const token = await accessToken();
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
+        if (!token) {
+          setAccountError('Account details are unavailable.');
+          settle('error');
+          return;
+        }
+        const next = await loadCustomerAccount(token, started.signal);
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
+        setAccount(next);
+        setAccountError(null);
+        settle('ok');
       } catch (caught) {
-        if (!active || isDiscardedRequest(caught)) return;
+        if (!active || isDiscardedRequest(caught)) {
+          settle('discarded');
+          return;
+        }
         setAccountError(caught instanceof Error ? caught.message : 'Account details are unavailable.');
+        settle('error');
       } finally {
         if (active) setAccountLoading(false);
+        if (deferredRecovery(followUp, active, navigator.onLine)) void load('recovery');
       }
-    }).catch(() => {
-      if (active) {
-        setAccountError('Account details are unavailable.');
-        setAccountLoading(false);
-      }
-    });
-    return () => { active = false; };
+    }
+    void load('mount');
+    const onOnline = () => { void load('recovery'); };
+    window.addEventListener('online', onOnline);
+    return () => {
+      active = false;
+      screen.cancel();
+      window.removeEventListener('online', onOnline);
+    };
   }, [accessToken]);
 
   useEffect(() => {
@@ -211,32 +238,58 @@ export function BookPage() {
   }, [account]);
 
   useEffect(() => {
+    const screen = new RecoverableRead();
     let active = true;
-    void accessToken().then(async (token) => {
-      if (!active || !token) {
-        if (active) setAddressesSettled(true);
-        return;
-      }
+    async function load(reason: ReadReason) {
+      const started = screen.start(reason);
+      if (!started) return;
+      let followUp: ReadFollowUp = 'idle';
+      const settle = (result: 'ok' | 'error' | 'discarded') => {
+        followUp = screen.finish(started.flight, result);
+      };
       try {
-        const rows = readSavedAddresses(await listSavedAddresses(token));
-        if (!active) return;
+        const token = await accessToken();
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
+        if (!token) {
+          settle('error');
+          return;
+        }
+        const rows = readSavedAddresses(await listSavedAddresses(token, started.signal));
+        if (!active || started.signal.aborted) {
+          settle('discarded');
+          return;
+        }
         setSavedAddresses(rows);
+        setSavedError(null);
         // New bookings use the device location by default. Saved addresses remain
         // available through the picker; an explicit selection is never overwritten.
-
+        settle('ok');
       } catch (caught) {
-        if (active) setSavedError(deliveryErrorMessage(caught, 'Saved addresses are unavailable.'));
+        if (!active || isDiscardedRequest(caught)) {
+          settle('discarded');
+          return;
+        }
+        setSavedError(deliveryErrorMessage(caught, 'Saved addresses are unavailable.'));
+        settle('error');
       } finally {
         if (active) setAddressesSettled(true);
+        if (deferredRecovery(followUp, active, navigator.onLine)) void load('recovery');
       }
-    }).catch(() => {
-      if (active) {
-        setSavedError('Saved addresses are unavailable.');
-        setAddressesSettled(true);
-      }
-    });
-    return () => { active = false; };
+    }
+    void load('mount');
+    const onOnline = () => { void load('recovery'); };
+    window.addEventListener('online', onOnline);
+    return () => {
+      active = false;
+      screen.cancel();
+      window.removeEventListener('online', onOnline);
+    };
   }, [accessToken]);
+
+  useEffect(() => () => savedRefresh.current?.abort(), []);
 
   useEffect(() => {
     const scheduled = scheduleAutomaticPickup(mode, addressesSettled, pickupAttempt.current);
@@ -245,6 +298,7 @@ export function BookPage() {
     void detectPickupRef.current(false, scheduled.attempt);
     return () => {
       pickupAttempt.current = invalidateAutomaticPickup(pickupAttempt.current);
+      locateRead.current?.abort();
     };
   }, [addressesSettled, mode]);
 
@@ -318,7 +372,10 @@ export function BookPage() {
         setLocateError(LOCATION_UNAVAILABLE);
         return;
       }
-      const found = await lookupAddress(accessToken, located.latitude, located.longitude);
+      locateRead.current?.abort();
+      const locateController = new AbortController();
+      locateRead.current = locateController;
+      const found = await lookupAddress(accessToken, located.latitude, located.longitude, locateController.signal);
       if (!stillApplies()) {
         note('kept-manual');
         return;
@@ -349,7 +406,7 @@ export function BookPage() {
         };
       });
     } catch (caught) {
-      if (!stillApplies()) return;
+      if (isDiscardedRequest(caught) || !stillApplies()) return;
       const code = typeof caught === 'object' && caught && 'code' in caught ? Number(caught.code) : 0;
       const failure = geolocationFailure(code);
       note(failure);
@@ -638,11 +695,15 @@ export function BookPage() {
       const token = await accessToken();
       if (!token) throw new Error('Your session is unavailable. Please sign in again.');
       await createSavedAddress(token, body);
-      const latest = readSavedAddresses(await listSavedAddresses(token));
+      savedRefresh.current?.abort();
+      const refresh = new AbortController();
+      savedRefresh.current = refresh;
+      const latest = readSavedAddresses(await listSavedAddresses(token, refresh.signal));
       setSavedAddresses(latest);
       setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'saved' } }));
       setInlineSaveOpen(null);
     } catch (caught) {
+      if (isDiscardedRequest(caught)) return;
       setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'idle' } }));
       setInlineSaveError(deliveryErrorMessage(caught, 'Unable to save this address. Please try again.'));
     }
@@ -710,8 +771,8 @@ export function BookPage() {
               onManualInput={() => { if (step === 'pickup') { addressEdited.current = true; setLocateError(null); } }}
               locating={step === 'pickup' && locating}
               locateError={step === 'pickup' ? locateError : null}
-              search={(text, sessionToken) => searchWithToken(accessToken, text, step === 'destination' ? placeBias(draft.pickup.latitude, draft.pickup.longitude) : null, sessionToken)}
-              resolve={(placeId, sessionToken) => resolveWithToken(accessToken, placeId, sessionToken)}
+              search={(text, sessionToken, signal) => searchWithToken(accessToken, text, step === 'destination' ? placeBias(draft.pickup.latitude, draft.pickup.longitude) : null, sessionToken, signal)}
+              resolve={(placeId, sessionToken, signal) => resolveWithToken(accessToken, placeId, sessionToken, signal)}
             />
             <div className="book-inline-save">
               <Button type="button" variant="tertiary" size="compact" className="book-inline-save-toggle" onClick={() => { setInlineSaveError(null); setInlineSaveOpen(step === 'pickup' ? 'pickup' : 'dropoff'); }}>
@@ -841,8 +902,8 @@ function StopForm({
   onManualInput: () => void;
   locating?: boolean;
   locateError?: string | null;
-  search: (text: string, sessionToken: string) => Promise<PlaceSuggestion[]>;
-  resolve: (placeId: string, sessionToken: string) => Promise<{ label: string; latitude: string; longitude: string; suburb?: string; locality?: string }>;
+  search: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<PlaceSuggestion[]>;
+  resolve: (placeId: string, sessionToken: string, signal?: AbortSignal) => Promise<{ label: string; latitude: string; longitude: string; suburb?: string; locality?: string }>;
 }) {
   return (
     <div className="book-fields">
@@ -1054,16 +1115,22 @@ async function searchWithToken(
   text: string,
   bias: { latitude: number; longitude: number } | null,
   sessionToken: string,
+  signal?: AbortSignal,
 ) {
   const token = await accessToken();
   if (!token) throw new Error('Sign in to search for an address.');
-  return searchPlaces(token, text, bias, sessionToken);
+  return searchPlaces(token, text, bias, sessionToken, signal);
 }
 
-async function resolveWithToken(accessToken: () => Promise<string | null>, placeId: string, sessionToken: string) {
+async function resolveWithToken(
+  accessToken: () => Promise<string | null>,
+  placeId: string,
+  sessionToken: string,
+  signal?: AbortSignal,
+) {
   const token = await accessToken();
   if (!token) throw new Error('Sign in to search for an address.');
-  return resolvePlace(token, placeId, sessionToken);
+  return resolvePlace(token, placeId, sessionToken, signal);
 }
 
 function geolocationPermission(): Promise<'granted' | 'prompt' | 'denied'> {
@@ -1093,13 +1160,19 @@ async function readCurrentPosition(): Promise<GeolocationPosition> {
   }
 }
 
-async function lookupAddress(accessToken: () => Promise<string | null>, latitude: number, longitude: number) {
+async function lookupAddress(
+  accessToken: () => Promise<string | null>,
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+) {
   const token = await accessToken();
   if (!token) return reverseGeocodeOutcome('UNAVAILABLE', null);
   try {
-    const found = await reverseGeocodePlace(token, latitude, longitude);
+    const found = await reverseGeocodePlace(token, latitude, longitude, signal);
     return reverseGeocodeOutcome(found.status, found.results);
-  } catch {
+  } catch (caught) {
+    if (isDiscardedRequest(caught)) throw caught;
     return reverseGeocodeOutcome('UNAVAILABLE', null);
   }
 }

@@ -1,7 +1,7 @@
 import { apiBaseUrl } from '../config/env';
-import { ApiError } from '../api/client';
+import { ApiError, DiscardedRequestError, apiRequest } from '../api/client';
+import { readCancellation } from '../api/screenRecovery';
 import { readCustomerAccount, type CustomerAccount } from '../auth/contracts';
-import { apiRequest } from '../api/client';
 
 export function uploadProfilePhoto(accessToken: string, file: File, onProgress?: (percent: number) => void): Promise<void> {
   const body = new FormData();
@@ -27,13 +27,24 @@ export function deleteProfilePhoto(accessToken: string): Promise<void> {
   return apiRequest('/customers/me/profile-photo', { method: 'DELETE', accessToken }).then(() => undefined);
 }
 
-export function loadCustomerAccount(accessToken: string): Promise<CustomerAccount> {
-  return apiRequest<unknown>('/customers/me', { accessToken }).then(readCustomerAccount);
+export function loadCustomerAccount(accessToken: string, signal?: AbortSignal): Promise<CustomerAccount> {
+  return apiRequest<unknown>('/customers/me', { accessToken, signal }).then(readCustomerAccount);
 }
 
-export async function loadProfilePhoto(accessToken: string): Promise<Blob | null> {
+export async function loadProfilePhoto(accessToken: string, signal?: AbortSignal): Promise<Blob | null> {
+  if (signal?.aborted) throw new DiscardedRequestError();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15_000);
+  let callerAborted = false;
+  const onAbort = () => {
+    callerAborted = true;
+    controller.abort();
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 15_000);
   try {
     const response = await fetch(`${apiBaseUrl()}/customers/me/profile-photo`, {
       headers: {
@@ -56,14 +67,20 @@ export async function loadProfilePhoto(accessToken: string): Promise<Blob | null
     }
     return await response.blob();
   } catch (error) {
+    const cancellation = readCancellation(callerAborted || signal?.aborted === true, timedOut);
+    if (cancellation === 'discarded') throw new DiscardedRequestError();
     if (error instanceof ApiError) {
       throw error;
     }
-    if (error instanceof Error && error.name === 'AbortError') {
+    if (cancellation === 'timeout') {
       throw new Error('The request timed out. Check your connection and try again.');
+    }
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new DiscardedRequestError();
     }
     throw new Error('Network request failed. Check your connection and try again.');
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
