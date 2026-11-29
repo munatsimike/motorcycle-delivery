@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { keyboardViewportInset } from './keyboardInset.ts';
 import { customerOfferForBooking, offerFieldText } from '../deliveries/tracking.ts';
 import {
   applyManualPoint,
@@ -404,6 +405,13 @@ test('booking another rider prefills a new draft and does not reuse the cancelle
   assert.equal(zigPrepared.booking.currency, 'ZWG');
   assert.equal(v2CreateBody(zigPrepared.booking, '99.00').currency, 'ZWG');
   assert.notEqual(quoteIdentity(zigPrepared.booking.pinKey, 'FLEXIBLE', 'USD'), quoteIdentity(zigPrepared.booking.pinKey, 'FLEXIBLE', 'ZWG'));
+});
+
+test('the booking sheet grows only while the keyboard covers the page', () => {
+  assert.equal(keyboardViewportInset(800, 800, 0), 0);
+  assert.equal(keyboardViewportInset(800, 470, 0), 330);
+  assert.equal(keyboardViewportInset(800, 490, 20), 290);
+  assert.equal(keyboardViewportInset(800, 900, 0), 0);
 });
 
 function mapStorage(saved: Map<string, string>) {

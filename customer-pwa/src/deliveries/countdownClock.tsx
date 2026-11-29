@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react';
+import { countdownSecondsUntil, millisecondsUntilCountdownChange, offerResponseLabel } from './offerResponse';
+
+export function OfferResponseCountdown({ deadline }: { deadline: number }) {
+  const seconds = useCountdownSeconds(deadline);
+  if (seconds <= 0) return null;
+  return (
+    <div className={`offer-response-timer${seconds <= 60 ? ' is-urgent' : ''}`}>
+      <span>Choose a rider before time runs out</span>
+      <strong role="timer" aria-label="Time remaining">{offerResponseLabel(seconds)}</strong>
+    </div>
+  );
+}
+
+export function SearchCountdown({ deadline }: { deadline: number }) {
+  const seconds = useCountdownSeconds(deadline);
+  if (seconds <= 0) return null;
+  return (
+    <span className="offer-search-countdown" role="timer" aria-label="Rider search time remaining">
+      {offerResponseLabel(seconds)}
+    </span>
+  );
+}
+
+export function CooldownCountdown({ deadline }: { deadline: number }) {
+  const seconds = useCountdownSeconds(deadline);
+  if (seconds <= 0) return null;
+  return (
+    <div className="offer-response-timer">
+      <span>You can search again in</span>
+      <strong role="timer">{offerResponseLabel(seconds)}</strong>
+    </div>
+  );
+}
+
+function useCountdownSeconds(deadline: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let timer = 0;
+    const tick = () => {
+      const current = Date.now();
+      setNow(current);
+      const delay = millisecondsUntilCountdownChange(deadline, current);
+      if (delay == null) return;
+      timer = window.setTimeout(tick, delay);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [deadline]);
+  return countdownSecondsUntil(deadline, now);
+}

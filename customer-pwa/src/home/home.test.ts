@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HARARE, INITIAL_SPAN, NEIGHBORHOOD_SPAN, cameraFor, shouldAutoFrame } from './camera.ts';
+import { HARARE, INITIAL_SPAN, NEIGHBORHOOD_SPAN, cameraFor, sameMapPoint, shouldAutoFrame } from './camera.ts';
 import { CUSTOMER_LOCATION_DOT, customerLocationIcon } from './customerLocation.ts';
 import {
   closestNearbyMarkers,
@@ -14,6 +14,15 @@ import {
 
 const future = new Date(Date.now() + 60_000).toISOString();
 const past = new Date(Date.now() - 60_000).toISOString();
+
+test('an unchanged customer location keeps the same point', () => {
+  const point = { latitude: -17.8292, longitude: 31.0522 };
+  assert.equal(sameMapPoint(point, { latitude: point.latitude, longitude: point.longitude }), true);
+  assert.equal(sameMapPoint(point, { latitude: point.latitude, longitude: point.longitude + 0.0001 }), false);
+  assert.equal(sameMapPoint(null, null), true);
+  assert.equal(sameMapPoint(null, point), false);
+  assert.equal(sameMapPoint(point, null), false);
+});
 
 test('the first camera is Harare and a later fix stays locked', () => {
   assert.equal(HARARE.latitude, -17.8292);

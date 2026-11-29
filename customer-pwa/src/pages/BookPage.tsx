@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { keyboardViewportInset } from '../booking/keyboardInset';
 import { beginPageTransition } from '../motion/pageTransition';
 import { motionClass, usePresence } from '../motion/usePresence';
 import { routeCooldownErrorDeadline, offerResponseLabel } from '../deliveries/offerResponse';
@@ -151,7 +152,6 @@ export function BookPage() {
   const saveStopRef = useRef<'pickup' | 'dropoff' | null>(null);
   if (inlineSaveOpen) saveStopRef.current = inlineSaveOpen;
   const saveStop = inlineSaveOpen ?? saveStopRef.current;
-  const [keyboardInset, setKeyboardInset] = useState(0);
   const creating = useRef(false);
   const quoteRequest = useRef(0);
   const stepRef = useRef(step);
@@ -269,18 +269,6 @@ export function BookPage() {
     }
     if (window.history.state?.bookingHold === true) window.history.back();
   }, [busy, step]);
-
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return undefined;
-    const sync = () => setKeyboardInset(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
-    viewport.addEventListener('resize', sync);
-    viewport.addEventListener('scroll', sync);
-    return () => {
-      viewport.removeEventListener('resize', sync);
-      viewport.removeEventListener('scroll', sync);
-    };
-  }, []);
 
   async function detectPickup(manual: boolean, attemptId = 0) {
     const note = (reason: string) => {
@@ -700,7 +688,7 @@ export function BookPage() {
         </button>
         <h1>{bookingStepTitle(step)}</h1>
       </header>
-      <div className="book-scroll" style={{ paddingBottom: `calc(2rem + env(safe-area-inset-bottom) + ${keyboardInset}px)` }}>
+      <BookScroll>
         <div className="book-column">
           <div className="book-progress" aria-label={`Step ${index + 1} of ${BOOKING_STEPS.length}`}>
             <div className="book-progress-track">
@@ -760,7 +748,7 @@ export function BookPage() {
             )}
           </div>
         </div>
-      </div>
+      </BookScroll>
       {existingRequest ? (
         <div className="confirm-dialog-backdrop" onClick={() => { if (!retrying) setExistingRequest(null); }}>
           <div className="confirm-dialog book-existing-dialog" role="dialog" aria-modal="true" aria-labelledby="book-existing-title" onClick={(event) => event.stopPropagation()}>
@@ -801,6 +789,31 @@ export function BookPage() {
         </div>
       ) : null}
     </section>
+  );
+}
+
+function BookScroll({ children }: { children: ReactNode }) {
+  const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = scroll.current;
+    if (!viewport || !element) return undefined;
+    const sync = () => {
+      const inset = keyboardViewportInset(window.innerHeight, viewport.height, viewport.offsetTop);
+      element.style.paddingBottom = `calc(2rem + env(safe-area-inset-bottom) + ${inset}px)`;
+    };
+    sync();
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    return () => {
+      viewport.removeEventListener('resize', sync);
+      viewport.removeEventListener('scroll', sync);
+    };
+  }, []);
+  return (
+    <div ref={scroll} className="book-scroll" style={{ paddingBottom: 'calc(2rem + env(safe-area-inset-bottom) + 0px)' }}>
+      {children}
+    </div>
   );
 }
 

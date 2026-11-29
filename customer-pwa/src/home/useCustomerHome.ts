@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isDiscardedRequest } from '../api/client';
 import { useSession } from '../auth/sessionContext';
 import { mapsBrowserKey } from '../config/env';
+import { sameMapPoint } from './camera';
 import { readBrowserLocation } from './browserLocation';
 import { preloadMapMotorcycles } from './directionalMotorcycles';
 import { createHomeMap, loadGoogleMaps, type HomeMap } from './googleMap';
@@ -90,14 +91,14 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
       if (request.current !== current) return;
       if (location.status !== 'ready') {
         blockLocation.current = pausesLocation(location);
-        setCustomer(null);
+        setCustomer((previous) => (sameMapPoint(previous, null) ? previous : null));
         const shown = nextNearbyMarkers(pointsRef.current, { status: 'failed' }, new Date());
         publish(shown, location);
         return;
       }
       blockLocation.current = false;
       const point = { latitude: location.latitude, longitude: location.longitude };
-      setCustomer(point);
+      setCustomer((previous) => (sameMapPoint(previous, point) ? previous : point));
       let token: string | null;
       try {
         token = await accessToken();

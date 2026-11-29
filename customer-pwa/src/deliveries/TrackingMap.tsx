@@ -16,6 +16,7 @@ import {
   offersFrameHolds,
   offersMapCamera,
   showsTrackingRoute,
+  stopMarkerIconKey,
   trackingCameraRegion,
   trackingCameraShouldMove,
   trackingFrameHolds,
@@ -119,6 +120,7 @@ export function TrackingMap({
   const mapsRef = useRef<Maps | null>(null);
   const riderMarkerRef = useRef<Marker | null>(null);
   const stopMarkerRef = useRef<Marker | null>(null);
+  const stopIconKey = useRef<string | null>(null);
   const lineRef = useRef<Polyline | null>(null);
   const gestured = useRef(false);
   const programmatic = useRef(false);
@@ -292,6 +294,7 @@ export function TrackingMap({
       labelMarker.current?.setMap(null);
       deliveredMarker.current?.setMap(null);
       stopMarkerRef.current?.setMap(null);
+      stopIconKey.current = null;
       lineRef.current?.setMap(null);
       stopSearchPulseRef.current();
       const maps = mapsRef.current;
@@ -589,10 +592,13 @@ export function TrackingMap({
     const stopIcon = pickupStop
       ? pickupPinIcon(maps, null)
       : pinIcon("#1A73E8");
+    const iconKey = stopMarkerIconKey(current.headingToDropoff);
     if (!current.stop || callout) {
       stopMarkerRef.current?.setMap(null);
       stopMarkerRef.current = null;
+      stopIconKey.current = null;
     } else if (!stopMarkerRef.current) {
+      stopIconKey.current = iconKey;
       stopMarkerRef.current = new maps.Marker({
         map,
         position: { lat: current.stop.latitude, lng: current.stop.longitude },
@@ -605,7 +611,10 @@ export function TrackingMap({
         lat: current.stop.latitude,
         lng: current.stop.longitude,
       });
-      stopMarkerRef.current.setIcon(stopIcon);
+      if (stopIconKey.current !== iconKey) {
+        stopIconKey.current = iconKey;
+        stopMarkerRef.current.setIcon(stopIcon);
+      }
     }
     if (!callout || !current.stop) {
       deliveredMarker.current?.setMap(null);

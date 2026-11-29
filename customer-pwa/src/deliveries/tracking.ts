@@ -143,6 +143,11 @@ export type TrackingMapView =
   | { kind: 'awaiting'; deliveryId: string; stop: RoutePoint | null; headingToDropoff: boolean }
   | { kind: 'live'; deliveryId: string; rider: RoutePoint & { bearingDegrees?: number }; stop: RoutePoint | null; headingToDropoff: boolean };
 
+/** Pickup and drop-off pins are different artwork. Repeating one does not need a new icon. */
+export function stopMarkerIconKey(headingToDropoff: boolean): 'pickup' | 'dropoff' {
+  return headingToDropoff ? 'dropoff' : 'pickup';
+}
+
 /** Awaiting a fresh fix must not reuse the last stored rider coordinate. */
 export function riderMarkerForMap(view: TrackingMapView): RoutePoint | null {
   return view.kind === 'live' ? view.rider : null;

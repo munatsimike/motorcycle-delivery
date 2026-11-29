@@ -10,7 +10,8 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { TopSpinner } from '../components/TopSpinner';
 import { ContentMark, DeliveryLabels } from '../components/DeliveryLabels';
 import { acceptOffer, adjustOffer, cancelDelivery, deliveryErrorMessage, dismissOffer, loadDelivery, loadDeliveryRoute, loadOffers, searchForRider } from '../deliveries/api';
-import { offerResponseSeconds, offerResponseLabel, routeCooldownSeconds } from '../deliveries/offerResponse';
+import { CooldownCountdown, OfferResponseCountdown, SearchCountdown } from '../deliveries/countdownClock';
+import { offerResponseSeconds, ROUTE_COOLDOWN_MS, routeCooldownSeconds, soonestDelay } from '../deliveries/offerResponse';
 import { PaymentBadge } from '../deliveries/PaymentBadge';
 import { RiderPhoto } from '../deliveries/RiderPhoto';
 import { TrackingMap } from '../deliveries/TrackingMap';
@@ -19,6 +20,7 @@ import { filterValidNearbyRiderPoints, NEARBY_MARKER_PRUNE_MS, type NearbyRiderM
 import { beginPageTransition } from '../motion/pageTransition';
 import { motionClass, usePresence } from '../motion/usePresence';
 import {
+  LIVE_LOCATION_MAX_AGE_MS,
   TRACKING_POLL_MS,
   activeCustomerBids,
   activeOfferCountLabel,
@@ -78,6 +80,54 @@ import {
   shortDeliveryReference,
 } from '../deliveries/rules';
 
+function deliveryClockInstants(delivery: CustomerDeliveryDetail | null): number[] {
+  if (!delivery) return [];
+  const marks: number[] = [];
+  const expires = delivery.offerResponseExpiresAt ? Date.parse(delivery.offerResponseExpiresAt) : Number.NaN;
+  if (Number.isFinite(expires)) {
+    if (delivery.status === 'CREATED') marks.push(expires);
+    if (delivery.status === 'NO_RIDER_FOUND') marks.push(expires + ROUTE_COOLDOWN_MS);
+  }
+  if (delivery.deliverBy) {
+    const deliverBy = Date.parse(delivery.deliverBy);
+    if (Number.isFinite(deliverBy)) marks.push(deliverBy);
+  }
+  const updated = delivery.riderLocation?.updatedAt ? Date.parse(delivery.riderLocation.updatedAt) : Number.NaN;
+  if (keepsRiderLocation(delivery.status) && Number.isFinite(updated)) {
+    marks.push(updated - 5_000, updated + LIVE_LOCATION_MAX_AGE_MS + 1);
+  }
+  return marks;
+}
+
+function deliveryClockStamp(delivery: CustomerDeliveryDetail | null): string {
+  if (!delivery) return '';
+  return [delivery.status, delivery.offerResponseExpiresAt ?? '', delivery.deliverBy ?? '', delivery.riderLocation?.updatedAt ?? ''].join('|');
+}
+
+function useDeliveryClock(delivery: CustomerDeliveryDetail | null): number {
+  const stamp = deliveryClockStamp(delivery);
+  const deliveryRef = useRef(delivery);
+  deliveryRef.current = delivery;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let timer = 0;
+    const arm = (from: number) => {
+      const delay = soonestDelay(deliveryClockInstants(deliveryRef.current), from);
+      if (delay == null) return;
+      timer = window.setTimeout(() => {
+        const at = Date.now();
+        setNow(at);
+        arm(at);
+      }, delay);
+    };
+    const current = Date.now();
+    setNow((previous) => (Math.abs(current - previous) > 250 ? current : previous));
+    arm(current);
+    return () => window.clearTimeout(timer);
+  }, [stamp]);
+  return now;
+}
+
 export function DeliveryDetailsPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -86,7 +136,7 @@ export function DeliveryDetailsPage() {
   const [offers, setOffers] = useState<CustomerBid[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useDeliveryClock(delivery);
   const [parcelOpen, setParcelOpen] = useState(false);
   const [confirm, setConfirm] = useState<null | 'cancel' | 'delete' | CustomerBid>(null);
   const [busy, setBusy] = useState(false);
@@ -306,7 +356,6 @@ export function DeliveryDetailsPage() {
       try {
         const loaded = await loadDelivery(token, id);
         if (stopped) return;
-        setNow(Date.now());
         latest.current = loaded;
         setDelivery(loaded);
         setError(null);
@@ -366,11 +415,10 @@ export function DeliveryDetailsPage() {
     void load();
     const poll = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
-      setNow(Date.now());
       void load();
     }, TRACKING_POLL_MS);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') { setNow(Date.now()); void load(); }
+      if (document.visibilityState === 'visible') void load();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -466,20 +514,12 @@ export function DeliveryDetailsPage() {
     (expiredOutcome && (showExpiryTrigger || expiryNotice?.key === expiryKey)
       && expiryNoticeElapsed !== expiryKey)
   );
-  const trackingClock = delivery !== null && (keepsRiderLocation(delivery.status) || responseSeconds !== null || cooldownSeconds > 0 || (delivery.status === 'CREATED' && offers.length === 0));
   useEffect(() => {
     if (!responseElapsed && !delivery?.offerResponseExpired) return;
     if (busy) return;
     setConfirm((current) => current && current !== 'cancel' && current !== 'delete' ? null : current);
     setDecline(null);
   }, [responseElapsed, delivery?.offerResponseExpired, busy]);
-  useEffect(() => {
-    if (!trackingClock) return undefined;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') setNow(Date.now());
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [trackingClock]);
 
   const confirmSnapshot = useRef(confirm);
   if (confirm) confirmSnapshot.current = confirm;
@@ -551,11 +591,8 @@ export function DeliveryDetailsPage() {
     const created = delivery.createdAt ? Date.parse(delivery.createdAt) : NaN;
     return Number.isFinite(retried) && retried >= created ? retried : created;
   })();
-  const searchSeconds = Number.isFinite(searchStarted)
-    ? Math.max(0, Math.ceil((searchStarted + 6 * 60_000 - now) / 1000))
-    : null;
-  const showSearchTimer = screen === 'offers' && offersLoaded && orderedOffers.length === 0
-    && searchSeconds !== null && searchSeconds > 0;
+  const searchDeadline = Number.isFinite(searchStarted) ? searchStarted + 6 * 60_000 : Number.NaN;
+  const showSearchTimer = screen === 'offers' && offersLoaded && orderedOffers.length === 0 && Number.isFinite(searchDeadline);
   const actions = deliveryActions(delivery, now);
   const mapView = trackingMapView(delivery, now);
   const live = mapView.kind === 'live';
@@ -753,7 +790,6 @@ export function DeliveryDetailsPage() {
         setOffers([]);
         setOffersLoaded(false);
         setOfferNotice(null);
-        setNow(Date.now());
         latest.current = next;
         setDelivery(next);
         setAttempt((value) => value + 1);
@@ -867,11 +903,7 @@ export function DeliveryDetailsPage() {
             <div className="track-title-row">
               <h1>{screen === 'offers' ? activeOfferCountLabel(offers.length) : (headline ?? customerListStatusLabel(delivery, now))}</h1>
               {live ? <p className="track-live-pill">Live</p> : null}
-              {showSearchTimer ? (
-                <span className="offer-search-countdown" role="timer" aria-label="Rider search time remaining">
-                  {offerResponseLabel(searchSeconds ?? 0)}
-                </span>
-              ) : null}
+              {showSearchTimer ? <SearchCountdown deadline={searchDeadline} /> : null}
               {screen === 'offers' && orderedOffers.length > 0 ? (
                 <button type="button" className="offer-sort" aria-label={`Sort offers, ${offerSortLabel(offerSort)}`} onClick={() => setSortOpen(true)}>
                   <SwapIcon />
@@ -910,11 +942,8 @@ export function DeliveryDetailsPage() {
         ) : null}
         {screen === 'offers' ? (
           <div className="track-offers">
-            {responseSeconds !== null ? (
-              <div className={`offer-response-timer${responseSeconds <= 60 ? ' is-urgent' : ''}`}>
-                <span>{responseElapsed ? 'Response time ended' : 'Choose a rider before time runs out'}</span>
-                <strong role="timer" aria-label="Time remaining">{offerResponseLabel(responseSeconds)}</strong>
-              </div>
+            {responseSeconds !== null && delivery.offerResponseExpiresAt ? (
+              <OfferResponseCountdown deadline={Date.parse(delivery.offerResponseExpiresAt)} />
             ) : null}
             {responseElapsed ? <p className="track-meta" role="status">Waiting for the server to confirm expiry…</p> : null}
             {offerNotice ? <p className="track-meta">{offerNotice}</p> : null}
@@ -980,7 +1009,7 @@ export function DeliveryDetailsPage() {
         ) : null}
         <div className={screen === 'outcome' ? 'outcome-actions' : screen === 'tracking' || screen === 'offers' ? 'track-actions track-footer' : 'track-actions'}>
           {actions.cancel || actions.offers ? <Button ref={cancelTriggerRef} type="button" variant="tertiary" size="compact" className="track-cancel-text" disabled={busy} onClick={() => { if (busyRef.current) return; setConfirmError(null); setConfirm('cancel'); }}>{busy && confirm === 'cancel' ? <><ButtonSpinner />{pageActionFeedback('cancel', true)?.label}</> : actions.offers ? 'Cancel request' : 'Cancel delivery'}</Button> : null}
-          {actions.searchAgain && cooldownSeconds > 0 ? <div className="offer-response-timer"><span>You can search again in</span><strong role="timer">{offerResponseLabel(cooldownSeconds)}</strong></div> : null}
+          {actions.searchAgain && cooldownSeconds > 0 && delivery.offerResponseExpiresAt ? <CooldownCountdown deadline={Date.parse(delivery.offerResponseExpiresAt) + ROUTE_COOLDOWN_MS} /> : null}
           {actions.searchAgain ? <Button type="button" disabled={searchAgainControl({ searching, busy, coolingDown: cooldownSeconds > 0 }).disabled} onClick={() => void searchAgain()}>{searching ? <><ButtonSpinner />{pageActionFeedback('search', true)?.label}</> : <><SearchIcon />Search again</>}</Button> : null}
           {actions.deleteRequest ? <Button type="button" variant="destructive" disabled={busy} onClick={() => { if (busyRef.current) return; setConfirmError(null); setConfirm('delete'); }}>{busy && confirm === 'delete' ? <><ButtonSpinner />{pageActionFeedback('delete', true)?.label}</> : 'Delete'}</Button> : null}
           {actions.adjustPrice && screen !== 'outcome' ? <button type="button" disabled={busy} onClick={openPrice}>Adjust price</button> : null}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { offerResponseSeconds, offerResponseLabel, routeCooldownSeconds, routeCooldownErrorDeadline } from './offerResponse.ts';
+import { countdownSecondsUntil, millisecondsUntilCountdownChange, offerResponseSeconds, offerResponseLabel, routeCooldownSeconds, routeCooldownErrorDeadline, soonestDelay } from './offerResponse.ts';
 
 test('countdown follows absolute server deadline and stops at zero', () => {
   const now = Date.parse('2026-11-21T20:00:00Z');
@@ -13,6 +13,26 @@ test('countdown follows absolute server deadline and stops at zero', () => {
   assert.equal(offerResponseSeconds({...delivery, offerResponseExpiresAt: null}, now), null);
   assert.equal(offerResponseLabel(239), '3:59');
   assert.equal(offerResponseLabel(0), '0:00');
+});
+
+test('a visible countdown ticks without waking the page until the deadline', () => {
+  const now = 10_000;
+  const deadline = now + 2_500;
+  const ticks: number[] = [];
+  let cursor = now;
+  while (cursor < deadline) {
+    const delay = millisecondsUntilCountdownChange(deadline, cursor);
+    assert.ok(delay);
+    ticks.push(countdownSecondsUntil(deadline, cursor));
+    cursor += delay;
+  }
+  assert.deepEqual(ticks, [3, 2, 1]);
+  assert.equal(countdownSecondsUntil(deadline, cursor), 0);
+  assert.equal(millisecondsUntilCountdownChange(deadline, cursor), null);
+  assert.equal(soonestDelay([deadline, deadline + 60_000], now), 2_500);
+  assert.equal(soonestDelay([deadline], deadline), null);
+  assert.equal(offerResponseSeconds({ status: 'CREATED', offerResponseExpiresAt: new Date(deadline).toISOString() }, now), 3);
+  assert.equal(offerResponseSeconds({ status: 'CREATED', offerResponseExpiresAt: new Date(deadline).toISOString() }, deadline), 0);
 });
 
 test('route cooldown uses the original response deadline', () => {

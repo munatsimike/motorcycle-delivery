@@ -95,6 +95,14 @@ The intended production domain is not configured in this repository. Before a pu
 - Restrict `VITE_GOOGLE_MAPS_BROWSER_KEY` to the production HTTPS origin before building.
 - Do not put secrets in the static build. The Maps browser key is visible in the JavaScript bundle and must be referrer-restricted.
 
+### Release checklist
+
+These checks still need a physical phone. The automation browser has no customer session, and its document stays hidden, so the delivery screen does not start tracking there.
+
+- Sign in with WhatsApp, open an active collected or in-transit delivery, and confirm the motorcycle marker, its direction, arrival inside 50 metres, and the stale-location change about 60 seconds after the last GPS fix.
+- Open booking, focus an address field, and confirm the form stays above the keyboard. Leave the screen and confirm the inset is gone.
+- On a phone that already has the app installed, tap **Refresh** when “A new version of Riders is ready.” appears. Until then it keeps the previous version.
+
 ## Stack
 
 React 19, TypeScript, Vite 7, React Router 7, `vite-plugin-pwa`. No extra state-management library. Tokens match `customer-app` (`#169B62` primary, `#17211D` text, 56px primary buttons).

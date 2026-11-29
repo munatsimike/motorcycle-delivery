@@ -30,6 +30,7 @@ import {
   pickupDistanceTag,
   pickupStraightLineMetres,
   riderFixIsFresh,
+  stopMarkerIconKey,
   roadDistanceLabel,
   smoothHeading,
   straightLineMetres,
@@ -470,6 +471,22 @@ test('missing or stale GPS does not claim the rider has arrived', () => {
   const unpinned = detail({ status: 'COLLECTING', pickupLatitude: null, pickupLongitude: null });
   assert.equal(pickupStraightLineMetres(unpinned, NOW), null);
   assert.equal(trackingHeadline(unpinned.status, pickupStraightLineMetres(unpinned, NOW)), 'Rider coming');
+});
+
+test('the stop pin keeps its icon until pickup and drop-off switch', () => {
+  assert.equal(stopMarkerIconKey(false), 'pickup');
+  assert.equal(stopMarkerIconKey(true), 'dropoff');
+  assert.equal(stopMarkerIconKey(false), stopMarkerIconKey(false));
+  assert.notEqual(stopMarkerIconKey(false), stopMarkerIconKey(true));
+});
+
+test('a fresh fix stays usable until the staleness boundary', () => {
+  const updated = new Date(NOW).toISOString();
+  assert.equal(riderFixIsFresh(updated, NOW), true);
+  assert.equal(riderFixIsFresh(updated, NOW + 60_000), true);
+  assert.equal(riderFixIsFresh(updated, NOW + 60_001), false);
+  assert.equal(riderFixIsFresh(updated, NOW - 5_000), true);
+  assert.equal(riderFixIsFresh(updated, NOW - 5_001), false);
 });
 
 test('the distance tag says Arrived only inside 50 metres', () => {

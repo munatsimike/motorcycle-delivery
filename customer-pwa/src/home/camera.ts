@@ -6,6 +6,12 @@ export const MAP_SIDE_PADDING = 24;
 
 export type MapPoint = { latitude: number; longitude: number };
 
+export function sameMapPoint(current: MapPoint | null, next: MapPoint | null): boolean {
+  if (current === next) return true;
+  if (current === null || next === null) return false;
+  return current.latitude === next.latitude && current.longitude === next.longitude;
+}
+
 export type MapPadding = {
   top: number;
   right: number;
