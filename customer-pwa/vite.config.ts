@@ -3,6 +3,12 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  build: {
+    assetsInlineLimit(filePath, content) {
+      if (filePath.endsWith('.woff2')) return false;
+      return content.byteLength < 4096;
+    },
+  },
   plugins: [
     react(),
     VitePWA({

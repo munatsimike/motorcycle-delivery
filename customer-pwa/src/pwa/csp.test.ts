@@ -29,8 +29,10 @@ test('the report-only policy matches the theme script and does not collect repor
   assert.equal(policy.value.includes("frame-ancestors 'none'"), true);
   assert.equal(policy.value.includes("object-src 'none'"), true);
   assert.equal(policy.value.includes('https://maps.googleapis.com'), true);
-  assert.equal(policy.value.includes('https://fonts.googleapis.com'), true);
-  assert.equal(policy.value.includes('https://fonts.gstatic.com'), true);
+  assert.equal(policy.value.includes('https://fonts.googleapis.com'), false);
+  assert.equal(policy.value.includes('https://fonts.gstatic.com'), false);
+  assert.equal(/style-src[^;]*'self'/.test(policy.value), true);
+  assert.equal(/font-src[^;]*'self'/.test(policy.value), true);
   assert.equal(policy.value.includes('https://firebaseinstallations.googleapis.com'), true);
   assert.equal(policy.value.includes('https://fcmregistrations.googleapis.com'), true);
   assert.equal(policy.value.includes('https://fcm.googleapis.com'), false);

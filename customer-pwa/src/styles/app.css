@@ -1,5 +1,12 @@
-@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,300,0,0');
 @import './tokens.css';
+
+/* Material Symbols Outlined, call only, weight 300. Apache-2.0: ../assets/fonts/LICENSE */
+@font-face {
+  font-family: "Material Symbols Outlined";
+  font-style: normal;
+  font-weight: 300;
+  src: url("../assets/fonts/material-symbols-outlined-call.woff2") format("woff2");
+}
 
 * { box-sizing: border-box; }
 
@@ -2099,9 +2106,18 @@ button.home-status:disabled {
 
 .track-contact .track-icon-btn .material-symbols-outlined {
   font-family: "Material Symbols Outlined";
-  font-size: 24px;
+  font-style: normal;
   font-weight: 300;
+  font-size: 24px;
   line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: "liga";
+  -webkit-font-smoothing: antialiased;
   font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24;
 }
 
