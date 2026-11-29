@@ -97,6 +97,35 @@ export type PickupApproachView = {
   line: Array<{ latitude: number; longitude: number }>;
 };
 
+export type CustomerDeliveryRouteView = {
+  line: Array<{ latitude: number; longitude: number }>;
+  metres?: number;
+  seconds?: number | null;
+};
+
+/** Customer JSON keeps the drawn line and the travel figures. The full path and manoeuvres stay on the internal route. */
+export function toCustomerPickupApproach(approach: PickupApproachView): PickupApproachView {
+  return {
+    metres: approach.metres,
+    seconds: approach.seconds,
+    line: approach.line,
+  };
+}
+
+export function toCustomerDeliveryRoute(route: CustomerDeliveryRouteView & {
+  path?: unknown;
+  steps?: unknown;
+}): CustomerDeliveryRouteView {
+  const view: CustomerDeliveryRouteView = { line: route.line };
+  if ('metres' in route) {
+    view.metres = route.metres;
+  }
+  if ('seconds' in route) {
+    view.seconds = route.seconds;
+  }
+  return view;
+}
+
 export type AssignedRiderView = {
   name: string;
   verified: boolean;
@@ -302,7 +331,7 @@ export function withPickupApproach<T>(
   if (!approach) {
     return view;
   }
-  return { ...view, pickupApproach: approach };
+  return { ...view, pickupApproach: toCustomerPickupApproach(approach) };
 }
 
 export function finiteDistance(value: number | null | undefined): number | null {

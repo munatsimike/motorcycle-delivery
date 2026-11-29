@@ -126,6 +126,41 @@ test('delivery details reject an incomplete payload', () => {
   });
   assert.equal(parsed.status, 'COLLECTED');
   assert.equal(parsed.pickupApproach?.metres, 20);
+  assert.equal(parsed.pickupApproach?.seconds, 40);
+  assert.deepEqual(parsed.pickupApproach?.line, [{ latitude: -17.8, longitude: 31 }]);
+  assert.equal('path' in (parsed.pickupApproach ?? {}), false);
+  assert.equal('steps' in (parsed.pickupApproach ?? {}), false);
+  const withUnusedGeometry = readCustomerDeliveryDetail({
+    id: 'delivery-1',
+    status: 'COLLECTED',
+    currency: 'USD',
+    offeredPrice: '4.50',
+    suggestedPrice: '3.00',
+    serviceClass: 'FLEXIBLE',
+    deliverBy: null,
+    distanceMeters: 10,
+    pickup: { address: 'Pickup', latitude: -17.8, longitude: 31 },
+    dropoff: { address: 'Dropoff', latitude: -17.9, longitude: 31.1 },
+    parcel: { description: 'Food' },
+    riderLocation: { latitude: -17.81, longitude: 31.01, updatedAt: new Date(NOW).toISOString() },
+    pickupApproach: {
+      metres: 20,
+      seconds: 40,
+      line: [{ latitude: -17.8, longitude: 31 }],
+      path: [{ latitude: -17.81, longitude: 31.02 }, { latitude: -17.8, longitude: 31 }],
+      steps: [{ text: 'Continue' }],
+    },
+    rider: { name: 'Ada Rider', verified: true, hasProfilePhoto: false },
+    rating: { eligible: false, submitted: false },
+  });
+  assert.deepEqual(withUnusedGeometry.pickupApproach, { metres: 20, seconds: 40, line: [{ latitude: -17.8, longitude: 31 }] });
+  assert.deepEqual(readRouteLine({
+    line: [{ latitude: -17.8, longitude: 31 }, { latitude: -17.79, longitude: 31.01 }],
+    metres: 400,
+    seconds: 80,
+    path: [{ latitude: -17.8, longitude: 31 }],
+    steps: [{ text: 'Turn left' }],
+  }), [{ latitude: -17.8, longitude: 31 }, { latitude: -17.79, longitude: 31.01 }]);
   assert.throws(() => readCustomerDeliveryDetail({ id: 'x' }), /unavailable/);
 });
 

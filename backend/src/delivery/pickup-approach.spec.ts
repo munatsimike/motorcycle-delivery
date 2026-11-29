@@ -43,6 +43,38 @@ describe('pickup approach cache', () => {
     expect(first?.line[0]).toEqual({ longitude: 31.1094, latitude: -17.8012 });
   });
 
+  it('keeps the full path and manoeuvres for the corridor check while sampling the drawn line', async () => {
+    const line: Array<[number, number]> = [];
+    for (let index = 0; index < 50; index += 1) {
+      line.push([31.1094 + index * 0.0001, -17.8012]);
+    }
+    const steps = [{
+      text: 'Continue',
+      type: 'straight',
+      streets: ['Samora Machel Avenue'],
+      metres: 2400,
+      seconds: 420,
+      fromIndex: 0,
+      toIndex: 49,
+      latitude: -17.8012,
+      longitude: 31.1094,
+    }];
+    let calls = 0;
+    const cache = createPickupApproachCache(async () => {
+      calls += 1;
+      return { metres: 2400, seconds: 420, line, steps };
+    }, () => 1_000);
+    const first = await cache.lookup(query);
+    const second = await cache.lookup({ ...query, riderLatitude: query.riderLatitude + 0.0004 });
+    expect(calls).toBe(1);
+    expect(second).toEqual(first);
+    expect(first?.path).toHaveLength(50);
+    expect(first?.line).toHaveLength(40);
+    expect(first?.steps).toEqual(steps);
+    expect(first?.path?.[0]).toEqual({ longitude: 31.1094, latitude: -17.8012 });
+    expect(first?.path?.[49]).toEqual({ longitude: 31.1143, latitude: -17.8012 });
+  });
+
   it('requests a new route when the rider leaves the cell or the result expires', async () => {
     let calls = 0;
     let now = 5_000;

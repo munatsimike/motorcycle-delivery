@@ -463,6 +463,36 @@ describe('delivery route', () => {
     } as unknown as DispatchService);
     expect(await missing.deliveryRoute(request, 'assignment-1')).toEqual({ geometry: '', line: [] });
   });
+
+  it('keeps the full road and manoeuvres on the rider route', async () => {
+    const line = [
+      { latitude: -17.8252, longitude: 31.0335 },
+      { latitude: -17.82, longitude: 31.04 },
+    ];
+    const path = [...line, { latitude: -17.822, longitude: 31.037 }];
+    const steps = [{ text: 'Turn right', type: 'right', streets: ['Jason Moyo Avenue'], metres: 900, seconds: 120, fromIndex: 0, toIndex: 2, latitude: -17.8252, longitude: 31.0335 }];
+    const controller = new RiderAssignmentController({
+      async liveAssignments() {
+        return {
+          assignments: [{
+            assignmentId: 'assignment-1',
+            status: 'COLLECTED',
+            pickup: { latitude: '-17.8252000', longitude: '31.0335000' },
+            dropoff: { latitude: '-17.8200000', longitude: '31.0400000' },
+          }],
+        };
+      },
+    } as unknown as DispatchService, null, {
+      async deliveryRoute() {
+        return { line, path, steps, metres: 900, seconds: 120 };
+      },
+    } as unknown as PlacesService);
+
+    const route = await controller.deliveryRoute(request, 'assignment-1');
+
+    expect(route).toMatchObject({ line, path, steps, metres: 900, seconds: 120 });
+    expect(route.geometry.length).toBeGreaterThan(0);
+  });
 });
 
 function serialized(assignment: ActiveAssignment | null): Record<string, unknown> {

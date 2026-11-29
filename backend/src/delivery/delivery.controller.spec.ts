@@ -105,6 +105,33 @@ describe('DeliveryController', () => {
     expect(file.options.type).toBe('image/png');
   });
 
+  it('returns the customer route line without the internal path or manoeuvres', async () => {
+    const line = [
+      { latitude: -17.1, longitude: 31.1 },
+      { latitude: -17.2, longitude: 31.2 },
+    ];
+    const path = [...line, { latitude: -17.15, longitude: 31.15 }];
+    const steps = [{ text: 'Turn left', type: 'left', streets: ['Jason Moyo Avenue'] }];
+    const routed = new DeliveryController({
+      async getById() {
+        return {
+          pickup: { latitude: '-17.1000000', longitude: '31.1000000' },
+          dropoff: { latitude: '-17.2000000', longitude: '31.2000000' },
+        };
+      },
+    } as never, {} as never, {
+      async deliveryRoute() {
+        return { line, path, steps, metres: 1800, seconds: 240 };
+      },
+    } as never);
+
+    const response = await routed.route({ customer: CUSTOMER }, 'delivery-1');
+
+    expect(response).toEqual({ line, metres: 1800, seconds: 240 });
+    expect(response).not.toHaveProperty('path');
+    expect(response).not.toHaveProperty('steps');
+  });
+
   it('lists with the session account and ignores a customer id in the query', async () => {
     const response = await controller.list({
       customer: { userId: 'user-1', role: UserRole.CUSTOMER, customerAccountId: 'account-1' },

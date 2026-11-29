@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Currency, DeliveryPayer, DeliveryStatus, ParcelSize, PaymentMethod, CoordinateSource } from '../generated/prisma/client.js';
-import { assignedRiderStatus, customerRoutesToDropoff, freshRiderPoint, toCustomerDelivery, toRiderDelivery, withAssignedRider, withCollectingRiderLocation, withPickupApproach, type StoredDelivery } from './delivery-view.js';
+import { assignedRiderStatus, customerRoutesToDropoff, freshRiderPoint, toCustomerDelivery, toCustomerDeliveryRoute, toRiderDelivery, withAssignedRider, withCollectingRiderLocation, withPickupApproach, type StoredDelivery } from './delivery-view.js';
 
 describe('rider delivery view', () => {
   it('omits the suggested price', () => {
@@ -92,6 +92,27 @@ describe('rider delivery view', () => {
     const approach = { metres: 2400, seconds: 420, line: [{ latitude: -17.82, longitude: 31.05 }] };
     expect(withPickupApproach(shared, approach)).toMatchObject({ pickupApproach: approach });
     expect(withPickupApproach(shared, null)).not.toHaveProperty('pickupApproach');
+    const internal = {
+      ...approach,
+      path: [{ latitude: -17.8, longitude: 31.1 }, { latitude: -17.82, longitude: 31.05 }],
+      steps: [{ text: 'Continue', type: 'straight', streets: ['Samora Machel Avenue'], metres: 2400, seconds: 420, fromIndex: 0, toIndex: 1, latitude: -17.8, longitude: 31.1 }],
+    };
+    const published = withPickupApproach(shared, internal);
+    expect(published).toMatchObject({ pickupApproach: approach });
+    expect(published).not.toHaveProperty('pickupApproach.path');
+    expect(published).not.toHaveProperty('pickupApproach.steps');
+    expect(internal.path).toHaveLength(2);
+    const route = toCustomerDeliveryRoute({
+      line: approach.line,
+      metres: 2400,
+      seconds: 420,
+      path: internal.path,
+      steps: internal.steps,
+    });
+    expect(route).toEqual({ line: approach.line, metres: 2400, seconds: 420 });
+    expect(route).not.toHaveProperty('path');
+    expect(route).not.toHaveProperty('steps');
+    expect(toCustomerDeliveryRoute({ line: [] })).toEqual({ line: [] });
     expect(toRiderDelivery({ ...stored(), status: DeliveryStatus.COLLECTING })).not.toHaveProperty('riderLocation');
   });
 

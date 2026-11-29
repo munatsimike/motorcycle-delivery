@@ -18,6 +18,7 @@ import { ApiBearerAuth, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiFor
 import { CustomerAccessGuard, type CustomerRequest } from '../auth/customer-access.guard.js';
 import { CreateDeliveryBody, QuoteBody, QuoteResponse } from '../openapi/schemas.js';
 import { DeliveryService } from './delivery.service.js';
+import { toCustomerDeliveryRoute } from './delivery-view.js';
 import { DispatchService } from './dispatch.service.js';
 import { PlacesService } from './places.service.js';
 
@@ -83,7 +84,9 @@ export class DeliveryController {
     if (pickupLatitude === null || pickupLongitude === null || dropoffLatitude === null || dropoffLongitude === null) {
       return { line: [] };
     }
-    return this.places.deliveryRoute(pickupLatitude, pickupLongitude, dropoffLatitude, dropoffLongitude);
+    return toCustomerDeliveryRoute(
+      await this.places.deliveryRoute(pickupLatitude, pickupLongitude, dropoffLatitude, dropoffLongitude),
+    );
   }
 
   @Get(':deliveryId/map')
