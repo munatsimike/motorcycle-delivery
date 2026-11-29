@@ -115,20 +115,28 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   flex-direction: column;
   gap: 18px;
 }
+/* Full-width curved logo header; the menu and sidebar footer stay unchanged. */
 .sidebar-brand {
+  position: relative;
+  isolation: isolate;
   display: grid;
+  align-content: start;
   justify-items: center;
   gap: 5px;
-  padding: 14px 8px 10px;
-  border-radius: 12px;
-  background: var(--bg);
+  min-height: 152px;
+  margin: -20px -16px 0;
+  padding: 22px 12px 52px;
+  border-radius: 12px 12px 0 0;
+  overflow: hidden;
   flex-shrink: 0;
 }
+.sidebar-brand-wave { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 .sidebar-brand-wordmark { display: flex; align-items: center; justify-content: center; }
-.sidebar-brand-wordmark img { display: block; width: 50px; height: auto; }
-.sidebar-brand-type strong { display: block; color: var(--text); font-size: 30px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
-.sidebar-brand-type span { display: block; color: var(--muted); font-size: 9px; letter-spacing: 3px; line-height: 1.4; }
-.sidebar-brand-caption { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; }
+.sidebar-brand-wordmark img { display: block; width: 60px; height: auto; }
+.sidebar-brand-type strong { display: block; color: var(--text); font-size: 36px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+.sidebar-brand-type span { display: block; color: var(--text); font-size: 10px; letter-spacing: 3px; line-height: 1.4; }
+.sidebar-brand-caption { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 10px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; }
+.sidebar-brand-caption::before, .sidebar-brand-caption::after { content: ""; width: 32px; height: 1px; background: var(--green); }
 .sidebar-rider { display: block; width: 180px; max-width: 100%; height: auto; margin: 0 auto 20px; object-fit: contain; }
 .sidebar nav, .sidebar footer { flex-shrink: 0; }
 .sidebar nav { display: grid; gap: 6px; }

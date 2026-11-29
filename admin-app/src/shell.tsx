@@ -34,6 +34,10 @@ export function Shell() {
       {open ? <button className="scrim" type="button" aria-label="Close menu" onClick={() => setOpen(false)} /> : null}
       <aside className={open ? 'sidebar open' : 'sidebar'}>
         <div className="sidebar-brand" aria-label="Riders Delivery Admin">
+          <svg className="sidebar-brand-wave" viewBox="0 0 240 152" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path fill="#55C879" d="M0 0H240V55C225 92 174 124 105 127C60 129 15 114 0 152Z" />
+            <path fill="#FFFFFF" d="M0 0H240V49C225 86 174 120 105 123C60 125 15 110 0 147Z" />
+          </svg>
           <div className="sidebar-brand-wordmark" aria-hidden="true">
             <img src={brandR} alt="" width={50} height={40} />
             <div className="sidebar-brand-type"><strong>iders</strong><span>DELIVERY</span></div>
