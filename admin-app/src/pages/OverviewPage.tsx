@@ -67,17 +67,17 @@ export function OverviewPage() {
           <section className="overview-metric-section" aria-label="Key figures">
             <div className="kpis overview-metrics">
               <Link className="kpi kpi-active" to="/deliveries">
-                <span className="kpi-label"><Icon><path d="M3 8h11v7H3zM14 11h4l3 3v1h-7" /><circle cx="7" cy="17" r="1.4" /><circle cx="17" cy="17" r="1.4" /></Icon>Active deliveries</span>
+                <span className="kpi-label"><span className="overview-metric-icon"><Icon><path d="M3 8h11v7H3zM14 11h4l3 3v1h-7" /><circle cx="7" cy="17" r="1.4" /><circle cx="17" cy="17" r="1.4" /></Icon></span>Active deliveries</span>
                 <b className="kpi-good">{data.deliveries.active}</b>
                 <small>View deliveries <span aria-hidden="true">↗</span></small>
               </Link>
               <article className="kpi kpi-recent">
-                <span className="kpi-label"><Icon><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></Icon>Last 24 hours</span>
+                <span className="kpi-label"><span className="overview-metric-icon"><Icon><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></Icon></span>Last 24 hours</span>
                 <b>{data.deliveries.last24Hours}</b>
                 <small>Deliveries</small>
               </article>
               <Link className="kpi kpi-customers" to="/customers">
-                <span className="kpi-label"><Icon><circle cx="9" cy="8" r="2.3" /><circle cx="16" cy="9" r="1.8" /><path d="M3.8 18c1.1-2.5 2.8-3.7 5.2-3.7s4.1 1.2 5.2 3.7M14 14.5c1.4.2 2.6.9 3.5 2.3" /></Icon>Customers</span>
+                <span className="kpi-label"><span className="overview-metric-icon"><Icon><circle cx="9" cy="8" r="2.3" /><circle cx="16" cy="9" r="1.8" /><path d="M3.8 18c1.1-2.5 2.8-3.7 5.2-3.7s4.1 1.2 5.2 3.7M14 14.5c1.4.2 2.6.9 3.5 2.3" /></Icon></span>Customers</span>
                 <b>{data.customers.total}</b>
                 <small>{data.customers.individual} individual · {data.customers.business} business</small>
               </Link>
@@ -158,7 +158,7 @@ export function OverviewPage() {
 function ReviewLink({ to, title, count, loading = false, icon }: { to: string; title: string; count: number | undefined; loading?: boolean; icon: ReactNode }) {
   return (
     <Link className={count !== undefined && count > 0 ? 'review-attention' : undefined} to={to}>
-      {icon}
+      <span className="overview-review-icon">{icon}</span>
       <span className="review-copy">{title}</span>
       <b className="review-count" aria-label={count === undefined ? (loading ? 'Loading count' : 'Count unavailable') : undefined}>{count ?? (loading ? '…' : '—')}</b>
       <Icon><path d="m9 6 6 6-6 6" /></Icon>

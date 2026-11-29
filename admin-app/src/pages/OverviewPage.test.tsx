@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { DashboardSummary } from '../lib/types';
 import { OverviewPage } from './OverviewPage';
+import { RidersPage } from './RidersPage';
 
 const request = vi.hoisted(() => vi.fn());
 
@@ -72,6 +73,32 @@ function renderPage() {
 }
 
 describe('admin overview', () => {
+  it('opens the Riders page with the Pending approval card and filter selected', async () => {
+    const pendingPage = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+    request.mockImplementation((path: string) => Promise.resolve(
+      path === '/admin/dashboard/summary' ? summary :
+        path.includes('verificationStatus=PENDING') ? licencePage : pendingPage,
+    ));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/']}>
+          <Routes>
+            <Route path="/" element={<OverviewPage />} />
+            <Route path="/riders" element={<RidersPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('link', { name: /Rider approvals/ }));
+    expect(await screen.findByRole('heading', { name: 'Riders' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pending approval' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Total riders' }).getAttribute('aria-pressed')).toBe('false');
+    expect((screen.getByLabelText('Approval') as HTMLSelectElement).value).toBe('PENDING');
+    expect((screen.getByLabelText('Licence') as HTMLSelectElement).value).toBe('');
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/admin/riders?page=1&limit=20&approvalStatus=PENDING'));
+  });
+
   it('shows compact figures, nonzero statuses and failed count', async () => {
     request.mockImplementation((path: string) => Promise.resolve(String(path).includes('verificationStatus=PENDING') ? licencePage : summary));
     renderPage();
