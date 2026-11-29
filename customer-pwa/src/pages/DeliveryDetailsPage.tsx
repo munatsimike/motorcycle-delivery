@@ -12,6 +12,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { TopSpinner } from '../components/TopSpinner';
 import { ContentMark, DeliveryLabels } from '../components/DeliveryLabels';
 import { acceptOffer, adjustOffer, cancelDelivery, deliveryErrorMessage, dismissOffer, loadDelivery, loadDeliveryRoute, loadOffers, searchForRider } from '../deliveries/api';
+import { CompletedRouteRead } from '../deliveries/completedRoute';
 import { CooldownCountdown, OfferResponseCountdown, SearchCountdown } from '../deliveries/countdownClock';
 import { offerResponseSeconds, ROUTE_COOLDOWN_MS, routeCooldownSeconds, soonestDelay } from '../deliveries/offerResponse';
 import { PaymentBadge } from '../deliveries/PaymentBadge';
@@ -157,6 +158,7 @@ export function DeliveryDetailsPage() {
   const [offerNotice, setOfferNotice] = useState<string | null>(null);
   const [nearby, setNearby] = useState<NearbyRiderMapPoint[]>([]);
   const [routeLine, setRouteLine] = useState<RoutePoint[]>([]);
+  const completedRoutes = useRef(new CompletedRouteRead());
   const [token, setToken] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [detailsRetrying, setDetailsRetrying] = useState(false);
@@ -340,6 +342,7 @@ export function DeliveryDetailsPage() {
 
   useEffect(() => {
     const poll = new DeliveryPoll();
+    const routes = completedRoutes.current;
     async function load() {
       const current = latest.current;
       if (current && !shouldPollDelivery(current) && !showsRiderOffers(current)) return;
@@ -383,12 +386,20 @@ export function DeliveryDetailsPage() {
           setOffersError(null);
           setOfferNotice(null);
         }
-        if (poll.applies(started.generation) && showsCompletedRoute(loaded)) {
-          try {
-            const line = await loadDeliveryRoute(token, id, started.signal);
-            if (poll.applies(started.generation)) setRouteLine(line);
-          } catch (caught) {
-            if (isDiscardedRequest(caught) || !poll.applies(started.generation)) return;
+        if (poll.applies(started.generation)) {
+          const routeDecision = routes.decide(loaded);
+          if (routeDecision.action === 'clear' || (routeDecision.action === 'fetch' && routeDecision.clearLine)) {
+            setRouteLine([]);
+          }
+          if (routeDecision.action === 'fetch') {
+            const requested = routeDecision;
+            void loadDeliveryRoute(token, loaded.id, requested.signal).then((line) => {
+              const applied = routes.accept(requested.generation, line);
+              if (applied === 'stored') setRouteLine(routes.line());
+              if (applied === 'unavailable') setRouteLine([]);
+            }).catch((caught) => {
+              routes.reject(requested.generation, isDiscardedRequest(caught));
+            });
           }
         }
       } catch (caught) {
@@ -431,6 +442,8 @@ export function DeliveryDetailsPage() {
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       poll.stop();
+      routes.stop();
+      setRouteLine([]);
       window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', onVisible);
     };
