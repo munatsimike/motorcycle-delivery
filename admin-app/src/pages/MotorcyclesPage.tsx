@@ -5,7 +5,7 @@ import { adminApi } from '../lib/client';
 import { ListRefresh, ListSummary, useListSummary } from '../ListSummary';
 import { label } from '../lib/labels';
 import type { MotorcycleRow, Page } from '../lib/types';
-import { Dialog, Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
+import { ClickableTableRow, Dialog, Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
 
 export function MotorcyclesPage() {
   const [params, setParams] = useSearchParams();
@@ -100,13 +100,13 @@ export function MotorcyclesPage() {
               <thead><tr><th>Registration</th><th>Rider</th><th>Vehicle</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {motorcycles.data.data.map((bike) => (
-                  <tr key={bike.id}>
+                  <ClickableTableRow key={bike.id} to={bike.rider ? `/riders/${bike.riderProfileId}` : undefined}>
                     <td>{bike.registrationNumber}</td>
                     <td>{bike.rider ? <Link to={`/riders/${bike.riderProfileId}`}>{bike.rider.fullName}</Link> : '—'}</td>
                     <td>{bike.make} {bike.model} · {bike.colour}</td>
                     <td><Status value={bike.verificationStatus} /></td>
                     <td><BikeActions bike={bike} onChoose={setChoice} /></td>
-                  </tr>
+                  </ClickableTableRow>
                 ))}
               </tbody>
             </table>

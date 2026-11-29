@@ -7,7 +7,7 @@ import { DELIVERY_STATUSES, label, when } from '../lib/labels';
 
 import { deliveryMoney } from '../lib/money';
 import type { DeliveryRow, Page } from '../lib/types';
-import { Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
+import { ClickableTableRow, Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
 
 export function DeliveriesPage() {
   const [params, setParams] = useSearchParams();
@@ -82,14 +82,14 @@ export function DeliveriesPage() {
               <thead><tr><th>Trip</th><th>Status</th><th>Pickup</th><th>Drop-off</th><th>Price</th><th>Created</th></tr></thead>
               <tbody>
                 {deliveries.data.data.map((delivery) => (
-                  <tr key={delivery.deliveryId}>
+                  <ClickableTableRow key={delivery.deliveryId} to={`/deliveries/${delivery.deliveryId}`}>
                     <td><Link to={`/deliveries/${delivery.deliveryId}`}>{label(delivery.deliveryType)}</Link></td>
                     <td><Status value={delivery.status} /></td>
                     <td>{delivery.pickupAddress}</td>
                     <td>{delivery.dropoffAddress}</td>
                     <td>{delivery.price ? deliveryMoney(delivery.currency, delivery.price) : '—'}</td>
                     <td>{when(delivery.createdAt)}</td>
-                  </tr>
+                  </ClickableTableRow>
                 ))}
               </tbody>
             </table>

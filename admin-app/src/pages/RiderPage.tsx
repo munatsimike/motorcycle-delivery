@@ -15,7 +15,7 @@ import type {
   WalletTransaction,
   WalletTransactionPage,
 } from '../lib/types';
-import { Dialog, Empty, ErrorNote, Loading, Pager, Status, SuccessNote, textOf } from '../ui';
+import { ClickableTableRow, Dialog, Empty, ErrorNote, Loading, Pager, Status, SuccessNote, textOf } from '../ui';
 
 type Confirm =
   | { kind: 'licence-verify'; licenceNumber: string; licenceClass: string }
@@ -266,13 +266,13 @@ export function RiderPage() {
             </thead>
             <tbody>
               {activity.data.data.map((row) => (
-                <tr key={row.assignmentId}>
+                <ClickableTableRow key={row.assignmentId} to={`/deliveries/${row.deliveryId}`}>
                   <td>{when(row.createdAt)}</td>
                   <td><Link to={`/deliveries/${row.deliveryId}`}>{label(row.deliveryStatus)}</Link></td>
                   <td><Status value={row.assignmentStatus} /></td>
                   <td>{row.pickupAddress} → {row.dropoffAddress}</td>
                   <td>{row.acceptedBidAmount ? deliveryMoney(row.currency, row.acceptedBidAmount) : '—'}</td>
-                </tr>
+                </ClickableTableRow>
               ))}
             </tbody>
           </table>

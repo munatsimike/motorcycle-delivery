@@ -16,7 +16,7 @@ import type {
   WalletConfigAudit,
 } from '../lib/types';
 import { basisPointsFromCommissionPercentage } from '../lib/v2-commission';
-import { Dialog, Empty, ErrorNote, Loading, Pager, SuccessNote, textOf } from '../ui';
+import { ClickableTableRow, Dialog, Empty, ErrorNote, Loading, Pager, SuccessNote, textOf } from '../ui';
 import { ClassPricingPanel } from './ClassPricingPanel';
 
 type Draft =
@@ -333,13 +333,13 @@ function BorrowingLimitHistory() {
               </thead>
               <tbody>
                 {audits.data.data.map((audit) => (
-                  <tr key={audit.id}>
+                  <ClickableTableRow key={audit.id} to={`/riders/${audit.riderProfileId}`}>
                     <td>{when(audit.createdAt)}</td>
                     <td><Link to={`/riders/${audit.riderProfileId}`}>{audit.riderProfileId}</Link></td>
                     <td>{audit.actorId}</td>
                     <td>{audit.previousOverride ?? 'Default'}</td>
                     <td>{audit.newOverride ?? 'Default'}</td>
-                  </tr>
+                  </ClickableTableRow>
                 ))}
               </tbody>
             </table>

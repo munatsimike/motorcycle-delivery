@@ -10,6 +10,7 @@
   --green-light: #e9f8ef;
   --summary-icon-bg: #f0f2f4;
   --table-header-bg: #f2f3f5;
+  --table-row-hover: #e9f8ef;
   --summary-icon-color: #46505a;
   --summary-hover: #f1faf5;
   --summary-selected-border: #8dbfa3;
@@ -260,6 +261,16 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 table { width: 100%; border-collapse: collapse; min-width: 680px; }
 th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: var(--table-header-bg); font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+table tbody .clickable-table-row { cursor: pointer; }
+table tbody td a, table tbody td a:hover { text-decoration: none; }
+table tbody td a:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 3px; border-radius: 2px; }
+table tbody .clickable-table-row:focus-within { background: var(--table-row-hover); }
+@media (hover: hover) {
+  table tbody tr:hover { background: var(--table-row-hover); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  table tbody tr { transition: background-color 160ms ease; }
+}
 .cards { display: none; list-style: none; margin: 0; padding: 0; gap: 10px; }
 .cards article { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 6px; background: var(--bg); }
 
@@ -540,7 +551,7 @@ th { background: var(--table-header-bg); font-size: 0.75rem; letter-spacing: 0.0
 .customer-identity > div { min-width: 0; overflow-wrap: anywhere; }
 .customer-identity small { display: block; color: var(--muted); font-size: .75rem; }
 .customer-identity a { text-decoration: none; }
-.customer-identity a:hover { text-decoration: underline; }
+
 .customer-phone, .customer-joined { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .customer-kind .pill { background: #edf1f7; color: #46566b; }
 .customer-status .pill { gap: 5px; white-space: nowrap; }
@@ -555,12 +566,11 @@ th { background: var(--table-header-bg); font-size: 0.75rem; letter-spacing: 0.0
 .customer-mobile-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 .customer-mobile-cards article { font-size: .88rem; gap: 9px; }
 @media (hover: hover) and (pointer: fine) {
-  .customer-table tbody tr:hover { background: #f3faf6; }
   .customer-view:hover { background: #d6f0e2; }
   .customer-secondary:hover:not(:disabled), .customer-pagination .button-secondary:hover:not(:disabled) { background: var(--green-light); }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .customer-table tbody tr, .customer-view { transition: background-color 160ms ease; }
+  .customer-view { transition: background-color 160ms ease; }
 }
 @media (max-width: 1240px) {
   .customer-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -593,16 +603,12 @@ th { background: var(--table-header-bg); font-size: 0.75rem; letter-spacing: 0.0
 .admin-list-table td { vertical-align: middle; padding: 11px 10px; overflow-wrap: anywhere; }
 .admin-list-table tr:last-child td { border-bottom: 0; }
 .admin-list-table td a { font-weight: 650; text-decoration: none; }
-.admin-list-table td a:hover { text-decoration: underline; }
+
 .admin-list-mobile article { gap: 9px; overflow-wrap: anywhere; }
 .admin-list-page > .pager { flex-wrap: wrap; }
 .admin-list-page > .pager .button-secondary { border-radius: 9px; border: 1px solid var(--line); background: var(--bg); }
 @media (hover: hover) and (pointer: fine) {
-  .admin-list-table tbody tr:hover { background: #f3faf6; }
   .admin-list-page > .pager .button-secondary:hover:not(:disabled) { background: var(--green-light); }
-}
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .admin-list-table tbody tr { transition: background-color 160ms ease; }
 }
 @media (max-width: 1200px) { .admin-list-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .admin-list-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

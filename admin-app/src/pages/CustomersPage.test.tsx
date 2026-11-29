@@ -46,6 +46,7 @@ function renderPage(path = '/customers') {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/customers" element={<CustomersPage />} />
+          <Route path="/customers/:customerAccountId" element={<p>Customer details opened</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -53,6 +54,13 @@ function renderPage(path = '/customers') {
 }
 
 describe('customer search', () => {
+  it('opens customer details when clicking a non-name cell', async () => {
+    renderPage();
+    const phone = await screen.findByRole('cell', { name: customer.phone });
+    fireEvent.click(phone);
+    expect(await screen.findByText('Customer details opened')).toBeTruthy();
+  });
+
   it('uses global customer statistics rather than the current page and exposes customer details', async () => {
     renderPage('/customers?q=Ada');
     expect(await screen.findByText('45')).toBeTruthy();

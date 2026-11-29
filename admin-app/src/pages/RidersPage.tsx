@@ -5,7 +5,7 @@ import { adminApi } from '../lib/client';
 import { ListRefresh, ListSummary, useListSummary } from '../ListSummary';
 import { when } from '../lib/labels';
 import type { Page, RiderRow } from '../lib/types';
-import { Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
+import { ClickableTableRow, Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
 
 export function RidersPage() {
   const [params, setParams] = useSearchParams();
@@ -101,14 +101,14 @@ export function RidersPage() {
               <thead><tr><th>Rider</th><th>Phone</th><th>Approval</th><th>Licence</th><th>Availability</th><th>Joined</th></tr></thead>
               <tbody>
                 {riders.data.data.map((rider) => (
-                  <tr key={rider.riderProfileId}>
+                  <ClickableTableRow key={rider.riderProfileId} to={`/riders/${rider.riderProfileId}`}>
                     <td><Link to={`/riders/${rider.riderProfileId}`}>{rider.fullName}</Link></td>
                     <td>{rider.phone}</td>
                     <td><Status value={rider.approvalStatus} /></td>
                     <td><Status value={rider.verificationStatus} /></td>
                     <td><Status value={rider.availability} /></td>
                     <td>{when(rider.createdAt)}</td>
-                  </tr>
+                  </ClickableTableRow>
                 ))}
               </tbody>
             </table>

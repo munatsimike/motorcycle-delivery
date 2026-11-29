@@ -5,7 +5,7 @@ import { adminApi } from '../lib/client';
 import { loadMatchingRows, localPage, customerMatchesSummary } from '../lib/listFilters';
 import { when } from '../lib/labels';
 import type { CustomerRow, DashboardSummary, Page } from '../lib/types';
-import { Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
+import { ClickableTableRow, Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
 
 function Icon({ children }: { children: ReactNode }) {
   return <svg className="customer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
@@ -128,7 +128,7 @@ export function CustomersPage() {
               </thead>
               <tbody>
                 {rows.map((customer, index) => (
-                  <tr key={customer.customerAccountId}>
+                  <ClickableTableRow key={customer.customerAccountId} to={`/customers/${customer.customerAccountId}`}>
                     <td className="customer-row-number">{first + index}</td>
                     <td><CustomerName customer={customer} /></td>
                     <td className="customer-phone">{customer.phone}</td>
@@ -136,7 +136,7 @@ export function CustomersPage() {
                     <td><span className="customer-status"><Status value={customer.accountStatus} /></span></td>
                     <td><span className="customer-with-icon"><Icon><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></Icon><span>{customer.address || '—'}</span></span></td>
                     <td><span className="customer-with-icon customer-joined"><Icon><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></Icon>{when(customer.createdAt)}</span></td>
-                  </tr>
+                  </ClickableTableRow>
                 ))}
               </tbody>
             </table>

@@ -1,10 +1,28 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { label } from './lib/labels';
 
 const GOOD = new Set(['APPROVED', 'VERIFIED', 'DELIVERED', 'AVAILABLE', 'ACTIVE', 'SENT']);
 const BAD = new Set(['REJECTED', 'SUSPENDED', 'REVOKED', 'CANCELLED', 'FAILED']);
 const WARN = new Set(['PENDING', 'SEARCHING', 'NO_RIDER_FOUND', 'CREATED']);
 const INFO = new Set(['BUSY', 'ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'ARRIVED_AT_PICKUP', 'ARRIVED_AT_DROPOFF']);
+
+// Preserve the native link for keyboard navigation and browser link actions.
+// A click on a non-interactive cell uses the same destination.
+export function ClickableTableRow({ to, children }: { to?: string; children: ReactNode }) {
+  const navigate = useNavigate();
+  return (
+    <tr className={to ? 'clickable-table-row' : undefined} onClick={to ? (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (!(event.target instanceof Element) || event.target.closest('a, button, input, select, textarea, label, [role="button"], [role="link"], [contenteditable="true"]')) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.anchorNode && event.currentTarget.contains(selection.anchorNode)) return;
+      navigate(to);
+    } : undefined}>
+      {children}
+    </tr>
+  );
+}
 
 export function Status({ value }: { value: string }) {
   const tone = GOOD.has(value) ? 'good' : BAD.has(value) ? 'bad' : WARN.has(value) ? 'warn' : INFO.has(value) ? 'info' : '';

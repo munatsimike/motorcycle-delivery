@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
 import { NOTICE_EVENT_TYPES, NOTICE_STATUSES, label, when } from '../lib/labels';
 import type { NoticeRow, Page } from '../lib/types';
-import { Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
+import { ClickableTableRow, Empty, ErrorNote, Loading, Pager, Status, textOf } from '../ui';
 
 export function NotificationsPage() {
   const [params, setParams] = useSearchParams();
@@ -92,7 +92,7 @@ export function NotificationsPage() {
               </thead>
               <tbody>
                 {notices.data.data.map((notice) => (
-                  <tr key={notice.id}>
+                  <ClickableTableRow key={notice.id} to={notice.deliveryId ? `/deliveries/${notice.deliveryId}` : undefined}>
                     <td>{label(notice.eventType)}</td>
                     <td><Status value={notice.status} /></td>
                     <td>{notice.attemptCount}</td>
@@ -101,7 +101,7 @@ export function NotificationsPage() {
                     <td>{when(notice.lastAttemptAt)}</td>
                     <td>{when(notice.sentAt)}</td>
                     <td>{notice.deliveryId ? <Link to={`/deliveries/${notice.deliveryId}`}>View delivery</Link> : '—'}</td>
-                  </tr>
+                  </ClickableTableRow>
                 ))}
               </tbody>
             </table>
