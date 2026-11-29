@@ -203,6 +203,37 @@ describe('additional production administrator creation', () => {
     expect(database.locked).toBe(true);
   });
 
+  it('creates administrators without mobile numbers and leaves a customer unchanged', async () => {
+    const customer = {
+      id: 'customer-1',
+      role: UserRole.CUSTOMER,
+      accountStatus: AccountStatus.ACTIVE,
+      email: 'customer@example.com',
+      phone: STORED_PHONE,
+    };
+    const database = memory([customer, existingAdmin()]);
+    const first = await createAdditionalProductionAdministrator(database.prisma, {
+      email: 'admin-two@example.com',
+      phone: null,
+      fullName: NAME,
+      passwordHash: 'hash-two',
+    }, OPERATOR, NOW);
+    const second = await runAdditionalProductionAdmin(
+      database.prisma,
+      { ...input(PASSWORD, PASSWORD), email: 'admin-three@example.com', phone: '  ' },
+      PRODUCTION_ADMIN_CONFIRMATION,
+      null,
+      { hashPassword: async () => 'hash-three', now: NOW },
+    );
+
+    expect(first.createdUserId).toBe('admin-3');
+    expect(second.createdUserId).toBe('admin-4');
+    expect(database.created.map((row) => row.phone)).toEqual([null, null]);
+    expect(database.users[0]).toEqual(customer);
+    expect(database.users[1]).toEqual(existingAdmin());
+    expect(database.updates).toBe(0);
+  });
+
   it('creates further administrators after the second', async () => {
     const database = memory([existingAdmin()]);
     await createAdditionalProductionAdministrator(database.prisma, stored('hash-two'), OPERATOR, NOW);
@@ -334,13 +365,15 @@ describe('additional administrator login compatibility', () => {
     const database = memory([existingAdmin()]);
     const audit = await runAdditionalProductionAdmin(
       database.prisma,
-      input(PASSWORD, PASSWORD),
+      { ...input(PASSWORD, PASSWORD), phone: ' ' },
       PRODUCTION_ADMIN_CONFIRMATION,
       OPERATOR,
       { now: NOW },
     );
     const created = database.created[0];
+    expect(created?.phone).toBeNull();
     expect(created?.passwordHash).toEqual(expect.stringMatching(/^\$argon2id\$/));
+    expect(database.users[0]).toEqual(existingAdmin());
 
     const challengeId = '0199aabb-ccdd-7eee-8fff-123456789abc';
     const code = '482913';
@@ -367,6 +400,7 @@ describe('additional administrator login compatibility', () => {
       role: created?.role,
       accountStatus: created?.accountStatus,
       passwordHash: created?.passwordHash,
+      phone: null,
     };
     const tx = {
       $queryRaw: vi.fn(async () => 1),
@@ -448,7 +482,7 @@ type StoredUser = {
   role: UserRole;
   accountStatus: AccountStatus;
   email: string | null;
-  phone: string;
+  phone: string | null;
 };
 
 function memory(initial: StoredUser[] = [], options?: { conflict?: 'email' | 'phone' }) {
@@ -513,7 +547,7 @@ function memory(initial: StoredUser[] = [], options?: { conflict?: 'email' | 'ph
               role: data.role as UserRole,
               accountStatus: data.accountStatus as AccountStatus,
               email: String(data.email),
-              phone: String(data.phone),
+              phone: data.phone === null ? null : String(data.phone),
             });
             created.push(data);
             return { id };

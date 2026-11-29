@@ -11,6 +11,8 @@
 //   refresh_sessions_one_active_per_app_idx
 //   refresh_sessions_prepare_insert()
 //   users_account_credential_chk
+//   users_phone_e164_chk
+//   users_customer_rider_phone_chk
 //   rider_profiles_licence_verification_chk
 //   rider_profiles_availability_requires_approval_chk
 //   rider_licence_images_one_uploading_per_rider_idx
@@ -324,10 +326,13 @@ enum DeliveryActorType {
 // Customers and riders sign in with WhatsApp. password_hash is admin-only.
 // users_account_credential_chk requires a verified phone for an ACTIVE customer
 // or rider and forbids a password hash on those roles. Admins are excluded.
+// phone is required for customers and riders. An administrator may leave it
+// null. users_phone_key still rejects a repeated non-null number, and
+// PostgreSQL allows more than one null. Empty strings are not stored.
 model User {
   id            String        @id @default(uuid(7)) @db.Uuid
   fullName      String        @map("full_name") @db.VarChar(200)
-  phone         String        @unique @db.VarChar(20)
+  phone         String?       @unique @db.VarChar(20)
   email         String?       @unique @db.VarChar(254)
   passwordHash      String?       @map("password_hash") @db.VarChar(255)
   role              UserRole

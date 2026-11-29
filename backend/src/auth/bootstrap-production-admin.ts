@@ -5,7 +5,8 @@
 //   $env:DATABASE_URL = '<production connection string>'
 //   $env:DATABASE_SSL_CA = '<database CA PEM>'
 //   node dist/auth/bootstrap-production-admin.js
-// The terminal then asks for the email, Zimbabwe mobile, full name, and password.
+// The terminal then asks for the email, optional Zimbabwe mobile, full name, and password.
+// Press Enter at the mobile prompt to create the administrator with no mobile number.
 // Type CREATE PRODUCTION ADMIN when asked, before any account is written.
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
@@ -44,6 +45,10 @@ export type ProductionAdminInput = {
   phone: string;
   fullName: string;
   password: string;
+};
+
+export type ParsedProductionAdmin = Omit<ProductionAdminInput, 'phone'> & {
+  phone: string | null;
 };
 
 type PasswordHasher = (password: string) => Promise<string>;
@@ -99,20 +104,23 @@ export function assertCertificateVerifiedConnection(
   }
 }
 
-export function parseProductionAdminInput(input: ProductionAdminInput): ProductionAdminInput {
+export function parseProductionAdminInput(input: ProductionAdminInput): ParsedProductionAdmin {
   const email = input.email.trim().toLowerCase();
   if (email.length === 0 || email.length > 254 || !EMAIL_PATTERN.test(email)) {
     throw new ProductionAdminBootstrapError('Administrator email is invalid');
   }
 
-  let phone: string;
-  try {
-    phone = normalizeZimbabweMobile(input.phone);
-  } catch (error) {
-    if (error instanceof InvalidPhoneNumberError) {
+  const enteredPhone = input.phone.trim();
+  let phone: string | null = null;
+  if (enteredPhone.length > 0) {
+    try {
+      phone = normalizeZimbabweMobile(enteredPhone);
+    } catch (error) {
+      if (error instanceof InvalidPhoneNumberError) {
+        throw new ProductionAdminBootstrapError('Enter a valid Zimbabwe mobile number');
+      }
       throw new ProductionAdminBootstrapError('Enter a valid Zimbabwe mobile number');
     }
-    throw new ProductionAdminBootstrapError('Enter a valid Zimbabwe mobile number');
   }
 
   let fullName: string;
@@ -226,7 +234,7 @@ export async function createProductionAdministrator(
   prisma: PrismaService,
   administrator: {
     email: string;
-    phone: string;
+    phone: string | null;
     fullName: string;
     passwordHash: string;
   },
@@ -246,12 +254,14 @@ export async function createProductionAdministrator(
       }
 
       const existingAccount = await tx.user.findFirst({
-        where: {
-          OR: [
-            { phone: administrator.phone },
-            { email: administrator.email },
-          ],
-        },
+        where: administrator.phone === null
+          ? { email: administrator.email }
+          : {
+              OR: [
+                { phone: administrator.phone },
+                { email: administrator.email },
+              ],
+            },
         select: { id: true },
       });
       if (existingAccount) {
@@ -303,7 +313,7 @@ async function promptProductionAdmin(): Promise<{ input: ProductionAdminInput; c
     );
   }
   const email = await ask('Administrator email: ');
-  const phone = await ask('Administrator Zimbabwe mobile: ');
+  const phone = await ask('Administrator Zimbabwe mobile (press Enter to skip): ');
   const fullName = await ask('Administrator full name: ');
   const password = await askSecret('Administrator password: ');
   const confirmation = await ask('Type CREATE PRODUCTION ADMIN to continue: ');

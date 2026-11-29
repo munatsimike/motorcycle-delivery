@@ -48,11 +48,13 @@ export class RiderOnboardingService {
     });
     if (
       !user
+      || !user.phone
       || (user.role !== UserRole.RIDER && user.role !== UserRole.CUSTOMER)
       || user.accountStatus !== AccountStatus.ACTIVE
     ) {
       throw new ForbiddenException('Rider access is required');
     }
+    const phone = user.phone;
     const [riderProfile, customer, registration] = await Promise.all([
       this.prisma.riderProfile.findUnique({
         where: { userId: user.id },
@@ -64,7 +66,7 @@ export class RiderOnboardingService {
       }),
       this.prisma.authChallenge.findFirst({
         where: {
-          phone: user.phone,
+          phone,
           subjectRole: AuthSubjectRole.RIDER,
           address: { not: null },
           purpose: { in: [AuthPurpose.REGISTRATION, AuthPurpose.WHATSAPP_REGISTRATION] },
@@ -81,7 +83,7 @@ export class RiderOnboardingService {
       : null;
     return {
       fullName: user.fullName,
-      phone: user.phone,
+      phone,
       address: storedAddress(riderProfile?.address) ?? storedAddress(customer?.address) ?? storedAddress(registration?.address),
       hasProfilePhoto: photo !== null,
     };

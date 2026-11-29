@@ -44,7 +44,7 @@ $env:DATABASE_SSL_CA = '<database CA PEM>'
 npm run admin:create:production
 ```
 
-Run it from an interactive terminal. A remote database requires `DATABASE_SSL_CA`. The command asks for the full name, email, Zimbabwe mobile number, password, and password confirmation. The password is not shown and must not be passed as an argument. Type `CREATE PRODUCTION ADMIN` before any account is written. The new account is an active administrator and signs in with the existing email and password check, then the email verification code.
+Run it from an interactive terminal. A remote database requires `DATABASE_SSL_CA`. The command asks for the full name, email, optional Zimbabwe mobile number, password, and password confirmation. Press Enter at the mobile prompt to create the administrator without a mobile number. A number that is entered is still checked and cannot already belong to an account. The password is not shown and must not be passed as an argument. Type `CREATE PRODUCTION ADMIN` before any account is written. The new account is an active administrator and signs in with the existing email and password check, then the email verification code.
 
 The command prints `Additional production administrator created.` and one audit line. The audit includes the new account id and the operating-system user running the command when that identity can be read. It does not include the password. Do not run this command as part of tests or deployment.
 

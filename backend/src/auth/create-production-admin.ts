@@ -6,8 +6,8 @@
 //   $env:DATABASE_URL = '<production connection string>'
 //   $env:DATABASE_SSL_CA = '<database CA PEM>'
 //   npm run admin:create:production
-// The terminal asks for the full name, email, Zimbabwe mobile, password, and
-// password confirmation. Type CREATE PRODUCTION ADMIN before any account is written.
+// The terminal asks for the full name, email, optional Zimbabwe mobile, password, and
+// password confirmation. Press Enter at the mobile prompt to leave the number empty.
 import { timingSafeEqual } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import os from 'node:os';
@@ -201,7 +201,7 @@ export async function createAdditionalProductionAdministrator(
   prisma: PrismaService,
   administrator: {
     email: string;
-    phone: string;
+    phone: string | null;
     fullName: string;
     passwordHash: string;
   },
@@ -218,10 +218,12 @@ export async function createAdditionalProductionAdministrator(
         where: { email: administrator.email },
         select: { id: true },
       });
-      const phoneOwner = await tx.user.findUnique({
-        where: { phone: administrator.phone },
-        select: { id: true },
-      });
+      const phoneOwner = administrator.phone === null
+        ? null
+        : await tx.user.findUnique({
+            where: { phone: administrator.phone },
+            select: { id: true },
+          });
       if (emailOwner && phoneOwner) {
         throw new ProductionAdminCreateError(IDENTITY_TAKEN);
       }
@@ -294,7 +296,7 @@ async function promptAdditionalProductionAdmin(): Promise<{
 }> {
   const fullName = await ask('Administrator full name: ');
   const email = await ask('Administrator email: ');
-  const phone = await ask('Administrator Zimbabwe mobile: ');
+  const phone = await ask('Administrator Zimbabwe mobile (press Enter to skip): ');
   const password = await askSecret('Administrator password: ');
   const passwordConfirmation = await askSecret('Confirm administrator password: ');
   if (!adminPasswordsMatch(password, passwordConfirmation)) {

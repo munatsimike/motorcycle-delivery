@@ -123,14 +123,14 @@ function toCustomer(customer: {
   address: string;
   createdAt: Date;
   updatedAt: Date;
-  user: { fullName: string; phone: string; accountStatus: string };
+  user: { fullName: string; phone: string | null; accountStatus: string };
 }) {
   return {
     customerAccountId: customer.id,
     name: customer.name,
     fullName: customer.user.fullName,
     contactName: customer.contactName,
-    phone: customer.user.phone,
+    phone: customer.user.phone ?? '',
     accountStatus: customer.user.accountStatus,
     kind: customer.kind,
     address: customer.address,

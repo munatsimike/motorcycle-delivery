@@ -172,6 +172,27 @@ describe('production administrator creation', () => {
     expect(database.locked).toBe(true);
   });
 
+  it('creates the first administrator without a mobile number and still refuses a second', async () => {
+    const database = memory();
+    await runProductionAdminBootstrap(
+      database.prisma,
+      { email: EMAIL, phone: '   ', fullName: NAME, password: PASSWORD },
+      PRODUCTION_ADMIN_CONFIRMATION,
+    );
+    expect(database.created[0]).toMatchObject({ phone: null, role: UserRole.ADMIN });
+    expect(database.updates).toBe(0);
+
+    await expect(createProductionAdministrator(database.prisma, {
+      email: 'other@example.com',
+      phone: null,
+      fullName: NAME,
+      passwordHash: 'hash',
+    })).rejects.toThrow(/already exists/);
+    expect(database.created).toHaveLength(1);
+    expect(database.created[0]).toMatchObject({ phone: null, role: UserRole.ADMIN });
+    expect(database.updates).toBe(0);
+  });
+
   it('refuses when an active or inactive administrator already exists', async () => {
     for (const accountStatus of [AccountStatus.ACTIVE, AccountStatus.SUSPENDED, AccountStatus.DEACTIVATED, AccountStatus.PENDING]) {
       const database = memory([{
@@ -240,7 +261,7 @@ type StoredUser = {
   role: UserRole;
   accountStatus: AccountStatus;
   email: string | null;
-  phone: string;
+  phone: string | null;
 };
 
 function wrapped(error: ProductionAdminBootstrapError) {
@@ -294,12 +315,15 @@ function memory(initial: StoredUser[] = [], options?: { conflictOnCreate?: boole
           release = await mutex.acquire();
         },
         user: {
-          async findFirst(args: { where: { role?: UserRole; OR?: Array<{ phone?: string; email?: string }> } }) {
+          async findFirst(args: { where: { role?: UserRole; email?: string; OR?: Array<{ phone?: string; email?: string }> } }) {
             if (args.where.role === UserRole.ADMIN) {
               return users.find((user) => user.role === UserRole.ADMIN) ?? null;
             }
             if (options?.conflictOnCreate) {
               return null;
+            }
+            if (typeof args.where.email === 'string' && args.where.OR === undefined) {
+              return users.find((user) => user.email === args.where.email) ?? null;
             }
             const phone = args.where.OR?.find((item) => item.phone)?.phone;
             const email = args.where.OR?.find((item) => item.email)?.email;
@@ -317,7 +341,7 @@ function memory(initial: StoredUser[] = [], options?: { conflictOnCreate?: boole
               role: data.role as UserRole,
               accountStatus: data.accountStatus as AccountStatus,
               email: String(data.email),
-              phone: String(data.phone),
+              phone: typeof data.phone === 'string' ? data.phone : null,
             });
             created.push(data);
             return data;

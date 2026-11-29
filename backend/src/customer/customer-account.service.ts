@@ -35,7 +35,7 @@ export class CustomerAccountService {
     if (!user.customerAccount) {
       throw new ForbiddenException('Customer access is required');
     }
-    return toResponse(user.customerAccount, user.phone, user.email, await this.hasProfilePhoto(user.customerAccount.id));
+    return toResponse(user.customerAccount, customerPhone(user.phone), user.email, await this.hasProfilePhoto(user.customerAccount.id));
   }
 
   async update(customer: { userId: string }, body: unknown): Promise<CustomerAccountResponse> {
@@ -66,7 +66,7 @@ export class CustomerAccountService {
         });
         return { account, phone: updatedUser.phone, email: updatedUser.email };
       });
-      return toResponse(saved.account, saved.phone, saved.email, await this.hasProfilePhoto(saved.account.id));
+      return toResponse(saved.account, customerPhone(saved.phone), saved.email, await this.hasProfilePhoto(saved.account.id));
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('Email address is already in use.');
@@ -78,7 +78,7 @@ export class CustomerAccountService {
   async activate(session: CustomerSession, body: unknown, now = new Date()): Promise<CustomerAccountResponse> {
     const user = await this.ownedUser(session.userId);
     if (user.customerAccount) {
-      return toResponse(user.customerAccount, user.phone, user.email, await this.hasProfilePhoto(user.customerAccount.id));
+      return toResponse(user.customerAccount, customerPhone(user.phone), user.email, await this.hasProfilePhoto(user.customerAccount.id));
     }
     const profile = readCustomerProfile(body);
     try {
@@ -92,12 +92,12 @@ export class CustomerAccountService {
           updatedAt: now,
         },
       });
-      return toResponse(created, user.phone, user.email, false);
+      return toResponse(created, customerPhone(user.phone), user.email, false);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const existing = await this.prisma.customerAccount.findUnique({ where: { userId: user.id } });
         if (existing) {
-          return toResponse(existing, user.phone, user.email, await this.hasProfilePhoto(existing.id));
+          return toResponse(existing, customerPhone(user.phone), user.email, await this.hasProfilePhoto(existing.id));
         }
         throw new ConflictException('Phone number is already registered');
       }
@@ -123,6 +123,13 @@ export class CustomerAccountService {
     });
     return photo !== null;
   }
+}
+
+function customerPhone(phone: string | null): string {
+  if (!phone) {
+    throw new ForbiddenException('Customer access is required');
+  }
+  return phone;
 }
 
 function toResponse(
