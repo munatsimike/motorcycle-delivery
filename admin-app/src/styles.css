@@ -177,15 +177,12 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .workspace:has(.overview) { background: #f4f6f9; min-width: 0; }
 .overview .panel .muted { font-size: .82rem; }
 .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.overview-metrics .kpi { min-width: 0; box-shadow: none; align-content: start; gap: 9px; padding: 20px; }
+.overview-metrics .kpi { min-width: 0; box-shadow: none; align-content: start; gap: 9px; padding: 20px; background: var(--bg); border-color: var(--line); }
 .overview-metrics .kpi b { font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .overview-metrics .kpi small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 .kpi-label { display: flex; align-items: center; gap: 9px; color: var(--text); font-weight: 650; font-size: .9rem; }
 .kpi-label .overview-icon { width: 23px; height: 23px; color: var(--green-dark); }
-.kpi-active { background: #e8f7ef; border-color: #c9e8d6; }
-.kpi-recent { background: #edf4ff; border-color: #d3e2f5; }
 .kpi-recent .overview-icon { color: #2365ad; }
-.kpi-customers { background: #f4f0ff; border-color: #e2d9f9; }
 .kpi-customers .overview-icon { color: #7152b5; }
 .kpi-good { color: var(--green-dark); }
 .overview-board { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); align-items: start; }
@@ -376,11 +373,10 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
     background: var(--green-light);
     border-color: #9dc8b0;
   }
+  .overview-metrics .kpi:hover { background: var(--green-light); border-color: #9dc8b0; }
   .overview-metrics a.kpi:hover {
     box-shadow: 0 6px 16px rgba(23, 33, 29, .10);
   }
-  .overview-metrics a.kpi-active:hover { border-color: #9dc8b0; }
-  .overview-metrics a.kpi-customers:hover { border-color: #c6b5ec; }
   /* Keep the base colour in place; sweep a subtle shade behind the content. */
   .overview-reviews a { position: relative; isolation: isolate; overflow: hidden; }
   .overview-reviews a::before {
@@ -414,8 +410,8 @@ th { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   .button:active:not(:disabled), .button-secondary:active:not(:disabled),
   .button-danger:active:not(:disabled), .button-cancel:active:not(:disabled),
   .menu-button:active:not(:disabled) { transform: scale(.98); }
-  .overview-metrics a.kpi {
-    transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+  .overview-metrics .kpi {
+    transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
   }
   .overview-metrics a.kpi:hover { transform: translateY(-2px); }
   .overview-reviews a {
