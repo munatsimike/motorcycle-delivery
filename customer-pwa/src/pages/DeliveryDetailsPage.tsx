@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { isDiscardedRequest } from '../api/client';
 import { DeliveryPoll, deliveryPollOutcome } from '../api/screenRecovery';
+import { OFFER_NEARBY_POLL_MS, attachForegroundPoll, browserPollEvents } from '../app/foregroundPoll';
 import { useSession } from '../auth/sessionContext';
 import { Button } from '../components/Button';
 import { BackIcon } from '../components/icons';
@@ -432,20 +433,18 @@ export function DeliveryDetailsPage() {
       setDelivery(null);
       setIsLoading(true);
     }
-    void load();
-    const pollTimer = window.setInterval(() => {
-      void load();
-    }, TRACKING_POLL_MS);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void load();
-    };
-    document.addEventListener('visibilitychange', onVisible);
+    const stopPolling = attachForegroundPoll({
+      intervalMs: TRACKING_POLL_MS,
+      refresh: () => { void load(); },
+      visible: () => document.visibilityState === 'visible',
+      clock: window,
+      listen: browserPollEvents,
+    });
     return () => {
       poll.stop();
       routes.stop();
       setRouteLine([]);
-      window.clearInterval(pollTimer);
-      document.removeEventListener('visibilitychange', onVisible);
+      stopPolling();
     };
   }, [accessToken, attempt, id]);
 
@@ -474,17 +473,17 @@ export function DeliveryDetailsPage() {
         pending = false;
       }
     }
-    void loadNearby();
-    const timer = window.setInterval(() => { void loadNearby(); }, 20_000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void loadNearby();
-    };
-    document.addEventListener('visibilitychange', onVisible);
+    const stopPolling = attachForegroundPoll({
+      intervalMs: OFFER_NEARBY_POLL_MS,
+      refresh: () => { void loadNearby(); },
+      visible: () => document.visibilityState === 'visible',
+      clock: window,
+      listen: browserPollEvents,
+    });
     return () => {
       stopped = true;
       controller.abort();
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
+      stopPolling();
     };
   }, [accessToken, nearbyPickup]);
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isDiscardedRequest } from '../api/client';
+import { HOME_REFRESH_MS, attachForegroundPoll, browserPollEvents } from '../app/foregroundPoll';
 import { useSession } from '../auth/sessionContext';
 import { mapsBrowserKey } from '../config/env';
 import { sameMapPoint } from './camera';
@@ -18,7 +19,6 @@ import {
 } from './nearby';
 import type { MapPoint } from './camera';
 
-const REFRESH_MS = 20_000;
 const POLL_MAX_AGE_MS = 15_000;
 
 export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: number) {
@@ -130,17 +130,17 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
   }, [accessToken, publish]);
 
   useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === 'visible') void refresh('poll');
-    };
-    void refresh('poll');
-    const interval = window.setInterval(tick, REFRESH_MS);
-    document.addEventListener('visibilitychange', tick);
+    const stopPolling = attachForegroundPoll({
+      intervalMs: HOME_REFRESH_MS,
+      refresh: () => { void refresh('poll'); },
+      visible: () => document.visibilityState === 'visible',
+      clock: window,
+      listen: browserPollEvents,
+    });
     return () => {
       request.current += 1;
       readAbort.current?.abort();
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', tick);
+      stopPolling();
     };
   }, [refresh]);
 
