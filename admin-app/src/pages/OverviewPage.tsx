@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { AdminIcon } from '../AdminIcon';
 import { adminApi } from '../lib/client';
 import { label } from '../lib/labels';
 import type { DashboardSummary, Page, RiderRow } from '../lib/types';
@@ -91,7 +92,7 @@ export function OverviewPage() {
                 <div className="overview-reviews">
                   <ReviewLink to="/riders?approvalStatus=PENDING" title="Rider approvals" count={data.riders.pending} icon={<Icon><circle cx="12" cy="8" r="3" /><path d="M5 19c1.4-3 3.6-4.5 7-4.5s5.6 1.5 7 4.5" /></Icon>} />
                   <ReviewLink to="/riders?verificationStatus=PENDING" title="Licence reviews" count={licenceCount} loading={licenceReviews.isLoading} icon={<Icon><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2" /><path d="M14 10h4M14 14h4" /></Icon>} />
-                  <ReviewLink to="/motorcycles?verificationStatus=PENDING" title="Motorcycle reviews" count={data.motorcycles.pending} icon={<Icon><circle cx="6.5" cy="16.5" r="2.2" /><circle cx="17.5" cy="16.5" r="2.2" /><path d="M6.5 16.5H11l1.5-5H16l1.5 5M8.5 11.5 11 16.5" /></Icon>} />
+                  <ReviewLink to="/motorcycles?verificationStatus=PENDING" title="Motorcycle reviews" count={data.motorcycles.pending} icon={<AdminIcon name="motorcycle" />} />
                 </div>
               </section>
               <section className="panel overview-riders-panel">
