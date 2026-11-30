@@ -1,4 +1,4 @@
-import { zoomForSpan, cameraFor, homeMapPadding, homeSpanForPoints, mercatorNorthing } from '../home/camera.ts';
+import { zoomForSpan, cameraFor, nearbyVerticalPadding, homeSpanForPoints, mercatorNorthing } from '../home/camera.ts';
 import { deliveryCardStatusLabel, deliveryCanSearchAgain, isKnownDeliveryStatus, type CustomerDelivery, type DeliveryCancellation, type DeliveryStatus } from './rules.ts';
 
 export const TRACKING_POLL_MS = 8_000;
@@ -740,10 +740,10 @@ export type OffersMapFrame = {
 function offersPadding(width: number, height: number, overlap: number) {
   const sheet = Math.max(0, Math.min(overlap, height - 80));
   const visibleHeight = height - sheet;
-  const home = homeMapPadding(visibleHeight);
-  const top = Math.min(72, visibleHeight * 0.25);
+  const base = Math.min(72, visibleHeight * 0.25);
+  const { top, bottom } = nearbyVerticalPadding(visibleHeight, base);
   const side = Math.min(72, Math.max(16, Math.floor((width - 120) / 2)));
-  return { top, bottom: sheet + top + home.bottom - home.top, left: side, right: side };
+  return { top, bottom: sheet + bottom, left: side, right: side };
 }
 
 export function offersMapCamera(points: readonly RoutePoint[], width: number, height: number, overlap = TRACKING_SHEET_OVERLAP): OffersMapFrame {

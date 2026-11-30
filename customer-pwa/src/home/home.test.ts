@@ -45,7 +45,7 @@ test('the first camera is Harare and a later fix stays locked', () => {
     padding: homeMapPadding(700),
     pin: customer,
   });
-  assert.ok(framed.center.latitude < customer.latitude);
+  assert.ok(framed.center.latitude > customer.latitude);
   assert.equal(framed.center.longitude, customer.longitude);
   assert.equal(shouldAutoFrame({ gestured: false, locked: false, customer, cardHeight: 220 }), true);
   assert.equal(shouldAutoFrame({ gestured: true, locked: false, customer, cardHeight: 220 }), false);
@@ -181,13 +181,13 @@ function screenPosition(point: { latitude: number; longitude: number }, camera: 
   };
 }
 
-test('Home frames the customer at 45% of the actual visible canvas, at different latitudes and screen sizes', () => {
+test('Home frames the customer at 55% of the actual visible canvas, at different latitudes and screen sizes', () => {
   for (const latitude of [-17.8292, 0, 52.38]) {
     for (const size of [{ width: 390, height: 515 }, { width: 360, height: 420 }, { width: 800, height: 600 }]) {
       const customer = { latitude, longitude: 5 };
       const camera = cameraFor({ center: customer, size, span: NEIGHBORHOOD_SPAN, padding: homeMapPadding(size.height), pin: customer });
       const position = screenPosition(customer, camera, size);
-      assert.ok(Math.abs(position.y - size.height * 0.45) < 0.001);
+      assert.ok(Math.abs(position.y - size.height * 0.55) < 0.001);
       assert.equal(position.x, size.width / 2);
     }
   }
@@ -213,5 +213,18 @@ test('the Home framing expands to include nearby riders at northern and southern
       assert.ok(x >= padding.left && x <= size.width - padding.right);
       assert.ok(y >= padding.top && y <= size.height - padding.bottom);
     }
+  }
+});
+
+// Moving the focus down must not zoom in or out compared to the prior framing.
+test('Home lowers the pin by ten percent of map height at the same zoom', () => {
+  const customer = { latitude: 52.38, longitude: 5 };
+  for (const size of [{ width: 390, height: 515 }, { width: 360, height: 420 }, { width: 800, height: 600 }]) {
+    const padding = homeMapPadding(size.height);
+    const previous = cameraFor({ center: customer, size, span: NEIGHBORHOOD_SPAN,
+      padding: { ...padding, top: padding.bottom, bottom: padding.top }, pin: customer });
+    const next = cameraFor({ center: customer, size, span: NEIGHBORHOOD_SPAN, padding, pin: customer });
+    assert.equal(next.zoom, previous.zoom);
+    assert.ok(Math.abs(screenPosition(customer, next, size).y - screenPosition(customer, previous, size).y - size.height * 0.10) < 0.001);
   }
 });

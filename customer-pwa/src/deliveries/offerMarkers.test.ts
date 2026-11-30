@@ -29,15 +29,15 @@ test('offer-only fallback uses open server-visible points and their ETA, never i
   assert.deepEqual(offerRiderMarkers([], [], pickup, now), []);
 });
 
-test('bids frames pickup 45% down the visible map, accounting for its sheet once', () => {
-  for (const height of [280, 450, 600]) {
-    const width = 390, overlap = 72;
+test('bids frames pickup 55% down the visible map, accounting for its sheet once', () => {
+  for (const [height, overlap] of [[280, 72], [450, 72], [600, 72], [600, 230]]) {
+    const width = 390;
     const points = [pickup, rider('near', 0.003), { latitude: 52.386, longitude: 4.636 }];
     const frame = offersMapCamera(points, width, height, overlap);
     const zoom = Math.min(zoomForSpan(frame.latitudeDelta, height), zoomForSpan(frame.longitudeDelta, width));
     const pixelDegrees = 360 / (256 * 2 ** zoom);
     const y = height / 2 - (mercatorNorthing(pickup.latitude) - mercatorNorthing(frame.latitude)) / pixelDegrees;
-    assert.ok(Math.abs(y - (height - overlap) * .45) < 0.001);
+    assert.ok(Math.abs(y - (height - overlap) * .55) < 0.001);
     assert.equal(offersFrameHolds(points, frame, width, height, overlap), true);
   }
 });

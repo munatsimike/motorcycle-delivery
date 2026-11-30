@@ -3,15 +3,21 @@ export const INITIAL_SPAN = 0.07;
 export const NEIGHBORHOOD_SPAN = 0.027;
 export const MAP_TOP_PADDING = 48;
 export const MAP_SIDE_PADDING = 24;
+export const NEARBY_MAP_FOCUS_Y = 0.55;
+
+/** Shift the focus below centre without changing the total vertical padding or zoom. */
+export function nearbyVerticalPadding(visibleHeight: number, base: number) {
+  const offset = (NEARBY_MAP_FOCUS_Y - 0.5) * 2 * visibleHeight;
+  return { top: base + offset, bottom: base };
+}
 
 /** The Home canvas ends above its card; it does not extend underneath it. */
 export function homeMapPadding(height: number): MapPadding {
   const visibleHeight = height > 0 ? height : 640;
-  const top = Math.min(MAP_TOP_PADDING, visibleHeight * 0.15);
+  const base = Math.min(MAP_TOP_PADDING, visibleHeight * 0.15);
   return {
-    top,
+    ...nearbyVerticalPadding(visibleHeight, base),
     right: MAP_SIDE_PADDING,
-    bottom: top + visibleHeight * 0.1,
     left: MAP_SIDE_PADDING,
   };
 }
