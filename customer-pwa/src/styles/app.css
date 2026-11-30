@@ -2241,6 +2241,7 @@ button.home-status:disabled {
 }
 
 .track-offers-sheet {
+  padding-top: 8px;
   padding-right: 16px;
   padding-left: 16px;
   background: var(--list-background);
@@ -2255,7 +2256,7 @@ button.home-status:disabled {
 }
 
 .track-offers-sheet .track-title-row {
-  margin-top: 16px;
+  margin-top: 8px;
 }
 
 .track-offers-sheet .track-title-row h1 {
