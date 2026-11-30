@@ -36,6 +36,7 @@ import {
   bookingStepAfterAddressResult,
   consumeAddressSuggestionHistory,
   dismissAddressSuggestionHistory,
+  finishBookingNavigation,
   nextBookingStep,
   persistentAttemptStore,
   bookingMode,
@@ -442,6 +443,49 @@ test('confirmation cannot start twice and eligibility must be explicit', () => {
   assert.equal(bookingNavigationDelay(false), 380);
   assert.equal(bookingNavigationDelay(true), 0);
   assert.equal(bookingSuccessPath('delivery 1'), '/deliveries/delivery%201');
+});
+
+function bookingNavigationHarness(hasHold: boolean) {
+  let pop: (() => void) | undefined;
+  let fallback: (() => void) | undefined;
+  const calls: string[] = [];
+  const cleanup = finishBookingNavigation({
+    hasHold,
+    back: () => { calls.push('back'); },
+    onPop: (callback) => { pop = callback; return () => { pop = undefined; }; },
+    scheduleFallback: (callback) => { fallback = callback; return () => { fallback = undefined; }; },
+    replace: () => { calls.push(bookingSuccessPath('delivery 1')); },
+  });
+  return { calls, cleanup, pop: () => pop?.(), fallback: () => fallback?.() };
+}
+
+test('booking success directly replaces the wizard with its delivery when there is no history hold', () => {
+  const nav = bookingNavigationHarness(false);
+  assert.deepEqual(nav.calls, ['/deliveries/delivery%201']);
+});
+
+test('booking success removes the temporary history hold and opens the delivery once', () => {
+  const nav = bookingNavigationHarness(true);
+  assert.deepEqual(nav.calls, ['back']);
+  nav.pop();
+  nav.fallback();
+  nav.pop();
+  assert.deepEqual(nav.calls, ['back', '/deliveries/delivery%201']);
+});
+
+test('booking success opens the delivery when the browser does not deliver popstate', () => {
+  const nav = bookingNavigationHarness(true);
+  nav.fallback();
+  nav.pop();
+  assert.deepEqual(nav.calls, ['back', '/deliveries/delivery%201']);
+});
+
+test('leaving the booking cancels pending success navigation', () => {
+  const nav = bookingNavigationHarness(true);
+  nav.cleanup();
+  nav.pop();
+  nav.fallback();
+  assert.deepEqual(nav.calls, ['back']);
 });
 
 test('drop-off selection stays on drop-off and keeps both addresses', () => {

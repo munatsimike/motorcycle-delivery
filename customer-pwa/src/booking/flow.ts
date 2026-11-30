@@ -69,6 +69,41 @@ export function bookingNavigationDelay(reduceMotion: boolean): number {
   return reduceMotion ? 0 : 380;
 }
 
+/** Replace the finished booking with its delivery without depending on an animation.
+ * Normally unwind the temporary wizard history entry first. If the browser does
+ * not deliver popstate, use the same destination once rather than strand the customer.
+ */
+export function finishBookingNavigation(input: {
+  hasHold: boolean;
+  back: () => void;
+  onPop: (callback: () => void) => () => void;
+  scheduleFallback: (callback: () => void) => () => void;
+  replace: () => void;
+}): () => void {
+  if (!input.hasHold) {
+    input.replace();
+    return () => {};
+  }
+  let settled = false;
+  let removePop = () => {};
+  let cancelFallback = () => {};
+  function dispose() {
+    if (settled) return;
+    settled = true;
+    removePop();
+    cancelFallback();
+  }
+  function finish() {
+    if (settled) return;
+    dispose();
+    input.replace();
+  }
+  removePop = input.onPop(finish);
+  cancelFallback = input.scheduleFallback(finish);
+  try { input.back(); } catch { finish(); }
+  return dispose;
+}
+
 export function bookingMode(enabled: boolean | null): 'v2' | 'unavailable' | 'unknown' {
   if (enabled === true) return 'v2';
   if (enabled === false) return 'unavailable';

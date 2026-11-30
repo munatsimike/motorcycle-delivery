@@ -59,6 +59,7 @@ import {
   BOOKING_STEPS,
   canStartBookingSubmit,
   consumeAddressSuggestionHistory,
+  finishBookingNavigation,
   nextBookingStep,
   previousBookingStep,
   bookingAttemptMemory,
@@ -184,6 +185,7 @@ export function BookPage() {
   const [locateError, setLocateError] = useState<string | null>(null);
   draftRef.current = draft;
   const leaving = useRef(false);
+  const finishNavigationCleanup = useRef<(() => void) | null>(null);
   const locateRead = useRef<AbortController | null>(null);
   const savedRefresh = useRef<AbortController | null>(null);
   const mode = bookingMode(account ? account.marketplaceEnabled : accountLoading ? null : false);
@@ -328,7 +330,10 @@ export function BookPage() {
       setStep(result.step);
     }
     window.addEventListener('popstate', holdBack);
-    return () => window.removeEventListener('popstate', holdBack);
+    return () => {
+      window.removeEventListener('popstate', holdBack);
+      finishNavigationCleanup.current?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -637,16 +642,21 @@ export function BookPage() {
     if (leaving.current) return;
     leaving.current = true;
     const path = bookingSuccessPath(deliveryId);
-    if (window.history.state?.bookingHold !== true) {
-      beginPageTransition(() => navigate(path, { replace: true }));
-      return;
-    }
-    const reveal = () => {
-      window.removeEventListener('popstate', reveal);
-      beginPageTransition(() => navigate(path, { replace: true }));
-    };
-    window.addEventListener('popstate', reveal);
-    window.history.back();
+    finishNavigationCleanup.current = finishBookingNavigation({
+      hasHold: window.history.state?.bookingHold === true,
+      back: () => window.history.back(),
+      onPop: (reveal) => {
+        window.addEventListener('popstate', reveal);
+        return () => window.removeEventListener('popstate', reveal);
+      },
+      scheduleFallback: (reveal) => {
+        const timer = window.setTimeout(reveal, 400);
+        return () => window.clearTimeout(timer);
+      },
+      replace: () => {
+        if (window.location.pathname === location.pathname) navigate(path, { replace: true });
+      },
+    });
   }
 
   async function resolveTypedStop(side: 'pickup' | 'dropoff', stop: StopDraft, purpose: 'continue' | 'save'): Promise<StopDraft | null> {
@@ -746,6 +756,7 @@ export function BookPage() {
   }
 
   function goBack() {
+    if (leaving.current) return;
     const action = bookingBackAction(step, busy);
     if (action === 'blocked') return;
     if (action === 'exit') {
