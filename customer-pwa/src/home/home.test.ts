@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HARARE, INITIAL_SPAN, NEIGHBORHOOD_SPAN, cameraFor, sameMapPoint, shouldAutoFrame } from './camera.ts';
+import { HARARE, INITIAL_SPAN, NEIGHBORHOOD_SPAN, cameraFor, homeMapPadding, homeSpanForPoints, sameMapPoint, shouldAutoFrame } from './camera.ts';
 import { CUSTOMER_LOCATION_DOT, customerLocationIcon } from './customerLocation.ts';
 import {
   closestNearbyMarkers,
@@ -42,7 +42,7 @@ test('the first camera is Harare and a later fix stays locked', () => {
     center: customer,
     size: { width: 390, height: 700 },
     span: NEIGHBORHOOD_SPAN,
-    padding: { top: 48, right: 24, bottom: 220, left: 24 },
+    padding: homeMapPadding(700),
     pin: customer,
   });
   assert.ok(framed.center.latitude < customer.latitude);
@@ -166,4 +166,52 @@ test('location and rider status labels match the customer app', () => {
   assert.equal(locationFromGeolocationError({ code: 1 }).status, 'permission-denied');
   assert.equal(locationFromGeolocationError({ code: 2, message: 'Location services are disabled' }).status, 'services-off');
   assert.equal(locationFromGeolocationError({ code: 3 }).status, 'position-unavailable');
+});
+
+// Independent Web Mercator projection of a coordinate into the map viewport.
+function screenPosition(point: { latitude: number; longitude: number }, camera: ReturnType<typeof cameraFor>, size: { width: number; height: number }) {
+  const world = 256 * 2 ** camera.zoom;
+  const y = (latitude: number) => {
+    const sin = Math.sin(latitude * Math.PI / 180);
+    return 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+  };
+  return {
+    x: size.width / 2 + (point.longitude - camera.center.longitude) / 360 * world,
+    y: size.height / 2 + (y(point.latitude) - y(camera.center.latitude)) * world,
+  };
+}
+
+test('Home frames the customer at 45% of the actual visible canvas, at different latitudes and screen sizes', () => {
+  for (const latitude of [-17.8292, 0, 52.38]) {
+    for (const size of [{ width: 390, height: 515 }, { width: 360, height: 420 }, { width: 800, height: 600 }]) {
+      const customer = { latitude, longitude: 5 };
+      const camera = cameraFor({ center: customer, size, span: NEIGHBORHOOD_SPAN, padding: homeMapPadding(size.height), pin: customer });
+      const position = screenPosition(customer, camera, size);
+      assert.ok(Math.abs(position.y - size.height * 0.45) < 0.001);
+      assert.equal(position.x, size.width / 2);
+    }
+  }
+});
+
+test('the Home framing expands to include nearby riders at northern and southern latitudes', () => {
+  for (const latitude of [-17.8292, 52.38]) {
+    const customer = { latitude, longitude: 5 };
+    const riders = [
+      { latitude: latitude + 0.03, longitude: 5 },
+      { latitude: latitude - 0.03, longitude: 5 },
+      { latitude, longitude: 5.03 },
+      { latitude, longitude: 4.97 },
+    ];
+    const size = { width: 390, height: 515 };
+    const padding = homeMapPadding(size.height);
+    const span = homeSpanForPoints(customer, riders);
+    assert.ok(span > NEIGHBORHOOD_SPAN);
+    assert.equal(homeSpanForPoints(customer, []), NEIGHBORHOOD_SPAN);
+    const camera = cameraFor({ center: customer, size, span, padding, pin: customer });
+    for (const rider of riders) {
+      const { x, y } = screenPosition(rider, camera, size);
+      assert.ok(x >= padding.left && x <= size.width - padding.right);
+      assert.ok(y >= padding.top && y <= size.height - padding.bottom);
+    }
+  }
 });

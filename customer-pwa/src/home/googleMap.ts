@@ -1,10 +1,10 @@
 import {
   HARARE,
   INITIAL_SPAN,
-  MAP_SIDE_PADDING,
-  MAP_TOP_PADDING,
   NEIGHBORHOOD_SPAN,
   cameraFor,
+  homeMapPadding,
+  homeSpanForPoints,
   shouldAutoFrame,
   type MapPoint,
 } from './camera';
@@ -138,7 +138,7 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
   element.addEventListener('touchstart', onTouch, { passive: true });
   const resize = new ResizeObserver(() => {
     if (locked || gestured) return;
-    show(HARARE, 0, INITIAL_SPAN, null);
+    show(HARARE, INITIAL_SPAN, null);
   });
   resize.observe(element);
 
@@ -146,7 +146,7 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
     framedCustomer = customer;
     framedCard = cardHeight;
     framedSpan = NEIGHBORHOOD_SPAN;
-    show(customer, cardHeight, framedSpan, customer);
+    show(customer, framedSpan, customer);
     locked = true;
     gestured = false;
     revealMarkers(shownPoints);
@@ -220,31 +220,19 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
 
   function revealMarkers(points: readonly NearbyMarker[]) {
     if (!framedCustomer || framedCard <= 0 || points.length === 0 || gestured) return;
-    let span = NEIGHBORHOOD_SPAN;
-    for (const point of points) {
-      span = Math.max(
-        span,
-        Math.abs(point.latitude - framedCustomer.latitude) * 2.6,
-        Math.abs(point.longitude - framedCustomer.longitude) * 2.6,
-      );
-    }
+    const span = homeSpanForPoints(framedCustomer, points);
     if (span <= framedSpan + 0.00001) return;
     framedSpan = span;
-    show(framedCustomer, framedCard, framedSpan, framedCustomer);
+    show(framedCustomer, framedSpan, framedCustomer);
   }
 
-  function show(center: MapPoint, cardHeight: number, span: number, pin: MapPoint | null) {
+  function show(center: MapPoint, span: number, pin: MapPoint | null) {
     const rect = element.getBoundingClientRect();
     const camera = cameraFor({
       center,
       size: { width: rect.width, height: rect.height },
       span,
-      padding: {
-        top: pin ? MAP_TOP_PADDING : 0,
-        right: pin ? MAP_SIDE_PADDING : 0,
-        bottom: pin ? cardHeight : 0,
-        left: pin ? MAP_SIDE_PADDING : 0,
-      },
+      padding: pin ? homeMapPadding(rect.height) : { top: 0, right: 0, bottom: 0, left: 0 },
       pin,
     });
     programmatic = true;

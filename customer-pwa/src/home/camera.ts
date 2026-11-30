@@ -4,6 +4,18 @@ export const NEIGHBORHOOD_SPAN = 0.027;
 export const MAP_TOP_PADDING = 48;
 export const MAP_SIDE_PADDING = 24;
 
+/** The Home canvas ends above its card; it does not extend underneath it. */
+export function homeMapPadding(height: number): MapPadding {
+  const visibleHeight = height > 0 ? height : 640;
+  const top = Math.min(MAP_TOP_PADDING, visibleHeight * 0.15);
+  return {
+    top,
+    right: MAP_SIDE_PADDING,
+    bottom: top + visibleHeight * 0.1,
+    left: MAP_SIDE_PADDING,
+  };
+}
+
 export type MapPoint = { latitude: number; longitude: number };
 
 export function sameMapPoint(current: MapPoint | null, next: MapPoint | null): boolean {
@@ -30,10 +42,30 @@ export function zoomForSpan(spanDegrees: number, sizePx: number): number {
   return Math.log2((360 * size) / (256 * span));
 }
 
-/**
- * Frames `pin` in the padded viewport at `span` degrees on the shorter padded axis.
- * Bottom padding shifts the geographic center south so the pin sits above the card.
- */
+// Express Mercator northing in world degrees, so offsets use the same scale as longitude.
+function mercatorNorthing(latitude: number): number {
+  const radians = Math.max(-85.05112878, Math.min(85.05112878, latitude)) * Math.PI / 180;
+  return Math.asinh(Math.tan(radians)) * 180 / Math.PI;
+}
+
+function latitudeFromNorthing(northing: number): number {
+  return Math.atan(Math.sinh(Math.max(-180, Math.min(180, northing)) * Math.PI / 180)) * 180 / Math.PI;
+}
+
+/** Keep the customer and nearby riders in view using the actual map projection. */
+export function homeSpanForPoints(customer: MapPoint, points: readonly MapPoint[]): number {
+  let span = NEIGHBORHOOD_SPAN;
+  for (const point of points) {
+    span = Math.max(
+      span,
+      Math.abs(mercatorNorthing(point.latitude) - mercatorNorthing(customer.latitude)) * 2.6,
+      Math.abs(point.longitude - customer.longitude) * 2.6,
+    );
+  }
+  return span;
+}
+
+/** Frames `pin` in the padded viewport using the Google Maps Mercator projection. */
 export function cameraFor(input: {
   center: MapPoint;
   size: { width: number; height: number };
@@ -54,7 +86,7 @@ export function cameraFor(input: {
   const origin = input.pin ?? input.center;
   return {
     center: {
-      latitude: input.pin ? origin.latitude - offsetY * degreesPerPixel : origin.latitude,
+      latitude: input.pin ? latitudeFromNorthing(mercatorNorthing(origin.latitude) - offsetY * degreesPerPixel) : origin.latitude,
       longitude: origin.longitude,
     },
     zoom,
