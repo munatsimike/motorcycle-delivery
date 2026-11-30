@@ -40,30 +40,36 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
   const statusKey = statuses.join(',');
   const caches = sameStatuses(statuses, ACTIVE_LIST_STATUSES);
 
-  const [accountGeneration, setAccountGeneration] = useState(accountId);
-  if (accountGeneration !== accountId) {
-    setAccountGeneration(accountId);
+  const seenKey = `${accountId ?? ''}|${statusKey}`;
+  const [queryGeneration, setQueryGeneration] = useState(seenKey);
+  if (queryGeneration !== seenKey) {
+    setQueryGeneration(seenKey);
     setDeliveries([]);
     setPage(0);
     setTotalPages(0);
     setOfflineNote(null);
     setError(null);
+    setIsLoading(true);
+    setIsRefreshing(false);
+    setIsLoadingMore(false);
     request.current += 1;
+    moreAbort.current?.abort();
     fetchedKey.current = null;
     screen.current.cancel();
     screen.current = new RecoverableRead();
   }
 
   const load = useCallback((nextPage: number, reason: ReadReason = 'mount', presentation: 'loading' | 'refresh' = 'loading') => {
+    const recovery = screen.current;
     let signal: AbortSignal | undefined;
     let flight = 0;
     if (nextPage === 1) {
-      const started = screen.current.start(reason);
+      const started = recovery.start(reason);
       if (!started) return;
       signal = started.signal;
       flight = started.flight;
       moreAbort.current?.abort();
-    } else if (screen.current.busy) {
+    } else if (recovery.busy) {
       return;
     } else {
       moreAbort.current?.abort();
@@ -80,13 +86,13 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
     void (async () => {
       let followUp: ReadFollowUp = 'idle';
       const finish = (result: 'ok' | 'error' | 'discarded') => {
-        if (nextPage === 1) followUp = screen.current.finish(flight, result);
+        if (nextPage === 1) followUp = recovery.finish(flight, result);
       };
       let account: string | null = startedAccount;
       try {
         const token = await accessToken();
         account = customerAccountId(token);
-        if (!deliveryResultCurrent(current, request.current, startedAccount, accountRef.current) || account !== startedAccount) {
+        if (signal?.aborted || !deliveryResultCurrent(current, request.current, startedAccount, accountRef.current) || account !== startedAccount) {
           finish('discarded');
           return;
         }
@@ -105,7 +111,7 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
           }
         }
         const loaded = await listDeliveries(token, nextPage, requested, signal);
-        if (!deliveryResultCurrent(current, request.current, account, accountRef.current)) {
+        if (signal?.aborted || !deliveryResultCurrent(current, request.current, account, accountRef.current)) {
           finish('discarded');
           return;
         }
@@ -115,9 +121,10 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
         setDeliveries((existing) => nextPage === 1 ? replaceDeliveries(loaded.deliveries) : appendDeliveries(existing, loaded.deliveries));
         setPage(loaded.page);
         setTotalPages(loaded.totalPages);
+        if (nextPage === 1 && loadOnce) fetchedKey.current = seenKey;
         finish('ok');
       } catch (caught) {
-        if (isDiscardedRequest(caught) || !deliveryResultCurrent(current, request.current, account, accountRef.current)) {
+        if (signal?.aborted || isDiscardedRequest(caught) || !deliveryResultCurrent(current, request.current, account, accountRef.current)) {
           finish('discarded');
           return;
         }
@@ -153,16 +160,18 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
         if (deferredRecovery(followUp, request.current === current, navigator.onLine)) load(1, 'recovery');
       }
     })();
-  }, [accessToken, caches, statusKey]);
-
-  const seenKey = `${accountId ?? ''}|${statusKey}`;
+  }, [accessToken, caches, loadOnce, seenKey, statusKey]);
 
   useEffect(() => {
     if (!enabled) return undefined;
+    const recovery = screen.current;
     const seen = loadOnce && fetchedKey.current === seenKey;
     if (!seen) {
-      if (loadOnce) fetchedKey.current = seenKey;
       load(1, 'mount');
+    } else {
+      setIsLoading(false);
+      setIsRefreshing(false);
+      setIsLoadingMore(false);
     }
     const onVisible = () => {
       if (document.visibilityState === 'visible') load(1, 'visibility');
@@ -173,9 +182,9 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
-      screen.current.cancel();
+      request.current += 1;
+      recovery.cancel();
       moreAbort.current?.abort();
-      if (!loadOnce || seen) request.current += 1;
     };
   }, [enabled, load, loadOnce, seenKey, statusKey]);
 

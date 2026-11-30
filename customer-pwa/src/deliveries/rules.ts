@@ -49,7 +49,19 @@ const ACTIVE = new Set<DeliveryStatus>([
 ]);
 
 export const ACTIVE_LIST_STATUSES: readonly DeliveryStatus[] = [...ACTIVE];
-export const HISTORY_LIST_STATUSES: readonly DeliveryStatus[] = ['DELIVERED', 'CANCELLED', 'FAILED'];
+export const HISTORY_LIST_STATUSES = ['DELIVERED', 'CANCELLED', 'FAILED'] as const;
+export type HistoryFilter = 'all' | (typeof HISTORY_LIST_STATUSES)[number];
+
+export const HISTORY_FILTERS: readonly { id: HistoryFilter; menu: string }[] = [
+  { id: 'all', menu: 'All' },
+  { id: 'DELIVERED', menu: 'Delivered' },
+  { id: 'CANCELLED', menu: 'Cancelled' },
+  { id: 'FAILED', menu: 'Failed' },
+];
+
+export function historyStatuses(filter: HistoryFilter): readonly DeliveryStatus[] {
+  return filter === 'all' ? HISTORY_LIST_STATUSES : [filter];
+}
 
 const STATUS_LABELS: Record<DeliveryStatus, string> = {
   CREATED: 'Pending',

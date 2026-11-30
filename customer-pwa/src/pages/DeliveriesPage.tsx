@@ -10,7 +10,9 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { DeliveryCard } from '../deliveries/DeliveryCard';
 import {
   ACTIVE_LIST_STATUSES,
-  HISTORY_LIST_STATUSES,
+  HISTORY_FILTERS,
+  historyStatuses,
+  type HistoryFilter,
   deliveryContentKind,
   sortDeliveries,
   type DeliveryContentKind,
@@ -39,6 +41,7 @@ const FILTERS: { id: DeliveryContentKind | 'all'; label: string; menu: string }[
 export function DeliveriesPage() {
   const [group, setGroup] = useState<DeliveryGroup>('active');
   const [contentKind, setContentKind] = useState<DeliveryContentKind | null>(null);
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
   const [sort, setSort] = useState<DeliveryListSort>('newest');
   const [sheet, setSheet] = useState<'filter' | 'sort' | null>(null);
   const sheetSnapshot = useRef(sheet);
@@ -46,30 +49,48 @@ export function DeliveriesPage() {
   const shownSheet = sheet ?? sheetSnapshot.current;
   const sheetMotion = usePresence(sheet !== null, 220);
   const active = useDeliveries(ACTIVE_LIST_STATUSES);
-  const history = useDeliveries(HISTORY_LIST_STATUSES, { enabled: group === 'history' });
+  const history = useDeliveries(historyStatuses(historyFilter), { enabled: group === 'history' });
   const selected = group === 'active' ? active : history;
-  const visible = contentKind
-    ? selected.deliveries.filter((delivery) => deliveryContentKind(delivery.parcelDescription) === contentKind)
+  const activeContent = group === 'active' ? contentKind : null;
+  const visible = activeContent
+    ? selected.deliveries.filter((delivery) => deliveryContentKind(delivery.parcelDescription) === activeContent)
     : selected.deliveries;
   const ordered = sortDeliveries(visible, sort);
   const selectedSort = SORTS.find((item) => item.id === sort) ?? SORTS[1];
-  const selectedFilter = FILTERS.find((item) => item.id === (contentKind ?? 'all')) ?? FILTERS[0];
-  const emptyTitle = contentKind === 'food'
+  const selectedFilter = group === 'history'
+    ? HISTORY_FILTERS.find((item) => item.id === historyFilter) ?? HISTORY_FILTERS[0]
+    : FILTERS.find((item) => item.id === (contentKind ?? 'all')) ?? FILTERS[0];
+  const emptyTitle = group === 'history' && historyFilter !== 'all'
+    ? `No ${selectedFilter.menu.toLowerCase()} deliveries`
+    : activeContent === 'food'
     ? 'No food deliveries'
-    : contentKind === 'document'
+    : activeContent === 'document'
       ? 'No documents'
-      : contentKind === 'parcel'
+      : activeContent === 'parcel'
         ? 'No parcels'
         : group === 'active'
           ? 'No active deliveries'
           : 'No past deliveries';
-  const emptyBody = contentKind && selected.deliveries.length > 0
+  const emptyBody = group === 'history' && historyFilter !== 'all'
+    ? 'No past deliveries match this status.'
+    : activeContent && selected.deliveries.length > 0
     ? 'None of these deliveries match this filter.'
     : 'All your deliveries will appear here once you book.';
+  const filterButton = (
+    <button type="button" className="deliveries-tool" aria-label={`Filter deliveries, ${selectedFilter.menu}`} onClick={() => setSheet('filter')}>
+      <FilterIcon />
+      <span>{selectedFilter.menu}</span>
+      <ChevronDownIcon />
+    </button>
+  );
   const pull = useRef({ y: 0, top: 0 });
   const [fabCompact, setFabCompact] = useState(false);
   const [listRetrying, setListRetrying] = useState(false);
   const scrollRef = useContainedScroll<HTMLDivElement>();
+
+  useEffect(() => {
+    if (group === 'history') scrollRef.current?.scrollTo({ top: 0 });
+  }, [group, historyFilter, scrollRef]);
 
   useEffect(() => {
     if (listRetrying && !selected.isLoading) setListRetrying(false);
@@ -100,16 +121,13 @@ export function DeliveriesPage() {
           ))}
         </div>
         <div className="deliveries-tools">
+          {group === 'history' ? filterButton : null}
           <button type="button" className="deliveries-tool" aria-label={`Sort deliveries, ${selectedSort.label}`} onClick={() => setSheet('sort')}>
             <SortIcon />
             <span>{selectedSort.shortLabel}</span>
             <ChevronDownIcon />
           </button>
-          <button type="button" className="deliveries-tool" aria-label={`Filter deliveries, ${selectedFilter.menu}`} onClick={() => setSheet('filter')}>
-            <FilterIcon />
-            <span>{selectedFilter.menu}</span>
-            <ChevronDownIcon />
-          </button>
+          {group === 'active' ? filterButton : null}
         </div>
       </div>
       <div
@@ -158,7 +176,15 @@ export function DeliveriesPage() {
           <div className="deliveries-sheet" role="dialog" aria-label={shownSheet === 'filter' ? 'Filter' : 'Sort by'} onClick={(event) => event.stopPropagation()}>
             <h2>{shownSheet === 'filter' ? 'Filter' : 'Sort by'}</h2>
             <div role="radiogroup">
-              {shownSheet === 'filter' ? FILTERS.map((item) => {
+              {shownSheet === 'filter' ? group === 'history' ? HISTORY_FILTERS.map((item) => (
+                <button key={item.id} type="button" role="radio" aria-checked={item.id === historyFilter} className={item.id === historyFilter ? 'is-selected' : undefined} onClick={() => {
+                  setHistoryFilter(item.id);
+                  setSheet(null);
+                }}>
+                  <span>{item.menu}</span>
+                  <span className="deliveries-radio" />
+                </button>
+              )) : FILTERS.map((item) => {
                 const selectedItem = item.id === 'all' ? contentKind === null : item.id === contentKind;
                 return (
                   <button key={item.id} type="button" role="radio" aria-checked={selectedItem} className={selectedItem ? 'is-selected' : undefined} onClick={() => {

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ACTIVE_LIST_STATUSES,
+  HISTORY_FILTERS,
+  HISTORY_LIST_STATUSES,
+  historyStatuses,
+  customerDeliveryListPath,
   deliveryCanSearchAgain,
   deliveryCardAddress,
   deliveryCardStatusLabel,
@@ -118,4 +122,19 @@ test('deliveries sort by newest date and read the list payload', () => {
   assert.equal(page.deliveries[0]?.parcelDescription, 'Food');
   assert.equal(page.totalPages, 2);
   assert.throws(() => readCustomerDeliveryPage({ data: [], pagination: { page: 1 } }), /unavailable/);
+});
+
+
+test('history filters request only the selected final states across pages', () => {
+  assert.deepEqual(HISTORY_FILTERS.map((item) => item.menu), ['All', 'Delivered', 'Cancelled', 'Failed']);
+  assert.deepEqual(historyStatuses('all'), HISTORY_LIST_STATUSES);
+  for (const filter of HISTORY_FILTERS) {
+    const statuses = historyStatuses(filter.id);
+    for (const page of [1, 2]) {
+      const url = new URL(customerDeliveryListPath(page, statuses), 'https://example.test');
+      assert.deepEqual(url.searchParams.getAll('status'), filter.id === 'all' ? [...HISTORY_LIST_STATUSES] : [filter.id]);
+      assert.equal(url.searchParams.get('page'), String(page));
+      assert.equal(url.searchParams.get('limit'), '20');
+    }
+  }
 });
