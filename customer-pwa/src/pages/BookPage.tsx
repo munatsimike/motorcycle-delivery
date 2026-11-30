@@ -16,7 +16,7 @@ import { useSession } from '../auth/sessionContext';
 import { Button } from '../components/Button';
 import { BackIcon } from '../components/icons';
 import { ButtonSpinner } from '../components/ButtonSpinner';
-import { modalActionFeedback, pageActionFeedback } from '../components/buttonState';
+import { pageActionFeedback } from '../components/buttonState';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { ZimbabwePhoneField } from '../components/ZimbabwePhoneField';
 import { Loading } from '../components/Loading';
@@ -150,6 +150,8 @@ export function BookPage() {
   const [routeDeadline, setRouteDeadline] = useState<number | null>(null);
   const [existingRequest, setExistingRequest] = useState<{ id: string; deadline: number | null } | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const retryingRef = useRef(false);
+  const savingStopRef = useRef(false);
   useEffect(() => { setRouteDeadline(null); setExistingRequest(null); }, [draft.pickup.latitude, draft.pickup.longitude, draft.dropoff.latitude, draft.dropoff.longitude]);
   const [routeNow, setRouteNow] = useState(Date.now);
   const routeSeconds = routeDeadline === null ? 0 : Math.max(0, Math.ceil((routeDeadline-routeNow)/1000));
@@ -494,6 +496,7 @@ export function BookPage() {
   }
 
   async function goNext() {
+    if (retryingRef.current || savingStopRef.current) return;
     if (busy) return;
     if (step === 'pickup' || step === 'destination') {
       const which = step === 'pickup' ? 'pickup' : 'dropoff';
@@ -556,23 +559,27 @@ export function BookPage() {
   }
 
   async function retryExisting() {
-    if (!existingRequest || retrying || (existingRequest.deadline !== null && Date.now() < existingRequest.deadline)) return;
+    if (!existingRequest || retryingRef.current || (existingRequest.deadline !== null && Date.now() < existingRequest.deadline)) return;
+    const request = existingRequest;
+    retryingRef.current = true;
     setRetrying(true);
+    setExistingRequest(null);
+    setError(null);
     try {
       const token = await accessToken();
       if (!token) throw new Error('Sign in again.');
-      await searchForRider(token, existingRequest.id);
-      finish(existingRequest.id);
+      await searchForRider(token, request.id);
+      finish(request.id);
     } catch (caught) {
       const message = deliveryErrorMessage(caught, 'Could not search again.');
       const deadline = routeCooldownErrorDeadline(message);
-      if (deadline !== null) { setExistingRequest((old) => old ? { ...old, deadline } : null); setRouteNow(Date.now()); }
+      if (deadline !== null) { setRouteDeadline(deadline); setRouteNow(Date.now()); }
       else { setExistingRequest(null); setError(message); }
-    } finally { setRetrying(false); }
+    } finally { retryingRef.current = false; setRetrying(false); }
   }
 
   async function confirm() {
-    if (!canStartBookingSubmit(creating.current, busy) || leaving.current || (routeDeadline !== null && Date.now() < routeDeadline)) return;
+    if (retryingRef.current || savingStopRef.current || !canStartBookingSubmit(creating.current, busy) || leaving.current || (routeDeadline !== null && Date.now() < routeDeadline)) return;
     const prepared = prepareBooking(draft);
     if (!prepared.ok) {
       setError(prepared.error);
@@ -699,52 +706,55 @@ export function BookPage() {
   async function saveDraftStop(side: 'pickup' | 'dropoff', provided?: StopDraft) {
     const stop = provided ?? draftRef.current[side];
     const choice = { ...inlineSaveChoice[side], label: inlineSaveChoice[side].label ?? 'HOME' };
-    if (choice.status !== 'idle') return;
-    let currentStop = stop;
-    if (!hasSelectedCoordinates(currentStop)) {
-      const resolved = await resolveTypedStop(side, currentStop, 'save');
-      if (!resolved) return;
-      currentStop = resolved;
-    }
-    const resolvedLatitude = Number(currentStop.latitude);
-    const resolvedLongitude = Number(currentStop.longitude);
-    if (!currentStop.address.trim() || !Number.isFinite(resolvedLatitude) || !Number.isFinite(resolvedLongitude) || Math.abs(resolvedLatitude) > 90 || Math.abs(resolvedLongitude) > 180) {
-      setInlineSaveError('Confirm the address on the map before saving.');
-      return;
-    }
-    if (!stop.contactName.trim() || !stop.contactPhone.trim()) {
-      setInlineSaveError('Enter the contact name and phone before saving.');
-      return;
-    }
-    const contactPhone = zimbabweMobileE164(stop.contactPhone);
-    if (!contactPhone) {
-      setInlineSaveError(ZIMBABWE_PHONE_ERROR);
-      return;
-    }
-    const body = saveRequest({
-      address: currentStop.address.trim(), latitude: resolvedLatitude, longitude: resolvedLongitude,
-      contactName: currentStop.contactName.trim(), contactPhone,
-      placeId: currentStop.placeId, coordinateSource: currentStop.coordinateSource ?? 'DEVICE_GEOCODER',
-    }, choice);
-    if (!body) return;
-    setInlineSaveError(null);
-    setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'saving' } }));
+    if (choice.status !== 'idle' || savingStopRef.current) return;
+    savingStopRef.current = true;
     try {
-      const token = await accessToken();
-      if (!token) throw new Error('Your session is unavailable. Please sign in again.');
-      await createSavedAddress(token, body);
-      savedRefresh.current?.abort();
-      const refresh = new AbortController();
-      savedRefresh.current = refresh;
-      const latest = await loadSessionAddresses(token, refresh.signal, 'explicit');
-      setSavedAddresses(latest);
-      setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'saved' } }));
+      let currentStop = stop;
+      if (!hasSelectedCoordinates(currentStop)) {
+        const resolved = await resolveTypedStop(side, currentStop, 'save');
+        if (!resolved) return;
+        currentStop = resolved;
+      }
+      const resolvedLatitude = Number(currentStop.latitude);
+      const resolvedLongitude = Number(currentStop.longitude);
+      if (!currentStop.address.trim() || !Number.isFinite(resolvedLatitude) || !Number.isFinite(resolvedLongitude) || Math.abs(resolvedLatitude) > 90 || Math.abs(resolvedLongitude) > 180) {
+        setInlineSaveError('Confirm the address on the map before saving.');
+        return;
+      }
+      if (!stop.contactName.trim() || !stop.contactPhone.trim()) {
+        setInlineSaveError('Enter the contact name and phone before saving.');
+        return;
+      }
+      const contactPhone = zimbabweMobileE164(stop.contactPhone);
+      if (!contactPhone) {
+        setInlineSaveError(ZIMBABWE_PHONE_ERROR);
+        return;
+      }
+      const body = saveRequest({
+        address: currentStop.address.trim(), latitude: resolvedLatitude, longitude: resolvedLongitude,
+        contactName: currentStop.contactName.trim(), contactPhone,
+        placeId: currentStop.placeId, coordinateSource: currentStop.coordinateSource ?? 'DEVICE_GEOCODER',
+      }, choice);
+      if (!body) return;
+      setInlineSaveError(null);
+      setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'saving' } }));
       setInlineSaveOpen(null);
-    } catch (caught) {
-      if (isDiscardedRequest(caught)) return;
-      setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'idle' } }));
-      setInlineSaveError(deliveryErrorMessage(caught, 'Unable to save this address. Please try again.'));
-    }
+      try {
+        const token = await accessToken();
+        if (!token) throw new Error('Your session is unavailable. Please sign in again.');
+        await createSavedAddress(token, body);
+        savedRefresh.current?.abort();
+        const refresh = new AbortController();
+        savedRefresh.current = refresh;
+        const latest = await loadSessionAddresses(token, refresh.signal, 'explicit');
+        setSavedAddresses(latest);
+        setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'saved' } }));
+        setInlineSaveOpen(null);
+      } catch (caught) {
+        setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'idle' } }));
+        if (!isDiscardedRequest(caught)) setInlineSaveError(deliveryErrorMessage(caught, 'Unable to save this address. Please try again.'));
+      }
+    } finally { savingStopRef.current = false; }
   }
 
   function chooseSaved(which: 'pickup' | 'dropoff', entry: SavedAddress) {
@@ -756,7 +766,7 @@ export function BookPage() {
   }
 
   function goBack() {
-    if (leaving.current) return;
+    if (leaving.current || retryingRef.current || savingStopRef.current) return;
     const action = bookingBackAction(step, busy);
     if (action === 'blocked') return;
     if (action === 'exit') {
@@ -785,7 +795,7 @@ export function BookPage() {
   return (
     <section className="book page-stage is-entering">
       <header className="book-header">
-        <button type="button" className="book-back" aria-label="Back" disabled={busy !== null} onClick={goBack}>
+        <button type="button" className="book-back" aria-label="Back" disabled={busy !== null || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={goBack}>
           <BackIcon />
         </button>
         <h1>{bookingStepTitle(step)}</h1>
@@ -816,10 +826,11 @@ export function BookPage() {
               resolve={(placeId, sessionToken, signal) => resolveWithToken(accessToken, placeId, sessionToken, signal)}
             />
             <div className="book-inline-save">
-              <Button type="button" variant="tertiary" size="compact" className="book-inline-save-toggle" onClick={() => { setInlineSaveError(null); setInlineSaveOpen(step === 'pickup' ? 'pickup' : 'dropoff'); }}>
-                {inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saved' ? 'Address saved' : 'Save address'}
+              <Button type="button" variant="tertiary" size="compact" className="book-inline-save-toggle" disabled={Boolean(busy) || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={() => { setInlineSaveError(null); setInlineSaveOpen(step === 'pickup' ? 'pickup' : 'dropoff'); }}>
+                {inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saving' ? <><ButtonSpinner />Saving...</> : inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saved' ? 'Address saved' : 'Save address'}
               </Button>
             </div>
+            {!inlineSaveOpen && inlineSaveError ? <p role="alert" className="book-inline-save-error">{inlineSaveError}</p> : null}
             </>
           ) : null}
           {step === 'parcel' ? <ParcelForm draft={draft} onChange={updateDraft} /> : null}
@@ -840,11 +851,11 @@ export function BookPage() {
           {error ? <ErrorMessage>{error}</ErrorMessage> : null}
           <div className="book-actions">
             {step === 'review' || step === 'confirm' ? (
-              <Button type="button" disabled={Boolean(busy) || !quote || routeSeconds > 0} onClick={() => { void confirm(); }}>
-                {busy === 'create' ? <><ButtonSpinner />{pageActionFeedback('book', true)?.label}</> : 'Confirm booking'}
+              <Button type="button" disabled={Boolean(busy) || retrying || !quote || routeSeconds > 0} onClick={() => { void confirm(); }}>
+                {retrying ? <><ButtonSpinner />{pageActionFeedback('search', true)?.label}</> : busy === 'create' ? <><ButtonSpinner />{pageActionFeedback('book', true)?.label}</> : 'Confirm booking'}
               </Button>
             ) : (
-              <Button type="button" disabled={Boolean(busy)} onClick={() => { void goNext(); }}>
+              <Button type="button" disabled={Boolean(busy) || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={() => { void goNext(); }}>
                 {busy === 'quote' || busy === 'locate' ? <><ButtonSpinner />{pageActionFeedback('continue', true)?.label}</> : 'Continue'}
               </Button>
             )}
@@ -861,14 +872,14 @@ export function BookPage() {
             ) : null}
             <div className="confirm-dialog-actions">
               <button type="button" className="confirm-keep confirm-dismiss" disabled={retrying} onClick={() => setExistingRequest(null)}>Cancel</button>
-              <button type="button" className="confirm-accept" disabled={retrying || (existingRequest.deadline !== null && routeNow < existingRequest.deadline)} onClick={() => { void retryExisting(); }}>{retrying ? modalActionFeedback('search', true)?.label : 'Search again'}</button>
+              <button type="button" className="confirm-accept" disabled={retrying || (existingRequest.deadline !== null && routeNow < existingRequest.deadline)} onClick={() => { void retryExisting(); }}>Search again</button>
             </div>
           </div>
         </div>
       ) : null}
       {pinRequest ? <AddressPinDialog address={draft[pinRequest.side].address} onCancel={() => setPinRequest(null)} onConfirm={confirmPin} /> : null}
-      {saveDialog.mounted && saveStop ? (
-        <div className={motionClass('confirm-dialog-backdrop book-save-dialog-backdrop', 'dialog', saveDialog.visible)} onClick={() => { if (inlineSaveChoice[saveStop].status === 'saving') return; setInlineSaveOpen(null); setInlineSaveError(null); }}>
+      {saveDialog.mounted && inlineSaveOpen && saveStop && inlineSaveChoice[saveStop].status !== 'saving' ? (
+        <div className={motionClass('confirm-dialog-backdrop book-save-dialog-backdrop', 'dialog', saveDialog.visible)} onClick={() => { if (savingStopRef.current) return; setInlineSaveOpen(null); setInlineSaveError(null); }}>
           <div className="confirm-dialog book-save-dialog" role="dialog" aria-modal="true" aria-labelledby="book-save-dialog-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="book-save-dialog-title">Save address</h2>
             <p>Choose a label for this address.</p>
@@ -882,9 +893,9 @@ export function BookPage() {
             </div>
             {inlineSaveError ? <p role="alert" className="book-inline-save-error">{inlineSaveError}</p> : null}
             <div className="confirm-dialog-actions">
-              <button type="button" className="confirm-keep confirm-dismiss" disabled={inlineSaveChoice[saveStop].status === 'saving'} onClick={() => { setInlineSaveOpen(null); setInlineSaveError(null); }}>Cancel</button>
-              <button type="button" className="confirm-accept" disabled={inlineSaveChoice[saveStop].status !== 'idle' || !bookingSaveLabel({ ...inlineSaveChoice[saveStop], label: inlineSaveChoice[saveStop].label ?? 'HOME' })} onClick={() => { void saveDraftStop(saveStop); }}>
-                {inlineSaveChoice[saveStop].status === 'saving' ? modalActionFeedback('save', true)?.label : 'Save address'}
+              <button type="button" className="confirm-keep confirm-dismiss" disabled={Boolean(busy)} onClick={() => { setInlineSaveOpen(null); setInlineSaveError(null); }}>Cancel</button>
+              <button type="button" className="confirm-accept" disabled={Boolean(busy) || inlineSaveChoice[saveStop].status !== 'idle' || !bookingSaveLabel({ ...inlineSaveChoice[saveStop], label: inlineSaveChoice[saveStop].label ?? 'HOME' })} onClick={() => { void saveDraftStop(saveStop); }}>
+                Save address
               </button>
             </div>
           </div>

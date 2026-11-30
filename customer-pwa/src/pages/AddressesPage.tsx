@@ -18,7 +18,7 @@ import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason }
 import { isSessionRejection } from '../auth/contracts';
 import { rememberReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
-import { modalActionFeedback } from '../components/buttonState';
+import { ButtonSpinner } from '../components/ButtonSpinner';
 import { AddIcon, BackIcon } from '../components/icons';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { Loading } from '../components/Loading';
@@ -39,7 +39,9 @@ export function AddressesPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pendingDelete, setPendingDelete] = useState<SavedAddress | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deletingRef = useRef(false);
+  const deleting = deletingId !== null;
   const dialog = usePresence(pendingDelete !== null, 150);
 
   useEffect(() => {
@@ -117,8 +119,10 @@ export function AddressesPage() {
   }, [loading, addresses.length]);
 
   async function remove(entry: SavedAddress) {
-    if (deleting) return;
-    setDeleting(true);
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    setDeletingId(entry.id);
+    setPendingDelete(null);
     setError(null);
     try {
       const token = await accessToken();
@@ -134,7 +138,8 @@ export function AddressesPage() {
       setError(deliveryErrorMessage(caught, 'The address could not be deleted.'));
       setPendingDelete(null);
     } finally {
-      setDeleting(false);
+      deletingRef.current = false;
+      setDeletingId(null);
     }
   }
 
@@ -180,10 +185,10 @@ export function AddressesPage() {
                     <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z" />
                   </svg>
                 </Link>
-                <button className="address-icon-action address-icon-delete" type="button" aria-label={`Delete ${savedAddressLabel(entry)} address`} title="Delete address" onClick={() => setPendingDelete(entry)}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <button className="address-icon-action address-icon-delete" type="button" aria-label={`Delete ${savedAddressLabel(entry)} address`} title={deletingId === entry.id ? 'Deleting address' : 'Delete address'} disabled={deleting} aria-busy={deletingId === entry.id} onClick={() => { if (!deletingRef.current) setPendingDelete(entry); }}>
+                  {deletingId === entry.id ? <ButtonSpinner /> : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v7m4-7v7" />
-                  </svg>
+                  </svg>}
                 </button>
                 </div>
               </div>
@@ -205,7 +210,7 @@ export function AddressesPage() {
             <p id="delete-address-copy">Are you sure you want to remove this address?</p>
             <div className="confirm-dialog-actions">
               <button type="button" className="confirm-keep confirm-dismiss" disabled={deleting} onClick={() => setPendingDelete(null)}>Cancel</button>
-              <button className="confirm-cancel" type="button" disabled={deleting} onClick={() => { void remove(pendingDelete); }}>{deleting ? modalActionFeedback('delete', true)?.label : 'Delete address'}</button>
+              <button className="confirm-cancel" type="button" disabled={deleting} onClick={() => { void remove(pendingDelete); }}>Delete address</button>
             </div>
           </div>
         </div>

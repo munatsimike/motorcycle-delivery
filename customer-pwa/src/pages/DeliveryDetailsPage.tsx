@@ -145,10 +145,12 @@ export function DeliveryDetailsPage() {
   const [parcelOpen, setParcelOpen] = useState(false);
   const [confirm, setConfirm] = useState<null | 'cancel' | 'delete' | CustomerBid>(null);
   const [busy, setBusy] = useState(false);
+  const [processingConfirm, setProcessingConfirm] = useState<null | 'cancel' | 'delete' | CustomerBid>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [offerSort, setOfferSort] = useState<OfferSort>('price');
   const [sortOpen, setSortOpen] = useState(false);
   const [priceOpen, setPriceOpen] = useState(false);
+  const [savingPrice, setSavingPrice] = useState(false);
   const [priceText, setPriceText] = useState('');
   const [priceError, setPriceError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -251,7 +253,9 @@ export function DeliveryDetailsPage() {
     if (!riderOpen) {
       if (riderHistory.current) {
         riderHistory.current = false;
-        chooseTriggerRef.current?.focus();
+        const trigger = chooseTriggerRef.current;
+        if (trigger?.disabled) trigger.closest('article')?.focus({ preventScroll: true });
+        else trigger?.focus();
         if (window.history.state?.chooseRiderDialog === true) window.history.back();
       }
       return undefined;
@@ -568,10 +572,10 @@ export function DeliveryDetailsPage() {
   const parcelMotion = usePresence(parcelOpen, 220);
   const sortMotion = usePresence(sortOpen, 220);
   const priceMotion = usePresence(priceOpen, 220);
-  const requestMotion = usePresence(requestDialog, 150);
-  const riderMotion = usePresence(riderDialog, 150);
+  const requestMotion = usePresence(requestDialog && !busy, 150);
+  const riderMotion = usePresence(riderDialog && !busy, 150);
   const declineMotion = usePresence(decline !== null, 150);
-  const confirmMotion = usePresence(sheetConfirm, 150);
+  const confirmMotion = usePresence(sheetConfirm && !busy, 150);
   const view = detailViewState({ isLoading, error, hasDelivery: delivery !== null });
   if (view === 'loading' && !detailsRetrying) {
     return (
@@ -662,7 +666,10 @@ export function DeliveryDetailsPage() {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    setSavingPrice(true);
+    setActionError(null);
     setPriceError(null);
+    setPriceOpen(false);
     try {
       const sessionToken = await accessToken();
       if (!sessionToken) throw new Error('Sign in again.');
@@ -670,13 +677,13 @@ export function DeliveryDetailsPage() {
       try {
         setDelivery(await loadDelivery(sessionToken, currentDelivery.id));
       } catch {
-        setPriceError('Your price was saved, but this delivery could not be refreshed.');
+        setActionError('Your price was saved, but this delivery could not be refreshed.');
         return;
       }
-      setPriceOpen(false);
     } catch (caught) {
-      setPriceError(deliveryErrorMessage(caught, 'This offer could not be saved.'));
+      setActionError(deliveryErrorMessage(caught, 'This offer could not be saved.'));
     } finally {
+      setSavingPrice(false);
       busyRef.current = false;
       setBusy(false);
     }
@@ -696,6 +703,8 @@ export function DeliveryDetailsPage() {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    setProcessingConfirm('cancel');
+    setActionError(null);
     setConfirmError(null);
     const request = showsRiderOffers(currentDelivery);
     try {
@@ -709,11 +718,14 @@ export function DeliveryDetailsPage() {
           window.history.back();
         });
       }
+      setConfirm(null);
       beginPageTransition(() => navigate('/deliveries', { replace: true }));
     } catch (caught) {
-      setConfirmError(deliveryErrorMessage(caught, request ? 'This request could not be cancelled.' : 'This action could not be completed.'));
+      setConfirm(null);
+      setActionError(deliveryErrorMessage(caught, request ? 'This request could not be cancelled.' : 'This action could not be completed.'));
     } finally {
       busyRef.current = false;
+      setProcessingConfirm(null);
       setBusy(false);
     }
   }
@@ -722,14 +734,19 @@ export function DeliveryDetailsPage() {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    setProcessingConfirm('delete');
+    setActionError(null);
     setConfirmError(null);
     try {
       await requestCancellation();
+      setConfirm(null);
       beginPageTransition(() => navigate('/deliveries', { replace: true }));
     } catch (caught) {
-      setConfirmError(deliveryErrorMessage(caught, 'This delivery could not be deleted.'));
+      setConfirm(null);
+      setActionError(deliveryErrorMessage(caught, 'This delivery could not be deleted.'));
     } finally {
       busyRef.current = false;
+      setProcessingConfirm(null);
       setBusy(false);
     }
   }
@@ -749,6 +766,8 @@ export function DeliveryDetailsPage() {
     }
     busyRef.current = true;
     setBusy(true);
+    setProcessingConfirm(bid);
+    setActionError(null);
     setConfirmError(null);
     try {
       const sessionToken = await accessToken();
@@ -778,10 +797,12 @@ export function DeliveryDetailsPage() {
       showSuccessToast(riderConfirmedToast(currentDelivery.id));
       setConfirm(null);
     } catch (caught) {
-      setConfirmError(deliveryErrorMessage(caught, 'This offer could not be accepted.'));
+      setConfirm(null);
+      setActionError(deliveryErrorMessage(caught, 'This offer could not be accepted.'));
     } finally {
       accepting.current.end();
       busyRef.current = false;
+      setProcessingConfirm(null);
       setBusy(false);
     }
   }
@@ -944,6 +965,8 @@ export function DeliveryDetailsPage() {
             accessToken={token}
             onParcel={() => setParcelOpen(true)}
             onAdjust={openPrice}
+            savingPrice={savingPrice}
+            actionBusy={busy}
           />
         ) : (
           <>
@@ -1045,7 +1068,7 @@ export function DeliveryDetailsPage() {
                 {canAccept ? (
                 <div className="offer-actions">
                   <Button type="button" variant="tertiary" size="compact" disabled={busy || responseElapsed} onClick={(event) => { if (busyRef.current || responseElapsed) return; setActionError(null); declineTriggerRef.current = event.currentTarget; setDecline(bid); }}>{decliningBidId === bid.id ? <><ButtonSpinner />{pageActionFeedback('decline', true)?.label}</> : 'Decline'}</Button>
-                  <Button type="button" size="compact" disabled={busy || responseElapsed} onClick={(event) => { if (busy || responseElapsed) return; setConfirmError(null); chooseTriggerRef.current = event.currentTarget; setConfirm(bid); }}>{busy && typeof confirm === 'object' && confirm?.id === bid.id ? <><ButtonSpinner />{pageActionFeedback('choose', true)?.label}</> : 'Choose Rider'}</Button>
+                  <Button type="button" size="compact" disabled={busy || responseElapsed} onClick={(event) => { if (busyRef.current || responseElapsed) return; setActionError(null); setConfirmError(null); chooseTriggerRef.current = event.currentTarget; setConfirm(bid); }}>{typeof processingConfirm === 'object' && processingConfirm?.id === bid.id ? <><ButtonSpinner />{pageActionFeedback('choose', true)?.label}</> : 'Choose Rider'}</Button>
                 </div>
                 ) : <p>This offer is no longer available.</p>}
               </article>
@@ -1054,11 +1077,11 @@ export function DeliveryDetailsPage() {
           </div>
         ) : null}
         <div className={screen === 'outcome' ? 'outcome-actions' : screen === 'tracking' || screen === 'offers' ? 'track-actions track-footer' : 'track-actions'}>
-          {actions.cancel || actions.offers ? <Button ref={cancelTriggerRef} type="button" variant="tertiary" size="compact" className="track-cancel-text" disabled={busy} onClick={() => { if (busyRef.current) return; setConfirmError(null); setConfirm('cancel'); }}>{busy && confirm === 'cancel' ? <><ButtonSpinner />{pageActionFeedback('cancel', true)?.label}</> : actions.offers ? 'Cancel request' : 'Cancel delivery'}</Button> : null}
+          {actions.cancel || actions.offers ? <Button ref={cancelTriggerRef} type="button" variant="tertiary" size="compact" className="track-cancel-text" disabled={busy} onClick={() => { if (busyRef.current) return; setActionError(null); setConfirmError(null); setConfirm('cancel'); }}>{processingConfirm === 'cancel' ? <><ButtonSpinner />{pageActionFeedback('cancel', true)?.label}</> : actions.offers ? 'Cancel request' : 'Cancel delivery'}</Button> : null}
           {actions.searchAgain && cooldownSeconds > 0 && delivery.offerResponseExpiresAt ? <CooldownCountdown deadline={Date.parse(delivery.offerResponseExpiresAt) + ROUTE_COOLDOWN_MS} /> : null}
           {actions.searchAgain ? <Button type="button" disabled={searchAgainControl({ searching, busy, coolingDown: cooldownSeconds > 0 }).disabled} onClick={() => void searchAgain()}>{searching ? <><ButtonSpinner />{pageActionFeedback('search', true)?.label}</> : <><SearchIcon />Search again</>}</Button> : null}
-          {actions.deleteRequest ? <Button type="button" variant="destructive" disabled={busy} onClick={() => { if (busyRef.current) return; setConfirmError(null); setConfirm('delete'); }}>{busy && confirm === 'delete' ? <><ButtonSpinner />{pageActionFeedback('delete', true)?.label}</> : 'Delete'}</Button> : null}
-          {actions.adjustPrice && screen !== 'outcome' ? <button type="button" disabled={busy} onClick={openPrice}>Adjust price</button> : null}
+          {actions.deleteRequest ? <Button type="button" variant="destructive" disabled={busy} onClick={() => { if (busyRef.current) return; setActionError(null); setConfirmError(null); setConfirm('delete'); }}>{processingConfirm === 'delete' ? <><ButtonSpinner />{pageActionFeedback('delete', true)?.label}</> : 'Delete'}</Button> : null}
+          {actions.adjustPrice && screen !== 'outcome' ? <button type="button" disabled={busy} onClick={openPrice}>{savingPrice ? <><ButtonSpinner />Saving...</> : 'Adjust price'}</button> : null}
           {actions.parcel && screen !== 'outcome' ? <button type="button" className="track-parcel" onClick={() => setParcelOpen(true)}>Parcel details<ChevronUp /></button> : null}
         </div>
         {actionError ? <ErrorMessage>{actionError}</ErrorMessage> : null}
@@ -1073,7 +1096,7 @@ export function DeliveryDetailsPage() {
           </div>
         </div>
       ) : null}
-      {requestMotion.mounted ? (
+      {requestMotion.mounted && requestDialog && !busy ? (
         <CancelDeliveryDialog
           request={showsRiderOffers(delivery)}
           busy={busy}
@@ -1085,7 +1108,7 @@ export function DeliveryDetailsPage() {
           onConfirm={() => void cancelRequest()}
         />
       ) : null}
-      {riderMotion.mounted && shownRider ? (
+      {riderMotion.mounted && riderDialog && shownRider && !busy ? (
         <div className={motionClass('confirm-dialog-backdrop', 'dialog', riderMotion.visible)} onClick={() => { if (busy) return; setConfirmError(null); setConfirm(null); }}>
           <div
             ref={riderDialogRef}
@@ -1127,7 +1150,7 @@ export function DeliveryDetailsPage() {
           </div>
         </div>
       ) : null}
-      {confirmMotion.mounted && shownConfirm === 'delete' ? (
+      {confirmMotion.mounted && sheetConfirm && shownConfirm === 'delete' && !busy ? (
         <div className={motionClass('confirm-dialog-backdrop', 'dialog', confirmMotion.visible)} onClick={() => { if (busy) return; setConfirmError(null); setConfirm(null); }}>
           <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-delivery-title" aria-describedby="delete-delivery-copy" onClick={(event) => event.stopPropagation()}>
             <h2 id="delete-delivery-title">Delete this delivery?</h2>
@@ -1159,7 +1182,7 @@ export function DeliveryDetailsPage() {
           </div>
         </div>
       ) : null}
-      {priceMotion.mounted ? (
+      {priceMotion.mounted && priceOpen && !savingPrice ? (
         <div className={motionClass('deliveries-sheet-backdrop', 'sheet', priceMotion.visible)} onClick={() => { if (busy) return; setPriceOpen(false); }}>
           <div className="deliveries-sheet price-sheet" role="dialog" aria-modal="true" aria-labelledby="adjust-price-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="adjust-price-title">Your offer ({delivery.currency === 'ZWG' ? 'ZiG' : 'USD'})</h2>
@@ -1239,11 +1262,15 @@ function OutcomeSummary({
   accessToken,
   onParcel,
   onAdjust,
+  savingPrice,
+  actionBusy,
 }: {
   delivery: CustomerDeliveryDetail;
   accessToken: string | null;
   onParcel: () => void;
   onAdjust: () => void;
+  savingPrice: boolean;
+  actionBusy: boolean;
 }) {
   const tone = deliveryStatusTone(delivery.status);
   const rider = outcomeShowsRider(delivery.status) ? delivery.rider : null;
@@ -1290,7 +1317,7 @@ function OutcomeSummary({
       {inTransit ? (
         <button type="button" className="outcome-parcel" onClick={onParcel}>Parcel details<ChevronUp /></button>
       ) : (
-        <DeliveryFacts delivery={delivery} showContacts customerOffer={customerOffer} onAdjust={customerOffer ? onAdjust : undefined} />
+        <DeliveryFacts delivery={delivery} showContacts customerOffer={customerOffer} onAdjust={customerOffer ? onAdjust : undefined} savingPrice={savingPrice} actionBusy={actionBusy} />
       )}
     </div>
   );
@@ -1342,11 +1369,15 @@ function DeliveryFacts({
   showContacts = false,
   customerOffer = false,
   onAdjust,
+  savingPrice = false,
+  actionBusy = false,
 }: {
   delivery: CustomerDeliveryDetail;
   showContacts?: boolean;
   customerOffer?: boolean;
   onAdjust?: () => void;
+  savingPrice?: boolean;
+  actionBusy?: boolean;
 }) {
   const when = delivery.createdAt ? deliveryWhenLabel(delivery.createdAt) : '';
   const amount = customerOffer
@@ -1370,10 +1401,10 @@ function DeliveryFacts({
             <span className="facts-price-amount">{moneyLabel(delivery.currency, amount)}</span>
             <PaymentBadge method={delivery.paymentMethod} />
             {onAdjust ? (
-              <button type="button" className="facts-adjust-icon" onClick={onAdjust} aria-label="Adjust price" title="Adjust price">
-                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <button type="button" className="facts-adjust-icon" onClick={onAdjust} disabled={actionBusy} aria-busy={savingPrice} aria-label={savingPrice ? 'Saving price' : 'Adjust price'} title={savingPrice ? 'Saving price' : 'Adjust price'}>
+                {savingPrice ? <ButtonSpinner /> : <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4L16.5 3.5Z" />
-                </svg>
+                </svg>}
               </button>
             ) : null}
           </strong>
