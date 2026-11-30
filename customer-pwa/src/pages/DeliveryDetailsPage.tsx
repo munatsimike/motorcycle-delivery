@@ -13,6 +13,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { TopSpinner } from '../components/TopSpinner';
 import { ContentMark, DeliveryLabels } from '../components/DeliveryLabels';
 import { acceptOffer, adjustOffer, cancelDelivery, deliveryErrorMessage, dismissOffer, loadDelivery, loadDeliveryRoute, loadOffers, searchForRider } from '../deliveries/api';
+import { recoverCancellation } from '../deliveries/cancellationRecovery';
 import { CompletedRouteRead } from '../deliveries/completedRoute';
 import { CooldownCountdown, OfferResponseCountdown, SearchCountdown } from '../deliveries/countdownClock';
 import { offerResponseSeconds, ROUTE_COOLDOWN_MS, routeCooldownSeconds, soonestDelay } from '../deliveries/offerResponse';
@@ -667,6 +668,16 @@ export function DeliveryDetailsPage() {
     }
   }
 
+  async function requestCancellation(): Promise<void> {
+    const sessionToken = await accessToken();
+    if (!sessionToken) throw new Error('Sign in again.');
+    const outcome = await recoverCancellation({
+      cancel: () => cancelDelivery(sessionToken, currentDelivery.id),
+      reload: () => loadDelivery(sessionToken, currentDelivery.id),
+    });
+    if (!outcome.ok) throw outcome.error;
+  }
+
   async function cancelRequest() {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -674,9 +685,7 @@ export function DeliveryDetailsPage() {
     setConfirmError(null);
     const request = showsRiderOffers(currentDelivery);
     try {
-      const sessionToken = await accessToken();
-      if (!sessionToken) throw new Error('Sign in again.');
-      await cancelDelivery(sessionToken, currentDelivery.id);
+      await requestCancellation();
       showSuccessToast(deliveryCancelledToast(currentDelivery.id));
       cancelLeaving.current = true;
       cancelHistory.current = false;
@@ -701,9 +710,7 @@ export function DeliveryDetailsPage() {
     setBusy(true);
     setConfirmError(null);
     try {
-      const sessionToken = await accessToken();
-      if (!sessionToken) throw new Error('Sign in again.');
-      await cancelDelivery(sessionToken, currentDelivery.id);
+      await requestCancellation();
       beginPageTransition(() => navigate('/deliveries', { replace: true }));
     } catch (caught) {
       setConfirmError(deliveryErrorMessage(caught, 'This delivery could not be deleted.'));
@@ -1279,8 +1286,6 @@ function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
   const kind = deliveryContentKind(delivery.parcelDescription);
   const when = delivery.createdAt ? deliveryWhenLabel(delivery.createdAt) : '';
   const amount = (delivery.offeredPrice?.trim() || delivery.suggestedPrice).trim();
-  const reference = shortDeliveryReference(delivery.id).replace(/^#/, '');
-  const message = `Hello, I have a question or complaint about delivery #${reference}.`;
   return (
     <div className="delivered-summary">
       <div className="facts-badge">
@@ -1301,10 +1306,6 @@ function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
             <PaymentBadge method={delivery.paymentMethod} />
           </strong>
         </p>
-      </div>
-      <div className="support-row">
-        <p>Questions or complaints?</p>
-        <ContactLinks phone={SUPPORT_PHONE} message={message} callLabel="Call support" whatsAppLabel="WhatsApp support" />
       </div>
     </div>
   );

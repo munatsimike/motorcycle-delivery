@@ -264,6 +264,11 @@ export function TrackingMap({
         const resize = new ResizeObserver(() => {
           if (!mapRef.current || gestured.current) return;
           const current = props.current;
+          if (current.deliveredCallout) {
+            applyCameraRef.current(frameRef.current());
+            drawRef.current();
+            return;
+          }
           if (!current.neighborhood && !followsActiveRouteRef.current()) return;
           const size = measuredMapRef.current();
           if (!size) return;
@@ -434,8 +439,10 @@ export function TrackingMap({
     latitudeDelta: number;
     longitudeDelta: number;
   }) {
-    const height = node.current?.clientHeight || 480;
+    const callout = props.current.deliveredCallout;
+    const height = node.current?.clientHeight || (callout ? deliveredMapMinHeight(callout) : 480);
     const width = node.current?.clientWidth || height;
+    if (callout) return deliveredZoom(next.latitudeDelta, height);
     const fitRoute = Boolean(props.current.pickup) && !props.current.live;
     if (!props.current.neighborhood && !fitRoute && !followsActiveRoute())
       return zoomForSpan(next.latitudeDelta, height);
@@ -522,6 +529,10 @@ export function TrackingMap({
 
   function frame() {
     const current = props.current;
+    if (current.deliveredCallout && current.stop) {
+      const height = node.current?.clientHeight || deliveredMapMinHeight(current.deliveredCallout);
+      return deliveredCameraRegion(current.stop, current.deliveredCallout, height, sheetOverlap());
+    }
     if (current.neighborhood && current.stop) {
       const size = measuredMap() ?? { width: 360, height: 280 };
       return offersMapCamera(
@@ -880,7 +891,7 @@ export function TrackingMap({
   }
 
   return (
-    <div className="track-map">
+    <div className="track-map" style={deliveredCallout ? { minHeight: deliveredMapMinHeight(deliveredCallout) } : undefined}>
       <div ref={node} className="track-map-canvas" />
       <button
         type="button"
@@ -899,7 +910,10 @@ export function TrackingMap({
 
 type DeliveredCallout = { name: string; address: string; when: string };
 
-function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
+const DELIVERED_TOP_CLEARANCE = 80;
+const DELIVERED_BOTTOM_CLEARANCE = 16;
+
+function deliveredMarkerLayout(callout: DeliveredCallout) {
   const padX = 16;
   const lineH = 22;
   const nameLines = wrapDeliveredAddress(callout.name, 27);
@@ -915,8 +929,37 @@ function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
   const detailStartY = 57;
   const cardH = detailStartY + Math.max(0, details.length - 1) * lineH + 18;
   const pin = 46;
-  const gap = 6;
+  const gap = 10;
   const height = cardH + gap + pin;
+  return { padX, lineH, details, width, detailStartY, cardH, pin, gap, height, anchorY: height - 10 };
+}
+
+function deliveredMapMinHeight(callout: DeliveredCallout): number {
+  return Math.max(360, deliveredMarkerLayout(callout).height + DELIVERED_TOP_CLEARANCE + TRACKING_SHEET_OVERLAP + DELIVERED_BOTTOM_CLEARANCE);
+}
+
+function deliveredZoom(span: number, height: number): number {
+  // Use the same integer zoom for the marker framing and the map camera.
+  return Math.round(zoomForSpan(span, height));
+}
+
+function deliveredCameraRegion(stop: RoutePoint, callout: DeliveredCallout, height: number, bottomOverlap: number) {
+  const base = trackingCameraRegion(stop, null);
+  const { height: markerHeight, anchorY } = deliveredMarkerLayout(callout);
+  // Center the entire board and pin in the usable area below Back and above the sheet.
+  const free = Math.max(0, height - bottomOverlap - DELIVERED_BOTTOM_CLEARANCE - DELIVERED_TOP_CLEARANCE - markerHeight);
+  const pinY = DELIVERED_TOP_CLEARANCE + free / 2 + anchorY;
+  const offsetY = pinY - height / 2;
+  const worldSize = 256 * 2 ** deliveredZoom(base.latitudeDelta, height);
+  // Mercator coordinates keep this a pixel offset even at higher latitudes.
+  const lat = Math.max(-85.05112878, Math.min(85.05112878, stop.latitude));
+  const projected = Math.asinh(Math.tan(lat * Math.PI / 180));
+  const latitude = Math.atan(Math.sinh(projected + offsetY * 2 * Math.PI / worldSize)) * 180 / Math.PI;
+  return { ...base, latitude };
+}
+
+function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
+  const { padX, lineH, details, width, detailStartY, cardH, pin, gap, height, anchorY } = deliveredMarkerLayout(callout);
   const text = [
     `<circle cx="${padX + 12}" cy="25" r="11" fill="#ffffff"/>`,
     `<path d="M${padX + 6} 25l4 4 8-9" fill="none" stroke="#16845B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`,
@@ -927,11 +970,11 @@ function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
   });
   // Reuse the existing destination pin artwork and its 46px size.
   const destinationPin = `<path fill="#1A73E8" d="M12 2.2a6.2 6.2 0 0 0-6.2 6.2c0 4.2 6.2 10.2 6.2 10.2s6.2-6 6.2-10.2A6.2 6.2 0 0 0 12 2.2z"/><text x="12" y="11.7" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="700" fill="#ffffff">2</text>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect x="2" y="3" width="${width - 4}" height="${cardH}" rx="18" fill="#17211D" opacity="0.18"/><rect width="${width}" height="${cardH}" rx="18" fill="#16845B"/>${text.join('')}<svg x="${(width - pin) / 2}" y="${cardH + gap}" width="${pin}" height="${pin}" viewBox="0 0 24 24">${destinationPin}</svg></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${cardH}" rx="18" fill="#16845B"/><path d="M${width / 2 - 12} ${cardH - 1}H${width / 2 + 12}L${width / 2} ${cardH + gap + 4}Z" fill="#16845B"/>${text.join('')}<svg x="${(width - pin) / 2}" y="${cardH + gap}" width="${pin}" height="${pin}" viewBox="0 0 24 24">${destinationPin}</svg></svg>`;
   return {
     url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
     scaledSize: new maps.Size(width, height),
-    anchor: new maps.Point(width / 2, height - 10),
+    anchor: new maps.Point(width / 2, anchorY),
   };
 }
 
