@@ -648,10 +648,7 @@ button.home-status:disabled {
 .home-spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(22, 155, 98, 0.25);
-  border-top-color: var(--primary);
-  border-radius: 50%;
-  animation: home-spin 0.8s linear infinite;
+  color: var(--primary);
 }
 
 .home-helper {
@@ -674,17 +671,6 @@ button.home-status:disabled {
   height: 24px;
   fill: currentColor;
   transform: rotate(-45deg);
-}
-
-@keyframes home-spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .home-spinner {
-    animation: none;
-    border-color: var(--primary);
-  }
 }
 
 @media (max-width: 359px) {
@@ -1156,10 +1142,7 @@ button.home-status:disabled {
 .top-spinner-mark {
   width: 28px;
   height: 28px;
-  border: 3px solid color-mix(in srgb, var(--primary) 24%, transparent);
-  border-top-color: var(--primary);
-  border-radius: 50%;
-  animation: top-spin 0.8s linear infinite;
+  color: var(--text-secondary);
 }
 
 .visually-hidden {
@@ -1174,15 +1157,18 @@ button.home-status:disabled {
   border: 0;
 }
 
-@keyframes top-spin {
+/* Shared activity indicator: twelve spokes, one discrete step per spoke. */
+.spinner-mark {
+  display: block;
+  flex: none;
+  transform-origin: center;
+  animation: spinner-spokes 0.96s steps(12, end) infinite;
+}
+@keyframes spinner-spokes {
   to { transform: rotate(360deg); }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .top-spinner-mark,
-  .book-address-spinner {
-    animation: none;
-  }
+  .spinner-mark { animation: none; }
 }
 
 .deliveries-saved,
@@ -2922,10 +2908,7 @@ button.home-status:disabled {
   width: 18px;
   height: 18px;
   margin-top: -9px;
-  border: 2px solid var(--primary-light);
-  border-top-color: var(--primary);
-  border-radius: 50%;
-  animation: top-spin 0.8s linear infinite;
+  color: var(--primary);
   pointer-events: none;
 }
 
@@ -3816,10 +3799,10 @@ html.is-page-transition .page-stage {
 }
 
 /* Authentication action loading indicator. */
-.auth-button-spinner { width: 18px; height: 18px; flex: 0 0 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: auth-button-spin .7s linear infinite; }
+.auth-button-spinner { display: inline-flex; width: 18px; height: 18px; flex: 0 0 18px; }
+.auth-button-spinner > .spinner-mark { width: 100%; height: 100%; }
+.profile-avatar .auth-button-spinner { width: 18px; height: 18px; }
 .auth-screen .button:has(.auth-button-spinner) { gap: 10px; }
-@keyframes auth-button-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .auth-button-spinner { animation-duration: 1.5s; } }
 
 .profile-addresses {
   display: flex;
@@ -4040,10 +4023,9 @@ html.is-page-transition .page-stage {
 .book-address-control.is-loading:not(.is-searching) .book-address-spinner { right: auto; left: 12px; }
 .book-scroll { padding-left: max(var(--space-lg), var(--space-xl)); padding-right: max(var(--space-lg), var(--space-xl)); }
 .centered-loading { min-height: 48vh; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--text-secondary); font-size: var(--body); text-align: center; }
-.centered-loading-spinner { width: 32px; height: 32px; border: 3px solid var(--primary-light); border-top-color: var(--primary); border-radius: 50%; animation: top-spin .8s linear infinite; }
+.centered-loading-spinner { width: 32px; height: 32px; color: var(--text-secondary); }
 .auth-screen:has(> .centered-loading) { display: flex; flex-direction: column; justify-content: center; }
 .auth-screen > .centered-loading { min-height: 65vh; }
-@media (prefers-reduced-motion: reduce) { .centered-loading-spinner { animation-duration: 1.6s; } }
 
 /* Booking form: balanced horizontal gutters and inline address saving. */
 .book-scroll { padding-inline: max(var(--space-xl), env(safe-area-inset-left), env(safe-area-inset-right)); }
