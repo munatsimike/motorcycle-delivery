@@ -830,7 +830,7 @@ export function BookPage() {
           <div className="book-actions">
             {step === 'review' || step === 'confirm' ? (
               <Button type="button" disabled={Boolean(busy) || !quote || routeSeconds > 0} onClick={() => { void confirm(); }}>
-                {busy === 'create' ? <><ButtonSpinner />{pageActionFeedback('book', true)?.label}</> : 'Confirm'}
+                {busy === 'create' ? <><ButtonSpinner />{pageActionFeedback('book', true)?.label}</> : 'Confirm booking'}
               </Button>
             ) : (
               <Button type="button" disabled={Boolean(busy)} onClick={() => { void goNext(); }}>
@@ -1061,7 +1061,7 @@ function ReviewForm({
         {draft.paymentMethod ? (
           <div>
             <ReviewIcon path={draft.paymentMethod === 'ECOCASH' ? PHONE_ICON : CASH_ICON} />
-            <dt>Method</dt>
+            <dt>Payment</dt>
             <dd>{paymentMethodLabel(draft.paymentMethod)}</dd>
           </div>
         ) : null}
@@ -1081,10 +1081,15 @@ function ReviewForm({
               </div>
             </div>
             <label className="book-offer">
-              <span>Your offer ({quote.currency === 'ZWG' ? 'ZiG' : 'USD'})</span>
+              <span>Your offer</span>
               <span className="book-offer-field">
                 <span aria-hidden="true">{quote.currency === 'ZWG' ? 'ZiG' : 'USD'}</span>
-                <input inputMode="decimal" maxLength={7} value={offerText} disabled={!editable} placeholder="0.00" onChange={(event) => onOfferChange(event.target.value)} />
+                <input aria-label={`Your offer (${quote.currency === 'ZWG' ? 'ZiG' : 'USD'})`} inputMode="decimal" maxLength={7} value={offerText} disabled={!editable} placeholder="0.00" onChange={(event) => onOfferChange(event.target.value)} />
+                {editable ? (
+                  <svg className="book-offer-edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                    <path d="m14.5 5.5 4 4M4 20l4.8-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" />
+                  </svg>
+                ) : null}
               </span>
             </label>
           </>
