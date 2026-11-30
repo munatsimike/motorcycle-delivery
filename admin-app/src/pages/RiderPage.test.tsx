@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { RiderDetail, RiderWalletSummary } from '../lib/types';
@@ -109,12 +109,23 @@ async function openWallet() {
 }
 
 describe('rider detail tabs', () => {
-  it('starts on Profile and groups existing information in four accessible tabs', async () => {
+  it('starts on Profile and groups existing information in five accessible tabs', async () => {
     renderPage(summary('DEFAULT'));
     const profileTab = await screen.findByRole('tab', { name: 'Profile' });
     expect(profileTab.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).toContain('Licence verification history');
-    expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).toContain('Approval history');
+    expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).not.toContain('Approval history');
+    expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).toContain('Verified');
+    expect(screen.getByRole('heading', { name: 'Sample rider' }).parentElement?.textContent).toContain('Approved');
+    expect(screen.getByText('Account: Active')).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((item) => item.textContent)).toEqual(['Profile', 'Account', 'Wallet', 'Deliveries', 'Motorcycles']);
+    expect(screen.queryByRole('button', { name: 'Suspend rider' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Account' }));
+    const account = screen.getByRole('tabpanel', { name: 'Account' });
+    expect(account.textContent).toContain('Approval history');
+    expect(within(account).getByText('Offline')).toBeTruthy();
+    expect(within(account).getByText('Active')).toBeTruthy();
+    expect(within(account).getByRole('button', { name: 'Suspend rider' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Negative wallet limit' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Deliveries' }));
     expect(screen.getByRole('tabpanel', { name: 'Deliveries' }).textContent).toContain('Delivery and assignment history');
@@ -135,6 +146,10 @@ describe('rider detail tabs', () => {
     const profileTab = await screen.findByRole('tab', { name: 'Profile' });
     profileTab.focus();
     fireEvent.keyDown(profileTab, { key: 'ArrowRight' });
+    const accountTab = screen.getByRole('tab', { name: 'Account' });
+    expect(accountTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(accountTab);
+    fireEvent.keyDown(accountTab, { key: 'ArrowRight' });
     const walletTab = screen.getByRole('tab', { name: 'Wallet' });
     expect(walletTab.getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(walletTab);

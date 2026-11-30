@@ -19,6 +19,7 @@ import { ClickableTableRow, Dialog, Empty, ErrorNote, Loading, Pager, Status, Su
 
 const RIDER_TABS = [
   ['profile', 'Profile'],
+  ['account', 'Account'],
   ['wallet', 'Wallet'],
   ['deliveries', 'Deliveries'],
   ['motorcycles', 'Motorcycles'],
@@ -170,19 +171,20 @@ export function RiderPage() {
       <div className="page-head">
         <div>
           <p className="eyebrow">Rider</p>
-          <h1>{person.fullName}</h1>
+          <div className="rider-title-row">
+            <h1>{person.fullName}</h1>
+            <Status value={person.approvalStatus} />
+          </div>
           <p className="muted">{person.phone}{person.email ? ` · ${person.email}` : ''}</p>
+          <div className="rider-header-statuses" aria-label="Rider status summary">
+            <span className="rider-header-status" data-state={person.availability}>{label(person.availability)}</span>
+            <span className="rider-header-status" data-state={person.accountStatus}>Account: {label(person.accountStatus)}</span>
+          </div>
         </div>
         <Link to="/riders">All riders</Link>
       </div>
       {success ? <SuccessNote>{success}</SuccessNote> : null}
       {formError || action.error ? <ErrorNote>{formError ?? textOf(action.error)}</ErrorNote> : null}
-      <section className="kpis">
-        <article className="kpi"><span>Account approval</span><Status value={person.approvalStatus} /></article>
-        <article className="kpi"><span>Driving licence</span><Status value={person.verificationStatus} /></article>
-        <article className="kpi"><span>Availability</span><Status value={person.availability} /></article>
-        <article className="kpi"><span>Account</span><Status value={person.accountStatus} /></article>
-      </section>
       <div className="settings-tabs" role="tablist" aria-label="Rider details">
         {RIDER_TABS.map(([id, title], index) => (
           <button
@@ -214,7 +216,10 @@ export function RiderPage() {
       </div>
       <div className="stack" role="tabpanel" id="rider-panel-profile" aria-labelledby="rider-tab-profile" hidden={tab !== 'profile'} tabIndex={0}>
         <section className="panel">
-          <h2>Driving licence</h2>
+          <div className="rider-title-row">
+            <h2>Driving licence</h2>
+            <Status value={person.verificationStatus} />
+          </div>
           {person.licenceNumber ? <p>Number {person.licenceNumber} · class {person.licenceClass}</p> : <p className="muted">No verified licence number is on file.</p>}
           {person.verifiedAt ? <p className="muted">Verified {when(person.verifiedAt)}</p> : null}
           <LicenceImage riderProfileId={person.riderProfileId} imageId={person.licenceImage?.id ?? null} />
@@ -250,18 +255,6 @@ export function RiderPage() {
             </div>
           ) : <p className="note">Licence review is available when a stored image is pending.</p>}
         </section>
-        <section className="panel">
-          <h2>Approval</h2>
-          <p className="muted">Approval stays separate from the licence review. The server still requires a verified licence and a verified motorcycle before approval.</p>
-          <div className="actions">
-            {person.approvalStatus === 'PENDING' || person.approvalStatus === 'SUSPENDED' ? (
-              <button className="button" type="button" onClick={() => setConfirm({ kind: 'approve' })}>Approve rider</button>
-            ) : null}
-            {person.approvalStatus === 'APPROVED' ? (
-              <button className="button-danger" type="button" onClick={() => setConfirm({ kind: 'suspend' })}>Suspend rider</button>
-            ) : null}
-          </div>
-        </section>
         <HistoryPanel
           title="Licence verification history"
           note="Decisions already recorded for this rider. Licence images stay on the review form above and are not duplicated here."
@@ -294,6 +287,29 @@ export function RiderPage() {
             </table>
           ) : null}
         </HistoryPanel>
+      </div>
+      <div className="stack" role="tabpanel" id="rider-panel-account" aria-labelledby="rider-tab-account" hidden={tab !== 'account'} tabIndex={0}>
+        <section className="panel">
+          <h2>Account status</h2>
+          <dl className="rider-account-statuses">
+            <div><dt>Account approval</dt><dd><Status value={person.approvalStatus} /></dd></div>
+            <div><dt>Driving licence</dt><dd><Status value={person.verificationStatus} /></dd></div>
+            <div><dt>Availability</dt><dd><Status value={person.availability} /></dd></div>
+            <div><dt>Account</dt><dd><Status value={person.accountStatus} /></dd></div>
+          </dl>
+        </section>
+        <section className="panel">
+          <h2>Approval</h2>
+          <p className="muted">Approval stays separate from the licence review. The server still requires a verified licence and a verified motorcycle before approval.</p>
+          <div className="actions">
+            {person.approvalStatus === 'PENDING' || person.approvalStatus === 'SUSPENDED' ? (
+              <button className="button" type="button" onClick={() => setConfirm({ kind: 'approve' })}>Approve rider</button>
+            ) : null}
+            {person.approvalStatus === 'APPROVED' ? (
+              <button className="button-danger" type="button" onClick={() => setConfirm({ kind: 'suspend' })}>Suspend rider</button>
+            ) : null}
+          </div>
+        </section>
         <HistoryPanel
           title="Approval history"
           note="Approve and suspend actions for this rider. Passwords and session tokens are not stored."
