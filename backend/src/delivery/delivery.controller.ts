@@ -12,11 +12,14 @@ import {
   Query,
   Req,
   StreamableFile,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiForbiddenResponse, ApiHeader, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiForbiddenResponse, ApiHeader, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { CustomerAccessGuard, type CustomerRequest } from '../auth/customer-access.guard.js';
 import { CreateDeliveryBody, QuoteBody, QuoteResponse } from '../openapi/schemas.js';
+import { AccountPlacesLimiter } from './account-places-limit.js';
+import { PlacesRateLimitFilter } from './places-rate-limit.filter.js';
 import { DeliveryService } from './delivery.service.js';
 import { toCustomerDeliveryRoute } from './delivery-view.js';
 import { DispatchService } from './dispatch.service.js';
@@ -32,11 +35,13 @@ type DeliveryRequest = CustomerRequest & {
 @ApiForbiddenResponse({ description: 'Customer access is required' })
 @Controller('customers/me/deliveries')
 @UseGuards(CustomerAccessGuard)
+@UseFilters(PlacesRateLimitFilter)
 export class DeliveryController {
   constructor(
     private readonly deliveries: DeliveryService,
     private readonly dispatch: DispatchService,
     private readonly places: PlacesService,
+    private readonly placesLimit: AccountPlacesLimiter = new AccountPlacesLimiter(),
   ) {}
 
   @Post('quote')
@@ -91,6 +96,7 @@ export class DeliveryController {
 
   @Get(':deliveryId/map')
   @Header('Cache-Control', 'private, max-age=86400')
+  @ApiTooManyRequestsResponse({ description: 'Too many map previews for this account. Retry-After gives the wait in seconds.' })
   @ApiOperation({ summary: 'Download the delivery route preview' })
   @ApiParam({ name: 'deliveryId', format: 'uuid' })
   @ApiOkResponse({ description: 'PNG map image.', content: { 'image/png': { schema: { type: 'string', format: 'binary' } } } })
@@ -104,6 +110,8 @@ export class DeliveryController {
     if (pickupLatitude === null || pickupLongitude === null || dropoffLatitude === null || dropoffLongitude === null) {
       throw new NotFoundException('The map preview is unavailable.');
     }
+    const accountId = request.customer?.customerAccountId?.trim() ?? '';
+    this.placesLimit.consumeMap(accountId ? `customer:${accountId}` : '');
     const bytes = await this.places.deliveryMap(
       pickupLatitude,
       pickupLongitude,

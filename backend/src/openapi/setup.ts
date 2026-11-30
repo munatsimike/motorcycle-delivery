@@ -8,13 +8,17 @@ const DOCS_PATH = 'api/docs';
 const DOCS_JSON_PATH = 'api/docs-json';
 
 export function swaggerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  // Production never serves Swagger. SWAGGER_ENABLED cannot turn it back on.
+  if (env.NODE_ENV === 'production') {
+    return false;
+  }
   if (env.SWAGGER_ENABLED === 'true') {
     return true;
   }
   if (env.SWAGGER_ENABLED === 'false') {
     return false;
   }
-  return env.NODE_ENV !== 'production';
+  return true;
 }
 
 export function openApiConfig() {

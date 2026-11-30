@@ -23,6 +23,7 @@ import { ROAD_DISTANCE, geoapifyRoadDistance } from './geoapify.js';
 import { PICKUP_APPROACH, createGeoapifyPickupApproach } from './pickup-approach.js';
 import { NearbyRidersController } from './nearby-riders.controller.js';
 import { NearbyRidersService } from './nearby-riders.service.js';
+import { AccountPlacesLimiter } from './account-places-limit.js';
 import { PlacesController } from './places.controller.js';
 import { RegistrationAddressController } from './registration-address.controller.js';
 import { RegistrationPlaceLimiter } from './registration-address-limit.js';
@@ -52,6 +53,7 @@ import { RiderDeliveryController } from './rider-delivery.controller.js';
     V2OutboxSender,
     NearbyRidersService,
     PlacesService,
+    AccountPlacesLimiter,
     RegistrationPlaceLimiter,
     RiderAvailabilityAlertService,
     CoordinateRetentionService,

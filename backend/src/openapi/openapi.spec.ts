@@ -37,6 +37,7 @@ import { DeliveryService } from '../delivery/delivery.service.js';
 import { DispatchService } from '../delivery/dispatch.service.js';
 import { NearbyRidersController } from '../delivery/nearby-riders.controller.js';
 import { NearbyRidersService } from '../delivery/nearby-riders.service.js';
+import { AccountPlacesLimiter } from '../delivery/account-places-limit.js';
 import { PlacesController } from '../delivery/places.controller.js';
 import { PlacesService } from '../delivery/places.service.js';
 import { RegistrationAddressController } from '../delivery/registration-address.controller.js';
@@ -145,6 +146,7 @@ describe('OpenAPI document', () => {
         { provide: DeliveryService, useValue: unused },
         { provide: DispatchService, useValue: unused },
         { provide: PlacesService, useValue: unused },
+        AccountPlacesLimiter,
         RegistrationPlaceLimiter,
         { provide: NearbyRidersService, useValue: unused },
         { provide: RiderAvailabilityAlertService, useValue: unused },
@@ -266,10 +268,12 @@ describe('OpenAPI document', () => {
 });
 
 describe('swagger availability', () => {
-  it('stays off in production unless explicitly enabled', () => {
+  it('stays off in production even when documentation is explicitly enabled', () => {
     expect(swaggerEnabled({ NODE_ENV: 'production' })).toBe(false);
-    expect(swaggerEnabled({ NODE_ENV: 'production', SWAGGER_ENABLED: 'true' })).toBe(true);
+    expect(swaggerEnabled({ NODE_ENV: 'production', SWAGGER_ENABLED: 'true' })).toBe(false);
+    expect(swaggerEnabled({ NODE_ENV: 'production', SWAGGER_ENABLED: 'false' })).toBe(false);
     expect(swaggerEnabled({ NODE_ENV: 'development' })).toBe(true);
+    expect(swaggerEnabled({ NODE_ENV: 'development', SWAGGER_ENABLED: 'true' })).toBe(true);
     expect(swaggerEnabled({ NODE_ENV: 'development', SWAGGER_ENABLED: 'false' })).toBe(false);
   });
 });
