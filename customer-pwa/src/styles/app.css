@@ -2308,7 +2308,7 @@ button.home-status:disabled {
   display: grid;
   justify-items: center;
   gap: var(--space-sm);
-  margin-top: var(--space-xl);
+  margin-top: var(--space-md);
   text-align: center;
 }
 
@@ -2335,17 +2335,10 @@ button.home-status:disabled {
   font-weight: 700;
 }
 
-.track-sheet .offers-empty p,
 .track-sheet .offer-copy p,
 .track-sheet .offer-price p {
   margin: 0;
   color: var(--text-secondary);
-}
-
-.offers-empty p {
-  font-size: var(--body);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
 }
 
 .offer-identity {
