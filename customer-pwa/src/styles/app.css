@@ -2364,6 +2364,17 @@ button.home-status:disabled {
   gap: var(--space-md);
 }
 
+/* Neutral secondary action on rider offer cards only. */
+.offer-actions .button-tertiary,
+.offer-actions .button-tertiary:hover {
+  background: var(--dismiss);
+  color: #111111;
+}
+
+[data-theme="dark"] .offer-actions .button-tertiary {
+  color: var(--text);
+}
+
 .offer-copy {
   min-width: 0;
 }
