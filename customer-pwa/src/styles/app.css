@@ -4869,6 +4869,9 @@ html:has(.home) .shell-main:has(> .home) {
   margin-bottom: 12px; font-size: var(--caption);
 }
 .offer-response-timer strong { font-size: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Keep the expired-delivery cooldown clock background-free. */
+.outcome-actions > .offer-response-timer { background: transparent; }
 /* Decision clock is informational, not a separate coloured panel. */
 .offer-response-timer.offer-decision-countdown {
   gap: 8px;
