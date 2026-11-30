@@ -104,9 +104,53 @@ function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string,
   return puts;
 }
 
+async function openWallet() {
+  fireEvent.click(await screen.findByRole('tab', { name: 'Wallet' }));
+}
+
+describe('rider detail tabs', () => {
+  it('starts on Profile and groups existing information in four accessible tabs', async () => {
+    renderPage(summary('DEFAULT'));
+    const profileTab = await screen.findByRole('tab', { name: 'Profile' });
+    expect(profileTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).toContain('Licence verification history');
+    expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).toContain('Approval history');
+    expect(screen.queryByRole('heading', { name: 'Negative wallet limit' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Deliveries' }));
+    expect(screen.getByRole('tabpanel', { name: 'Deliveries' }).textContent).toContain('Delivery and assignment history');
+    expect(screen.queryByRole('heading', { name: 'Driving licence' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Motorcycles' }));
+    expect(screen.getByRole('heading', { name: 'Motorcycles' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Delivery and assignment history' })).toBeNull();
+    await openWallet();
+    expect(screen.getByRole('heading', { name: 'Manual top-up' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'USD wallet history' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'ZiG wallet history' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Payment exceptions' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Sample rider' })).toBeTruthy();
+  });
+
+  it('supports keyboard navigation and preserves an unsaved wallet draft when switching tabs', async () => {
+    renderPage(summary('DEFAULT'));
+    const profileTab = await screen.findByRole('tab', { name: 'Profile' });
+    profileTab.focus();
+    fireEvent.keyDown(profileTab, { key: 'ArrowRight' });
+    const walletTab = screen.getByRole('tab', { name: 'Wallet' });
+    expect(walletTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(walletTab);
+    fireEvent.change(await screen.findByLabelText('Custom limit (USD)'), { target: { value: '2.50' } });
+    fireEvent.keyDown(walletTab, { key: 'End' });
+    expect(screen.getByRole('tab', { name: 'Motorcycles' }).getAttribute('aria-selected')).toBe('true');
+    await openWallet();
+    expect(screen.getByLabelText('Custom limit (USD)')).toHaveProperty('value', '2.50');
+    expect(request.mock.calls.every((call) => (call[1]?.method ?? 'GET') === 'GET')).toBe(true);
+  });
+});
+
 describe('rider negative wallet limit', () => {
   it('shows the standard limit and does not offer a borrow request', async () => {
     renderPage(summary('DEFAULT'));
+    await openWallet();
     expect(await screen.findByText('Standard limit')).toBeTruthy();
     expect(screen.getByText('No deliveries or offers are recorded for this rider.')).toBeTruthy();
     expect(screen.getByText('Motorcycle documents and photographs are not stored. Review uses the registration, make, model, and colour.')).toBeTruthy();
@@ -118,6 +162,7 @@ describe('rider negative wallet limit', () => {
 
   it('saves a zero account limit without changing the displayed balance', async () => {
     const puts = renderPage(summary('DEFAULT'));
+    await openWallet();
     fireEvent.change(await screen.findByLabelText('Custom limit (USD)'), { target: { value: '0.00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Review custom limit' }));
     expect(screen.getByText('Set this rider\'s negative wallet limit to USD 0.00. The balance stays USD -0.40.')).toBeTruthy();
@@ -131,6 +176,7 @@ describe('rider negative wallet limit', () => {
 
   it('clears an account limit back to the global default', async () => {
     const puts = renderPage(summary('OVERRIDE', '2.00'));
+    await openWallet();
     fireEvent.click(await screen.findByRole('button', { name: 'Use the global default' }));
     expect(screen.getByText('Use the global default for this rider. The balance stays USD -0.40.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save limit' }));
@@ -142,6 +188,7 @@ describe('rider negative wallet limit', () => {
 
   it('rejects a negative limit before calling the server', async () => {
     const puts = renderPage(summary('DEFAULT'));
+    await openWallet();
     fireEvent.change(await screen.findByLabelText('Custom limit (USD)'), { target: { value: '-1.00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Review custom limit' }));
     expect(screen.getByText('Enter the limit in dollars and cents. Zero is allowed.')).toBeTruthy();
@@ -151,6 +198,7 @@ describe('rider negative wallet limit', () => {
   it('shows the wallet summary, restriction, and ledger page', async () => {
     const restricted = { ...summary('DEFAULT'), newDeliveriesRestricted: true };
     renderPage(restricted);
+    await openWallet();
     expect(await screen.findByText('Restricted from accepting new deliveries. The server reports the restriction and does not store a separate reason.')).toBeTruthy();
     expect(screen.getByText('USD -0.40')).toBeTruthy();
     expect(screen.getByText('USD -0.40').className).toContain('error');
@@ -193,6 +241,7 @@ describe('rider negative wallet limit', () => {
       usdBalance: '-0.40',
       createdAt: '2026-10-14T12:00:00.000Z',
     }]);
+    await openWallet();
     expect(await screen.findByText('ZiG 12.00')).toBeTruthy();
     expect(screen.getByText('ZiG 11.75')).toBeTruthy();
     expect(screen.queryByLabelText('Custom limit (ZiG)')).toBeNull();
