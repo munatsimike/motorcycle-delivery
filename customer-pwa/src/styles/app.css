@@ -5360,11 +5360,32 @@ button.track-avatar.rider-photo-trigger,
   margin: 0;
   padding: 0;
   border: 0;
-  background: #101010;
-  color: #fff;
+  background: var(--primary-light);
+  color: var(--text);
   overflow: hidden;
 }
-.rider-photo-viewer::backdrop { background: #101010; }
+[data-theme="dark"] .rider-photo-viewer { background: var(--background); }
+.rider-photo-viewer::backdrop { background: transparent; }
+.rider-photo-viewer[open] { animation: rider-photo-viewer-enter 200ms ease-out both; }
+.rider-photo-viewer[open].is-closing { animation: rider-photo-viewer-exit 180ms ease-in both; }
+.rider-photo-viewer[open] .rider-photo-viewer-stage img {
+  animation: rider-photo-image-enter 200ms ease-out both;
+}
+.rider-photo-viewer[open].is-closing .rider-photo-viewer-stage img {
+  animation: rider-photo-image-exit 180ms ease-in both;
+}
+.rider-photo-viewer.is-closing .rider-photo-viewer-layout { pointer-events: none; }
+@keyframes rider-photo-viewer-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rider-photo-viewer-exit { from { opacity: 1; } to { opacity: 0; } }
+/* Independent scale leaves the gesture-controlled transform untouched. */
+@keyframes rider-photo-image-enter { from { scale: .96; } to { scale: 1; } }
+@keyframes rider-photo-image-exit { from { scale: 1; } to { scale: .96; } }
+@media (prefers-reduced-motion: reduce) {
+  .rider-photo-viewer[open],
+  .rider-photo-viewer[open].is-closing,
+  .rider-photo-viewer[open] .rider-photo-viewer-stage img,
+  .rider-photo-viewer[open].is-closing .rider-photo-viewer-stage img { animation: none; }
+}
 .rider-photo-viewer-layout {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -5403,7 +5424,7 @@ button.track-avatar.rider-photo-trigger,
 .rider-photo-viewer-footer {
   text-align: center;
   padding: 12px 16px 16px;
-  color: #d4d4d4;
+  color: var(--text-secondary);
   font-size: 13px;
 }
 .rider-photo-viewer-tools { display: flex; gap: 12px; justify-content: center; margin-top: 8px; }
@@ -5416,10 +5437,10 @@ button.track-avatar.rider-photo-trigger,
   border: 0;
   border-radius: 24px;
   background: transparent;
-  color: #fff;
+  color: var(--text);
   cursor: pointer;
 }
 .rider-photo-viewer-control { font-size: 24px; }
 .rider-photo-viewer-reset { padding: 0 16px; font-size: 14px; }
 .rider-photo-viewer-control:disabled { opacity: .35; cursor: default; }
-.rider-photo-viewer button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.rider-photo-viewer button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }

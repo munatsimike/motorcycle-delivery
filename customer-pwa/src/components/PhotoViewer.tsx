@@ -9,6 +9,9 @@ export function PhotoViewer({ src, name, onClose, onError }: { src: string; name
   const stage = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const [transform, setTransform] = useState(initialPhotoTransform);
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const closeTimer = useRef<number | null>(null);
   const current = useRef(initialPhotoTransform);
   const pointers = useRef(new Map<number, PhotoPoint>());
   const tap = useRef<{ point: PhotoPoint; time: number } | null>(null);
@@ -39,12 +42,32 @@ export function PhotoViewer({ src, name, onClose, onError }: { src: string; name
     window.addEventListener('resize', resize);
     return () => {
       window.removeEventListener('resize', resize);
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
       if (element.open) element.close();
     };
   }, []);
 
+  function finishClose() {
+    if (closeTimer.current === null) return;
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+    onClose();
+  }
+  function requestClose() {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+    // Fallback in case an animation-end event is suppressed (e.g. background tab).
+    closeTimer.current = window.setTimeout(finishClose, 240);
+  }
+
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || pointers.current.size >= 2) return;
+    if (closingRef.current || event.button !== 0 || pointers.current.size >= 2) return;
     const point = { x: event.clientX, y: event.clientY };
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, point);
@@ -57,6 +80,7 @@ export function PhotoViewer({ src, name, onClose, onError }: { src: string; name
     }
   }
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (closingRef.current) return;
     const previous = pointers.current.get(event.pointerId);
     if (!previous) return;
     const point = { x: event.clientX, y: event.clientY };
@@ -78,7 +102,7 @@ export function PhotoViewer({ src, name, onClose, onError }: { src: string; name
   function pointerEnd(event: PointerEvent<HTMLDivElement>, cancelled = false) {
     if (!pointers.current.delete(event.pointerId)) return;
     if (pointers.current.size !== 0) return;
-    if (cancelled || moved.current) { tap.current = null; return; }
+    if (closingRef.current || cancelled || moved.current) { tap.current = null; return; }
     const point = { x: event.clientX, y: event.clientY };
     const time = performance.now();
     if (tap.current && time - tap.current.time < 320 && photoDistance(point, tap.current.point) < 30) {
@@ -88,11 +112,15 @@ export function PhotoViewer({ src, name, onClose, onError }: { src: string; name
   }
 
   return createPortal(
-    <dialog ref={dialog} className="rider-photo-viewer" aria-label={`${name} profile photo`} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <dialog ref={dialog} className={`rider-photo-viewer${closing ? ' is-closing' : ''}`} aria-label={`${name} profile photo`}
+      onCancel={(event) => { event.preventDefault(); requestClose(); }}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget && event.animationName === 'rider-photo-viewer-exit') finishClose();
+      }}>
       <div className="rider-photo-viewer-layout">
         <header className="rider-photo-viewer-header">
           <h2>Rider photo</h2>
-          <button ref={closeButton} type="button" className="rider-photo-viewer-control" aria-label="Close rider photo" onClick={onClose}>
+          <button ref={closeButton} type="button" className="rider-photo-viewer-control" aria-label="Close rider photo" onClick={requestClose}>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
         </header>
@@ -104,9 +132,9 @@ export function PhotoViewer({ src, name, onClose, onError }: { src: string; name
         <footer className="rider-photo-viewer-footer">
           <p>Pinch or double-tap to zoom</p>
           <div className="rider-photo-viewer-tools">
-            <button type="button" className="rider-photo-viewer-control" aria-label="Zoom out" disabled={transform.scale <= 1} onClick={() => zoom(current.current.scale / 1.5)}>−</button>
-            <button type="button" className="rider-photo-viewer-reset" onClick={() => zoom(1)}>Reset</button>
-            <button type="button" className="rider-photo-viewer-control" aria-label="Zoom in" disabled={transform.scale >= maxPhotoScale} onClick={() => zoom(current.current.scale * 1.5)}>+</button>
+            <button type="button" className="rider-photo-viewer-control" aria-label="Zoom out" disabled={closing || transform.scale <= 1} onClick={() => zoom(current.current.scale / 1.5)}>−</button>
+            <button type="button" className="rider-photo-viewer-reset" disabled={closing} onClick={() => zoom(1)}>Reset</button>
+            <button type="button" className="rider-photo-viewer-control" aria-label="Zoom in" disabled={closing || transform.scale >= maxPhotoScale} onClick={() => zoom(current.current.scale * 1.5)}>+</button>
           </div>
         </footer>
       </div>
