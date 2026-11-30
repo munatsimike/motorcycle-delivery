@@ -261,6 +261,7 @@ export type RiderLicenceReview = {
   licenceClass: string | null;
   rejectionReason: string | null;
   reviewerId: string;
+  reviewerName?: string | null;
   licenceImageId: string;
   createdAt: string;
 };
@@ -268,6 +269,7 @@ export type RiderLicenceReview = {
 export type RiderApprovalAudit = {
   id: string;
   actorId: string;
+  actorName?: string | null;
   action: string;
   previousApprovalStatus: string;
   newApprovalStatus: string;

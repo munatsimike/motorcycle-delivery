@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { RiderDetail, RiderWalletSummary } from '../lib/types';
+import type { RiderApprovalAudit, RiderDetail, RiderLicenceReview, RiderWalletSummary } from '../lib/types';
 import { RiderPage } from './RiderPage';
 
 const request = vi.hoisted(() => vi.fn());
@@ -52,7 +52,7 @@ afterEach(() => {
   request.mockReset();
 });
 
-function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string, string>> = [], availability = profile.availability) {
+function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string, string>> = [], availability = profile.availability, histories: { reviews?: RiderLicenceReview[]; approvals?: RiderApprovalAudit[] } = {}) {
   const puts: unknown[] = [];
   request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
@@ -61,10 +61,12 @@ function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string,
       return { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
     }
     if (method === 'GET' && path.startsWith(`/admin/riders/${RIDER}/licence-reviews`)) {
-      return { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+      const data = histories.reviews ?? [];
+      return { data, pagination: { page: 1, limit: 20, total: data.length, totalPages: data.length ? 1 : 0 } };
     }
     if (method === 'GET' && path.startsWith(`/admin/riders/${RIDER}/approval-audits`)) {
-      return { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+      const data = histories.approvals ?? [];
+      return { data, pagination: { page: 1, limit: 20, total: data.length, totalPages: data.length ? 1 : 0 } };
     }
     if (method === 'GET' && path === `/admin/riders/${RIDER}/wallet`) return wallet;
     if (method === 'GET' && path.startsWith(`/admin/riders/${RIDER}/wallet/payment-exceptions`)) {
@@ -109,6 +111,26 @@ async function openWallet() {
 }
 
 describe('rider detail tabs', () => {
+  it('displays administrator names in both histories without exposing internal IDs or the All riders link', async () => {
+    const createdAt = '2026-10-14T09:00:00.000Z';
+    const review = { id: 'review', decision: 'VERIFY', licenceNumber: '123', licenceClass: 'C', rejectionReason: null, reviewerId: 'internal-reviewer-id', licenceImageId: 'image', createdAt };
+    const approval = { id: 'approval', actorId: 'internal-actor-id', action: 'APPROVE', previousApprovalStatus: 'PENDING', newApprovalStatus: 'APPROVED', createdAt };
+    renderPage(summary('DEFAULT'), [], profile.availability, {
+      reviews: [{ ...review, reviewerName: 'Ada Admin' }, { ...review, id: 'legacy-review' }],
+      approvals: [{ ...approval, actorName: 'Sam Admin' }, { ...approval, id: 'legacy-approval', actorName: ' ' }],
+    });
+    const profilePanel = await screen.findByRole('tabpanel', { name: 'Profile' });
+    expect(await within(profilePanel).findByText('Ada Admin')).toBeTruthy();
+    expect(within(profilePanel).getByText('Name unavailable')).toBeTruthy();
+    expect(within(profilePanel).queryByText('internal-reviewer-id')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'All riders' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Account' }));
+    const account = screen.getByRole('tabpanel', { name: 'Account' });
+    expect(await within(account).findByText('Sam Admin')).toBeTruthy();
+    expect(within(account).getByText('Name unavailable')).toBeTruthy();
+    expect(within(account).queryByText('internal-actor-id')).toBeNull();
+  });
+
   it('starts on Profile and groups existing information in five accessible tabs', async () => {
     renderPage(summary('DEFAULT'));
     const profileTab = await screen.findByRole('tab', { name: 'Profile' });

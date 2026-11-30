@@ -179,7 +179,6 @@ export function RiderPage() {
           </div>
           <p className="muted">{person.phone}{person.email ? ` · ${person.email}` : ''}</p>
         </div>
-        <Link to="/riders">All riders</Link>
       </div>
       {success ? <SuccessNote>{success}</SuccessNote> : null}
       {formError || action.error ? <ErrorNote>{formError ?? textOf(action.error)}</ErrorNote> : null}
@@ -273,7 +272,7 @@ export function RiderPage() {
                   <tr key={row.id}>
                     <td>{when(row.createdAt)}</td>
                     <td><Status value={row.decision} /></td>
-                    <td>{row.reviewerId}</td>
+                    <td>{row.reviewerName?.trim() || 'Name unavailable'}</td>
                     <td>
                       {row.decision === 'VERIFY'
                         ? `Number ${row.licenceNumber} · class ${row.licenceClass}`
@@ -328,7 +327,7 @@ export function RiderPage() {
                   <tr key={row.id}>
                     <td>{when(row.createdAt)}</td>
                     <td><Status value={row.action} /></td>
-                    <td>{row.actorId}</td>
+                    <td>{row.actorName?.trim() || 'Name unavailable'}</td>
                     <td>{label(row.previousApprovalStatus)}</td>
                     <td>{label(row.newApprovalStatus)}</td>
                   </tr>
