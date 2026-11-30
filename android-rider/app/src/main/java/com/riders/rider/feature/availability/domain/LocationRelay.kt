@@ -1,5 +1,8 @@
 package com.riders.rider.feature.availability.domain
 
+import android.location.Location
+import android.os.Build
+
 data class GpsFix(
     val latitude: Double,
     val longitude: Double,
@@ -9,7 +12,16 @@ data class GpsFix(
     val accuracyMetres: Float? = null,
 )
 
-fun gpsFix(point: android.location.Location): GpsFix {
+fun Location.isSimulatedLocation(): Boolean {
+    return if (Build.VERSION.SDK_INT >= SIMULATED_LOCATION_API) {
+        isMock
+    } else {
+        @Suppress("DEPRECATION")
+        isFromMockProvider
+    }
+}
+
+fun gpsFix(point: Location): GpsFix {
     val bearing = if (point.hasBearing()) point.bearing else null
     val speed = if (point.hasSpeed()) point.speed else null
     val bearingAccuracy = if (android.os.Build.VERSION.SDK_INT >= 26 && point.hasBearingAccuracy()) {
@@ -38,9 +50,10 @@ class LocationRelay(
         fix: GpsFix,
         ageMillis: Long,
         accuracyMeters: Float?,
+        simulated: Boolean = false,
         upload: suspend (GpsFix) -> Boolean,
     ): Boolean {
-        if (!active || !isDispatchUsable(ageMillis, accuracyMeters)) {
+        if (!active || evaluateDispatchFix(simulated, ageMillis, accuracyMeters) != FixVerdict.Accept) {
             return false
         }
         val now = clock()

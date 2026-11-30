@@ -24,8 +24,11 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.riders.rider.R
 import com.riders.rider.core.session.SessionStore
 import com.riders.rider.feature.availability.data.AvailabilityRepository
+import com.riders.rider.feature.availability.domain.evaluateDispatchFix
+import com.riders.rider.feature.availability.domain.FixVerdict
 import com.riders.rider.feature.availability.domain.gpsFix
 import com.riders.rider.feature.availability.domain.isDispatchUsable
+import com.riders.rider.feature.availability.domain.isSimulatedLocation
 import com.riders.rider.feature.availability.domain.LocationFreshness
 import com.riders.rider.feature.availability.domain.LocationRelay
 import com.riders.rider.feature.availability.domain.locationUpdatePolicy
@@ -57,6 +60,7 @@ class RiderLocationService : Service() {
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val point = result.lastLocation ?: return
+            // Foreground and background updates both arrive here while this service is running.
             scope.launch { deliver(point) }
         }
     }
@@ -176,7 +180,9 @@ class RiderLocationService : Service() {
                     }
                     val age = cached?.let { System.currentTimeMillis() - it.time }
                     val accuracy = cached?.let { if (it.hasAccuracy()) it.accuracy else null }
-                    if (cached != null && age != null && isDispatchUsable(age, accuracy)) {
+                    if (cached != null && cached.isSimulatedLocation()) {
+                        scope.launch { deliver(cached) }
+                    } else if (cached != null && age != null && isDispatchUsable(age, accuracy)) {
                         scope.launch { deliver(cached) }
                     } else {
                         scope.launch { availability.noteFixMissing() }
@@ -203,18 +209,22 @@ class RiderLocationService : Service() {
         }
         val age = System.currentTimeMillis() - point.time
         val accuracy = if (point.hasAccuracy()) point.accuracy else null
-        if (isDispatchUsable(age, accuracy)) {
-            locations.publish(gpsFix(point), point.time)
-        } else {
-            availability.noteUnusableFix()
-        }
-        relay.handle(
-            active = true,
-            fix = gpsFix(point),
-            ageMillis = age,
-            accuracyMeters = if (point.hasAccuracy()) point.accuracy else null,
-        ) { fix ->
-            sessionIdentity?.let { availability.upload(fix, it) } ?: false
+        val verdict = evaluateDispatchFix(point.isSimulatedLocation(), age, accuracy)
+        when (verdict) {
+            FixVerdict.Simulated -> availability.noteDispatchVerdict(verdict)
+            FixVerdict.Unusable -> availability.noteUnusableFix()
+            FixVerdict.Accept -> {
+                locations.publish(gpsFix(point), point.time)
+                availability.noteDispatchVerdict(verdict)
+                relay.handle(
+                    active = true,
+                    fix = gpsFix(point),
+                    ageMillis = age,
+                    accuracyMeters = accuracy,
+                ) { fix ->
+                    sessionIdentity?.let { availability.upload(fix, it) } ?: false
+                }
+            }
         }
     }
 

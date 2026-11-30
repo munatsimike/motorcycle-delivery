@@ -161,6 +161,47 @@ enum class LocationNotice {
     NoInternet,
     UploadPending,
     ServiceStopped,
+    Simulated,
+}
+
+const val SIMULATED_LOCATION_API = 31
+
+const val SIMULATED_LOCATION_MESSAGE =
+    "Your location looks simulated. Turn off the mock-location app in Developer options, then try again."
+
+enum class FixVerdict {
+    Accept,
+    Simulated,
+    Unusable,
+}
+
+/** API 31+ trusts isMock(). Older supported versions trust isFromMockProvider(). */
+fun reportsSimulatedLocation(sdkInt: Int, isMock: Boolean, isFromMockProvider: Boolean): Boolean {
+    return if (sdkInt >= SIMULATED_LOCATION_API) isMock else isFromMockProvider
+}
+
+fun evaluateDispatchFix(simulated: Boolean, ageMillis: Long, accuracyMeters: Float?): FixVerdict {
+    if (simulated) {
+        return FixVerdict.Simulated
+    }
+    if (!isDispatchUsable(ageMillis, accuracyMeters)) {
+        return FixVerdict.Unusable
+    }
+    return FixVerdict.Accept
+}
+
+/** A rejected fix leaves the last accepted coordinates in place. */
+fun retainGenuineFix(current: GpsFix?, candidate: GpsFix, verdict: FixVerdict): GpsFix? {
+    return if (verdict == FixVerdict.Accept) candidate else current
+}
+
+/** An unusable genuine fix must not clear a simulated warning or raise a new one. */
+fun simulatedFlagAfter(currentlySimulated: Boolean, verdict: FixVerdict): Boolean {
+    return when (verdict) {
+        FixVerdict.Simulated -> true
+        FixVerdict.Accept -> false
+        FixVerdict.Unusable -> currentlySimulated
+    }
 }
 
 enum class LocationUploadFailure {
@@ -224,21 +265,31 @@ fun classifyLocationNotice(
     acquisitionStartedAtMillis: Long? = null,
     networkDisconnected: Boolean = true,
     serviceStartPending: Boolean = false,
+    simulatedLocation: Boolean = false,
 ): LocationNotice? {
-    if (!showWarning || failure == LocationUploadFailure.Rejected) {
+    if (failure == LocationUploadFailure.Rejected) {
+        return null
+    }
+    if (!showWarning && !simulatedLocation) {
         return null
     }
     if (!permissionGranted) {
-        return LocationNotice.PermissionMissing
+        return if (showWarning) LocationNotice.PermissionMissing else null
     }
     if (!providersEnabled) {
-        return LocationNotice.LocationDisabled
+        return if (showWarning) LocationNotice.LocationDisabled else null
     }
-    if (failure == LocationUploadFailure.Network && networkDisconnected) {
+    if (showWarning && failure == LocationUploadFailure.Network && networkDisconnected) {
         return LocationNotice.NoInternet
     }
-    if (failure == LocationUploadFailure.Recoverable) {
+    if (showWarning && failure == LocationUploadFailure.Recoverable) {
         return LocationNotice.UploadPending
+    }
+    if (simulatedLocation && sharingRequired && serverReached) {
+        return LocationNotice.Simulated
+    }
+    if (!showWarning) {
+        return null
     }
     if (!serverReached) {
         return LocationNotice.FixUnavailable

@@ -91,6 +91,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.R
 import com.riders.rider.feature.availability.domain.LocationNotice
+import com.riders.rider.feature.availability.domain.SIMULATED_LOCATION_MESSAGE
 import com.riders.rider.feature.availability.domain.LocationPermissionAction
 import com.riders.rider.feature.availability.domain.locationPermissionAction
 import com.riders.rider.core.design.RiderTheme
@@ -655,6 +656,7 @@ private fun LocationSharingPausedNotice(
         LocationNotice.NoInternet -> "No internet connection"
         LocationNotice.UploadPending -> "Unable to update location"
         LocationNotice.ServiceStopped -> "Location sharing stopped"
+        LocationNotice.Simulated -> "Location looks simulated"
     }
     val message = when (notice) {
         LocationNotice.PermissionMissing -> if (permissionSettings) {
@@ -668,6 +670,7 @@ private fun LocationSharingPausedNotice(
         LocationNotice.NoInternet -> "Check your connection and try again."
         LocationNotice.UploadPending -> "Waiting to reconnect. Location sharing will resume automatically."
         LocationNotice.ServiceStopped -> "Restart location sharing to continue receiving requests."
+        LocationNotice.Simulated -> SIMULATED_LOCATION_MESSAGE
     }
     Column(
         modifier
@@ -701,6 +704,7 @@ private fun LocationSharingPausedNotice(
             LocationNotice.FixUnavailable,
             LocationNotice.NoInternet,
             LocationNotice.UploadPending,
+            LocationNotice.Simulated,
             -> Unit
         }
     }

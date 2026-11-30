@@ -13,6 +13,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.riders.rider.feature.availability.domain.GpsFix
 import com.riders.rider.feature.availability.domain.gpsFix
 import com.riders.rider.feature.availability.domain.isDispatchUsable
+import com.riders.rider.feature.availability.domain.isSimulatedLocation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,6 +31,9 @@ class FusedCurrentFix @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private val client by lazy { LocationServices.getFusedLocationProviderClient(context) }
+    @Volatile private var rejectedSimulatedRead = false
+
+    fun rejectedSimulated(): Boolean = rejectedSimulatedRead
 
     /** Last cached fix only. Does not request a new GPS update. */
     @SuppressLint("MissingPermission")
@@ -56,14 +60,22 @@ class FusedCurrentFix @Inject constructor(
                 }
             }
         } ?: return null
+        if (location.isSimulatedLocation()) {
+            return null
+        }
         return gpsFix(location)
     }
 
     suspend fun read(): CurrentFix? {
+        rejectedSimulatedRead = false
         if (!fineLocationGranted() || !providersEnabled()) {
             return null
         }
         val point = currentLocation() ?: return null
+        rejectedSimulatedRead = point.isSimulatedLocation()
+        if (rejectedSimulatedRead) {
+            return null
+        }
         val age = (System.currentTimeMillis() - point.time).coerceAtLeast(0L)
         val accuracy = if (point.hasAccuracy()) point.accuracy else null
         if (!isDispatchUsable(age, accuracy)) {

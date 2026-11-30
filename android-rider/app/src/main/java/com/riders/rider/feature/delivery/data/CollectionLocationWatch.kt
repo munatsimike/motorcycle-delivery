@@ -15,8 +15,10 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.riders.rider.feature.availability.RiderLocationHub
+import com.riders.rider.feature.availability.domain.FixVerdict
+import com.riders.rider.feature.availability.domain.evaluateDispatchFix
 import com.riders.rider.feature.availability.domain.gpsFix
-import com.riders.rider.feature.availability.domain.isDispatchUsable
+import com.riders.rider.feature.availability.domain.isSimulatedLocation
 import com.riders.rider.feature.delivery.domain.MAP_LOCATION_INTERVAL_MS
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -103,7 +105,7 @@ class CollectionLocationWatch @Inject constructor(
         }
         val age = System.currentTimeMillis() - point.time
         val accuracy = if (point.hasAccuracy()) point.accuracy else null
-        if (!isDispatchUsable(age, accuracy)) {
+        if (evaluateDispatchFix(point.isSimulatedLocation(), age, accuracy) != FixVerdict.Accept) {
             return
         }
         hub.publish(gpsFix(point), point.time)

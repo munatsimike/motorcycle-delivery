@@ -18,6 +18,7 @@ import com.riders.rider.core.network.apiCall
 import com.riders.rider.core.session.SessionStore
 import com.riders.rider.feature.availability.LocationServiceGate
 import com.riders.rider.feature.availability.RiderLocationService
+import com.riders.rider.feature.availability.domain.FixVerdict
 import com.riders.rider.feature.availability.domain.GpsFix
 import com.riders.rider.feature.availability.domain.LocationCommand
 import com.riders.rider.feature.availability.domain.LocationFreshness
@@ -35,6 +36,7 @@ import com.riders.rider.feature.availability.domain.locationSharingPaused
 import com.riders.rider.feature.availability.domain.locationUploadFailure
 import com.riders.rider.feature.availability.domain.noticeAfterConnectivityRestored
 import com.riders.rider.feature.availability.domain.sharingRecovery
+import com.riders.rider.feature.availability.domain.simulatedFlagAfter
 import com.riders.rider.feature.availability.domain.shouldRequestAcceptFix
 import com.riders.rider.feature.availability.domain.shouldShareLocation
 import com.riders.rider.feature.delivery.data.AssignmentListStore
@@ -77,6 +79,7 @@ class AvailabilityRepository @Inject constructor(
     private var facts = LocationFacts()
     private var failure = LocationUploadFailure.None
     private var sawUnusableFix = false
+    private var simulatedLocation = false
     @Volatile private var policyStop = false
 
     suspend fun online(): ApiResult<AvailabilityUpdate> {
@@ -147,6 +150,17 @@ class AvailabilityRepository @Inject constructor(
                     ),
                 )
             }
+            republish()
+        }
+    }
+
+    fun noteDispatchVerdict(verdict: FixVerdict) {
+        synchronized(noticeLock) {
+            val next = simulatedFlagAfter(simulatedLocation, verdict)
+            if (next == simulatedLocation) {
+                return
+            }
+            simulatedLocation = next
             republish()
         }
     }
@@ -371,7 +385,14 @@ class AvailabilityRepository @Inject constructor(
         if (!shouldRequestAcceptFix(availability, freshness.canAccept(now))) {
             return freshness.canAccept(now)
         }
-        val current = currentFix.read() ?: return false
+        val current = currentFix.read()
+        if (current == null) {
+            if (currentFix.rejectedSimulated()) {
+                noteDispatchVerdict(FixVerdict.Simulated)
+            }
+            return false
+        }
+        noteDispatchVerdict(FixVerdict.Accept)
         return LocationRelay().handle(
             active = true,
             fix = current.fix,
@@ -392,6 +413,7 @@ class AvailabilityRepository @Inject constructor(
                 synchronized(noticeLock) {
                     failure = LocationUploadFailure.None
                     sawUnusableFix = false
+                    simulatedLocation = false
                     val running = LocationServiceGate.isRunning()
                     val fresh = freshness.canAccept(System.currentTimeMillis())
                     facts = facts.copy(
@@ -461,6 +483,7 @@ class AvailabilityRepository @Inject constructor(
             serverReached = facts.serverReached,
             failure = failure,
             sawUnusableFix = sawUnusableFix,
+            simulatedLocation = simulatedLocation,
             nowMillis = now,
             acquisitionStartedAtMillis = acquisitionStartedAtMillis,
             networkDisconnected = RiderNetwork.link.value == NetworkLink.Disconnected,

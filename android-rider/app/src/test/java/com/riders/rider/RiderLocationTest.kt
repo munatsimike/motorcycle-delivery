@@ -1,12 +1,28 @@
 package com.riders.rider
 
 import com.riders.rider.core.network.ApiError
+import com.riders.rider.feature.availability.RiderLocationHub
+import com.riders.rider.feature.availability.domain.FixVerdict
 import com.riders.rider.feature.availability.domain.GpsFix
+import com.riders.rider.feature.availability.domain.LOCATION_MAX_ACCURACY_METERS
+import com.riders.rider.feature.availability.domain.LOCATION_MAX_FIX_AGE_MS
 import com.riders.rider.feature.availability.domain.LocationCommand
 import com.riders.rider.feature.availability.domain.LocationFreshness
 import com.riders.rider.feature.availability.domain.LocationPower
 import com.riders.rider.feature.availability.domain.LocationRelay
 import com.riders.rider.feature.availability.domain.LOCATION_FRESH_MS
+import com.riders.rider.feature.availability.domain.SIMULATED_LOCATION_MESSAGE
+import com.riders.rider.feature.availability.domain.evaluateDispatchFix
+import com.riders.rider.feature.availability.domain.reportsSimulatedLocation
+import com.riders.rider.feature.availability.domain.retainGenuineFix
+import com.riders.rider.feature.availability.domain.simulatedFlagAfter
+import com.riders.rider.feature.delivery.domain.GeoPoint
+import com.riders.rider.feature.delivery.domain.blockedDeliveryConfirmationMessage
+import com.riders.rider.feature.delivery.domain.riderReachedDropoff
+import com.riders.rider.feature.delivery.domain.riderReachedPickup
+import com.riders.rider.feature.delivery.domain.v2ActionLabel
+import com.riders.rider.feature.delivery.domain.v2TapTarget
+import com.riders.rider.feature.offers.domain.requestPickupEtaLabel
 import com.riders.rider.feature.availability.domain.commandAfterUploadFailure
 import com.riders.rider.feature.availability.domain.isDispatchUsable
 import com.riders.rider.feature.availability.domain.locationIsFresh
@@ -682,6 +698,130 @@ class RiderLocationTest {
         )
     }
 
+    @Test
+    fun mockDetectionFollowsThePlatformFlagForEachSupportedApi() {
+        assertTrue(reportsSimulatedLocation(sdkInt = 24, isMock = false, isFromMockProvider = true))
+        assertFalse(reportsSimulatedLocation(sdkInt = 30, isMock = true, isFromMockProvider = false))
+        assertTrue(reportsSimulatedLocation(sdkInt = 31, isMock = true, isFromMockProvider = false))
+        assertFalse(reportsSimulatedLocation(sdkInt = 36, isMock = false, isFromMockProvider = true))
+        assertFalse(reportsSimulatedLocation(sdkInt = 28, isMock = false, isFromMockProvider = false))
+    }
+
+    @Test
+    fun mockFixesAreRejectedWhileAccuracyAndAgeChecksStayInPlace() {
+        assertEquals(FixVerdict.Simulated, evaluateDispatchFix(simulated = true, ageMillis = 1_000L, accuracyMeters = 30f))
+        assertEquals(FixVerdict.Accept, evaluateDispatchFix(simulated = false, ageMillis = 1_000L, accuracyMeters = 30f))
+        assertEquals(FixVerdict.Accept, evaluateDispatchFix(simulated = false, ageMillis = 1_000L, accuracyMeters = null))
+        assertEquals(FixVerdict.Unusable, evaluateDispatchFix(simulated = false, ageMillis = LOCATION_MAX_FIX_AGE_MS + 1, accuracyMeters = 30f))
+        assertEquals(
+            FixVerdict.Unusable,
+            evaluateDispatchFix(simulated = false, ageMillis = 1_000L, accuracyMeters = LOCATION_MAX_ACCURACY_METERS + 1),
+        )
+    }
+
+    @Test
+    fun foregroundBackgroundCachedAndAcceptFixesShareTheSameVerdict() {
+        val simulated = evaluateDispatchFix(simulated = true, ageMillis = 1_000L, accuracyMeters = 12f)
+        assertEquals(simulated, evaluateDispatchFix(simulated = true, ageMillis = 1_000L, accuracyMeters = 12f))
+        assertEquals(FixVerdict.Simulated, simulated)
+        val genuine = evaluateDispatchFix(simulated = false, ageMillis = 1_000L, accuracyMeters = 12f)
+        assertEquals(FixVerdict.Accept, genuine)
+    }
+
+    @Test
+    fun aRejectedMockFixDoesNotRefreshFreshnessOrReplaceTheCachedFix() = runTest {
+        val freshness = LocationFreshness()
+        freshness.markConfirmed(0L)
+        var now = 0L
+        val relay = LocationRelay(clock = { now })
+        val genuine = GpsFix(-17.8001, 31.0501)
+        val simulated = GpsFix(0.0, 0.0)
+        val uploads = mutableListOf<GpsFix>()
+        assertTrue(
+            relay.handle(active = true, fix = genuine, ageMillis = 0L, accuracyMeters = 10f, simulated = false) {
+                uploads += it
+                freshness.markConfirmed(now)
+                true
+            },
+        )
+        now = 10_000L
+        assertFalse(
+            relay.handle(active = true, fix = simulated, ageMillis = 0L, accuracyMeters = 5f, simulated = true) {
+                uploads += it
+                freshness.markConfirmed(now)
+                true
+            },
+        )
+        assertEquals(listOf(genuine), uploads)
+        assertTrue(freshness.canAccept(LOCATION_FRESH_MS - 1))
+        assertFalse(freshness.canAccept(LOCATION_FRESH_MS))
+
+        val hub = RiderLocationHub()
+        hub.publish(genuine, 1_000L)
+        val retained = retainGenuineFix(hub.fresh(2_000L), simulated, FixVerdict.Simulated)
+        assertEquals(genuine, retained)
+        assertEquals(genuine, hub.fresh(2_000L))
+        val pickup = GeoPoint(-17.8, 31.05)
+        val keptPoint = GeoPoint(retained!!.latitude, retained.longitude)
+        assertEquals(requestPickupEtaLabel(keptPoint, pickup), requestPickupEtaLabel(GeoPoint(genuine.latitude, genuine.longitude), pickup))
+        assertTrue(riderReachedPickup(keptPoint, pickup))
+        assertFalse(riderReachedPickup(GeoPoint(simulated.latitude, simulated.longitude), pickup))
+        assertTrue(riderReachedDropoff(keptPoint, pickup))
+    }
+
+    @Test
+    fun aGenuineFixAfterAMockFixResumesReportingAndClearsTheWarning() = runTest {
+        var now = 0L
+        val relay = LocationRelay(clock = { now })
+        val genuine = GpsFix(-17.8, 31.05)
+        val uploads = mutableListOf<GpsFix>()
+        assertTrue(relay.handle(active = true, fix = genuine, ageMillis = 0L, accuracyMeters = 10f) { uploads += it; true })
+        now = 10_000L
+        assertFalse(
+            relay.handle(active = true, fix = GpsFix(0.0, 0.0), ageMillis = 0L, accuracyMeters = 5f, simulated = true) {
+                uploads += it
+                true
+            },
+        )
+        now = 25_000L
+        assertTrue(relay.handle(active = true, fix = genuine, ageMillis = 500L, accuracyMeters = 20f) { uploads += it; true })
+        assertEquals(listOf(genuine, genuine), uploads)
+
+        var showing = false
+        showing = simulatedFlagAfter(showing, FixVerdict.Simulated)
+        showing = simulatedFlagAfter(showing, FixVerdict.Simulated)
+        assertTrue(showing)
+        assertEquals(LocationNotice.Simulated, classify(uploadFresh = true, simulatedLocation = true))
+        assertEquals(LocationNotice.Simulated, classify(uploadFresh = true, simulatedLocation = true))
+        showing = simulatedFlagAfter(showing, FixVerdict.Unusable)
+        assertTrue(showing)
+        showing = simulatedFlagAfter(showing, FixVerdict.Accept)
+        assertFalse(showing)
+        assertNull(classify(uploadFresh = true, simulatedLocation = false))
+        assertEquals(
+            "Your location looks simulated. Turn off the mock-location app in Developer options, then try again.",
+            SIMULATED_LOCATION_MESSAGE,
+        )
+    }
+
+    @Test
+    fun aMockFixDoesNotBlockPickupOrDeliveryConfirmation() {
+        assertEquals(FixVerdict.Simulated, evaluateDispatchFix(simulated = true, ageMillis = 0L, accuracyMeters = 8f))
+        assertEquals("COLLECTED", v2TapTarget("RIDER_ASSIGNED"))
+        assertEquals("DELIVERED", v2TapTarget("COLLECTED"))
+        assertEquals("Confirm pickup", v2ActionLabel("COLLECTED"))
+        assertEquals("Mark as delivered", v2ActionLabel("DELIVERED"))
+        assertNull(
+            blockedDeliveryConfirmationMessage(
+                marketplaceParcel = true,
+                assignmentsConfirmed = true,
+                syncing = false,
+                busy = false,
+                completed = false,
+            ),
+        )
+    }
+
     private fun classify(
         showWarning: Boolean = true,
         permissionGranted: Boolean = true,
@@ -696,6 +836,7 @@ class RiderLocationTest {
         acquisitionStartedAtMillis: Long? = null,
         networkDisconnected: Boolean = true,
         serviceStartPending: Boolean = false,
+        simulatedLocation: Boolean = false,
     ): LocationNotice? {
         return classifyLocationNotice(
             showWarning = showWarning,
@@ -711,6 +852,7 @@ class RiderLocationTest {
             acquisitionStartedAtMillis = acquisitionStartedAtMillis,
             networkDisconnected = networkDisconnected,
             serviceStartPending = serviceStartPending,
+            simulatedLocation = simulatedLocation,
         )
     }
 }
