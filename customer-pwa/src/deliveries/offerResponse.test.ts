@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countdownSecondsUntil, millisecondsUntilCountdownChange, offerResponseSeconds, offerResponseLabel, routeCooldownSeconds, routeCooldownErrorDeadline, soonestDelay } from './offerResponse.ts';
+import { offerCountdownFor, countdownSecondsUntil, millisecondsUntilCountdownChange, offerResponseSeconds, offerResponseLabel, routeCooldownSeconds, routeCooldownErrorDeadline, soonestDelay } from './offerResponse.ts';
 
 test('countdown follows absolute server deadline and stops at zero', () => {
   const now = Date.parse('2026-11-21T20:00:00Z');
@@ -43,4 +43,22 @@ test('route cooldown uses the original response deadline', () => {
   assert.equal(routeCooldownSeconds(delivery, now + 300000), 0);
   assert.equal(routeCooldownSeconds({...delivery, status: 'DELIVERED'}, now), 0);
   assert.equal(routeCooldownErrorDeadline('ROUTE_COOLDOWN_UNTIL 2026-11-21T20:00:00.000Z'), now);
+});
+
+
+test('offer clocks are mutually exclusive as bids arrive and are withdrawn', () => {
+  const state = { offersLoaded: true, offerCount: 0, searchDeadline: 360_000, decisionDeadline: 300_000 };
+  assert.deepEqual(offerCountdownFor(state), { kind: 'search', deadline: 360_000 });
+  assert.deepEqual(offerCountdownFor({ ...state, offerCount: 1 }), { kind: 'decision', deadline: 300_000 });
+  assert.deepEqual(offerCountdownFor({ ...state, offerCount: 2 }), { kind: 'decision', deadline: 300_000 });
+  assert.deepEqual(offerCountdownFor({ ...state, offerCount: 1 }), { kind: 'decision', deadline: 300_000 });
+  assert.deepEqual(offerCountdownFor(state), { kind: 'search', deadline: 360_000 });
+});
+
+test('offer clocks do not invent deadlines or show search before offers load', () => {
+  const state = { offersLoaded: false, offerCount: 0, searchDeadline: 360_000, decisionDeadline: 300_000 };
+  assert.equal(offerCountdownFor(state), null);
+  assert.equal(offerCountdownFor({ ...state, offersLoaded: true, searchDeadline: NaN }), null);
+  assert.equal(offerCountdownFor({ ...state, offersLoaded: true, offerCount: 1, decisionDeadline: NaN }), null);
+  assert.deepEqual(offerCountdownFor({ ...state, offersLoaded: true, decisionDeadline: NaN }), { kind: 'search', deadline: 360_000 });
 });

@@ -16,7 +16,7 @@ import { acceptOffer, adjustOffer, cancelDelivery, deliveryErrorMessage, dismiss
 import { recoverCancellation } from '../deliveries/cancellationRecovery';
 import { CompletedRouteRead } from '../deliveries/completedRoute';
 import { CooldownCountdown, OfferResponseCountdown, SearchCountdown } from '../deliveries/countdownClock';
-import { offerResponseSeconds, ROUTE_COOLDOWN_MS, routeCooldownSeconds, soonestDelay } from '../deliveries/offerResponse';
+import { offerCountdownFor, offerResponseSeconds, ROUTE_COOLDOWN_MS, routeCooldownSeconds, soonestDelay } from '../deliveries/offerResponse';
 import { PaymentBadge } from '../deliveries/PaymentBadge';
 import { RiderPhoto } from '../deliveries/RiderPhoto';
 import { TrackingMap } from '../deliveries/TrackingMap';
@@ -616,7 +616,13 @@ export function DeliveryDetailsPage() {
     return Number.isFinite(retried) && retried >= created ? retried : created;
   })();
   const searchDeadline = Number.isFinite(searchStarted) ? searchStarted + 6 * 60_000 : Number.NaN;
-  const showSearchTimer = screen === 'offers' && offersLoaded && orderedOffers.length === 0 && Number.isFinite(searchDeadline);
+  const offerCountdown = screen === 'offers' ? offerCountdownFor({
+    offersLoaded,
+    offerCount: orderedOffers.length,
+    searchDeadline,
+    decisionDeadline: responseSeconds !== null && delivery.offerResponseExpiresAt
+      ? Date.parse(delivery.offerResponseExpiresAt) : Number.NaN,
+  }) : null;
   const actions = deliveryActions(delivery, now);
   const mapView = trackingMapView(delivery, now);
   const live = mapView.kind === 'live';
@@ -933,7 +939,7 @@ export function DeliveryDetailsPage() {
             <div className="track-title-row">
               <h1>{screen === 'offers' ? activeOfferCountLabel(offers.length) : (headline ?? customerListStatusLabel(delivery, now))}</h1>
               {live ? <p className="track-live-pill">Live</p> : null}
-              {showSearchTimer ? <SearchCountdown deadline={searchDeadline} /> : null}
+              {offerCountdown?.kind === 'search' ? <SearchCountdown deadline={offerCountdown.deadline} /> : null}
               {screen === 'offers' && orderedOffers.length > 0 ? (
                 <button type="button" className="offer-sort" aria-label={`Sort offers, ${offerSortLabel(offerSort)}`} onClick={() => setSortOpen(true)}>
                   <SwapIcon />
@@ -972,8 +978,8 @@ export function DeliveryDetailsPage() {
         ) : null}
         {screen === 'offers' ? (
           <div className="track-offers">
-            {responseSeconds !== null && delivery.offerResponseExpiresAt ? (
-              <OfferResponseCountdown deadline={Date.parse(delivery.offerResponseExpiresAt)} />
+            {offerCountdown?.kind === 'decision' ? (
+              <OfferResponseCountdown deadline={offerCountdown.deadline} />
             ) : null}
             {responseElapsed ? <p className="track-meta" role="status">Waiting for the server to confirm expiry…</p> : null}
             {offerNotice ? <p className="track-meta">{offerNotice}</p> : null}

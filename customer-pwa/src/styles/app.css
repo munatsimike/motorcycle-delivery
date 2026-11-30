@@ -4813,6 +4813,16 @@ html:has(.home) .shell-main:has(> .home) {
   margin-bottom: 12px; font-size: var(--caption);
 }
 .offer-response-timer strong { font-size: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Decision clock is informational, not a separate coloured panel. */
+.offer-response-timer.offer-decision-countdown {
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: 1.4;
+}
+.offer-decision-countdown strong { font-size: 15px; line-height: 1.4; }
 
 /* Brief offer expiry transition; no active search controls remain visible. */
 .offer-expiry-screen {
@@ -4993,22 +5003,17 @@ html:has(.home) .shell-main:has(> .home) {
   height: 15px;
 }
 
-/* Informational rider-search countdown, in the white offers sheet. */
+/* Compact search clock: no background or extra vertical padding. */
 .offer-search-countdown {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   flex: 0 0 auto;
   margin-left: auto;
-  min-width: 58px;
-  min-height: 30px;
-  padding: 4px 9px;
-  border-radius: 7px;
-  background: #e4f6ea;
-  color: #087a3c;
+  color: var(--primary);
   font-size: 15px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 

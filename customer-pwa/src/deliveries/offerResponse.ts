@@ -6,6 +6,21 @@ export function offerResponseSeconds(delivery: { status: string; offerResponseEx
   return Number.isFinite(deadline) ? countdownSecondsUntil(deadline, now) : null;
 }
 
+/** Show only the clock for the current offer state, without changing either deadline. */
+export function offerCountdownFor({ offersLoaded, offerCount, searchDeadline, decisionDeadline }: {
+  offersLoaded: boolean;
+  offerCount: number;
+  searchDeadline: number;
+  decisionDeadline: number;
+}): { kind: 'search' | 'decision'; deadline: number } | null {
+  if (offerCount > 0) {
+    return Number.isFinite(decisionDeadline) ? { kind: 'decision', deadline: decisionDeadline } : null;
+  }
+  return offersLoaded && Number.isFinite(searchDeadline)
+    ? { kind: 'search', deadline: searchDeadline }
+    : null;
+}
+
 /** Whole seconds left until an absolute deadline. Zero once the deadline has passed. */
 export function countdownSecondsUntil(deadline: number, now: number): number {
   return Math.max(0, Math.ceil((deadline - now) / 1000));

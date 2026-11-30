@@ -5,8 +5,8 @@ export function OfferResponseCountdown({ deadline }: { deadline: number }) {
   const seconds = useCountdownSeconds(deadline);
   if (seconds <= 0) return null;
   return (
-    <div className={`offer-response-timer${seconds <= 60 ? ' is-urgent' : ''}`}>
-      <span>Choose a rider before time runs out</span>
+    <div className={`offer-response-timer offer-decision-countdown${seconds <= 60 ? ' is-urgent' : ''}`}>
+      <span>Time to choose a rider</span>
       <strong role="timer" aria-label="Time remaining">{offerResponseLabel(seconds)}</strong>
     </div>
   );
