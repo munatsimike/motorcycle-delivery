@@ -2249,9 +2249,13 @@ button.home-status:disabled {
 .offers-handle {
   width: 36px;
   height: 5px;
-  margin: 0 auto var(--space-sm);
+  margin: 0 auto;
   border-radius: 3px;
   background: var(--border);
+}
+
+.track-offers-sheet .track-title-row {
+  margin-top: 16px;
 }
 
 .track-offers-sheet .track-title-row h1 {
