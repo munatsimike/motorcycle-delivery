@@ -5,6 +5,7 @@ import { beginPageTransition } from '../motion/pageTransition';
 import { motionClass, usePresence } from '../motion/usePresence';
 import { routeCooldownErrorDeadline, offerResponseLabel } from '../deliveries/offerResponse';
 import { isDiscardedRequest } from '../api/client';
+import { beginCriticalMutation } from '../app/criticalMutation';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { loadSessionAccount, loadSessionAddresses } from '../account/sessionDataCache';
 import { offerFieldText } from '../deliveries/tracking';
@@ -565,6 +566,7 @@ export function BookPage() {
     setRetrying(true);
     setExistingRequest(null);
     setError(null);
+    const endMutation = beginCriticalMutation();
     try {
       const token = await accessToken();
       if (!token) throw new Error('Sign in again.');
@@ -575,7 +577,7 @@ export function BookPage() {
       const deadline = routeCooldownErrorDeadline(message);
       if (deadline !== null) { setRouteDeadline(deadline); setRouteNow(Date.now()); }
       else { setExistingRequest(null); setError(message); }
-    } finally { retryingRef.current = false; setRetrying(false); }
+    } finally { endMutation(); retryingRef.current = false; setRetrying(false); }
   }
 
   async function confirm() {
@@ -593,6 +595,7 @@ export function BookPage() {
     creating.current = true;
     setBusy('create');
     setError(null);
+    const endMutation = beginCriticalMutation();
     try {
       const token = await accessToken();
       if (!token) throw new Error('The delivery could not be booked.');
@@ -640,6 +643,7 @@ export function BookPage() {
       if (deadline !== null) { setRouteDeadline(deadline); setRouteNow(Date.now()); }
       else setError(message);
     } finally {
+      endMutation();
       creating.current = false;
       setBusy(null);
     }

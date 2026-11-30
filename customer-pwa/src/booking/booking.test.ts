@@ -258,6 +258,33 @@ test('a closed tab leaves the saved key for the next confirmation', async () => 
   assert.equal(continued.action, 'created');
 });
 
+test('a booking request is not sent before its idempotency key is stored', async () => {
+  const saved = new Map<string, string>();
+  let storedBeforeSend = false;
+  const created = await runCustomerBooking({
+    ...bookingInput(saved, () => 'stored-key'),
+    send: async (key) => {
+      storedBeforeSend = (saved.get('attempt') ?? '').includes(`"key":"${key}"`);
+      return 'delivery-stored';
+    },
+  });
+  assert.equal(storedBeforeSend, true);
+  assert.equal(created.action, 'created');
+  let sends = 0;
+  const full = {
+    getItem: () => null,
+    setItem: () => { throw new Error('QuotaExceededError'); },
+    removeItem: () => {},
+  };
+  const blocked = await runCustomerBooking({
+    ...bookingInput(new Map(), () => 'unstored-key'),
+    storage: full,
+    send: async () => { sends += 1; return 'delivery-unstored'; },
+  });
+  assert.equal(sends, 0);
+  assert.deepEqual(blocked, { action: 'blocked', message: BOOKING_STORAGE_UNAVAILABLE });
+});
+
 test('unavailable or full storage does not start an unremembered booking', async () => {
   const blocked = await runCustomerBooking({
     ...bookingInput(new Map(), () => 'key-1'),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { isDiscardedRequest } from '../api/client';
+import { beginCriticalMutation } from '../app/criticalMutation';
 import { DeliveryPoll, deliveryPollOutcome } from '../api/screenRecovery';
 import { OFFER_NEARBY_POLL_MS, attachForegroundPoll, browserPollEvents } from '../app/foregroundPoll';
 import { useSession } from '../auth/sessionContext';
@@ -670,6 +671,7 @@ export function DeliveryDetailsPage() {
     setActionError(null);
     setPriceError(null);
     setPriceOpen(false);
+    const endMutation = beginCriticalMutation();
     try {
       const sessionToken = await accessToken();
       if (!sessionToken) throw new Error('Sign in again.');
@@ -683,6 +685,7 @@ export function DeliveryDetailsPage() {
     } catch (caught) {
       setActionError(deliveryErrorMessage(caught, 'This offer could not be saved.'));
     } finally {
+      endMutation();
       setSavingPrice(false);
       busyRef.current = false;
       setBusy(false);
@@ -707,6 +710,7 @@ export function DeliveryDetailsPage() {
     setActionError(null);
     setConfirmError(null);
     const request = showsRiderOffers(currentDelivery);
+    const endMutation = beginCriticalMutation();
     try {
       await requestCancellation();
       showSuccessToast(deliveryCancelledToast(currentDelivery.id));
@@ -724,6 +728,7 @@ export function DeliveryDetailsPage() {
       setConfirm(null);
       setActionError(deliveryErrorMessage(caught, request ? 'This request could not be cancelled.' : 'This action could not be completed.'));
     } finally {
+      endMutation();
       busyRef.current = false;
       setProcessingConfirm(null);
       setBusy(false);
@@ -737,6 +742,7 @@ export function DeliveryDetailsPage() {
     setProcessingConfirm('delete');
     setActionError(null);
     setConfirmError(null);
+    const endMutation = beginCriticalMutation();
     try {
       await requestCancellation();
       setConfirm(null);
@@ -745,6 +751,7 @@ export function DeliveryDetailsPage() {
       setConfirm(null);
       setActionError(deliveryErrorMessage(caught, 'This delivery could not be deleted.'));
     } finally {
+      endMutation();
       busyRef.current = false;
       setProcessingConfirm(null);
       setBusy(false);
@@ -769,6 +776,7 @@ export function DeliveryDetailsPage() {
     setProcessingConfirm(bid);
     setActionError(null);
     setConfirmError(null);
+    const endMutation = beginCriticalMutation();
     try {
       const sessionToken = await accessToken();
       if (!sessionToken) throw new Error('Sign in again.');
@@ -800,6 +808,7 @@ export function DeliveryDetailsPage() {
       setConfirm(null);
       setActionError(deliveryErrorMessage(caught, 'This offer could not be accepted.'));
     } finally {
+      endMutation();
       accepting.current.end();
       busyRef.current = false;
       setProcessingConfirm(null);
@@ -813,6 +822,7 @@ export function DeliveryDetailsPage() {
     setBusy(true);
     setActionError(null);
     setDecliningBidId(bid.id);
+    const endDecline = beginCriticalMutation();
     // Close the dialog immediately; only the affected card shows progress.
     declineSnapshot.current = null;
     setDecline(null);
@@ -834,6 +844,7 @@ export function DeliveryDetailsPage() {
     } catch (caught) {
       setActionError(deliveryErrorMessage(caught, 'This offer could not be declined.'));
     } finally {
+      endDecline();
       setDecliningBidId(null);
       busyRef.current = false;
       setBusy(false);
@@ -847,6 +858,7 @@ export function DeliveryDetailsPage() {
     setBusy(true);
     setSearching(true);
     setActionError(null);
+    const endMutation = beginCriticalMutation();
     try {
       const sessionToken = await accessToken();
       if (!sessionToken) throw new Error('Sign in again.');
@@ -869,6 +881,7 @@ export function DeliveryDetailsPage() {
     } catch (caught) {
       setActionError(deliveryErrorMessage(caught, 'The search could not be started.'));
     } finally {
+      endMutation();
       busyRef.current = false;
       setBusy(false);
       setSearching(false);

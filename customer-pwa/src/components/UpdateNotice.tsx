@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { subscribeToAppUpdate } from '../pwa';
+import { criticalMutationActive } from '../app/criticalMutation';
+import { bannerRefresh } from '../pwa/updateRecovery';
 
 export function UpdateNotice() {
   const [reload, setReload] = useState<(() => void) | null>(null);
@@ -7,7 +9,8 @@ export function UpdateNotice() {
   const processingRef = useRef(false);
 
   function handleRefresh() {
-    if (processingRef.current || !reload) return;
+    const decision = bannerRefresh({ busy: processingRef.current, updateAvailable: reload !== null, mutationActive: criticalMutationActive() });
+    if (decision.effect !== 'activate' || !reload) return;
     processingRef.current = true;
     setProcessing(true);
     reload();
