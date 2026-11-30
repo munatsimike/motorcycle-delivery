@@ -23,7 +23,7 @@ export type DeviceLocation =
 
 export const NEARBY_MARKER_PRUNE_MS = 5_000;
 /** Home map marker cap. The availability count and rider search stay uncapped. */
-export const NEARBY_MARKER_LIMIT = 10;
+export const NEARBY_MARKER_LIMIT = 30;
 
 export function readNearbyRiderMap(value: unknown, now = new Date()): { count: number; points: NearbyRiderMapPoint[] } {
   if (!isRecord(value)) {
@@ -63,7 +63,6 @@ export function nearbyHomeCountLabel(state: NearbyAvailability): string {
   if (state.status === 'permission-denied') return 'Location needed';
   if (state.status === 'position-unavailable') return 'Location unavailable';
   if (state.status === 'check-failed') return 'Unable to check';
-  if (state.count > NEARBY_MARKER_LIMIT) return '10+ available';
   return `${state.count} available`;
 }
 
@@ -87,7 +86,7 @@ export function closestNearbyMarkers(
   return ranked.slice(0, Math.max(0, limit));
 }
 
-function nearbyMetres(
+export function nearbyMetres(
   from: { latitude: number; longitude: number },
   to: { latitude: number; longitude: number },
 ): number {
@@ -98,7 +97,8 @@ function nearbyMetres(
   const deltaLongitude = (to.longitude - from.longitude) * Math.PI / 180;
   const haversine = Math.sin(deltaLatitude / 2) ** 2
     + Math.cos(latitudeA) * Math.cos(latitudeB) * Math.sin(deltaLongitude / 2) ** 2;
-  return 2 * earth * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+  const bounded = Math.min(1, Math.max(0, haversine));
+  return 2 * earth * Math.atan2(Math.sqrt(bounded), Math.sqrt(1 - bounded));
 }
 
 export function locationFromGeolocationError(error: { code: number; message?: string }): Exclude<DeviceLocation, { status: 'ready' }> {

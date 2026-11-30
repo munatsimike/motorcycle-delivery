@@ -9,8 +9,8 @@ import {
   type MapPoint,
 } from './camera';
 import { customerLocationIcon } from './customerLocation';
+import { createHomeMarkerOverlay, type OverlayConstructor } from './homeMarkerOverlay';
 import { directionalMotorcycleUrl } from './directionalMotorcycles';
-import { squareMotorcycleMarkerIcon } from './motorcycleMarker';
 import type { NearbyMarker } from './nearby';
 import { bindMapTheme } from '../theme/mapStyle';
 
@@ -25,12 +25,14 @@ type GoogleMarker = {
 type GoogleMap = {
   setCenter: (position: { lat: number; lng: number }) => void;
   setZoom: (zoom: number) => void;
+  getZoom: () => number | undefined;
   setOptions: (options: Record<string, unknown>) => void;
 };
 
 type GoogleMaps = {
   Map: new (element: HTMLElement, options: Record<string, unknown>) => GoogleMap;
   Marker: new (options: Record<string, unknown>) => GoogleMarker;
+  OverlayView: OverlayConstructor;
   Size: new (width: number, height: number) => unknown;
   Point: new (x: number, y: number) => unknown;
   SymbolPath?: { CIRCLE: number };
@@ -85,9 +87,6 @@ export function loadGoogleMaps(key: string): Promise<void> {
   return loader;
 }
 
-/** 72% of the previous 90px marker, matching the rider app. Rounded to 65px when drawn. */
-const HOME_MOTORCYCLE_WIDTH = 64.8;
-
 export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): HomeMap {
   const maps = (window as GoogleWindow).google?.maps;
   if (!maps) {
@@ -110,10 +109,14 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
   let customerMarker: GoogleMarker | null = null;
   const map = createMap(maps, element);
   const releaseTheme = bindMapTheme(map);
-  const markers = new Map<string, GoogleMarker>();
+  let currentCustomer: MapPoint | null = null;
+  const markers = createHomeMarkerOverlay(maps.OverlayView, map, directionalMotorcycleUrl);
   const listeners: MapListener[] = [
+    maps.event.addListener(map, 'click', () => markers.closeDetails()),
+    maps.event.addListener(map, 'idle', () => markers.update(shownPoints, currentCustomer)),
     maps.event.addListener(map, 'dragstart', () => {
       gestured = true;
+      markers.closeDetails();
     }),
     maps.event.addListener(map, 'zoom_changed', () => {
       if (!programmatic) gestured = true;
@@ -157,6 +160,8 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
       && customer.latitude <= 90
       && customer.longitude >= -180
       && customer.longitude <= 180;
+    currentCustomer = valid ? customer : null;
+    markers.update(shownPoints, currentCustomer);
     if (!valid || !customer) {
       customerMarker?.setMap(null);
       customerMarker = null;
@@ -183,31 +188,7 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
   return {
     showMarkers(points) {
       shownPoints = points;
-      const seen = new Set<string>();
-      for (const point of points) {
-        seen.add(point.id);
-        const position = { lat: point.latitude, lng: point.longitude };
-        const existing = markers.get(point.id);
-        if (existing) {
-          existing.setPosition(position);
-          continue;
-        }
-        markers.set(point.id, new maps.Marker({
-          map,
-          position,
-          title: 'Available rider',
-          clickable: false,
-          optimized: false,
-          zIndex: 3,
-          rotation: 0,
-          icon: squareMotorcycleMarkerIcon(maps, directionalMotorcycleUrl(point.id), HOME_MOTORCYCLE_WIDTH),
-        }));
-      }
-      for (const [id, marker] of markers) {
-        if (seen.has(id)) continue;
-        marker.setMap(null);
-        markers.delete(id);
-      }
+      markers.update(points, currentCustomer);
       revealMarkers(points);
     },
     tryInitialFrame(customer, cardHeight) {
@@ -228,8 +209,7 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
       element.removeEventListener('wheel', markGesture);
       element.removeEventListener('touchstart', onTouch);
       for (const listener of listeners) listener.remove();
-      for (const marker of markers.values()) marker.setMap(null);
-      markers.clear();
+      markers.destroy();
       maps.event.clearInstanceListeners(map);
       if (googleWindow.gm_authFailure === previousAuthFailure) {
         return;

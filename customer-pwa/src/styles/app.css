@@ -504,6 +504,81 @@ body:has(.auth-screen),
   inset: 0;
 }
 
+/* Home only: interactive motorcycle markers in the Google Maps overlay pane. */
+.home-bike-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.home-bike-marker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  pointer-events: auto;
+  overflow: visible;
+}
+
+.home-bike-marker:focus-visible { outline: 2px solid #169B62; outline-offset: 3px; }
+.home-bike-marker > img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.home-bike-marker.is-cluster { background: #fff; outline: 1px solid #169B62; }
+.home-bike-count {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  border: 1px solid #fff;
+  border-radius: 12px;
+  background: #169B62;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+}
+.home-bike-tag {
+  position: absolute;
+  bottom: calc(100% + 13px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 9px;
+  border: 1px solid #DDE2DF;
+  border-radius: 8px;
+  background: #fff;
+  color: #17211D;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: none;
+}
+.home-bike-tag::before,
+.home-bike-tag::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border: 7px solid transparent;
+  border-top-color: #DDE2DF;
+  top: 100%;
+}
+.home-bike-tag::after { border-width: 6px; border-top-color: #fff; margin-top: -1px; }
+.home-bike-count[hidden], .home-bike-tag[hidden] { display: none; }
+
 .home-map.is-unavailable .home-map-canvas {
   visibility: hidden;
 }

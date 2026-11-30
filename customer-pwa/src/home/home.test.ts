@@ -61,20 +61,20 @@ const RIDERS = [
   '55555555-5555-4555-8555-555555555555',
 ] as const;
 
-test('the home map shows the ten closest riders and keeps their coordinates', () => {
+test('the home map shows the thirty closest riders and keeps their coordinates', () => {
   const customer = { latitude: -17.8, longitude: 31.05 };
-  const points = Array.from({ length: 12 }, (_, index) => ({
+  const points = Array.from({ length: 35 }, (_, index) => ({
     id: `${index.toString(16).padStart(8, '0')}-1111-4111-8111-111111111111`,
     latitude: customer.latitude + index * 0.01,
     longitude: customer.longitude,
     expiresAt: future,
   }));
   const shown = closestNearbyMarkers(points, customer);
-  assert.equal(shown.length, 10);
-  assert.deepEqual(shown.map((point) => point.latitude), points.slice(0, 10).map((point) => point.latitude));
+  assert.equal(shown.length, 30);
+  assert.deepEqual(shown.map((point) => point.latitude), points.slice(0, 30).map((point) => point.latitude));
   assert.equal(shown[0]?.longitude, points[0]?.longitude);
-  assert.equal(points.length, 12);
-  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: points.length }), '10+ available');
+  assert.equal(points.length, 35);
+  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: points.length }), '35 available');
   assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 10 }), '10 available');
 });
 
