@@ -265,19 +265,14 @@ export function RiderPage() {
           {reviews.data && reviews.data.data.length > 0 ? (
             <table>
               <thead>
-                <tr><th>When</th><th>Decision</th><th>Administrator</th><th>Details</th></tr>
+                <tr><th>When</th><th>Decision</th><th>Administrator</th></tr>
               </thead>
               <tbody>
                 {reviews.data.data.map((row) => (
                   <tr key={row.id}>
                     <td>{when(row.createdAt)}</td>
-                    <td><Status value={row.decision} /></td>
+                    <td><Status value={row.decision === 'VERIFY' ? 'VERIFIED' : row.decision === 'REJECT' ? 'REJECTED' : row.decision} /></td>
                     <td>{row.reviewerName?.trim() || 'Name unavailable'}</td>
-                    <td>
-                      {row.decision === 'VERIFY'
-                        ? `Number ${row.licenceNumber} · class ${row.licenceClass}`
-                        : row.rejectionReason}
-                    </td>
                   </tr>
                 ))}
               </tbody>

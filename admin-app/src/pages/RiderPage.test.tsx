@@ -116,11 +116,18 @@ describe('rider detail tabs', () => {
     const review = { id: 'review', decision: 'VERIFY', licenceNumber: '123', licenceClass: 'C', rejectionReason: null, reviewerId: 'internal-reviewer-id', licenceImageId: 'image', createdAt };
     const approval = { id: 'approval', actorId: 'internal-actor-id', action: 'APPROVE', previousApprovalStatus: 'PENDING', newApprovalStatus: 'APPROVED', createdAt };
     renderPage(summary('DEFAULT'), [], profile.availability, {
-      reviews: [{ ...review, reviewerName: 'Ada Admin' }, { ...review, id: 'legacy-review' }],
+      reviews: [{ ...review, reviewerName: 'Ada Admin' }, { ...review, id: 'legacy-review', decision: 'REJECT', rejectionReason: 'Sample rejection' }],
       approvals: [{ ...approval, actorName: 'Sam Admin' }, { ...approval, id: 'legacy-approval', actorName: ' ' }],
     });
     const profilePanel = await screen.findByRole('tabpanel', { name: 'Profile' });
     expect(await within(profilePanel).findByText('Ada Admin')).toBeTruthy();
+    const history = within(profilePanel).getByRole('table');
+    expect(within(history).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['When', 'Decision', 'Administrator']);
+    expect(within(history).getByText('Verified').classList.contains('good')).toBe(true);
+    expect(within(history).getByText('Rejected').classList.contains('bad')).toBe(true);
+    expect(within(history).queryByText('Verify')).toBeNull();
+    expect(within(history).queryByText('Number 123 · class C')).toBeNull();
+    expect(within(history).queryByText('Sample rejection')).toBeNull();
     expect(within(profilePanel).getByText('Name unavailable')).toBeTruthy();
     expect(within(profilePanel).queryByText('internal-reviewer-id')).toBeNull();
     expect(screen.queryByRole('link', { name: 'All riders' })).toBeNull();
