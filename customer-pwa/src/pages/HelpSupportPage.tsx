@@ -13,7 +13,10 @@ export function HelpSupportPage() {
       <div className="book-scroll">
         <div className="book-column">
           <section className="help-support-card" aria-label="Support contact">
-            <p className="help-support-number">+263 77 256 9226</p>
+            <div className="help-support-intro">
+              <p className="help-support-number">+263 77 256 9226</p>
+              <p className="help-support-subheading">Need help? Call or message us on WhatsApp.</p>
+            </div>
             <div className="help-support-actions">
               <a className="help-support-action" href={`tel:${SUPPORT_PHONE}`} aria-label="Call support">
                 <span className="help-support-icon" aria-hidden="true">

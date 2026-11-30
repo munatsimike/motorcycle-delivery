@@ -5189,6 +5189,16 @@ html:has(.home) .shell-main:has(> .home) {
   background: var(--background);
   text-align: center;
 }
+.help-support-intro {
+  display: grid;
+  gap: var(--space-sm);
+}
+.help-support-subheading {
+  color: var(--text-secondary);
+  font-size: var(--caption);
+  font-weight: 400;
+  line-height: 1.45;
+}
 .help-support-number {
   color: var(--text);
   font-size: var(--heading);
@@ -5224,7 +5234,11 @@ html:has(.home) .shell-main:has(> .home) {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: var(--primary-light);
-  color: var(--primary);
+  background: #f1f3f4;
+  color: #111111;
+}
+[data-theme="dark"] .help-support-icon {
+  background: #303438;
+  color: var(--text);
 }
 .help-support-icon svg { width: 26px; height: 26px; }
