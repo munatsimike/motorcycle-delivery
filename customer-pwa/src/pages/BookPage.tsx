@@ -1110,7 +1110,7 @@ function StopSummary({ stop, dropoff }: { stop: StopDraft; dropoff: boolean }) {
       </span>
       <div className="book-stop-copy">
         <p>{deliveryCardAddress(stop.address.trim())}</p>
-        {stop.contactName.trim() ? <p>{stop.contactName.trim()}</p> : null}
+        {stop.contactName.trim() ? <p className="book-stop-contact">{stop.contactName.trim()}</p> : null}
         {phone ? <p>{deliveryContactPhone(stop.contactPhone) ? phone : stop.contactPhone.trim()}</p> : null}
       </div>
     </div>
