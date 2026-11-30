@@ -2279,7 +2279,9 @@ button.home-status:disabled {
   gap: 5px;
   width: auto;
   margin-left: auto;
+  /* Keep the 44px touch target without increasing the offers heading row. */
   min-height: 44px;
+  margin-block: -11px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2362,6 +2364,11 @@ button.home-status:disabled {
   justify-content: flex-end;
   align-items: center;
   gap: var(--space-md);
+}
+
+/* Slightly shorter actions on offer cards; leave all other buttons alone. */
+.offer-actions .button.button-compact {
+  min-height: 40px;
 }
 
 /* Neutral secondary action on rider offer cards only. */
