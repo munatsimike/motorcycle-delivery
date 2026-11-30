@@ -138,6 +138,7 @@ private val PendingReviewFill = Color(0xFFFFF4E5)
 @Composable
 fun ProfileScreen(
     onMotorcycles: () -> Unit,
+    onHelpSupport: () -> Unit,
     model: ProfileViewModel = hiltViewModel(),
 ) {
     val appearance: AppearanceViewModel = hiltViewModel(viewModelStoreOwner = LocalContext.current.findActivity())
@@ -267,9 +268,13 @@ fun ProfileScreen(
                     appearance = appearanceMode,
                     onAppearance = appearance::select,
                     onMotorcycles = onMotorcycles,
+                    onHelpSupport = onHelpSupport,
                     onEditAddress = { editingAddress = true },
                     modifier = Modifier.padding(horizontal = RidersSpacing.lg),
                 )
+            }
+            if (!hasProfile) {
+                Box(Modifier.padding(horizontal = RidersSpacing.lg)) { HelpSupportRow(onHelpSupport) }
             }
             if (!hasProfile && (ui.loading || !board.loaded)) {
                 Box(
@@ -628,6 +633,7 @@ private fun DetailsCard(
     appearance: AppearanceMode,
     onAppearance: (AppearanceMode) -> Unit,
     onMotorcycles: () -> Unit,
+    onHelpSupport: () -> Unit,
     onEditAddress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -678,6 +684,7 @@ private fun DetailsCard(
             onClick = { appearanceOpen = true },
             sheet = true,
         )
+        HelpSupportRow(onHelpSupport)
     }
     AppearanceSheet(
         visible = appearanceOpen,
@@ -685,6 +692,20 @@ private fun DetailsCard(
         onSelect = onAppearance,
         onDismiss = { appearanceOpen = false },
     )
+}
+
+@Composable
+private fun HelpSupportRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = RidersSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_help_support), null, tint = RidersColors.text, modifier = Modifier.size(22.dp))
+        Text("Help & Support", style = ProfileValue, color = RidersColors.text, modifier = Modifier.weight(1f))
+        Icon(painterResource(R.drawable.ic_chevron_right_outline), null, tint = RidersColors.text, modifier = Modifier.size(20.dp))
+    }
 }
 
 @Composable

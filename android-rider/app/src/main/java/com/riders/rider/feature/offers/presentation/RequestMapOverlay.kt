@@ -68,6 +68,9 @@ import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.network.OfferResponse
 import com.riders.rider.feature.offers.domain.OfferActionProgress
 import com.riders.rider.feature.bids.data.BidRepository
+import com.riders.rider.feature.availability.RiderLocationHub
+import com.riders.rider.feature.availability.domain.LOCATION_MAX_FIX_AGE_MS
+import com.riders.rider.feature.offers.domain.requestPickupDistanceLabel
 import com.riders.rider.feature.delivery.domain.GeoPoint
 import com.riders.rider.feature.delivery.domain.collectionCameraFrame
 import com.riders.rider.feature.delivery.domain.collectionMarkerPaddingPx
@@ -86,7 +89,9 @@ private const val FRAME_LOOSEN = 0.08
 @HiltViewModel
 class RequestRouteModel @Inject constructor(
     private val bids: BidRepository,
+    locationHub: RiderLocationHub,
 ) : ViewModel() {
+    val riderFixes = locationHub.fixes
     var line by mutableStateOf<List<GeoPoint>>(emptyList())
         private set
     private data class RouteKey(val deliveryId: String, val pickup: GeoPoint?, val dropoff: GeoPoint?)
@@ -157,6 +162,12 @@ fun RequestMapOverlay(
     val dropoff = remember(offer.deliveryId, offer.dropoff.latitude, offer.dropoff.longitude) {
         parseGeoPoint(offer.dropoff.latitude, offer.dropoff.longitude)
     }
+    val sharedFix by routes.riderFixes.collectAsStateWithLifecycle()
+    // Use device wall time, not the server-adjusted offer countdown clock.
+    val riderPoint = sharedFix?.takeIf {
+        System.currentTimeMillis() - it.atMillis in 0..LOCATION_MAX_FIX_AGE_MS
+    }?.fix?.let { parseGeoPoint(it.latitude.toString(), it.longitude.toString()) }
+    val pickupDistance = requestPickupDistanceLabel(riderPoint, pickup)
     LaunchedEffect(offer.deliveryId, pickup, dropoff) { routes.load(offer.deliveryId, pickup, dropoff) }
     DisposableEffect(routes, offer.deliveryId, pickup, dropoff) {
         onDispose { routes.cancelPending(offer.deliveryId, pickup, dropoff) }
@@ -176,6 +187,8 @@ fun RequestMapOverlay(
             modifier = Modifier.fillMaxSize(),
             sheetOverlap = sheetHeight,
             recenter = recenter,
+            showRequestTags = true,
+            requestPickupDistance = pickupDistance,
         )
         Box(
             Modifier

@@ -38,6 +38,7 @@ import com.riders.rider.feature.delivery.domain.RIDER_CANCELLED_EVENT
 import com.riders.rider.feature.delivery.domain.parcelRoute
 import com.riders.rider.feature.delivery.presentation.DeliveryScreen
 import com.riders.rider.feature.onboarding.presentation.OnboardingScreen
+import com.riders.rider.feature.profile.presentation.HelpSupportScreen
 
 @Composable
 fun RiderNavHost(
@@ -186,7 +187,11 @@ private fun RiderGraph(
                 },
                 onSetup = { controller.navigate("onboarding") },
                 onMotorcycles = { controller.navigate(profileOnboardingRoute("motorcycle")) },
+                onHelpSupport = { controller.navigate("help-support") { launchSingleTop = true } },
             )
+        }
+        composable("help-support") {
+            HelpSupportScreen(onBack = { controller.popBackStack() })
         }
         composable(
             route = "onboarding?step={step}",

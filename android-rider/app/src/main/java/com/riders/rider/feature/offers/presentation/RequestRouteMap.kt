@@ -130,6 +130,8 @@ fun RequestRouteMap(
     riderBearingAccuracyDegrees: Float? = null,
     liveTravelHeading: Float? = null,
     arrivedAtStop: Boolean = false,
+    showRequestTags: Boolean = false,
+    requestPickupDistance: String? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -193,6 +195,7 @@ fun RequestRouteMap(
         statusTopPx = WindowInsets.statusBars.getTop(density),
         sheetOverlapPx = with(density) { sheetOverlap.roundToPx() },
         includeRider = rider != null,
+        includeRequestTags = showRequestTags,
     )
     val stroke = with(density) { routeWidth.toPx() }
     val routeStartCap = remember { RoundCap() }
@@ -203,6 +206,12 @@ fun RequestRouteMap(
     val tagIcon = remember(approachLabel, mapLoaded) {
         val label = approachLabel
         if (mapLoaded && !label.isNullOrBlank()) approachTagIcon(context, label) else null
+    }
+    val pickupTag = remember(context, showRequestTags, requestPickupDistance, pickup, dropoff) {
+        if (showRequestTags) requestStopTag(context, if (pickup != null && pickup == dropoff) "Pickup / drop-off" else "Pickup", requestPickupDistance, pickupPinColor) else null
+    }
+    val dropoffTag = remember(context, showRequestTags) {
+        if (showRequestTags) requestStopTag(context, "Drop-off", null, dropoffPinColor) else null
     }
     val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
 
@@ -372,6 +381,10 @@ fun RequestRouteMap(
                 zIndex = 3f,
             )
         }
+        if (showRequestTags) {
+            if (pickupAttached) MapBubbleOverlay(camera, pickup?.let { LatLng(it.latitude, it.longitude) }, pickupTag)
+            if (dropoffAttached && dropoff != pickup) MapBubbleOverlay(camera, dropoff?.let { LatLng(it.latitude, it.longitude) }, dropoffTag)
+        }
         if (motorcycleIcon != null) {
             MapBubbleOverlay(camera, heldRider, tagIcon)
         }
@@ -395,6 +408,46 @@ fun RequestRouteMap(
             userMoved = true
         }
     }
+}
+
+/** Screen-space tag aligned to the centre-anchored 39dp stop pin, with a 6dp gap. */
+private fun requestStopTag(
+    context: android.content.Context,
+    label: String,
+    detail: String?,
+    color: Color,
+): MapBubbleImage {
+    val density = context.resources.displayMetrics.density
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.WHITE
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textSize = 12f * density
+    }
+    val lines = listOfNotNull(label, detail)
+    val width = kotlin.math.ceil(lines.maxOf { textPaint.measureText(it) } + 20f * density).toInt().coerceAtLeast(1)
+    val bodyHeight = (if (detail == null) 26f else 42f) * density
+    val tipHeight = 6f * density
+    val gapAndPin = (6f + 39f / 2f) * density
+    val height = kotlin.math.ceil(bodyHeight + tipHeight + gapAndPin).toInt()
+    val bitmap = createBitmap(width, height)
+    val canvas = Canvas(bitmap)
+    val middle = width / 2f
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }
+    canvas.drawRoundRect(0f, 0f, width.toFloat(), bodyHeight, 9f * density, 9f * density, fill)
+    val pointer = Path().apply {
+        moveTo(middle - 6f * density, bodyHeight - density)
+        lineTo(middle + 6f * density, bodyHeight - density)
+        lineTo(middle, bodyHeight + tipHeight)
+        close()
+    }
+    canvas.drawPath(pointer, fill)
+    val centerOffset = (textPaint.ascent() + textPaint.descent()) / 2f
+    lines.forEachIndexed { index, text ->
+        val centerY = if (detail == null) bodyHeight / 2f else (13f + index * 16f) * density
+        canvas.drawText(text, middle, centerY - centerOffset, textPaint)
+    }
+    return MapBubbleImage(bitmap, androidx.compose.ui.geometry.Offset(0.5f, 1f))
 }
 
 private fun loosened(points: List<GeoPoint>, loosen: Double): LatLngBounds {

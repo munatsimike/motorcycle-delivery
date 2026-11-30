@@ -232,7 +232,7 @@ data class RequestCameraInsets(
 /**
  * Insets the request camera to the map above the measured card.
  * The bottom inset is that card height plus the marker that hangs below its anchor.
- * Tag clearance is added only when the motorcycle is shown. No extra geographic margin.
+ * Tag clearance is added for the motorcycle or request stop labels. No extra geographic margin.
  */
 fun requestCameraInsets(
     mapWidthPx: Int,
@@ -241,10 +241,15 @@ fun requestCameraInsets(
     statusTopPx: Int,
     sheetOverlapPx: Int,
     includeRider: Boolean,
+    includeRequestTags: Boolean = false,
 ): RequestCameraInsets {
     val scale = if (density.isFinite() && density > 0f) density else 1f
-    val side = (REQUEST_SIDE_PADDING_DP * scale).toInt()
-    val markerTop = if (includeRider) REQUEST_TAG_CLEARANCE_DP else 0f
+    val side = ((if (includeRequestTags) 76f else REQUEST_SIDE_PADDING_DP) * scale).toInt()
+    val markerTop = when {
+        includeRider -> REQUEST_TAG_CLEARANCE_DP
+        includeRequestTags -> 54f
+        else -> 0f
+    }
     val markerBottom = if (includeRider) REQUEST_RIDER_CLEARANCE_DP else REQUEST_PIN_CLEARANCE_DP
     val topDesired = statusTopPx.coerceAtLeast(0) + ((REQUEST_TOP_CHROME_DP + markerTop) * scale).toInt()
     val bottomDesired = sheetOverlapPx.coerceAtLeast(0) + (markerBottom * scale).toInt()

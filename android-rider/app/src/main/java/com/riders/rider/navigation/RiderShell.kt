@@ -80,6 +80,7 @@ fun RiderShell(
     onAccepted: (String) -> Unit,
     onSetup: () -> Unit,
     onMotorcycles: () -> Unit,
+    onHelpSupport: () -> Unit,
 ) {
     var tabName by rememberSaveable { mutableStateOf(RiderDestination.Home.name) }
     var deliveriesBoard by rememberSaveable { mutableStateOf(DeliveryBoardTab.Active.name) }
@@ -271,6 +272,7 @@ fun RiderShell(
                     RiderDestination.Wallet -> WalletScreen(showBack = false, inShell = true)
                     RiderDestination.Profile -> ProfileScreen(
                         onMotorcycles = onMotorcycles,
+                        onHelpSupport = onHelpSupport,
                         model = profile,
                     )
                 }
