@@ -549,7 +549,8 @@ body:has(.auth-screen),
 }
 .home-bike-tag {
   position: absolute;
-  bottom: calc(100% + 13px);
+  /* Compensate for the transparent top padding in the motorcycle sprite. */
+  bottom: calc(100% + 5px);
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 9px;
@@ -564,19 +565,19 @@ body:has(.auth-screen),
   pointer-events: none;
   box-shadow: none;
 }
-.home-bike-tag::before,
 .home-bike-tag::after {
   content: '';
   position: absolute;
+  top: calc(100% - 5px);
   left: 50%;
-  transform: translateX(-50%);
-  width: 0;
-  height: 0;
-  border: 7px solid transparent;
-  border-top-color: #DDE2DF;
-  top: 100%;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  transform: translateX(-50%) rotate(45deg);
+  background: #fff;
+  border-right: 1px solid #DDE2DF;
+  border-bottom: 1px solid #DDE2DF;
 }
-.home-bike-tag::after { border-width: 6px; border-top-color: #fff; margin-top: -1px; }
 .home-bike-count[hidden], .home-bike-tag[hidden] { display: none; }
 
 .home-map.is-unavailable .home-map-canvas {

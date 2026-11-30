@@ -11,9 +11,9 @@ const projected = (id: string, x: number, y: number): ProjectedRider => ({ point
 
 test('Home marker is 52px and ETA is a minimum one minute at 25 km/h', () => {
   assert.equal(HOME_MOTORCYCLE_WIDTH, 52);
-  assert.equal(pickupEtaLabel(customer, rider('a'), now), '~1 min away');
-  assert.equal(pickupEtaLabel(customer, rider('b', 0.004), now), '~2 min away');
-  assert.equal(pickupEtaLabel(customer, rider('c', 0.01), now), '~3 min away');
+  assert.equal(pickupEtaLabel(customer, rider('a'), now), '1 min away');
+  assert.equal(pickupEtaLabel(customer, rider('b', 0.004), now), '2 min away');
+  assert.equal(pickupEtaLabel(customer, rider('c', 0.01), now), '3 min away');
 });
 
 test('ETA is hidden for missing or invalid customer location and expired riders', () => {

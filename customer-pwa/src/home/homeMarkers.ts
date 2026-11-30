@@ -12,7 +12,7 @@ export function pickupEtaLabel(customer: MapPoint | null, point: NearbyMarker, n
     || isNearbyRiderPointExpired(point, now)) return null;
   const metres = nearbyMetres(customer, point);
   if (!Number.isFinite(metres)) return null;
-  return `~${Math.max(1, Math.ceil(metres / (ESTIMATED_SPEED_KMH * 1000 / 60)))} min away`;
+  return `${Math.max(1, Math.ceil(metres / (ESTIMATED_SPEED_KMH * 1000 / 60)))} min away`;
 }
 
 export type ProjectedRider = { point: NearbyMarker; x: number; y: number };

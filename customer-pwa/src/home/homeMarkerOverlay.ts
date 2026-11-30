@@ -96,14 +96,12 @@ export function createHomeMarkerOverlay(OverlayView: OverlayConstructor, map: Ma
       const active = selected !== null && members.some(({ point }) => point.id === selected);
       const eta = pickupEtaLabel(customer, anchor.point, now);
       const showDefault = selected === null && id === nearest && eta !== null;
-      const availability = clustered ? `${members.length} available` : 'Available';
-      const detail = active ? [availability, eta && (clustered ? `Nearest: ${eta}` : eta)].filter(Boolean).join(' · ') : '';
-      const text = detail || (showDefault ? (clustered ? `Nearest: ${eta}` : eta) : '');
+      const text = active || showDefault ? (eta ?? '') : '';
       entry.button.style.left = `${anchor.x}px`;
       entry.button.style.top = `${anchor.y}px`;
       entry.button.style.zIndex = active || showDefault ? '2' : '1';
       entry.button.classList.toggle('is-cluster', clustered);
-      entry.button.setAttribute('aria-label', [availability, clustered && eta ? `Nearest: ${eta}` : eta, expandable ? 'Zoom in' : 'View details'].filter(Boolean).join(', '));
+      entry.button.setAttribute('aria-label', [clustered ? `${members.length} riders` : 'Rider', eta && `Estimated ${eta}`, expandable ? 'Zoom in' : 'View ETA'].filter(Boolean).join(', '));
       if (!expandable) entry.button.setAttribute('aria-expanded', String(active));
       else entry.button.removeAttribute('aria-expanded');
       entry.badge.hidden = !clustered;
