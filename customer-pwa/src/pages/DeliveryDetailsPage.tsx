@@ -153,7 +153,7 @@ export function DeliveryDetailsPage() {
   const [priceError, setPriceError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [decline, setDecline] = useState<CustomerBid | null>(null);
-  const [declineError, setDeclineError] = useState<string | null>(null);
+  const [decliningBidId, setDecliningBidId] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [offersLoaded, setOffersLoaded] = useState(false);
   const [offersError, setOffersError] = useState<string | null>(null);
@@ -302,7 +302,9 @@ export function DeliveryDetailsPage() {
     if (!decline) {
       if (declineHistory.current) {
         declineHistory.current = false;
-        declineTriggerRef.current?.focus();
+        const trigger = declineTriggerRef.current;
+        if (trigger?.disabled) trigger.closest('article')?.focus({ preventScroll: true });
+        else trigger?.focus();
         if (window.history.state?.declineOfferDialog === true) window.history.back();
       }
       return undefined;
@@ -316,7 +318,6 @@ export function DeliveryDetailsPage() {
       if (event.key === 'Escape') {
         if (busyRef.current) return;
         event.preventDefault();
-        setDeclineError(null);
         setDecline(null);
         return;
       }
@@ -338,7 +339,6 @@ export function DeliveryDetailsPage() {
         window.history.pushState({ declineOfferDialog: true }, '');
         return;
       }
-      setDeclineError(null);
       setDecline(null);
     }
     document.addEventListener('keydown', onKey);
@@ -787,10 +787,14 @@ export function DeliveryDetailsPage() {
   }
 
   async function declineOffer(bid: CustomerBid) {
-    if (!currentDelivery || busyRef.current) return;
+    if (!currentDelivery || decline?.id !== bid.id || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    setDeclineError(null);
+    setActionError(null);
+    setDecliningBidId(bid.id);
+    // Close the dialog immediately; only the affected card shows progress.
+    declineSnapshot.current = null;
+    setDecline(null);
     try {
       const sessionToken = await accessToken();
       if (!sessionToken) throw new Error('Sign in again.');
@@ -806,10 +810,10 @@ export function DeliveryDetailsPage() {
       } catch {
         // The declined offer is already removed from the list.
       }
-      setDecline(null);
     } catch (caught) {
-      setDeclineError(deliveryErrorMessage(caught, 'This offer could not be declined.'));
+      setActionError(deliveryErrorMessage(caught, 'This offer could not be declined.'));
     } finally {
+      setDecliningBidId(null);
       busyRef.current = false;
       setBusy(false);
     }
@@ -1010,7 +1014,7 @@ export function DeliveryDetailsPage() {
               const rating = riderRatingLine(bid);
               const canAccept = bidCanAccept(bid);
               return (
-              <article key={bid.id}>
+              <article key={bid.id} tabIndex={-1}>
                 <div className="offer-identity">
                 <RiderPhoto
                   tile
@@ -1040,7 +1044,7 @@ export function DeliveryDetailsPage() {
                 </div>
                 {canAccept ? (
                 <div className="offer-actions">
-                  <Button type="button" variant="tertiary" size="compact" disabled={busy || responseElapsed} onClick={(event) => { if (busy || responseElapsed) return; setDeclineError(null); declineTriggerRef.current = event.currentTarget; setDecline(bid); }}>{busy && decline?.id === bid.id ? <><ButtonSpinner />{pageActionFeedback('decline', true)?.label}</> : 'Decline'}</Button>
+                  <Button type="button" variant="tertiary" size="compact" disabled={busy || responseElapsed} onClick={(event) => { if (busyRef.current || responseElapsed) return; setActionError(null); declineTriggerRef.current = event.currentTarget; setDecline(bid); }}>{decliningBidId === bid.id ? <><ButtonSpinner />{pageActionFeedback('decline', true)?.label}</> : 'Decline'}</Button>
                   <Button type="button" size="compact" disabled={busy || responseElapsed} onClick={(event) => { if (busy || responseElapsed) return; setConfirmError(null); chooseTriggerRef.current = event.currentTarget; setConfirm(bid); }}>{busy && typeof confirm === 'object' && confirm?.id === bid.id ? <><ButtonSpinner />{pageActionFeedback('choose', true)?.label}</> : 'Choose Rider'}</Button>
                 </div>
                 ) : <p>This offer is no longer available.</p>}
@@ -1104,7 +1108,7 @@ export function DeliveryDetailsPage() {
         </div>
       ) : null}
       {declineMotion.mounted && shownDecline ? (
-        <div className={motionClass('confirm-dialog-backdrop', 'dialog', declineMotion.visible)} onClick={() => { if (busy) return; setDeclineError(null); setDecline(null); }}>
+        <div className={motionClass('confirm-dialog-backdrop', 'dialog', declineMotion.visible)} onClick={() => { if (busy) return; setDecline(null); }}>
           <div
             ref={declineDialogRef}
             className="confirm-dialog"
@@ -1112,15 +1116,13 @@ export function DeliveryDetailsPage() {
             aria-modal="true"
             aria-labelledby="decline-offer-title"
             aria-describedby="decline-offer-copy"
-            aria-busy={busy}
             onClick={(event) => event.stopPropagation()}
           >
             <h2 id="decline-offer-title">Decline this offer?</h2>
             <p id="decline-offer-copy">Are you sure you want to decline {offerRiderName(shownDecline.riderName)}&apos;s offer?</p>
-            {declineError ? <ErrorMessage>{declineError}</ErrorMessage> : null}
             <div className="confirm-dialog-actions">
-              <button ref={keepOfferRef} type="button" className="confirm-keep confirm-dismiss" disabled={busy} onClick={() => { if (busy) return; setDeclineError(null); setDecline(null); }}>Keep offer</button>
-              <button type="button" className="confirm-decline" disabled={busy} onClick={() => void declineOffer(shownDecline)}>{busy ? modalActionFeedback('decline', true)?.label : 'Decline offer'}</button>
+              <button ref={keepOfferRef} type="button" className="confirm-keep confirm-dismiss" disabled={busy} onClick={() => { if (busy) return; setDecline(null); }}>Keep offer</button>
+              <button type="button" className="confirm-decline" disabled={busy} onClick={() => void declineOffer(shownDecline)}>Decline offer</button>
             </div>
           </div>
         </div>
