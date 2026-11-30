@@ -5160,3 +5160,59 @@ html:has(.home) .shell-main:has(> .home) {
   font-weight: 700;
   line-height: inherit;
 }
+
+/* More > Help & Support */
+.help-support-page .book-header {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  padding-inline: max(var(--space-lg), env(safe-area-inset-left), env(safe-area-inset-right));
+}
+.help-support-page .book-back { text-decoration: none; }
+.help-support-page .book-scroll { padding-bottom: max(var(--space-xl), env(safe-area-inset-bottom)); }
+.help-support-card {
+  display: grid;
+  gap: var(--space-xl);
+  padding: var(--space-xl) var(--space-lg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  text-align: center;
+}
+.help-support-number {
+  color: var(--text);
+  font-size: var(--heading);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.help-support-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  width: min(100%, 20rem);
+  margin-inline: auto;
+}
+.help-support-action {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: 88px;
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--body);
+  font-weight: 500;
+  text-decoration: none;
+}
+.help-support-action:active { background: var(--surface); }
+.help-support-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary);
+}
+.help-support-icon svg { width: 26px; height: 26px; }
