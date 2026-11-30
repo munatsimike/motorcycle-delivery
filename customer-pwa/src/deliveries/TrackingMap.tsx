@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import { CrosshairIcon } from "../components/CrosshairIcon";
 import { mapsBrowserKey } from "../config/env";
 import { zoomForSpan } from "../home/camera";
-import { releaseMarkerMap } from "../home/mapCleanup";
+import { createHomeMarkerOverlay, type OverlayConstructor } from "../home/homeMarkerOverlay";
+import type { RiderMapMarker } from "../home/homeMarkers";
 import { DIRECTIONAL_MOTORCYCLE_ICONS, directionalMotorcycleUrl, preloadMapMotorcycles } from "../home/directionalMotorcycles";
 import { squareMotorcycleMarkerIcon } from "../home/motorcycleMarker";
 import { motorcycleDirection, type MotorcycleDirection } from "./motorcycleDirection";
@@ -61,6 +62,7 @@ type Circle = {
 type GoogleMap = {
   setCenter: (position: { lat: number; lng: number }) => void;
   setZoom: (zoom: number) => void;
+  getZoom: () => number | undefined;
   setOptions: (options: Record<string, unknown>) => void;
 };
 type Maps = {
@@ -69,6 +71,7 @@ type Maps = {
     options: Record<string, unknown>,
   ) => GoogleMap;
   Marker: new (options: Record<string, unknown>) => Marker;
+  OverlayView: OverlayConstructor;
   Polyline: new (options: Record<string, unknown>) => Polyline;
   Circle: new (options: Record<string, unknown>) => Circle;
   Size: new (width: number, height: number) => unknown;
@@ -92,7 +95,7 @@ export function TrackingMap({
   line,
   hideRoute = false,
   summary,
-  extraMarkers = [],
+  offerMarkers = [],
   pickup = null,
   interactive = true,
   stroke = "#17211D",
@@ -108,7 +111,7 @@ export function TrackingMap({
   line: RoutePoint[];
   hideRoute?: boolean;
   summary: string | null;
-  extraMarkers?: Array<RoutePoint & { title: string; id?: string }>;
+  offerMarkers?: RiderMapMarker[];
   pickup?: RoutePoint | null;
   interactive?: boolean;
   stroke?: string;
@@ -125,7 +128,7 @@ export function TrackingMap({
   const lineRef = useRef<Polyline | null>(null);
   const gestured = useRef(false);
   const programmatic = useRef(false);
-  const extras = useRef<Map<string, Marker>>(new Map());
+  const offerOverlay = useRef<ReturnType<typeof createHomeMarkerOverlay> | null>(null);
   const pulseCircles = useRef<Circle[]>([]);
   const pulseTimer = useRef<number | null>(null);
   const pulseStarted = useRef(0);
@@ -163,7 +166,7 @@ export function TrackingMap({
     line,
     hideRoute,
     summary,
-    extraMarkers,
+    offerMarkers,
     pickup,
     interactive,
     stroke,
@@ -180,7 +183,7 @@ export function TrackingMap({
     line,
     hideRoute,
     summary,
-    extraMarkers,
+    offerMarkers,
     pickup,
     interactive,
     stroke,
@@ -188,10 +191,10 @@ export function TrackingMap({
     neighborhood,
     pickupLabel,
   };
-  const markerKey = extraMarkers
+  const markerKey = offerMarkers
     .map(
       (point) =>
-        `${point.id ?? ""}:${point.latitude.toFixed(5)}:${point.longitude.toFixed(5)}`,
+        `${point.id}:${point.latitude}:${point.longitude}:${point.expiresAt}:${point.pickupEtaSeconds}`,
     )
     .join("|");
   const routeKey =
@@ -243,6 +246,14 @@ export function TrackingMap({
           backgroundColor: "#e7eeea",
         });
         mapRef.current = map;
+        if (props.current.neighborhood) {
+          offerOverlay.current = createHomeMarkerOverlay(maps.OverlayView, map, directionalMotorcycleUrl);
+          listeners.push(maps.event.addListener(map, "click", () => offerOverlay.current?.closeDetails()));
+          listeners.push(maps.event.addListener(map, "idle", () => {
+            const current = props.current;
+            offerOverlay.current?.update(current.offerMarkers, current.stop);
+          }));
+        }
         const releaseTheme = bindMapTheme(map);
         listeners.push({ remove: releaseTheme });
         const themeObserver = new MutationObserver(() => drawRef.current());
@@ -254,6 +265,7 @@ export function TrackingMap({
         listeners.push(
           maps.event.addListener(map, "dragstart", () => {
             gestured.current = true;
+            offerOverlay.current?.closeDetails();
           }),
           maps.event.addListener(map, "zoom_changed", () => {
             if (!programmatic.current) gestured.current = true;
@@ -287,7 +299,6 @@ export function TrackingMap({
         drawRef.current();
       })
       .catch(() => undefined);
-    const extraMarkers = extras.current;
     const onVisibility = () => {
       if (document.visibilityState === "hidden") pausePulseRef.current();
       else syncPulseRef.current();
@@ -299,7 +310,8 @@ export function TrackingMap({
       for (const listener of listeners) listener.remove();
       listeners.length = 0;
       stopSearchPulseRef.current();
-      releaseMarkerMap(extraMarkers);
+      offerOverlay.current?.destroy();
+      offerOverlay.current = null;
       for (const marker of [
         riderMarkerRef.current,
         pickupMarker.current,
@@ -397,11 +409,11 @@ export function TrackingMap({
         size !== null &&
         Math.abs(size.width - held.width) < 8 &&
         Math.abs(size.height - held.height) < 8;
-      const points = [props.current.stop, ...props.current.extraMarkers];
+      const points = [props.current.stop, ...props.current.offerMarkers];
       if (
         sameSize &&
         size &&
-        offersFrameHolds(points, held.frame, size.width, size.height)
+        offersFrameHolds(points, held.frame, size.width, size.height, sheetOverlapRef.current())
       ) {
         drawRef.current();
         return;
@@ -426,7 +438,7 @@ export function TrackingMap({
     hideRoute,
     summary,
     line.length,
-    extraMarkers.length,
+    offerMarkers.length,
     pickup?.latitude,
     pickup?.longitude,
     deliveredCallout?.name,
@@ -536,9 +548,10 @@ export function TrackingMap({
     if (current.neighborhood && current.stop) {
       const size = measuredMap() ?? { width: 360, height: 280 };
       return offersMapCamera(
-        [current.stop, ...current.extraMarkers],
+        [current.stop, ...current.offerMarkers],
         size.width,
         size.height,
+        sheetOverlap(),
       );
     }
     if (!current.live && current.pickup && current.stop) {
@@ -723,36 +736,10 @@ export function TrackingMap({
       }
       riderMarkerRef.current.setMap(map);
     }
-    const seenExtras = new Set<string>();
-    current.extraMarkers.forEach((point, index) => {
-      const id = point.id ?? `${point.latitude},${point.longitude}`;
-      seenExtras.add(id);
-      const position = { lat: point.latitude, lng: point.longitude };
-      const existing = extras.current.get(id);
-      if (existing) {
-        existing.setPosition(position);
-        existing.setMap(map);
-        return;
-      }
-      extras.current.set(id, new maps.Marker({
-        map,
-        position,
-        title: point.title,
-        clickable: false,
-        optimized: false,
-        zIndex: 3,
-        rotation: 0,
-        icon: squareMotorcycleMarkerIcon(
-          maps,
-          directionalMotorcycleUrl(point.id ?? `extra-${index}`),
-          TRACKING_MOTORCYCLE_WIDTH,
-        ),
-      }));
-    });
-    for (const [id, marker] of extras.current) {
-      if (seenExtras.has(id)) continue;
-      marker.setMap(null);
-      extras.current.delete(id);
+    if (current.neighborhood) {
+      offerOverlay.current?.update(current.offerMarkers, current.stop);
+    } else {
+      offerOverlay.current?.update([], null);
     }
     syncSearchPulse();
   }

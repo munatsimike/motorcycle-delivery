@@ -1,6 +1,5 @@
-import { HOME_MOTORCYCLE_WIDTH, canExpandHomeGroup, groupHomeMarkers, pickupEtaLabel, type HomeMarkerGroup } from './homeMarkers.ts';
+import { HOME_MOTORCYCLE_WIDTH, canExpandHomeGroup, groupHomeMarkers, pickupEtaLabel, type HomeMarkerGroup, type RiderMapMarker } from './homeMarkers.ts';
 import type { MapPoint } from './camera.ts';
-import type { NearbyMarker } from './nearby.ts';
 
 type LatLng = { lat: number; lng: number };
 type Overlay = {
@@ -28,7 +27,7 @@ export function createHomeMarkerOverlay(OverlayView: OverlayConstructor, map: Ma
   const overlay = new OverlayView();
   const entries = new Map<string, Entry>();
   let root: HTMLDivElement | null = null;
-  let points: readonly NearbyMarker[] = [];
+  let points: readonly RiderMapMarker[] = [];
   let customer: MapPoint | null = null;
   let selected: string | null = null;
   let destroyed = false;
@@ -131,7 +130,7 @@ export function createHomeMarkerOverlay(OverlayView: OverlayConstructor, map: Ma
   };
   overlay.setMap(map);
   return {
-    update(next: readonly NearbyMarker[], location: MapPoint | null) {
+    update(next: readonly RiderMapMarker[], location: MapPoint | null) {
       points = next;
       customer = location;
       draw();

@@ -43,7 +43,7 @@ export function zoomForSpan(spanDegrees: number, sizePx: number): number {
 }
 
 // Express Mercator northing in world degrees, so offsets use the same scale as longitude.
-function mercatorNorthing(latitude: number): number {
+export function mercatorNorthing(latitude: number): number {
   const radians = Math.max(-85.05112878, Math.min(85.05112878, latitude)) * Math.PI / 180;
   return Math.asinh(Math.tan(radians)) * 180 / Math.PI;
 }

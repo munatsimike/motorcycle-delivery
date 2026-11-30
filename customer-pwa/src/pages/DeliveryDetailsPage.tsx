@@ -21,6 +21,7 @@ import { offerCountdownFor, offerResponseSeconds, ROUTE_COOLDOWN_MS, routeCooldo
 import { PaymentBadge } from '../deliveries/PaymentBadge';
 import { RiderPhoto } from '../deliveries/RiderPhoto';
 import { TrackingMap } from '../deliveries/TrackingMap';
+import { offerRiderMarkers } from '../deliveries/offerMarkers';
 import { fetchNearbyRiders } from '../home/nearbyApi';
 import { filterValidNearbyRiderPoints, NEARBY_MARKER_PRUNE_MS, type NearbyRiderMapPoint } from '../home/nearby';
 import { beginPageTransition } from '../motion/pageTransition';
@@ -43,7 +44,6 @@ import {
   keepsAcceptanceKey,
   offerFieldText,
   offerRemovalNotice,
-  offerMapMarkers,
   offerRiderName,
   pickupEtaLabel,
   riderBikeLine,
@@ -935,12 +935,8 @@ export function DeliveryDetailsPage() {
           headingToDropoff={false}
           line={[]}
           summary={null}
-          extraMarkers={[
-            ...offerMapMarkers(orderedOffers),
-            ...filterValidNearbyRiderPoints(nearby).map((point) => ({ id: point.id, latitude: point.latitude, longitude: point.longitude, title: 'Available rider' })),
-          ]}
+          offerMarkers={offerRiderMarkers(nearby, orderedOffers, { latitude: delivery.pickupLatitude, longitude: delivery.pickupLongitude })}
           neighborhood
-          interactive={false}
           pickupLabel="Pickup location"
         />
       ) : null}
