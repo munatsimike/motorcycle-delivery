@@ -8,6 +8,6 @@ import java.util.Locale
 fun requestPickupDistanceLabel(rider: GeoPoint?, pickup: GeoPoint?): String? {
     if (rider == null || pickup == null) return null
     val metres = haversineMetres(rider, pickup)
-    return if (metres < 1000) "$metres m direct"
-    else String.format(Locale.US, "%.1f km direct", metres / 1000.0)
+    return if (metres < 1000) "$metres m away"
+    else String.format(Locale.US, "%.1f km away", metres / 1000.0)
 }
