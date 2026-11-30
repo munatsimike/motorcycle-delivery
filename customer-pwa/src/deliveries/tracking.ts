@@ -514,6 +514,22 @@ export function offersMissingSince(previous: readonly string[], next: readonly s
   return previous.some((id) => !current.has(id));
 }
 
+/** Identify removal reasons only when the latest response supplies a terminal status. */
+export function offerRemovalNotice(
+  previous: readonly string[],
+  bids: readonly { id: string; status: string }[],
+  dismissedIds: ReadonlySet<string> = new Set(),
+): string | null {
+  const statuses = new Map(bids.map((bid) => [bid.id, bid.status]));
+  const removed = previous.filter((id) => !dismissedIds.has(id) && statuses.get(id) !== 'OPEN');
+  if (!removed.length) return null;
+  const allWithdrawn = removed.every((id) => statuses.get(id) === 'WITHDRAWN');
+  const allExpired = removed.every((id) => statuses.get(id) === 'EXPIRED');
+  if (allWithdrawn) return removed.length === 1 ? 'Offer withdrawn by rider.' : 'Offers withdrawn by riders.';
+  if (allExpired) return removed.length === 1 ? 'Offer expired.' : 'Offers expired.';
+  return removed.length === 1 ? 'An offer is no longer available.' : 'Some offers are no longer available.';
+}
+
 export function bidCanAccept(bid: { status: string }): boolean {
   return bid.status === 'OPEN';
 }

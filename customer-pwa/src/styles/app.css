@@ -2241,8 +2241,8 @@ button.home-status:disabled {
 }
 
 .track-offers-sheet {
-  padding-right: 8px;
-  padding-left: 8px;
+  padding-right: 16px;
+  padding-left: 16px;
   background: var(--list-background);
 }
 
@@ -2256,6 +2256,8 @@ button.home-status:disabled {
 
 .track-offers-sheet .track-title-row h1 {
   min-width: 0;
+  font-size: 18px;
+  line-height: 1.3;
 }
 
 .track-offers {
@@ -2269,27 +2271,35 @@ button.home-status:disabled {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   width: auto;
   margin-left: auto;
-  min-height: 32px;
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--background);
-  color: var(--text);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-dark);
   font-size: var(--caption);
   font-weight: 600;
+  cursor: pointer;
 }
 
 .track-offers-sheet .offer-sort svg {
-  width: 18px;
-  height: 18px;
-  fill: currentColor;
+  width: 21px;
+  height: 21px;
+  fill: none;
 }
 
-.track-offers-sheet .offer-sort svg:last-child {
-  color: var(--text-secondary);
+.track-offers-sheet .offer-sort .sort-arrow {
+  stroke: var(--text-secondary);
+}
+
+.track-offers-sheet .offer-sort .sort-arrow.is-active {
+  stroke: var(--primary);
+}
+
+[data-theme="dark"] .track-offers-sheet .offer-sort {
+  color: var(--primary);
 }
 
 .track-offers article {
@@ -2308,16 +2318,16 @@ button.home-status:disabled {
   display: grid;
   justify-items: center;
   gap: var(--space-sm);
-  margin-top: var(--space-md);
+  margin-top: var(--space-xs);
   text-align: center;
 }
 
 .offers-check {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 32px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
   background: var(--primary-light);
   color: var(--primary);
 }
@@ -5049,10 +5059,41 @@ html:has(.home) .shell-main:has(> .home) {
   height: 15px;
 }
 
-/* Keep the offer clocks comfortably inset from the sheet's right edge. */
+/* The sheet supplies a shared 16px inset for the header, clocks and actions. */
 .track-offers-sheet .offer-search-countdown,
 .track-offers-sheet .offer-decision-countdown {
-  margin-right: 8px;
+  margin-right: 0;
+}
+
+/* Search animation is CSS-only; it disappears when the empty state unmounts. */
+.offer-search-heading {
+  animation: rider-search-fade 2.5s ease-in-out infinite;
+}
+@keyframes rider-search-fade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .7; }
+}
+.track-offers .offer-removal-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--caption);
+  line-height: 1.4;
+  color: var(--text-secondary);
+  animation: offer-notice-fade 300ms ease-out 4.7s forwards;
+}
+.offer-removal-notice svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+@keyframes offer-notice-fade {
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer-search-heading,
+  .track-offers .offer-removal-notice { animation: none; }
 }
 
 /* Compact search clock: no background or extra vertical padding. */

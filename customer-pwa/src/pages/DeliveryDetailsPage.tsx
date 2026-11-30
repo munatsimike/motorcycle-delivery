@@ -41,7 +41,7 @@ import {
   keepsRiderLocation,
   keepsAcceptanceKey,
   offerFieldText,
-  offersMissingSince,
+  offerRemovalNotice,
   offerMapMarkers,
   offerRiderName,
   pickupEtaLabel,
@@ -157,7 +157,7 @@ export function DeliveryDetailsPage() {
   const [searching, setSearching] = useState(false);
   const [offersLoaded, setOffersLoaded] = useState(false);
   const [offersError, setOffersError] = useState<string | null>(null);
-  const [offerNotice, setOfferNotice] = useState<string | null>(null);
+  const [offerNotice, setOfferNotice] = useState<{ message: string } | null>(null);
   const [nearby, setNearby] = useState<NearbyRiderMapPoint[]>([]);
   const [routeLine, setRouteLine] = useState<RoutePoint[]>([]);
   const completedRoutes = useRef(new CompletedRouteRead());
@@ -186,6 +186,13 @@ export function DeliveryDetailsPage() {
   const declineDialogRef = useRef<HTMLDivElement>(null);
   const declineHistory = useRef(false);
   latest.current = delivery;
+
+  // Dismiss each new removal notice once; normal polls do not restart its timer.
+  useEffect(() => {
+    if (!offerNotice) return;
+    const timer = window.setTimeout(() => setOfferNotice((current) => current === offerNotice ? null : current), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [offerNotice]);
 
   useEffect(() => {
     if (confirm !== 'cancel') {
@@ -370,7 +377,8 @@ export function DeliveryDetailsPage() {
             if (!poll.applies(started.generation)) return;
             const open = activeCustomerBids(bids, dismissedOffers.current);
             const ids = open.map((bid) => bid.id);
-            if (offersMissingSince(seenOffers.current, ids)) setOfferNotice('An offer is no longer available.');
+            const notice = offerRemovalNotice(seenOffers.current, bids, dismissedOffers.current);
+            if (notice) setOfferNotice({ message: notice });
             seenOffers.current = ids;
             setOffers(open);
             setOffersError(null);
@@ -942,9 +950,8 @@ export function DeliveryDetailsPage() {
               {offerCountdown?.kind === 'search' ? <SearchCountdown deadline={offerCountdown.deadline} /> : null}
               {screen === 'offers' && orderedOffers.length > 0 ? (
                 <button type="button" className="offer-sort" aria-label={`Sort offers, ${offerSortLabel(offerSort)}`} onClick={() => setSortOpen(true)}>
-                  <SwapIcon />
+                  <OfferSortArrows descending={offerSort === 'price-high' || offerSort === 'rides-high'} />
                   <span>{offerSortShortLabel(offerSort)}</span>
-                  <ChevronDown />
                 </button>
               ) : null}
             </div>
@@ -982,7 +989,7 @@ export function DeliveryDetailsPage() {
               <OfferResponseCountdown deadline={offerCountdown.deadline} />
             ) : null}
             {responseElapsed ? <p className="track-meta" role="status">Waiting for the server to confirm expiry…</p> : null}
-            {offerNotice ? <p className="track-meta">{offerNotice}</p> : null}
+            {offerNotice ? <p className="offer-removal-notice" role="status" aria-atomic="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><circle cx="12" cy="7.8" r=".65" fill="currentColor" stroke="none" /></svg><span>{offerNotice.message}</span></p> : null}
             {!offersLoaded && orderedOffers.length === 0 ? (
               <div className="offer-skeletons" role="status" aria-label="Loading offers">
                 <span />
@@ -996,7 +1003,7 @@ export function DeliveryDetailsPage() {
             {offersLoaded && !offersError && orderedOffers.length === 0 ? (
               <div className="offers-empty">
                 <div className="offers-check" aria-hidden="true"><SearchIcon /></div>
-                <h2>Looking for your rider</h2>
+                <h2 className="offer-search-heading">Looking for your rider</h2>
               </div>
             ) : null}
             {orderedOffers.map((bid) => {
@@ -1414,12 +1421,13 @@ function ChevronUp() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6 1.41 1.41Z" fill="currentColor" /></svg>;
 }
 
-function ChevronDown() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41Z" fill="currentColor" /></svg>;
-}
-
-function SwapIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 5 7h3v10H5l4 4 4-4h-3V7h3L9 3m6 0-4 4h3v10h-3l4 4 4-4h-3V7h3l-4-4Z" fill="currentColor" /></svg>;
+function OfferSortArrows({ descending }: { descending: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path className={descending ? 'sort-arrow' : 'sort-arrow is-active'} d="M7 20V4m-4 4 4-4 4 4" />
+      <path className={descending ? 'sort-arrow is-active' : 'sort-arrow'} d="M17 4v16m-4-4 4 4 4-4" />
+    </svg>
+  );
 }
 
 function SortIcon({ descending }: { descending: boolean }) {

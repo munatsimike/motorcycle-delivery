@@ -17,6 +17,7 @@ import {
   offersFrameHolds,
   offersMapCamera,
   offersMissingSince,
+  offerRemovalNotice,
   readBidAcceptance,
   readCustomerBids,
   readCustomerDeliveryDetail,
@@ -706,3 +707,19 @@ function memoryStore() {
     },
   };
 }
+
+
+test('offer notices distinguish confirmed withdrawals, expiry and unknown removals', () => {
+  const offer = (id: string, status: string) => ({ id, status });
+  assert.equal(offerRemovalNotice(['a'], [offer('a', 'OPEN'), offer('b', 'OPEN')]), null);
+  assert.equal(offerRemovalNotice(['a'], [offer('a', 'WITHDRAWN')]), 'Offer withdrawn by rider.');
+  assert.equal(offerRemovalNotice(['a'], [offer('a', 'EXPIRED')]), 'Offer expired.');
+  assert.equal(offerRemovalNotice(['a'], []), 'An offer is no longer available.');
+  assert.equal(offerRemovalNotice(['a'], [offer('a', 'SUPERSEDED')]), 'An offer is no longer available.');
+  assert.equal(offerRemovalNotice(['a'], [offer('a', 'ACCEPTED')]), 'An offer is no longer available.');
+  assert.equal(offerRemovalNotice(['a', 'b'], [offer('a', 'WITHDRAWN'), offer('b', 'WITHDRAWN')]), 'Offers withdrawn by riders.');
+  assert.equal(offerRemovalNotice(['a', 'b'], [offer('a', 'WITHDRAWN'), offer('b', 'EXPIRED')]), 'Some offers are no longer available.');
+  assert.equal(offerRemovalNotice(['a', 'b'], [offer('a', 'WITHDRAWN'), offer('b', 'OPEN')]), 'Offer withdrawn by rider.');
+  assert.equal(offerRemovalNotice(['a'], [offer('a', 'WITHDRAWN')], new Set(['a'])), null);
+  assert.equal(offerRemovalNotice([], [offer('a', 'WITHDRAWN')]), null);
+});
