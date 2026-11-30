@@ -1050,16 +1050,19 @@ function summaryIcon(maps: Maps, text: string) {
   const ink = arrived ? "#ffffff" : dark ? "#F3F7F5" : "#17211D";
   const width = Math.min(220, Math.max(72, Math.round(text.length * 7.2) + 16));
   const pillHeight = 24;
-  const shadow = arrived ? 3 : 0;
-  const height = pillHeight + shadow;
-  const shadowRect = arrived
-    ? `<rect y="${shadow}" width="${width}" height="${pillHeight}" rx="12" fill="#3317211D"/>`
+  const pointerHeight = arrived ? 6 : 0;
+  const height = pillHeight + pointerHeight;
+  const pointer = arrived
+    ? `<path d="M${width / 2 - 6} ${pillHeight - 1}H${width / 2 + 6}L${width / 2} ${height}Z" fill="${fill}"/>`
     : "";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${shadowRect}<rect width="${width}" height="${pillHeight}" rx="12" fill="${fill}"/><text x="${width / 2}" y="16" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="${ink}">${escapeXml(text)}</text></svg>`;
+  // Leave 6px between the pointer tip and the top of the centred motorcycle marker.
+  const markerTop = Math.round(Math.round(TRACKING_MOTORCYCLE_WIDTH) / 2);
+  const anchorY = arrived ? height + markerTop + 6 : pillHeight + 70;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${pillHeight}" rx="12" fill="${fill}"/>${pointer}<text x="${width / 2}" y="16" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="${ink}">${escapeXml(text)}</text></svg>`;
   return {
     url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
     scaledSize: new maps.Size(width, height),
-    anchor: new maps.Point(width / 2, pillHeight + 70),
+    anchor: new maps.Point(width / 2, anchorY),
   };
 }
 
