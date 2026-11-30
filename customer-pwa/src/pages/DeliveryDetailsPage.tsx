@@ -997,7 +997,6 @@ export function DeliveryDetailsPage() {
               <div className="offers-empty">
                 <div className="offers-check" aria-hidden="true"><SearchIcon /></div>
                 <h2>Looking for your rider</h2>
-                <p>Your request is live. Offers will appear here as riders respond.</p>
               </div>
             ) : null}
             {orderedOffers.map((bid) => {

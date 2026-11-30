@@ -5056,6 +5056,12 @@ html:has(.home) .shell-main:has(> .home) {
   height: 15px;
 }
 
+/* Keep the offer clocks comfortably inset from the sheet's right edge. */
+.track-offers-sheet .offer-search-countdown,
+.track-offers-sheet .offer-decision-countdown {
+  margin-right: 8px;
+}
+
 /* Compact search clock: no background or extra vertical padding. */
 .offer-search-countdown {
   display: inline-flex;
