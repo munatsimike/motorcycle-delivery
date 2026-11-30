@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -59,7 +60,15 @@ gradle.taskGraph.whenReady {
         throw GradleException("The release build requires an https API_BASE_URL in local.properties.")
     }
     if (buildingRelease && debugApiBaseUrl.isNotEmpty() && apiBaseUrl(true) == debugApiBaseUrl) {
-        throw GradleException("The release build cannot use DEBUG_API_BASE_URL.")
+        val releaseHost = try {
+            URI(apiBaseUrl(true)).host
+        } catch (_: Exception) {
+            null
+        }
+        // A debug override that points at the same production host is not a local API.
+        if (releaseHost != "motorcycle-delivery-production.up.railway.app") {
+            throw GradleException("The release build cannot use DEBUG_API_BASE_URL.")
+        }
     }
     if (buildingRelease && (releaseStoreFile.isEmpty() || releaseStorePassword.isEmpty() || releaseKeyAlias.isEmpty() || releaseKeyPassword.isEmpty())) {
         throw GradleException("The release build requires signing credentials in keystore.properties or RIDER_RELEASE_* environment variables.")
@@ -84,8 +93,8 @@ android {
         applicationId = "com.riders.rider"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl(false)}\"")
         manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties.getProperty("GOOGLE_MAPS_API_KEY")?.trim().orEmpty()

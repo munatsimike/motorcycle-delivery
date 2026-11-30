@@ -107,6 +107,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 
 // Reusable Google Maps route view for bids and other rider screens.
 // Pin shapes use the same drawable assets as the delivery cards.
@@ -702,11 +703,9 @@ private fun deliveredConfirmationIcon(
     val heightLimit = if (maxHeightPx > 0) minOf(bitmap.height, maxHeightPx) else bitmap.height
     val scale = minOf(1f, heightLimit.toFloat() / bitmap.height, if (longest > 1024) 1024f / longest else 1f)
     val rendered = if (scale < 1f) {
-        Bitmap.createScaledBitmap(
-            bitmap,
+        bitmap.scale(
             (bitmap.width * scale).toInt().coerceAtLeast(1),
             (bitmap.height * scale).toInt().coerceAtLeast(1),
-            true,
         )
     } else {
         bitmap
