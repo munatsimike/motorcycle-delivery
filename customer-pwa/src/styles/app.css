@@ -2278,28 +2278,22 @@ button.home-status:disabled {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--primary-dark);
+  color: var(--text);
   font-size: var(--caption);
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .track-offers-sheet .offer-sort svg {
-  width: 21px;
-  height: 21px;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
   fill: none;
 }
 
 .track-offers-sheet .offer-sort .sort-arrow {
-  stroke: var(--text-secondary);
-}
-
-.track-offers-sheet .offer-sort .sort-arrow.is-active {
-  stroke: var(--primary);
-}
-
-[data-theme="dark"] .track-offers-sheet .offer-sort {
-  color: var(--primary);
+  stroke: currentColor;
+  stroke-width: 1.8;
 }
 
 .track-offers article {
@@ -4882,6 +4876,15 @@ html:has(.home) .shell-main:has(> .home) {
   line-height: 1.4;
 }
 .offer-decision-countdown strong { font-size: 15px; line-height: 1.4; }
+
+/* Keep the decision label beside its clock, close to the offers header. */
+.track-offers-sheet .track-offers:has(> .offer-decision-countdown) {
+  margin-top: 4px;
+}
+.track-offers-sheet .offer-decision-countdown {
+  justify-content: flex-end;
+  gap: 8px;
+}
 
 /* Brief offer expiry transition; no active search controls remain visible. */
 .offer-expiry-screen {
