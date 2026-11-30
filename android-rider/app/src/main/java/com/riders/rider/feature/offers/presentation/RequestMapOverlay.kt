@@ -70,7 +70,7 @@ import com.riders.rider.feature.offers.domain.OfferActionProgress
 import com.riders.rider.feature.bids.data.BidRepository
 import com.riders.rider.feature.availability.RiderLocationHub
 import com.riders.rider.feature.availability.domain.LOCATION_MAX_FIX_AGE_MS
-import com.riders.rider.feature.offers.domain.requestPickupDistanceLabel
+import com.riders.rider.feature.offers.domain.requestPickupEtaLabel
 import com.riders.rider.feature.delivery.domain.GeoPoint
 import com.riders.rider.feature.delivery.domain.collectionCameraFrame
 import com.riders.rider.feature.delivery.domain.collectionMarkerPaddingPx
@@ -167,7 +167,7 @@ fun RequestMapOverlay(
     val riderPoint = sharedFix?.takeIf {
         System.currentTimeMillis() - it.atMillis in 0..LOCATION_MAX_FIX_AGE_MS
     }?.fix?.let { parseGeoPoint(it.latitude.toString(), it.longitude.toString()) }
-    val pickupDistance = requestPickupDistanceLabel(riderPoint, pickup)
+    val pickupEta = requestPickupEtaLabel(riderPoint, pickup)
     LaunchedEffect(offer.deliveryId, pickup, dropoff) { routes.load(offer.deliveryId, pickup, dropoff) }
     DisposableEffect(routes, offer.deliveryId, pickup, dropoff) {
         onDispose { routes.cancelPending(offer.deliveryId, pickup, dropoff) }
@@ -188,7 +188,7 @@ fun RequestMapOverlay(
             sheetOverlap = sheetHeight,
             recenter = recenter,
             showRequestTags = true,
-            requestPickupDistance = pickupDistance,
+            requestPickupEta = pickupEta,
         )
         Box(
             Modifier

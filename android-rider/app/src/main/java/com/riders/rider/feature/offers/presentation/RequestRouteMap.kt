@@ -131,7 +131,7 @@ fun RequestRouteMap(
     liveTravelHeading: Float? = null,
     arrivedAtStop: Boolean = false,
     showRequestTags: Boolean = false,
-    requestPickupDistance: String? = null,
+    requestPickupEta: String? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -207,8 +207,8 @@ fun RequestRouteMap(
         val label = approachLabel
         if (mapLoaded && !label.isNullOrBlank()) approachTagIcon(context, label) else null
     }
-    val pickupTag = remember(context, showRequestTags, requestPickupDistance, pickup, dropoff) {
-        if (showRequestTags) requestStopTag(context, if (pickup != null && pickup == dropoff) "Pickup / drop-off" else "Pickup", requestPickupDistance, pickupPinColor) else null
+    val pickupTag = remember(context, showRequestTags, requestPickupEta, pickup, dropoff) {
+        if (showRequestTags) requestStopTag(context, if (pickup != null && pickup == dropoff) "Pickup / drop-off" else "Pickup", requestPickupEta, pickupPinColor) else null
     }
     val dropoffTag = remember(context, showRequestTags) {
         if (showRequestTags) requestStopTag(context, "Drop-off", null, dropoffPinColor) else null

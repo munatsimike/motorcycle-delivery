@@ -2,12 +2,17 @@ package com.riders.rider.feature.offers.domain
 
 import com.riders.rider.feature.delivery.domain.GeoPoint
 import com.riders.rider.feature.delivery.domain.haversineMetres
-import java.util.Locale
+import kotlin.math.ceil
 
-/** Direct distance only. Never present it as road distance or travel time. */
-fun requestPickupDistanceLabel(rider: GeoPoint?, pickup: GeoPoint?): String? {
+// Assumed effective average speed for the rough pre-acceptance estimate.
+// This is not a routed or traffic-aware ETA.
+private const val ESTIMATED_PICKUP_SPEED_KMH = 25.0
+
+/** Approximate pickup ETA from a fresh GPS fix, rounded up to whole minutes. */
+fun requestPickupEtaLabel(rider: GeoPoint?, pickup: GeoPoint?): String? {
     if (rider == null || pickup == null) return null
     val metres = haversineMetres(rider, pickup)
-    return if (metres < 1000) "$metres m away"
-    else String.format(Locale.US, "%.1f km away", metres / 1000.0)
+    val minutes = ceil(metres / (ESTIMATED_PICKUP_SPEED_KMH * 1000.0 / 60.0))
+        .toInt().coerceAtLeast(1)
+    return "~$minutes min away"
 }
