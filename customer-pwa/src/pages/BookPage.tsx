@@ -768,7 +768,9 @@ export function BookPage() {
     );
   }
 
-  const index = bookingStepIndex(step);
+  // Confirmation is an action on Review, not a separate visible booking stage.
+  const progressSteps = BOOKING_STEPS.filter((item) => item !== 'confirm');
+  const index = Math.min(bookingStepIndex(step), progressSteps.length - 1);
   return (
     <section className="book page-stage is-entering">
       <header className="book-header">
@@ -779,13 +781,13 @@ export function BookPage() {
       </header>
       <BookScroll>
         <div className="book-column">
-          <div className="book-progress" aria-label={`Step ${index + 1} of ${BOOKING_STEPS.length}`}>
+          <div className="book-progress" aria-label={`Step ${index + 1} of ${progressSteps.length}`}>
             <div className="book-progress-track">
-              {BOOKING_STEPS.map((item, itemIndex) => (
+              {progressSteps.map((item, itemIndex) => (
                 <span key={item} className={itemIndex <= index ? 'book-progress-segment is-active' : 'book-progress-segment'} />
               ))}
             </div>
-            <p>Step {index + 1} of {BOOKING_STEPS.length} · {bookingStepTitle(step)}</p>
+            <p>Step {index + 1} of {progressSteps.length} · {bookingStepTitle(step)}</p>
           </div>
           {step === 'pickup' || step === 'destination' ? (
             <>

@@ -962,7 +962,7 @@ function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
   const { padX, lineH, details, width, detailStartY, cardH, pin, gap, height, anchorY } = deliveredMarkerLayout(callout);
   const text = [
     `<circle cx="${padX + 12}" cy="25" r="11" fill="#ffffff"/>`,
-    `<path d="M${padX + 6} 25l4 4 8-9" fill="none" stroke="#16845B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<path d="M${padX + 6} 25l4 4 8-9" fill="none" stroke="#169B62" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`,
     `<text x="${padX + 32}" y="31" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">Delivered</text>`,
   ];
   details.forEach(({ value, bold }, index) => {
@@ -970,7 +970,7 @@ function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
   });
   // Reuse the existing destination pin artwork and its 46px size.
   const destinationPin = `<path fill="#1A73E8" d="M12 2.2a6.2 6.2 0 0 0-6.2 6.2c0 4.2 6.2 10.2 6.2 10.2s6.2-6 6.2-10.2A6.2 6.2 0 0 0 12 2.2z"/><text x="12" y="11.7" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="700" fill="#ffffff">2</text>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${cardH}" rx="18" fill="#16845B"/><path d="M${width / 2 - 12} ${cardH - 1}H${width / 2 + 12}L${width / 2} ${cardH + gap + 4}Z" fill="#16845B"/>${text.join('')}<svg x="${(width - pin) / 2}" y="${cardH + gap}" width="${pin}" height="${pin}" viewBox="0 0 24 24">${destinationPin}</svg></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${cardH}" rx="18" fill="#169B62"/><path d="M${width / 2 - 12} ${cardH - 1}H${width / 2 + 12}L${width / 2} ${cardH + gap + 4}Z" fill="#169B62"/>${text.join('')}<svg x="${(width - pin) / 2}" y="${cardH + gap}" width="${pin}" height="${pin}" viewBox="0 0 24 24">${destinationPin}</svg></svg>`;
   return {
     url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
     scaledSize: new maps.Size(width, height),
