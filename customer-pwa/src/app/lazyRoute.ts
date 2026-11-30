@@ -24,6 +24,10 @@ export function loadAddressEditorPage(): Promise<PageModule> {
   return import('../pages/AddressEditorPage').then((mod) => ({ default: mod.AddressEditorPage }));
 }
 
+export function loadHelpSupportPage(): Promise<PageModule> {
+  return import('../pages/HelpSupportPage').then((mod) => ({ default: mod.HelpSupportPage }));
+}
+
 export function loadProfilePage(): Promise<PageModule> {
   return import('../pages/ProfilePage').then((mod) => ({ default: mod.ProfilePage }));
 }
@@ -68,6 +72,7 @@ export function loaderForPath(pathname: string): PageLoader | null {
   const path = pathname.split('?')[0]?.split('#')[0] ?? '';
   if (path === '/home') return loadHomePage;
   if (path === '/book') return loadBookPage;
+  if (path === '/help-support') return loadHelpSupportPage;
   if (path === '/deliveries') return loadDeliveriesPage;
   if (path.startsWith('/deliveries/')) return loadDeliveryDetailsPage;
   if (path === '/addresses') return loadAddressesPage;

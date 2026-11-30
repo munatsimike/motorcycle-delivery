@@ -22,6 +22,7 @@ test('signed-in links select the lazy screen they open', () => {
   assert.equal(loaderForPath('/addresses/new')?.name, 'loadAddressEditorPage');
   assert.equal(loaderForPath('/addresses/saved-1')?.name, 'loadAddressEditorPage');
   assert.equal(loaderForPath('/more')?.name, 'loadProfilePage');
+  assert.equal(loaderForPath('/help-support')?.name, 'loadHelpSupportPage');
   assert.equal(loaderForPath('/profile')?.name, 'loadProfilePage');
   assert.equal(loaderForPath('/'), null);
   assert.equal(loaderForPath('/sign-in'), null);

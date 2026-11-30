@@ -26,6 +26,7 @@ function MoreRowIcon({ kind }: { kind: string }) {
     phone: <path d="M6.6 3.5 9 6.8 7.5 9c1.4 3 3.5 5.1 6.5 6.5l2.2-1.5 3.3 2.4-.7 3c-.2.8-1 1.3-1.8 1.2C9.8 19.4 4.6 14.2 3.4 7c-.1-.8.4-1.6 1.2-1.8l2-.7Z" />,
     appearance: <><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16V4Z"/></>,
     address: <><path d="M4 4h16v16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M4 17h16"/><circle cx="12" cy="9" r="2"/><path d="M8.5 14c.3-1.7 1.5-2.5 3.5-2.5s3.2.8 3.5 2.5"/></>,
+    support: <><path d="M3 13v-2a9 9 0 0 1 18 0v2M3 13a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm13 0a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2ZM19 18c0 2-2 3-5 3h-2"/></>,
     logout: <><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4m4-4H8"/></>,
   };
   return <svg className="more-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[kind] ?? paths.phone}</svg>;
@@ -266,9 +267,10 @@ export function ProfilePage() {
                   </button>
                 </div>
               ))}
+              <Link className="profile-row profile-addresses" to="/help-support"><MoreRowIcon kind="support" /><span><strong>Help &amp; Support</strong></span><span aria-hidden="true" className="more-address-chevron"><ChevronIcon direction="right" /></span></Link>
             </div>
           </>
-        ) : isLoading ? null : <h1>More</h1>}
+        ) : isLoading ? null : <><h1>More</h1><div className="profile-settings"><Link className="profile-row profile-addresses" to="/help-support"><MoreRowIcon kind="support" /><span><strong>Help &amp; Support</strong></span><span aria-hidden="true" className="more-address-chevron"><ChevronIcon direction="right" /></span></Link></div></>}
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
         {photoError ? <ErrorMessage>{photoError}</ErrorMessage> : null}
         <Button type="button" variant="destructive" className="profile-logout" disabled={isSigningOut} onClick={() => { void handleSignOut(); }}>

@@ -20,6 +20,7 @@ import {
   loadDeliveriesPage,
   loadDeliveryDetailsPage,
   loadHomePage,
+  loadHelpSupportPage,
   loadProfilePage,
   loaderForPath,
   prefetchHomePage,
@@ -157,6 +158,7 @@ function SignedInRoutes() {
           <Route path="/more" element={<LazyScreen load={loadProfilePage} />} />
           <Route path="/profile" element={<Navigate to="/more" replace />} />
         </Route>
+        <Route path="/help-support" element={<><ConsumedReturnPath /><LazyScreen load={loadHelpSupportPage} /></>} />
         <Route path="/book" element={<><ConsumedReturnPath /><LazyScreen load={loadBookPage} /></>} />
         <Route path="/addresses" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressesPage} /></>} />
         <Route path="/addresses/new" element={<><ConsumedReturnPath /><LazyScreen load={loadAddressEditorPage} /></>} />

@@ -10,7 +10,7 @@ import {
 } from './navigation.ts';
 
 test('signed-out customers cannot open protected pages', () => {
-  for (const path of ['/home', '/deliveries', '/deliveries/parcel-1', '/profile', '/more', '/book', '/addresses', '/addresses/new']) {
+  for (const path of ['/home', '/deliveries', '/deliveries/parcel-1', '/profile', '/more', '/help-support', '/book', '/addresses', '/addresses/new']) {
     assert.equal(isProtectedPath(path), true);
     assert.equal(signedOutDestination(path), '/sign-in');
     assert.equal(showsTabBar(path) && signedOutDestination(path) === null, false);
@@ -42,6 +42,7 @@ test('bottom navigation is only on the three main tabs', () => {
   assert.equal(showsTabBar('/profile'), false);
   assert.equal(showsTabBar('/book'), false);
   assert.equal(showsTabBar('/addresses'), false);
+  assert.equal(showsTabBar('/help-support'), false);
   assert.equal(showsTabBar('/deliveries/parcel-1'), false);
   assert.equal(showsTabBar('/'), false);
   assert.equal(showsTabBar('/sign-in'), false);

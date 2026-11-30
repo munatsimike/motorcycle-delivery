@@ -14,7 +14,7 @@ export function safeReturnPath(value: unknown): string | null {
     return null;
   }
   const path = value.split('?')[0]?.split('#')[0] ?? '';
-  if (path === '/home' || path === '/book' || path === '/profile' || path === '/deliveries' || path.startsWith('/deliveries/')) {
+  if (path === '/home' || path === '/book' || path === '/profile' || path === '/help-support' || path === '/deliveries' || path.startsWith('/deliveries/')) {
     return path;
   }
   return null;

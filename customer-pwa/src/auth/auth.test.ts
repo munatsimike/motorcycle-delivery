@@ -157,6 +157,8 @@ test('an unexpected 401 can refresh once, and a lost refresh is not sent again a
 test('return paths stay inside the customer site', () => {
   assert.equal(safeReturnPath('/home'), '/home');
   assert.equal(safeReturnPath('/book'), '/book');
+  assert.equal(safeReturnPath('/help-support?token=secret'), '/help-support');
+  assert.equal(safeReturnPath('/help-support/other'), null);
   assert.equal(safeReturnPath('/deliveries/delivery-1'), '/deliveries/delivery-1');
   assert.equal(safeReturnPath('/profile?token=secret'), '/profile');
   assert.equal(safeReturnPath('https://example.invalid/book'), null);

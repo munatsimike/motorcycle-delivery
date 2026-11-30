@@ -12,6 +12,7 @@ export function isProtectedPath(pathname: string): boolean {
     || path === '/book'
     || path === '/profile'
     || path === '/more'
+    || path === '/help-support'
     || path === '/addresses'
     || path.startsWith('/addresses/')
     || path === '/deliveries'
