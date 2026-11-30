@@ -789,13 +789,6 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .rider-detail-page .settings-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .rider-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .rider-title-row > .pill { flex: 0 0 auto; align-self: center; white-space: nowrap; }
-.rider-header-statuses { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; }
-.rider-header-status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .85rem; font-weight: 500; }
-.rider-header-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
-.rider-header-status[data-state="AVAILABLE"], .rider-header-status[data-state="ACTIVE"] { color: var(--green-dark); }
-.rider-header-status[data-state="BUSY"] { color: var(--info); }
-.rider-header-status[data-state="PENDING"] { color: var(--warn); }
-.rider-header-status[data-state="SUSPENDED"], .rider-header-status[data-state="REJECTED"], .rider-header-status[data-state="REVOKED"] { color: var(--danger); }
 .rider-account-statuses { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
 .rider-account-statuses > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .rider-account-statuses dt { color: var(--muted); font-size: .85rem; font-weight: 500; }

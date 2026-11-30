@@ -52,11 +52,11 @@ afterEach(() => {
   request.mockReset();
 });
 
-function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string, string>> = []) {
+function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string, string>> = [], availability = profile.availability) {
   const puts: unknown[] = [];
   request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
-    if (method === 'GET' && path === `/admin/riders/${RIDER}`) return profile;
+    if (method === 'GET' && path === `/admin/riders/${RIDER}`) return { ...profile, availability };
     if (method === 'GET' && path.startsWith(`/admin/riders/${RIDER}/activity`)) {
       return { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
     }
@@ -116,14 +116,17 @@ describe('rider detail tabs', () => {
     expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).toContain('Licence verification history');
     expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).not.toContain('Approval history');
     expect(screen.getByRole('tabpanel', { name: 'Profile' }).textContent).toContain('Verified');
-    expect(screen.getByRole('heading', { name: 'Sample rider' }).parentElement?.textContent).toContain('Approved');
-    expect(screen.getByText('Account: Active')).toBeTruthy();
+    const title = screen.getByRole('heading', { name: 'Sample rider' }).parentElement!;
+    expect(within(title).getByText('Not available').classList.contains('good')).toBe(false);
+    expect(within(title).queryByText('Approved')).toBeNull();
+    expect(screen.queryByText('Account: Active')).toBeNull();
     expect(screen.getAllByRole('tab').map((item) => item.textContent)).toEqual(['Profile', 'Account', 'Wallet', 'Deliveries', 'Motorcycles']);
     expect(screen.queryByRole('button', { name: 'Suspend rider' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Account' }));
     const account = screen.getByRole('tabpanel', { name: 'Account' });
     expect(account.textContent).toContain('Approval history');
     expect(within(account).getByText('Offline')).toBeTruthy();
+    expect(within(account).getByText('Approved')).toBeTruthy();
     expect(within(account).getByText('Active')).toBeTruthy();
     expect(within(account).getByRole('button', { name: 'Suspend rider' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Negative wallet limit' })).toBeNull();
@@ -139,6 +142,16 @@ describe('rider detail tabs', () => {
     expect(screen.getByRole('heading', { name: 'ZiG wallet history' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Payment exceptions' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Sample rider' })).toBeTruthy();
+  });
+
+  it.each(['AVAILABLE', 'BUSY', 'OFFLINE'])('shows a compact availability badge for %s', async (availability) => {
+    renderPage(summary('DEFAULT'), [], availability);
+    const title = (await screen.findByRole('heading', { name: 'Sample rider' })).parentElement!;
+    const isAvailable = availability === 'AVAILABLE';
+    const badge = within(title).getByText(isAvailable ? 'Available' : 'Not available');
+    expect(badge.classList.contains('pill')).toBe(true);
+    expect(badge.classList.contains('good')).toBe(isAvailable);
+    expect(within(title).queryByText('Approved')).toBeNull();
   });
 
   it('supports keyboard navigation and preserves an unsaved wallet draft when switching tabs', async () => {

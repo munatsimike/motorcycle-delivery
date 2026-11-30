@@ -173,13 +173,11 @@ export function RiderPage() {
           <p className="eyebrow">Rider</p>
           <div className="rider-title-row">
             <h1>{person.fullName}</h1>
-            <Status value={person.approvalStatus} />
+            <span className={`pill${person.availability === 'AVAILABLE' ? ' good' : ''}`}>
+              {person.availability === 'AVAILABLE' ? 'Available' : 'Not available'}
+            </span>
           </div>
           <p className="muted">{person.phone}{person.email ? ` · ${person.email}` : ''}</p>
-          <div className="rider-header-statuses" aria-label="Rider status summary">
-            <span className="rider-header-status" data-state={person.availability}>{label(person.availability)}</span>
-            <span className="rider-header-status" data-state={person.accountStatus}>Account: {label(person.accountStatus)}</span>
-          </div>
         </div>
         <Link to="/riders">All riders</Link>
       </div>
