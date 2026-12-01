@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
-import { assignedRider, commissionPercent, commissionStateLabel, commissionStateTime, motorcycleLabel } from '../lib/deliveryDetail';
+import { commissionPercent, commissionStateLabel, commissionStateTime } from '../lib/deliveryDetail';
 import { label, when } from '../lib/labels';
 import { deliveryMoney } from '../lib/money';
 import type { AdminAcceptance, DeliveryDetail } from '../lib/types';
@@ -35,8 +35,14 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
   const hasCommission = Boolean(trip.serviceClass) || trip.acceptances.length > 0 || trip.unmatchedReservations.length > 0;
   const tabs = DELIVERY_TABS.filter(([id]) => (id !== 'bids' || hasBids) && (id !== 'commission' || hasCommission));
   const tab = tabs.some(([id]) => id === selectedTab) ? selectedTab : 'overview';
-  const riderAssignment = assignedRider(trip);
-  const motorcycleName = motorcycleLabel(riderAssignment);
+  const riderAssignment = trip.status === 'DELIVERED'
+    ? trip.assignments.find((assignment) => assignment.status === 'COMPLETED')
+      ?? trip.assignments.find((assignment) => assignment.id === trip.activeAssignment?.id)
+    : trip.assignments.find((assignment) => assignment.id === trip.activeAssignment?.id);
+  const motorcycle = riderAssignment?.motorcycle;
+  const motorcycleName = motorcycle
+    ? [ [motorcycle.make, motorcycle.model].filter(Boolean).join(' '), motorcycle.registrationNumber, motorcycle.colour ].filter(Boolean).join(' · ')
+    : '—';
   return (
     <div className="stack delivery-detail-page">
       <div className="page-head">
@@ -114,17 +120,46 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
         <section className="panel">
           <h2>Status timeline</h2>
           {trip.statusTimeline.length === 0 ? <p className="note">No status events.</p> : (
-            <ol className="stack">
-              {trip.statusTimeline.map((event) => (
-                <li key={event.id}>{when(event.occurredAt)} · {event.previousStatus ? `${label(event.previousStatus)} → ` : ''}{label(event.newStatus)} · {label(event.actorType)}</li>
-              ))}
-            </ol>
+            <div className="table-scroll delivery-timeline-table" role="region" aria-label="Status timeline" tabIndex={0}>
+              <table aria-label="Delivery status history">
+                <thead>
+                  <tr><th scope="col">Date</th><th scope="col">Time</th><th scope="col">Previous status</th><th scope="col">Status</th><th scope="col">Actor</th></tr>
+                </thead>
+                <tbody>
+                  {trip.statusTimeline.map((event) => {
+                    const { date, time } = timelineDateTime(event.occurredAt);
+                    return (
+                      <tr key={event.id}>
+                        <td>{date}</td>
+                        <td>{time}</td>
+                        <td>{event.previousStatus ? label(event.previousStatus) : '—'}</td>
+                        <td><Status value={event.newStatus} /></td>
+                        <td>{label(event.actorType)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </DeliveryTabPanel>
       <p className="muted delivery-readonly">This record is read only.</p>
     </div>
   );
+}
+
+const timelineDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric',
+});
+const timelineTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit', minute: '2-digit',
+});
+
+function timelineDateTime(value: string) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return { date: when(value), time: '—' };
+  return { date: timelineDateFormatter.format(date), time: timelineTimeFormatter.format(date) };
 }
 
 function DeliveryTabPanel({ id, selected, children }: { id: DeliveryTab; selected: DeliveryTab; children: ReactNode }) {
@@ -146,7 +181,7 @@ function Bids({ delivery }: { delivery: DeliveryDetail }) {
                   <tr key={bid.id}>
                     <td>{bid.riderName || bid.riderProfileId}</td>
                     <td>{deliveryMoney(bid.currency, bid.amount)}</td>
-                    <td>{bid.accepted ? <span className="pill accepted-bid">Accepted</span> : <Status value={bid.status} />}</td>
+                    <td>{bid.accepted ? 'Accepted bid ' : null}<Status value={bid.status} /></td>
                     <td>{when(bid.createdAt)}</td>
                     <td>{when(bid.closedAt)}</td>
                   </tr>

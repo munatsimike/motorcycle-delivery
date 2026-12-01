@@ -264,7 +264,6 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   color: var(--muted);
 }
 .pill.good { background: var(--green-light); color: var(--green-dark); }
-.pill.accepted-bid { background: #e5f5ec; color: #087a4a; }
 .pill.warn { background: var(--warn-bg); color: var(--warn); }
 .pill.bad { background: var(--danger-bg); color: var(--danger); }
 .pill.info { background: var(--info-bg); color: var(--info); }
@@ -849,3 +848,8 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 @media (max-width: 480px) {
   .detail-fields { gap: 8px 12px; }
 }
+
+/* Delivery status history uses the shared table styling at every width. */
+.delivery-detail-page .delivery-timeline-table { display: block; min-width: 0; max-width: 100%; }
+.delivery-detail-page .delivery-timeline-table:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 2px; }
+.delivery-timeline-table td:nth-child(1), .delivery-timeline-table td:nth-child(2) { white-space: nowrap; }

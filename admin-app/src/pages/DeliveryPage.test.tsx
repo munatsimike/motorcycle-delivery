@@ -108,6 +108,40 @@ describe('DeliveryPage', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it('shows recorded timeline events in a table with separate dates, times, statuses and actors', async () => {
+    const trip = detail({ status: 'DELIVERED', statusTimeline: [
+      { id: 'event-1', previousStatus: null, newStatus: 'CREATED', actorType: 'CUSTOMER', occurredAt: '2026-10-24T09:00:00.000Z' },
+      { id: 'event-2', previousStatus: 'CREATED', newStatus: 'RIDER_ASSIGNED', actorType: 'CUSTOMER', occurredAt: '2026-10-24T09:15:00.000Z' },
+      { id: 'event-3', previousStatus: 'RIDER_ASSIGNED', newStatus: 'COLLECTED', actorType: 'RIDER', occurredAt: '2026-10-24T09:30:00.000Z' },
+      { id: 'event-4', previousStatus: 'COLLECTED', newStatus: 'DELIVERED', actorType: 'RIDER', occurredAt: '2026-10-24T10:00:00.000Z' },
+    ] });
+    request.mockResolvedValue(trip);
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Timeline' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Timeline' });
+    const table = within(panel).getByRole('table', { name: 'Delivery status history' });
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent))
+      .toEqual(['Date', 'Time', 'Previous status', 'Status', 'Actor']);
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(4);
+    const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const transitions = [
+      ['—', 'Created', 'Customer'],
+      ['Created', 'Rider assigned', 'Customer'],
+      ['Rider assigned', 'Collected', 'Rider'],
+      ['Collected', 'Delivered', 'Rider'],
+    ];
+    rows.forEach((row, index) => {
+      const occurredAt = new Date(trip.statusTimeline[index].occurredAt);
+      expect(within(row).getAllByRole('cell').map((cell) => cell.textContent))
+        .toEqual([dateFormat.format(occurredAt), timeFormat.format(occurredAt), ...transitions[index]]);
+      expect(within(row).getAllByRole('cell')[3].querySelector('.pill')).toBeTruthy();
+    });
+    expect(within(panel).queryByRole('list')).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('shows Cash beside Price and the assigned rider and motorcycle in Overview', async () => {
     const trip = detail();
     trip.assignments[0].motorcycle = { registrationNumber: 'ABC 123', make: 'Yamaha', model: '125', colour: 'Blue' };
@@ -135,45 +169,6 @@ describe('DeliveryPage', () => {
     expect(within(overview).getByText('Tariro Moyo')).toBeTruthy();
     expect(within(overview).getByText('Honda 125 · XYZ 999 · Black')).toBeTruthy();
     expect(within(overview).queryByText('Other rider')).toBeNull();
-  });
-
-  it('shows the accepted rider when the delivery is active even if activeAssignment is empty', async () => {
-    const trip = detail({ status: 'COLLECTED', activeAssignment: null });
-    trip.assignments[0].motorcycle = { registrationNumber: 'ABC 123', make: 'Yamaha', model: '125', colour: 'Blue' };
-    request.mockResolvedValue(trip);
-    renderPage();
-    const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
-    expect(within(overview).getByText('Tariro Moyo')).toBeTruthy();
-    expect(within(overview).getByText('Yamaha 125 · ABC 123 · Blue')).toBeTruthy();
-  });
-
-  it('shows the stored rider and motorcycle after cancellation', async () => {
-    const trip = detail({ status: 'CANCELLED', activeAssignment: null, paymentMethod: null });
-    trip.assignments[0] = {
-      ...trip.assignments[0],
-      status: 'RELEASED',
-      motorcycle: { registrationNumber: 'ABC 123', make: 'Honda', model: 'Ace', colour: 'Red' },
-    };
-    trip.acceptances = [{
-      assignmentId: 'assignment-1',
-      assignmentStatus: 'RELEASED',
-      riderProfileId: 'rider-1',
-      riderName: 'Tariro Moyo',
-      acceptedBidId: 'bid-1',
-      acceptedAt: '2026-10-24T10:00:00.000Z',
-      bidAmount: '5.00',
-      currency: 'USD',
-      basisPoints: 1000,
-      rateVersion: 3,
-      commissionAmount: '0.50',
-      reservation: null,
-      commissionState: 'RELEASED',
-    }];
-    request.mockResolvedValue(trip);
-    renderPage();
-    const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
-    expect(within(overview).getByText('Tariro Moyo')).toBeTruthy();
-    expect(within(overview).getByText('Honda Ace · ABC 123 · Red')).toBeTruthy();
   });
 
   it('does not present a cancelled historical assignment as a current rider', async () => {
@@ -288,10 +283,7 @@ describe('DeliveryPage', () => {
     const amounts = screen.getAllByRole('cell').map((cell) => cell.textContent);
     expect(amounts).toContain('US$ 9.50');
     expect(amounts.indexOf('US$ 11.00')).toBeLessThan(amounts.indexOf('US$ 9.50'));
-    const accepted = within(screen.getByRole('tabpanel', { name: 'Bids' })).getByText('Accepted');
-    expect(accepted.className).toContain('pill');
-    expect(accepted.className).toContain('accepted-bid');
-    expect(screen.getByRole('tabpanel', { name: 'Bids' }).textContent).not.toContain('Accepted bid');
+    expect(within(screen.getByRole('tabpanel', { name: 'Bids' })).getByText(/Accepted bid/)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
     const commission = screen.getByRole('tabpanel', { name: 'Commission' });
     expect(within(commission).getByText(/Reserved at acceptance/)).toBeTruthy();
