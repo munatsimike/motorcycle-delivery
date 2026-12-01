@@ -5360,7 +5360,7 @@ button.track-avatar.rider-photo-trigger,
   margin: 0;
   padding: 0;
   border: 0;
-  background: var(--primary-light);
+  background: #fff;
   color: var(--text);
   overflow: hidden;
 }
@@ -5422,12 +5422,11 @@ button.track-avatar.rider-photo-trigger,
   transform-origin: center;
 }
 .rider-photo-viewer-footer {
-  text-align: center;
+  display: flex;
+  justify-content: center;
   padding: 12px 16px 16px;
-  color: var(--text-secondary);
-  font-size: 13px;
 }
-.rider-photo-viewer-tools { display: flex; gap: 12px; justify-content: center; margin-top: 8px; }
+.rider-photo-viewer-tools { display: flex; gap: 12px; justify-content: center; }
 .rider-photo-viewer-control,
 .rider-photo-viewer-reset {
   display: grid;

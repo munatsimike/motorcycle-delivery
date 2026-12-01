@@ -130,7 +130,6 @@ export function PhotoViewer({ src, name, onClose, onError }: { src: string; name
             style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }} />
         </div>
         <footer className="rider-photo-viewer-footer">
-          <p>Pinch or double-tap to zoom</p>
           <div className="rider-photo-viewer-tools">
             <button type="button" className="rider-photo-viewer-control" aria-label="Zoom out" disabled={closing || transform.scale <= 1} onClick={() => zoom(current.current.scale / 1.5)}>−</button>
             <button type="button" className="rider-photo-viewer-reset" disabled={closing} onClick={() => zoom(1)}>Reset</button>
