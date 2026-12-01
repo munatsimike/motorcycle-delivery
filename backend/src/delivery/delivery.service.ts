@@ -90,12 +90,18 @@ export class DeliveryService {
     }
 
     const view = toCustomerDelivery(delivery);
+    if (!customerSharesRiderLocation(delivery.status)) {
+      this.pickupApproach.forgetDelivery?.(delivery.id);
+    }
     const point = customerSharesRiderLocation(delivery.status)
       ? await this.collectingRiderPoint(delivery.id)
       : null;
     const rider = assignedRiderStatus(delivery.status) ? await this.assignedRider(delivery.id) : null;
     const destination = customerRoutesToDropoff(delivery.status) ? view.dropoff : view.pickup;
-    const approach = await this.pickupApproachFor(point, destination.latitude, destination.longitude);
+    const approach = await this.pickupApproachFor(point, destination.latitude, destination.longitude, {
+      deliveryId: delivery.id,
+      leg: customerRoutesToDropoff(delivery.status) ? 'dropoff' : 'collection',
+    });
     const rating = await this.customerRating(delivery.id, delivery.status, rider != null);
     const rated = withCustomerRating(
       withAssignedRider(withPickupApproach(withCollectingRiderLocation(view, point), approach), rider),
@@ -154,6 +160,7 @@ export class DeliveryService {
     point: RiderPoint | null,
     pickupLatitude: string | null,
     pickupLongitude: string | null,
+    active?: { deliveryId: string; leg: 'collection' | 'dropoff' },
   ): Promise<PickupApproachView | null> {
     const riderProfileId = point?.riderProfileId;
     const riderLatitude = coordinateNumber(point?.latitude);
@@ -171,6 +178,9 @@ export class DeliveryService {
         pickupLatitude: pickupLat,
         pickupLongitude: pickupLng,
         accuracyMetres: usableAccuracyMetres(point?.accuracyMetres, point?.updatedAt),
+        deliveryId: active?.deliveryId,
+        leg: active?.leg,
+        fixObservedAt: point?.updatedAt ?? null,
       });
     } catch {
       return null;

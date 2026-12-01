@@ -490,7 +490,7 @@ export class BidService {
       };
       const timer = setTimeout(() => finish(null), 0);
       lookup.then(
-        (approach) => finish(approach != null && approach.seconds > 0 ? Math.round(approach.seconds) : null),
+        (approach) => finish(approach?.seconds != null && approach.seconds > 0 ? Math.round(approach.seconds) : null),
         () => finish(null),
       );
     });

@@ -1439,6 +1439,7 @@ describe('customer live rider location', () => {
       pickupApproach: { metres: 2400, seconds: 420 },
     });
     expect(collecting.destinations).toEqual([pickup]);
+    expect(collecting.legs).toEqual(['collection']);
     expect(JSON.stringify(collectingView)).not.toContain('rider-1');
 
     const collected = trackingService(DeliveryStatus.COLLECTED);
@@ -1446,6 +1447,7 @@ describe('customer live rider location', () => {
       (await collected.service.getById(CUSTOMER, 'delivery-1')).pickupApproach,
     ).toMatchObject({ metres: 2400 });
     expect(collected.destinations).toEqual([dropoff]);
+    expect(collected.legs).toEqual(['dropoff']);
 
     const delivering = trackingService(DeliveryStatus.OUT_FOR_DELIVERY);
     expect(
@@ -1510,6 +1512,7 @@ function trackingService(
 ) {
   const destinations: Array<{ latitude: number; longitude: number }> = [];
   const accuracies: Array<number | null | undefined> = [];
+  const legs: Array<string | undefined> = [];
   const prisma = {
     customerAccount: {
       async findFirst() {
@@ -1571,12 +1574,20 @@ function trackingService(
     },
   };
   const approach = {
-    async lookup(query: { pickupLatitude: number; pickupLongitude: number; accuracyMetres?: number | null }) {
+    async lookup(query: {
+      pickupLatitude: number;
+      pickupLongitude: number;
+      accuracyMetres?: number | null;
+      deliveryId?: string;
+      leg?: string;
+      fixObservedAt?: string | null;
+    }) {
       destinations.push({
         latitude: query.pickupLatitude,
         longitude: query.pickupLongitude,
       });
       accuracies.push(query.accuracyMetres);
+      legs.push(query.leg);
       return {
         metres: 2400,
         seconds: 420,
@@ -1593,6 +1604,7 @@ function trackingService(
     ),
     destinations,
     accuracies,
+    legs,
   };
 }
 

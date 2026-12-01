@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { createActiveLegCache, type ActiveRouteQuery } from './active-route.js';
 import { GPS_FRESH_MS } from './dispatch.constants.js';
 import { createGeoapifyClient, sampleRoadLine, type RoadRoute, type RouteManeuver } from './geoapify.js';
 
@@ -21,10 +22,15 @@ const CACHE_LIMIT = 100;
 
 export type PickupApproachView = {
   metres: number;
-  seconds: number;
+  /** Travel time from the stored manoeuvres. Null when those times are missing. */
+  seconds: number | null;
   line: Array<{ latitude: number; longitude: number }>;
   path?: Array<{ latitude: number; longitude: number }>;
   steps?: RouteManeuver[];
+  /** When the stored geometry was fetched. This is not a live traffic update. */
+  routeFetchedAt?: string;
+  /** True when the drawn path length is within 5% of the provider distance. */
+  distanceConsistent?: boolean;
 };
 
 export type PickupApproachQuery = {
@@ -34,10 +40,17 @@ export type PickupApproachQuery = {
   pickupLatitude: number;
   pickupLongitude: number;
   accuracyMetres?: number | null;
+  /** Set only for a customer's live delivery. Offers and Android pickup stay on the cell cache. */
+  deliveryId?: string;
+  leg?: 'collection' | 'dropoff';
+  fixObservedAt?: number | string | null;
 };
 
 export type PickupApproachLookup = {
   lookup(query: PickupApproachQuery): Promise<PickupApproachView | null>;
+  /** Drops every active leg for a delivery that has ended, changed rider, or changed leg. */
+  forgetDelivery?(deliveryId: string): void;
+  activeRouteCount?(): number;
 };
 
 type CacheEntry = {
@@ -112,7 +125,35 @@ export function createPickupApproachCache(
   const inflight = new Map<string, ApproachFlight>();
   const latestTicket = new Map<string, number>();
   let tickets = 0;
+  const active = createActiveLegCache(
+    async (query) => {
+      const road = await route(
+        query.riderLatitude,
+        query.riderLongitude,
+        query.pickupLatitude,
+        query.pickupLongitude,
+      );
+      const approach = toApproach(road);
+      const cellKey = pickupApproachKey(query);
+      if (approach && !inflight.has(cellKey)) {
+        remember(cache, cellKey, approach, now());
+      }
+      return road;
+    },
+    (query) => {
+      const saved = cache.get(pickupApproachKey(query));
+      if (!saved?.approach || now() - saved.at >= PICKUP_APPROACH_MAX_AGE_MS) return null;
+      return { approach: saved.approach, at: saved.at };
+    },
+    now,
+  );
   return {
+    forgetDelivery(deliveryId: string) {
+      active.forgetDelivery(deliveryId);
+    },
+    activeRouteCount() {
+      return active.size();
+    },
     async lookup(query) {
       if (!usableQuery(query)) {
         return null;
@@ -121,6 +162,9 @@ export function createPickupApproachCache(
         ...query,
         accuracyMetres: usableAccuracyMetres(query.accuracyMetres, null, now()),
       };
+      if (checked.deliveryId && checked.leg) {
+        return active.lookup(checked as ActiveRouteQuery, offRouteCorridorMetres(checked.accuracyMetres));
+      }
       const key = pickupApproachKey(checked);
       for (;;) {
         const cached = cachedApproach(cache, key, now());

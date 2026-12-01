@@ -35,7 +35,13 @@ export type RiderPoint = {
   bearingDegrees?: number | null;
 };
 export type RoutePoint = { latitude: number; longitude: number };
-export type PickupApproach = { metres: number; seconds: number; line: RoutePoint[] };
+export type PickupApproach = {
+  metres: number;
+  seconds: number | null;
+  line: RoutePoint[];
+  /** When the stored route was fetched. The minute label is that route's duration, not a live traffic update. */
+  routeFetchedAt?: string;
+};
 export type ServiceClass = 'EXPRESS' | 'FLEXIBLE';
 
 export type AssignedRider = {
@@ -1034,15 +1040,22 @@ function readBearing(value: unknown): number | null {
 }
 
 function readPickupApproach(value: unknown): PickupApproach | null {
-  if (!isRecord(value) || typeof value.metres !== 'number' || typeof value.seconds !== 'number') return null;
-  if (!Number.isFinite(value.metres) || value.metres < 0 || !Number.isFinite(value.seconds) || value.seconds < 0) return null;
+  if (!isRecord(value) || typeof value.metres !== 'number' || !Number.isFinite(value.metres) || value.metres < 0) return null;
+  const seconds = typeof value.seconds === 'number' && Number.isFinite(value.seconds) && value.seconds >= 0
+    ? value.seconds
+    : value.seconds == null
+      ? null
+      : undefined;
+  if (seconds === undefined) return null;
   const line = Array.isArray(value.line) ? value.line.flatMap((point) => {
     if (!isRecord(point)) return [];
     const latitude = num(point.latitude, 90);
     const longitude = num(point.longitude, 180);
     return latitude === null || longitude === null ? [] : [{ latitude, longitude }];
   }) : [];
-  return { metres: value.metres, seconds: value.seconds, line };
+  const approach: PickupApproach = { metres: value.metres, seconds, line };
+  if (typeof value.routeFetchedAt === 'string' && value.routeFetchedAt) approach.routeFetchedAt = value.routeFetchedAt;
+  return approach;
 }
 
 function coordinate(latitude: number | null, longitude: number | null): RoutePoint | null {

@@ -156,6 +156,32 @@ test('delivery details reject an incomplete payload', () => {
     rating: { eligible: false, submitted: false },
   });
   assert.deepEqual(withUnusedGeometry.pickupApproach, { metres: 20, seconds: 40, line: [{ latitude: -17.8, longitude: 31 }] });
+  const withoutEta = readCustomerDeliveryDetail({
+    id: 'delivery-1',
+    status: 'COLLECTED',
+    currency: 'USD',
+    offeredPrice: '4.50',
+    suggestedPrice: '3.00',
+    serviceClass: 'FLEXIBLE',
+    deliverBy: null,
+    distanceMeters: 10,
+    pickup: { address: 'Pickup', latitude: -17.8, longitude: 31 },
+    dropoff: { address: 'Dropoff', latitude: -17.9, longitude: 31.1 },
+    parcel: { description: 'Food' },
+    riderLocation: { latitude: -17.81, longitude: 31.01, updatedAt: new Date(NOW).toISOString() },
+    pickupApproach: {
+      metres: 640,
+      seconds: null,
+      line: [{ latitude: -17.81, longitude: 31.01 }, { latitude: -17.8, longitude: 31 }],
+      routeFetchedAt: '2026-12-01T12:00:00.000Z',
+    },
+    rider: { name: 'Ada Rider', verified: true, hasProfilePhoto: false },
+    rating: { eligible: false, submitted: false },
+  });
+  assert.equal(withoutEta.pickupApproach?.seconds, null);
+  assert.equal(withoutEta.pickupApproach?.routeFetchedAt, '2026-12-01T12:00:00.000Z');
+  assert.equal(withoutEta.pickupApproach?.line.length, 2);
+  assert.equal(pickupDistanceTag(100, withoutEta.pickupApproach?.metres, withoutEta.pickupApproach?.seconds), '640 m');
   assert.deepEqual(readRouteLine({
     line: [{ latitude: -17.8, longitude: 31 }, { latitude: -17.79, longitude: 31.01 }],
     metres: 400,

@@ -95,8 +95,10 @@ export type RiderPoint = {
 
 export type PickupApproachView = {
   metres: number;
-  seconds: number;
+  seconds: number | null;
   line: Array<{ latitude: number; longitude: number }>;
+  /** Age of the stored route. The minute label is a duration from that route, not a live traffic update. */
+  routeFetchedAt?: string;
 };
 
 export type CustomerDeliveryRouteView = {
@@ -106,12 +108,18 @@ export type CustomerDeliveryRouteView = {
 };
 
 /** Customer JSON keeps the drawn line and the travel figures. The full path and manoeuvres stay on the internal route. */
-export function toCustomerPickupApproach(approach: PickupApproachView): PickupApproachView {
-  return {
+export function toCustomerPickupApproach(approach: PickupApproachView & {
+  path?: unknown;
+  steps?: unknown;
+  distanceConsistent?: unknown;
+}): PickupApproachView {
+  const view: PickupApproachView = {
     metres: approach.metres,
     seconds: approach.seconds,
     line: approach.line,
   };
+  if (typeof approach.routeFetchedAt === 'string') view.routeFetchedAt = approach.routeFetchedAt;
+  return view;
 }
 
 export function toCustomerDeliveryRoute(route: CustomerDeliveryRouteView & {
