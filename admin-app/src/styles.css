@@ -737,7 +737,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.settings-tab[aria-selected="true"] { background: #fff; border-color: #dce5df; color: var(--green-dark); box-shadow: 0 1px 3px rgba(23, 33, 29, .08); }
+.settings-tab[aria-selected="true"] { border-radius: 999px; background: #fff; border-color: #dce5df; color: var(--green-dark); box-shadow: 0 1px 3px rgba(23, 33, 29, .08); }
 @media (hover: hover) and (pointer: fine) {
   .settings-tab:not([aria-selected="true"]):hover { background: var(--green-light); color: var(--green-dark); }
 }
