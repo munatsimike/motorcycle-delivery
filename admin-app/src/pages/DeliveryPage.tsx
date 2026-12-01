@@ -185,13 +185,16 @@ function Acceptance({ acceptance }: { acceptance: AdminAcceptance }) {
   const recordedAt = commissionStateTime(acceptance);
   return (
     <article>
-      <Status value={acceptance.assignmentStatus} />
-      <span>Accepted bid {acceptance.bidAmount ? deliveryMoney(acceptance.currency, acceptance.bidAmount) : '—'}</span>
-      <span>Accepted {when(acceptance.acceptedAt)}</span>
-      <span>Commission rate {commissionPercent(acceptance.basisPoints)}</span>
-      <span>Commission {acceptance.commissionAmount ? deliveryMoney(acceptance.currency, acceptance.commissionAmount) : '—'}</span>
-      <span>{commissionStateLabel(acceptance.commissionState)}{recordedAt ? ` · ${when(recordedAt)}` : ''}</span>
-      {acceptance.reservation ? <span>Reservation {deliveryMoney(acceptance.currency, acceptance.reservation.amount)}</span> : null}
+      <dl className="commission-facts">
+        <dt>Status</dt><dd><Status value={acceptance.assignmentStatus} /></dd>
+        <dt>Accepted bid</dt><dd>{acceptance.bidAmount ? deliveryMoney(acceptance.currency, acceptance.bidAmount) : '—'}</dd>
+        <dt>Accepted</dt><dd>{when(acceptance.acceptedAt)}</dd>
+        <dt>Commission rate</dt><dd>{commissionPercent(acceptance.basisPoints)}</dd>
+        <dt>Commission</dt><dd>{acceptance.commissionAmount ? deliveryMoney(acceptance.currency, acceptance.commissionAmount) : '—'}</dd>
+        <dt>Commission status</dt><dd>{commissionStateLabel(acceptance.commissionState)}</dd>
+        {recordedAt ? <><dt>Recorded at</dt><dd>{when(recordedAt)}</dd></> : null}
+        {acceptance.reservation ? <><dt>Reservation</dt><dd>{deliveryMoney(acceptance.currency, acceptance.reservation.amount)}</dd></> : null}
+      </dl>
     </article>
   );
 }

@@ -255,7 +255,15 @@ describe('DeliveryPage', () => {
     expect(within(commission).getByText(/Reserved at acceptance/)).toBeTruthy();
     expect(commission.textContent).not.toContain('Tariro Moyo');
     expect(commission.textContent).not.toContain('rider-1');
-    expect(within(commission).getByText('Commission US$ 0.95')).toBeTruthy();
+    const facts = commission.querySelector('.commission-facts');
+    expect(facts?.tagName).toBe('DL');
+    expect(within(commission).getByText('Commission', { selector: 'dt' }).nextElementSibling?.textContent).toBe('US$ 0.95');
+    expect(within(commission).getByText('Accepted bid', { selector: 'dt' }).nextElementSibling?.textContent).toBe('US$ 9.50');
+    expect(within(commission).getByText('Commission rate', { selector: 'dt' }).nextElementSibling?.textContent).toBe('10.00%');
+    expect(within(commission).getByText('Reservation', { selector: 'dt' }).nextElementSibling?.textContent).toBe('US$ 0.95');
+    expect(within(commission).getByText('Commission status', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Reserved at acceptance');
+    expect(within(commission).getByText('Recorded at', { selector: 'dt' }).nextElementSibling?.textContent).toBeTruthy();
+    expect(within(commission).getByText('Status', { selector: 'dt' }).nextElementSibling?.querySelector('.pill')?.textContent).toBe('Accepted');
     expect(screen.getAllByText('Rider assigned').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /accept/i })).toBeNull();
   });
@@ -329,5 +337,7 @@ describe('DeliveryPage', () => {
     expect(within(history).getByText(/Accepted bid/)).toBeTruthy();
     expect(within(history).getByText('No commission was reserved')).toBeTruthy();
     expect(within(history).getByText(/0\.00%/)).toBeTruthy();
+    expect(within(history).queryByText('Recorded at', { selector: 'dt' })).toBeNull();
+    expect(within(history).queryByText('Reservation', { selector: 'dt' })).toBeNull();
   });
 });

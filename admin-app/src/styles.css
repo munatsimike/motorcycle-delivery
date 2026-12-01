@@ -827,6 +827,29 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .delivery-price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .delivery-price-row > .pill { white-space: nowrap; flex: 0 0 auto; }
 .delivery-detail-page .delivery-record-cards { display: grid; }
+.commission-facts {
+  display: grid;
+  grid-template-columns: minmax(0, min(40%, 10rem)) minmax(0, 1fr);
+  gap: 8px 16px;
+  align-items: baseline;
+  margin: 0;
+}
+.commission-facts > dt {
+  color: var(--muted);
+  font-size: .85rem;
+  font-weight: 400;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.commission-facts > dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.commission-facts > dd > .pill { max-width: 100%; }
 .delivery-facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
 .delivery-facts > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .delivery-facts dt { color: var(--muted); font-size: .85rem; font-weight: 500; }
