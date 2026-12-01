@@ -35,6 +35,14 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
   const hasCommission = Boolean(trip.serviceClass) || trip.acceptances.length > 0 || trip.unmatchedReservations.length > 0;
   const tabs = DELIVERY_TABS.filter(([id]) => (id !== 'bids' || hasBids) && (id !== 'commission' || hasCommission));
   const tab = tabs.some(([id]) => id === selectedTab) ? selectedTab : 'overview';
+  const riderAssignment = trip.status === 'DELIVERED'
+    ? trip.assignments.find((assignment) => assignment.status === 'COMPLETED')
+      ?? trip.assignments.find((assignment) => assignment.id === trip.activeAssignment?.id)
+    : trip.assignments.find((assignment) => assignment.id === trip.activeAssignment?.id);
+  const motorcycle = riderAssignment?.motorcycle;
+  const motorcycleName = motorcycle
+    ? [ [motorcycle.make, motorcycle.model].filter(Boolean).join(' '), motorcycle.registrationNumber, motorcycle.colour ].filter(Boolean).join(' · ')
+    : '—';
   return (
     <div className="stack delivery-detail-page">
       <div className="page-head">
@@ -76,7 +84,13 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
       </div>
       <DeliveryTabPanel id="overview" selected={tab}>
         <section className="kpis delivery-kpis" aria-label="Delivery summary">
-          <article className="kpi"><span>Price</span><b>{trip.price ? deliveryMoney(trip.currency, trip.price) : '—'}</b></article>
+          <article className="kpi">
+            <span>Price</span>
+            <div className="delivery-price-row">
+              <b>{trip.price ? deliveryMoney(trip.currency, trip.price) : '—'}</b>
+              {trip.paymentMethod ? <span className={`pill ${trip.paymentMethod === 'CASH' ? 'good' : trip.paymentMethod === 'ECOCASH' ? 'info' : ''}`}>{label(trip.paymentMethod)}</span> : null}
+            </div>
+          </article>
           <article className="kpi"><span>Suggested price</span><b>{trip.suggestedPrice ? deliveryMoney(trip.currency, trip.suggestedPrice) : '—'}</b></article>
           <article className="kpi"><span>Distance</span><b>{trip.distanceMeters === null ? '—' : `${trip.distanceMeters} m`}</b></article>
         </section>
@@ -87,12 +101,10 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
           {trip.deliverBy ? <p><strong>Deliver by.</strong> {when(trip.deliverBy)}</p> : null}
         </section>
         <section className="panel">
-          <h2>Parcel and payment</h2>
+          <h2>Rider</h2>
           <dl className="delivery-facts">
-            <div><dt>Parcel size</dt><dd>{trip.parcelSize ? label(trip.parcelSize) : '—'}</dd></div>
-            <div><dt>Payer</dt><dd>{trip.payer ? label(trip.payer) : '—'}</dd></div>
-            <div><dt>Payment method</dt><dd>{trip.paymentMethod ? label(trip.paymentMethod) : '—'}</dd></div>
-            <div><dt>Pricing version</dt><dd>{trip.pricingVersion ?? '—'}</dd></div>
+            <div><dt>Rider name</dt><dd>{riderAssignment?.riderName?.trim() || '—'}</dd></div>
+            <div><dt>Motorcycle</dt><dd>{motorcycleName || '—'}</dd></div>
           </dl>
         </section>
       </DeliveryTabPanel>

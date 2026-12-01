@@ -824,6 +824,8 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .delivery-detail-page .delivery-tabs[data-tab-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .delivery-detail-page .delivery-tabs[data-tab-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .delivery-detail-page .delivery-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.delivery-price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.delivery-price-row > .pill { white-space: nowrap; flex: 0 0 auto; }
 .delivery-detail-page .delivery-record-cards { display: grid; }
 .delivery-facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
 .delivery-facts > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }

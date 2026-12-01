@@ -163,6 +163,12 @@ export type DeliveryDetail = Omit<DeliveryRow, 'price'> & {
     riderProfileId: string;
     riderName: string;
     motorcycleId: string | null;
+    motorcycle?: {
+      registrationNumber: string;
+      make: string;
+      model: string;
+      colour: string;
+    } | null;
     status: string;
     offerExpiresAt: string | null;
     respondedAt: string | null;

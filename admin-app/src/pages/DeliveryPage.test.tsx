@@ -108,6 +108,48 @@ describe('DeliveryPage', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it('shows Cash beside Price and the assigned rider and motorcycle in Overview', async () => {
+    const trip = detail();
+    trip.assignments[0].motorcycle = { registrationNumber: 'ABC 123', make: 'Yamaha', model: '125', colour: 'Blue' };
+    request.mockResolvedValue(trip);
+    renderPage();
+    await screen.findByText('Avondale');
+    const overview = screen.getByRole('tabpanel', { name: 'Overview' });
+    expect(within(overview).queryByRole('heading', { name: 'Parcel and payment' })).toBeNull();
+    expect(within(overview).getByText('Cash').classList.contains('good')).toBe(true);
+    expect(within(overview).getByText('Cash').closest('.delivery-price-row')?.textContent).toContain('US$ 5.00');
+    expect(within(overview).getByText('Tariro Moyo')).toBeTruthy();
+    expect(within(overview).getByText('Yamaha 125 · ABC 123 · Blue')).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the completed assignment rather than another rider on delivered records', async () => {
+    const trip = detail({ status: 'DELIVERED', paymentMethod: 'ECOCASH', activeAssignment: null });
+    const completed = { ...trip.assignments[0], status: 'COMPLETED', motorcycle: { registrationNumber: 'XYZ 999', make: 'Honda', model: '125', colour: 'Black' } };
+    trip.assignments = [{ ...completed, id: 'later-offer', status: 'CANCELLED', riderName: 'Other rider', motorcycle: null }, completed];
+    request.mockResolvedValue(trip);
+    renderPage();
+    await screen.findByText('Avondale');
+    const overview = screen.getByRole('tabpanel', { name: 'Overview' });
+    expect(within(overview).getByText('EcoCash').classList.contains('info')).toBe(true);
+    expect(within(overview).getByText('Tariro Moyo')).toBeTruthy();
+    expect(within(overview).getByText('Honda 125 · XYZ 999 · Black')).toBeTruthy();
+    expect(within(overview).queryByText('Other rider')).toBeNull();
+  });
+
+  it('does not present a cancelled historical assignment as a current rider', async () => {
+    const trip = detail({ status: 'SEARCHING', activeAssignment: null, paymentMethod: null });
+    trip.assignments[0].status = 'CANCELLED';
+    request.mockResolvedValue(trip);
+    renderPage();
+    await screen.findByText('Avondale');
+    const overview = screen.getByRole('tabpanel', { name: 'Overview' });
+    expect(within(overview).queryByText('Cash')).toBeNull();
+    expect(within(overview).queryByText('Tariro Moyo')).toBeNull();
+    expect(within(overview).getByText('Motorcycle').nextElementSibling?.textContent).toBe('—');
+    expect(within(overview).getByText('Rider name').nextElementSibling?.textContent).toBe('—');
+  });
+
   it('supports keyboard navigation with the existing pill tabs', async () => {
     request.mockResolvedValue(detail({ serviceClass: 'FLEXIBLE' }));
     renderPage();
