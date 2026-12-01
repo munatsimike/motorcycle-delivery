@@ -100,9 +100,9 @@ describe('DeliveryPage', () => {
     expect(screen.queryByRole('link', { name: 'All deliveries' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Marketplace booking' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Status timeline' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Assignments' }));
-    expect(within(screen.getByRole('tabpanel', { name: 'Assignments' })).getByText('Rider Tariro Moyo')).toBeTruthy();
-    expect(within(screen.getByRole('tabpanel', { name: 'Assignments' })).getByText('Current assignment')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Assignments' })).toBeNull();
+    expect(screen.getAllByRole('tab').map((item) => item.textContent)).toEqual(['Overview', 'Timeline']);
+    expect(within(screen.getByRole('tabpanel', { name: 'Overview' })).getByText('Tariro Moyo')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }));
     expect(within(screen.getByRole('tabpanel', { name: 'Timeline' })).getByText(/Created/)).toBeTruthy();
     expect(request).toHaveBeenCalledTimes(1);
@@ -154,6 +154,7 @@ describe('DeliveryPage', () => {
     request.mockResolvedValue(detail({ serviceClass: 'FLEXIBLE' }));
     renderPage();
     const overview = await screen.findByRole('tab', { name: 'Overview' });
+    expect(screen.getAllByRole('tab').map((item) => item.textContent)).toEqual(['Overview', 'Bids', 'Commission', 'Timeline']);
     overview.focus();
     fireEvent.keyDown(overview, { key: 'ArrowRight' });
     const bids = screen.getByRole('tab', { name: 'Bids' });
@@ -250,7 +251,11 @@ describe('DeliveryPage', () => {
     expect(amounts.indexOf('US$ 11.00')).toBeLessThan(amounts.indexOf('US$ 9.50'));
     expect(within(screen.getByRole('tabpanel', { name: 'Bids' })).getByText(/Accepted bid/)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
-    expect(within(screen.getByRole('tabpanel', { name: 'Commission' })).getByText(/Reserved at acceptance/)).toBeTruthy();
+    const commission = screen.getByRole('tabpanel', { name: 'Commission' });
+    expect(within(commission).getByText(/Reserved at acceptance/)).toBeTruthy();
+    expect(commission.textContent).not.toContain('Tariro Moyo');
+    expect(commission.textContent).not.toContain('rider-1');
+    expect(within(commission).getByText('Commission US$ 0.95')).toBeTruthy();
     expect(screen.getAllByText('Rider assigned').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /accept/i })).toBeNull();
   });

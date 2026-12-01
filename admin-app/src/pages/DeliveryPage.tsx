@@ -24,7 +24,6 @@ const DELIVERY_TABS = [
   ['overview', 'Overview'],
   ['bids', 'Bids'],
   ['commission', 'Commission'],
-  ['assignments', 'Assignments'],
   ['timeline', 'Timeline'],
 ] as const;
 type DeliveryTab = (typeof DELIVERY_TABS)[number][0];
@@ -114,27 +113,6 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
       {hasCommission ? <DeliveryTabPanel id="commission" selected={tab}>
         <Commission delivery={trip} />
       </DeliveryTabPanel> : null}
-      <DeliveryTabPanel id="assignments" selected={tab}>
-        <section className="panel">
-          <h2>Assignments</h2>
-          {trip.assignments.length === 0 ? <p className="note">No assignments.</p> : (
-            <ul className="cards delivery-record-cards">
-              {trip.assignments.map((assignment) => (
-                <li key={assignment.id}><article>
-                  <div className="delivery-title-row">
-                    <Status value={assignment.status} />
-                    {trip.activeAssignment?.id === assignment.id ? <span className="muted">Current assignment</span> : null}
-                  </div>
-                  <span>Rider {assignment.riderName || assignment.riderProfileId}</span>
-                  <span>Motorcycle {assignment.motorcycleId ?? '—'}</span>
-                  {assignment.releaseReason ? <span>Release {label(assignment.releaseReason)} · {when(assignment.releasedAt)}</span> : null}
-                  {assignment.offerExpiresAt ? <span>Offered until {when(assignment.offerExpiresAt)}</span> : null}
-                </article></li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </DeliveryTabPanel>
       <DeliveryTabPanel id="timeline" selected={tab}>
         <section className="panel">
           <h2>Status timeline</h2>
@@ -208,7 +186,6 @@ function Acceptance({ acceptance }: { acceptance: AdminAcceptance }) {
   return (
     <article>
       <Status value={acceptance.assignmentStatus} />
-      <span>Rider {acceptance.riderName || acceptance.riderProfileId}</span>
       <span>Accepted bid {acceptance.bidAmount ? deliveryMoney(acceptance.currency, acceptance.bidAmount) : '—'}</span>
       <span>Accepted {when(acceptance.acceptedAt)}</span>
       <span>Commission rate {commissionPercent(acceptance.basisPoints)}</span>
