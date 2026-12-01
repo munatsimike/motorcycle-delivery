@@ -636,22 +636,23 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .admin-list-filters .button { width: 100%; }
 }
 
-/* Match the compact Overview metric cards on the three list pages. */
-.admin-list-metrics .customer-metric {
+/* Match the compact Overview metric cards on all list pages. */
+:is(.admin-list-metrics, .customer-metrics) .customer-metric {
   padding: 10px 12px;
   gap: 2px 13px;
 }
-.admin-list-metrics .customer-metric b { font-size: 2.25rem; line-height: 1.1; }
-.admin-list-metrics .customer-metric .customer-metric-icon { width: 36px; height: 36px; }
-.admin-list-metrics .customer-metric-copy > span { font-size: .85rem; }
+:is(.admin-list-metrics, .customer-metrics) .customer-metric b { font-size: 2.25rem; line-height: 1.1; }
+:is(.admin-list-metrics, .customer-metrics) .customer-metric .customer-metric-icon { width: 36px; height: 36px; }
+:is(.admin-list-metrics, .customer-metrics) .customer-metric-copy > span { font-size: .85rem; }
 @media (max-width: 760px) {
-  .admin-list-metrics .customer-metric { column-gap: 7px; }
-  .admin-list-metrics .customer-metric b { font-size: 1.75rem; }
-  .admin-list-metrics .customer-metric .customer-metric-icon { width: 32px; height: 32px; }
-  .admin-list-metrics .admin-icon { width: 19px; height: 19px; }
+  :is(.admin-list-metrics, .customer-metrics) .customer-metric { column-gap: 7px; }
+  :is(.admin-list-metrics, .customer-metrics) .customer-metric b { font-size: 1.75rem; }
+  :is(.admin-list-metrics, .customer-metrics) .customer-metric .customer-metric-icon { width: 32px; height: 32px; }
+  .admin-list-metrics .admin-icon,
+  .customer-metrics .customer-metric-icon .customer-icon { width: 19px; height: 19px; }
 }
 @media (max-width: 520px) {
-  .admin-list-metrics .customer-metric { padding-inline: 8px; }
+  :is(.admin-list-metrics, .customer-metrics) .customer-metric { padding-inline: 8px; }
 }
 
 /* Shared confirmation dialogs: safe secondary action first, filled primary last. */
@@ -881,8 +882,8 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .workspace .customer-secondary,
   .workspace .admin-list-filters .button,
   .workspace .settings-form-actions .button { min-height: 36px; padding: 5px 22px; }
-  .workspace .admin-list-page :is(.button, .button-secondary, .button-danger) { min-height: 34px; }
-  .workspace .admin-list-page .customer-secondary { padding: 5px 16px; }
+  .workspace :is(.admin-list-page, .customers-page) :is(.button, .button-secondary, .button-danger) { min-height: 34px; }
+  .workspace :is(.admin-list-page, .customers-page) .customer-secondary { padding: 5px 16px; }
   .workspace .rider-detail-page .wallet-actions > button { min-height: 34px; padding: 5px 20px; }
   .workspace .dialog-actions > button { min-height: 44px; padding: 10px 12px; }
 }
