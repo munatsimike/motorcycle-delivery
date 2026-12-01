@@ -33,6 +33,26 @@ fun gpsFix(point: Location): GpsFix {
     return GpsFix(point.latitude, point.longitude, bearing, speed, bearingAccuracy, accuracy)
 }
 
+/**
+ * Accuracy from this fix only. A reading taken at a different time is not
+ * attached to a newer coordinate.
+ */
+fun accuracyForFix(reading: Float?, fixAtMillis: Long, accuracyAtMillis: Long): Double? {
+    if (fixAtMillis != accuracyAtMillis) {
+        return null
+    }
+    return horizontalAccuracyMetres(reading)
+}
+
+/** Horizontal accuracy in metres. Invalid or missing readings are omitted, not fatal. */
+fun horizontalAccuracyMetres(reading: Float?): Double? {
+    val metres = reading?.toDouble() ?: return null
+    if (!metres.isFinite() || metres <= 0.0 || metres > 1_000.0) {
+        return null
+    }
+    return metres
+}
+
 class LocationRelay(
     @Suppress("unused") private val persist: (GpsFix) -> Unit = {},
     private val clock: () -> Long = { System.currentTimeMillis() },

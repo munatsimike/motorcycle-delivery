@@ -326,13 +326,14 @@ fun TurnByTurnScreen(
                     )
                 }
             }
+            val shown = cue?.takeUnless { it.departed && it.instruction.isBlank() }
             GuidanceCard(
-                instruction = cue?.instruction.orEmpty(),
-                type = cue?.type.orEmpty(),
-                street = cue?.street,
-                metresToManeuver = cue?.metresToManeuver,
-                remainingMetres = cue?.remainingMetres,
-                arrival = formatArrival(cue?.remainingSeconds),
+                instruction = shown?.instruction.orEmpty(),
+                type = shown?.type.orEmpty(),
+                street = shown?.street,
+                metresToManeuver = shown?.metresToManeuver,
+                remainingMetres = shown?.remainingMetres,
+                arrival = formatArrival(shown?.remainingSeconds),
                 loading = guided == null && !routeFailed,
                 unavailable = rider != null && guided != null && cue?.instruction.isNullOrBlank(),
                 waitingForGps = rider == null,

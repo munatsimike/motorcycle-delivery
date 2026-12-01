@@ -182,6 +182,7 @@ interface RiderService {
         @Query("latitude") latitude: Double? = null,
         @Query("longitude") longitude: Double? = null,
         @Query("guidance") guidance: String? = null,
+        @Query("accuracy") accuracy: Float? = null,
     ): PickupRouteResponse
 
     @GET("riders/me/assignments/{assignmentId}/pickup-route")

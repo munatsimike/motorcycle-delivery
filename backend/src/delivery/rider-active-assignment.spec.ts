@@ -592,22 +592,29 @@ describe('delivery route', () => {
       },
     } as unknown as PlacesService);
 
-    const guided = await controller.deliveryRoute(request, 'assignment-1', '-17.8300', '31.0500');
+    const guided = await controller.deliveryRoute(request, 'assignment-1', '-17.8300', '31.0500', '1', '12');
     expect(origins).toEqual([]);
     expect(lookups[0]).toMatchObject({
       deliveryId: 'delivery-1',
       leg: 'dropoff',
       audience: 'rider',
       pickupLatitude: -17.82,
+      accuracyMetres: 12,
     });
     expect(guided.line).toHaveLength(3);
     expect(guided).toMatchObject({ metres: 800, seconds: 90 });
     expect(guided.path).toHaveLength(4);
 
+    const omitted = await controller.deliveryRoute(request, 'assignment-1', '-17.8300', '31.0500', '1');
+    expect(lookups.at(-1)).toMatchObject({ accuracyMetres: null });
+    const invalid = await controller.deliveryRoute(request, 'assignment-1', '-17.8300', '31.0500', '1', '-4');
+    expect(lookups.at(-1)).toMatchObject({ accuracyMetres: null });
+    expect(invalid.line?.length ?? 0).toBeGreaterThan(1);
+
     const preview = await controller.deliveryRoute(request, 'assignment-1');
     expect(origins).toEqual([[-17.8252, 31.0335, -17.82, 31.04]]);
     expect(preview.line).toHaveLength(2);
-    expect(lookups).toHaveLength(1);
+    expect(lookups).toHaveLength(3);
 
     const closed = new RiderAssignmentController({
       async liveAssignments() {

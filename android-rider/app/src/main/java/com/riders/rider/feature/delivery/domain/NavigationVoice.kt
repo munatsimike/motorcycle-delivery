@@ -17,6 +17,9 @@ fun navigationVoiceCue(
     spoken: Set<String>,
     lastSpoken: String?,
 ): VoiceCue? {
+    if (cue.departed) {
+        return null
+    }
     val id = voiceCueId(cue)
     if (id in spoken) {
         return null

@@ -20,6 +20,7 @@ import com.riders.rider.feature.availability.LocationServiceGate
 import com.riders.rider.feature.availability.RiderLocationService
 import com.riders.rider.feature.availability.domain.FixVerdict
 import com.riders.rider.feature.availability.domain.GpsFix
+import com.riders.rider.feature.availability.domain.horizontalAccuracyMetres
 import com.riders.rider.feature.availability.domain.LocationCommand
 import com.riders.rider.feature.availability.domain.LocationFreshness
 import com.riders.rider.feature.availability.domain.LocationNotice
@@ -405,7 +406,9 @@ class AvailabilityRepository @Inject constructor(
 
     suspend fun upload(fix: GpsFix, identity: String = sessions.snapshot().identity): Boolean {
         if (!sessions.isCurrent(identity)) return false
-        val result = apiCall { riders.location(LocationRequest(fix.latitude, fix.longitude)) }
+        val result = apiCall {
+            riders.location(LocationRequest(fix.latitude, fix.longitude, horizontalAccuracyMetres(fix.accuracyMetres)))
+        }
         if (!sessions.isCurrent(identity)) return false
         return when (result) {
             is ApiResult.Ok -> {

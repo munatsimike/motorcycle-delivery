@@ -215,7 +215,11 @@ data class AvailabilityResponse(
 )
 
 @Serializable
-data class LocationRequest(val latitude: Double, val longitude: Double)
+data class LocationRequest(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyMetres: Double? = null,
+)
 
 @Serializable
 data class LocationResponse(val updatedAt: String)
@@ -339,6 +343,7 @@ data class PickupRouteResponse(
     val steps: List<RouteManeuverResponse> = emptyList(),
     val metres: Double? = null,
     val seconds: Int? = null,
+    val routeFetchedAt: String? = null,
 )
 
 @Serializable

@@ -9,7 +9,10 @@ import com.riders.rider.feature.availability.RiderLocationHub
 import com.riders.rider.feature.availability.domain.GpsFix
 import com.riders.rider.feature.availability.domain.isDispatchUsable
 import com.riders.rider.feature.delivery.data.CollectionLocationWatch
+import com.riders.rider.core.design.NetworkLink
+import com.riders.rider.core.design.RiderNetwork
 import com.riders.rider.feature.delivery.data.PickupRouteRepository
+import com.riders.rider.feature.delivery.data.RouteLookup
 import com.riders.rider.feature.delivery.domain.GeoPoint
 import com.riders.rider.feature.delivery.domain.deliveryRouteKey
 import com.riders.rider.feature.delivery.domain.pickupTagLabel
@@ -18,6 +21,11 @@ import com.riders.rider.feature.delivery.domain.isRiderDropoffRoad
 import com.riders.rider.feature.delivery.domain.RouteCursor
 import com.riders.rider.feature.delivery.domain.navigationCrossTrackMetres
 import com.riders.rider.feature.delivery.domain.routeCalculationFix
+import com.riders.rider.feature.delivery.domain.HeldNavigationRoute
+import com.riders.rider.feature.delivery.domain.NavigationRoutes
+import com.riders.rider.feature.delivery.domain.RouteAttempts
+import com.riders.rider.feature.delivery.domain.RouteFailureKind
+import com.riders.rider.feature.delivery.domain.navigationRouteKey
 import com.riders.rider.feature.delivery.domain.shouldRefreshLiveMapRoute
 import com.riders.rider.feature.delivery.domain.LiveMapLegKey
 import com.riders.rider.feature.delivery.domain.LiveMapLegState
@@ -66,7 +74,7 @@ class CollectedRouteModel @Inject constructor(
     private var followingDropoff: GeoPoint? = null
     private var followingPickup: GeoPoint? = null
     private var lastOrigin: GeoPoint? = null
-    private var lastRequestAtMillis: Long? = null
+    private var routeFetchedAtMillis: Long? = null
     private var roadMetres: Double? = null
     private val routeCursor = RouteCursor()
     private var routedLine: List<GeoPoint> = emptyList()
@@ -118,7 +126,8 @@ class CollectedRouteModel @Inject constructor(
             approachJob?.cancel()
             approachJob = null
             lastOrigin = null
-            lastRequestAtMillis = null
+            routeFetchedAtMillis = null
+            RouteAttempts.bind(navigationRouteKey(assignmentId, true, dropoff))
             roadMetres = null
             roadSeconds = null
             liveLine = emptyList()
@@ -163,7 +172,6 @@ class CollectedRouteModel @Inject constructor(
         followingDropoff = null
         followingPickup = null
         lastOrigin = null
-        lastRequestAtMillis = null
         roadMetres = null
         roadSeconds = null
         rider = null
@@ -232,13 +240,14 @@ class CollectedRouteModel @Inject constructor(
         }
         val origin = GeoPoint(routeFix.latitude, routeFix.longitude)
         val now = System.currentTimeMillis()
+        adoptShared(assignmentId, dropoff, now)
         val path = trackedPath()
         val identity = identityFor(path)
         val cursor = routeCursor.prepare(identity)
         val distance = navigationCrossTrackMetres(origin, path, cursor, routeFix.accuracyMetres, travelHeading)
         if (!shouldRefreshLiveMapRoute(
-                lastOrigin, origin, lastRequestAtMillis, now, path, routeFix.accuracyMetres,
-                cursor, travelHeading,
+                lastOrigin, origin, RouteAttempts.lastRequestAt(), now, path, routeFix.accuracyMetres,
+                cursor, travelHeading, routeFetchedAtMillis,
             )) {
             routeCursor.observe(
                 identity, now, origin, path, emptyList(), null, travelHeading, routeFix.accuracyMetres,
@@ -246,27 +255,75 @@ class CollectedRouteModel @Inject constructor(
             logRouteRefresh("wait", distance, routeFix.accuracyMetres, null)
             return
         }
+        if (!RouteAttempts.begin(now, RiderNetwork.link.value != NetworkLink.Disconnected)) {
+            logRouteRefresh("wait", distance, routeFix.accuracyMetres, null)
+            return
+        }
         logRouteRefresh("request", distance, routeFix.accuracyMetres, null)
         approachJob = viewModelScope.launch {
-            val road = routes.approachDropoff(assignmentId, routeFix)
+            try {
+            val lookup = routes.approachDropoff(assignmentId, routeFix)
             if (!legStore.isCurrent(owner) || followingId != assignmentId || followingDropoff != dropoff || rider == null || arrivedAtDropoff) {
                 return@launch
             }
-            val navigation = if (road.path.size >= 2) road.path else road.line
-            val accepted = isRiderDropoffRoad(navigation, origin, dropoff)
-            logRouteRefresh("response", distance, routeFix.accuracyMetres, accepted)
-            lastRequestAtMillis = System.currentTimeMillis()
-            if (!accepted) {
-                return@launch
+            when (lookup) {
+                is RouteLookup.Failed -> {
+                    logRouteRefresh("response", distance, routeFix.accuracyMetres, false)
+                    RouteAttempts.record(System.currentTimeMillis(), lookup.kind)
+                    if (lookup.kind == RouteFailureKind.DELIVERY_ENDED) {
+                        routeFetchedAtMillis = null
+                        livePath = emptyList()
+                        liveLine = emptyList()
+                        NavigationRoutes.clear()
+                    }
+                }
+                is RouteLookup.Ready -> {
+                    val road = lookup.value
+                    val navigation = if (road.path.size >= 2) road.path else road.line
+                    val accepted = isRiderDropoffRoad(navigation, origin, dropoff)
+                    logRouteRefresh("response", distance, routeFix.accuracyMetres, accepted)
+                    if (!accepted) {
+                        RouteAttempts.record(System.currentTimeMillis(), RouteFailureKind.PROVIDER)
+                        return@launch
+                    }
+                    RouteAttempts.succeed()
+                    lastOrigin = origin
+                    routeFetchedAtMillis = road.fetchedAtMillis
+                    roadMetres = road.metres
+                    roadSeconds = road.seconds
+                    livePath = road.path
+                    liveLine = road.line
+                    if (road.path.size >= 2) {
+                        NavigationRoutes.remember(
+                            HeldNavigationRoute(
+                                key = navigationRouteKey(assignmentId, true, dropoff),
+                                path = road.path,
+                                display = road.line,
+                                metres = road.metres,
+                                seconds = road.seconds,
+                                fetchedAtMillis = road.fetchedAtMillis,
+                                steps = road.steps,
+                            ),
+                        )
+                    }
+                    tracking.chooseHeading(livePath)
+                    travelHeading = tracking.heading
+                    approachLabel = pickupTagLabel(origin, dropoff, road.metres, road.seconds)
+                }
             }
-            lastOrigin = origin
-            roadMetres = road.metres
-            roadSeconds = road.seconds
-            livePath = road.path
-            liveLine = road.line
-            tracking.chooseHeading(livePath)
-            travelHeading = tracking.heading
-            approachLabel = pickupTagLabel(origin, dropoff, road.metres, road.seconds)
+            } finally {
+                RouteAttempts.finish()
+            }
         }
+    }
+
+    private fun adoptShared(assignmentId: String, dropoff: GeoPoint, now: Long) {
+        if (livePath.size >= 2) return
+        val held = NavigationRoutes.take(navigationRouteKey(assignmentId, true, dropoff), now) ?: return
+        routeFetchedAtMillis = held.fetchedAtMillis
+        livePath = held.path
+        liveLine = held.display
+        roadMetres = held.metres
+        roadSeconds = held.seconds
     }
 }

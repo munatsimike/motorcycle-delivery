@@ -44,15 +44,24 @@ fun shouldRefreshLiveMapRoute(
     accuracyMetres: Float?,
     cursorMetres: Double = 0.0,
     headingDegrees: Float? = null,
+    routeFetchedAtMillis: Long? = null,
 ): Boolean {
+    val precise = path.size >= 2
     val accurateEnough = accuracyMetres == null ||
         (accuracyMetres.isFinite() && accuracyMetres > 0f && accuracyMetres <= 80f)
-    val offRoute = accurateEnough && isOffRoute(origin, path, accuracyMetres, cursorMetres, headingDegrees)
+    val offRoute = precise && accurateEnough && isOffRoute(origin, path, accuracyMetres, cursorMetres, headingDegrees)
     if (offRoute && (lastRequestAtMillis == null ||
             nowMillis - lastRequestAtMillis >= MAP_OFF_ROUTE_REFRESH_MS)) {
         return true
     }
-    return shouldRequestPickupRoute(lastOrigin, origin, lastRequestAtMillis, nowMillis)
+    if (!precise) {
+        return shouldRequestPickupRoute(lastOrigin, origin, lastRequestAtMillis, nowMillis)
+    }
+    val fetched = routeFetchedAtMillis ?: return false
+    if (nowMillis - fetched < ROUTE_FRESHNESS_MS) {
+        return false
+    }
+    return lastRequestAtMillis == null || nowMillis - lastRequestAtMillis >= ROUTE_REFRESH_INTERVAL_MS
 }
 
 /**

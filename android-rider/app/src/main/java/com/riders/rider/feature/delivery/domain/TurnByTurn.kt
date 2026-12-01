@@ -187,14 +187,25 @@ fun shouldReplaceGuidance(
     offRoute: Boolean,
     nowMillis: Long,
     lastRequestAtMillis: Long?,
+    routeFetchedAtMillis: Long? = null,
 ): Boolean {
-    if (lastRequestAtMillis != null && nowMillis - lastRequestAtMillis < ROUTE_REFRESH_INTERVAL_MS) {
+    val stale = hasRoute && routeFetchedAtMillis != null &&
+        nowMillis - routeFetchedAtMillis >= ROUTE_FRESHNESS_MS
+    if (!stale && lastRequestAtMillis != null && nowMillis - lastRequestAtMillis < ROUTE_REFRESH_INTERVAL_MS) {
         return false
     }
-    if (!hasRoute) {
-        return true
+    if (!hasRoute || stale) {
+        return lastRequestAtMillis == null || nowMillis - lastRequestAtMillis >= ROUTE_REFRESH_INTERVAL_MS
     }
     return offRoute
+}
+
+/** Keep the cue for progress, but do not present its maneuver after a failed reroute. */
+fun presentedManeuver(cue: GuidanceCue?, suspended: Boolean): GuidanceCue? {
+    if (cue == null || !suspended || !cue.departed) {
+        return cue
+    }
+    return cue.copy(instruction = "", type = "", street = null, maneuverKey = "")
 }
 
 fun routeProgress(

@@ -7,6 +7,7 @@ import com.riders.rider.feature.delivery.domain.LiveMapLegCache
 import com.riders.rider.feature.delivery.domain.LiveMapLegKey
 import com.riders.rider.feature.delivery.domain.MapPositionTracker
 import com.riders.rider.feature.delivery.domain.MAP_OFF_ROUTE_REFRESH_MS
+import com.riders.rider.feature.delivery.domain.ROUTE_FRESHNESS_MS
 import com.riders.rider.feature.delivery.domain.ROUTE_REFRESH_INTERVAL_MS
 import com.riders.rider.feature.delivery.domain.TravelHeadingTracker
 import com.riders.rider.feature.delivery.domain.routeCalculationFix
@@ -23,8 +24,9 @@ class LiveMapTrackingTest {
     @Test fun firstRouteAndRoutineMovement() {
         assertTrue(shouldRefreshLiveMapRoute(null, origin, null, 0, emptyList(), 5f))
         assertFalse(shouldRefreshLiveMapRoute(origin, point(70.0), 0, 8_000, road, 5f))
-        assertTrue(shouldRefreshLiveMapRoute(origin, point(70.0), 0, ROUTE_REFRESH_INTERVAL_MS, road, 5f))
-        assertFalse(shouldRefreshLiveMapRoute(origin, point(5.0), 0, 60_000, road, 5f))
+        assertFalse(shouldRefreshLiveMapRoute(origin, point(70.0), 0, ROUTE_REFRESH_INTERVAL_MS, road, 5f, routeFetchedAtMillis = 0))
+        assertTrue(shouldRefreshLiveMapRoute(origin, point(70.0), 0, ROUTE_FRESHNESS_MS, road, 5f, routeFetchedAtMillis = 0))
+        assertFalse(shouldRefreshLiveMapRoute(origin, point(5.0), 0, 60_000, road, 5f, routeFetchedAtMillis = 0))
     }
 
     @Test fun deviationCanRefreshEarlierButIsThrottled() {
@@ -65,8 +67,8 @@ class LiveMapTrackingTest {
     @Test fun returningToTheMapResumesAnOffRouteRefresh() {
         val awayFor = 60_000L
         assertTrue(shouldRefreshLiveMapRoute(origin, point(0.0, 30.0), 0, awayFor, road, 10f))
-        assertFalse(shouldRefreshLiveMapRoute(origin, point(20.0), 0, awayFor, road, 10f))
-        assertTrue(shouldRefreshLiveMapRoute(origin, point(50.0), 0, awayFor, road, 10f))
+        assertFalse(shouldRefreshLiveMapRoute(origin, point(20.0), 0, awayFor, road, 10f, routeFetchedAtMillis = 0))
+        assertFalse(shouldRefreshLiveMapRoute(origin, point(50.0), 0, awayFor, road, 10f, routeFetchedAtMillis = 0))
     }
 
     @Test fun routeCalculationUsesTheFreshRawFix() {

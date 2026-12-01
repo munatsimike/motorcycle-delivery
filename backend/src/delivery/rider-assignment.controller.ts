@@ -135,6 +135,7 @@ export class RiderAssignmentController {
     @Query('latitude') latitude?: string,
     @Query('longitude') longitude?: string,
     @Query('guidance') guidance?: string,
+    @Query('accuracy') accuracy?: string,
   ) {
     const rider = requiredRider(request);
     const { assignments } = await this.dispatch.liveAssignments(rider);
@@ -163,7 +164,7 @@ export class RiderAssignmentController {
         riderLongitude,
         pickupLatitude: dropoffLatitude,
         pickupLongitude: dropoffLongitude,
-        accuracyMetres: null,
+        accuracyMetres: finiteAccuracy(accuracy),
         deliveryId: match.deliveryId,
         leg: 'dropoff',
         audience: 'rider',
@@ -229,6 +230,7 @@ function drawnRoute(approach: PickupApproachView | null) {
       steps: approach.steps ?? [],
       ...(typeof approach.metres === 'number' ? { metres: approach.metres } : {}),
       ...(typeof approach.seconds === 'number' ? { seconds: Math.round(approach.seconds) } : {}),
+      ...(typeof approach.routeFetchedAt === 'string' ? { routeFetchedAt: approach.routeFetchedAt } : {}),
     } : {}),
   };
 }

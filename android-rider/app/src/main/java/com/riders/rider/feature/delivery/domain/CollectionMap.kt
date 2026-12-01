@@ -5,6 +5,9 @@ data class GeoPoint(val latitude: Double, val longitude: Double)
 const val ROUTE_REFRESH_METRES = 50.0
 const val ROUTE_REFRESH_INTERVAL_MS = 20_000L
 
+/** Matches the backend active-route age. On-route guidance is reused until then. */
+const val ROUTE_FRESHNESS_MS = 15 * 60 * 1000L
+
 /** Straight-line arrival at the active pickup or drop-off. */
 const val ARRIVAL_METRES = 50.0
 

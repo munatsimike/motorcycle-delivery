@@ -3,6 +3,7 @@ package com.riders.rider.core.session
 import com.riders.rider.core.database.RiderDatabase
 import com.riders.rider.feature.bids.data.BidRepository
 import com.riders.rider.feature.delivery.data.ActiveDeliveryStore
+import com.riders.rider.feature.delivery.domain.RouteAttempts
 import com.riders.rider.feature.delivery.data.AssignmentRepository
 import com.riders.rider.feature.onboarding.data.VerificationRepository
 import com.riders.rider.feature.offers.notification.OfferPushCoordinator
@@ -50,6 +51,7 @@ class SessionCleanup @Inject constructor(
             freshness.invalidate()
             locations.clear()
             mapLegs.clear()
+            RouteAttempts.clearSession()
             context.stopService(android.content.Intent(context, com.riders.rider.feature.availability.RiderLocationService::class.java))
         }
         withContext(Dispatchers.IO) {

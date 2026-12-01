@@ -14,6 +14,7 @@ import com.riders.rider.feature.delivery.domain.DeliveryActionGate
 import com.riders.rider.feature.delivery.domain.DeliveryContacts
 import com.riders.rider.feature.delivery.domain.DeliverySyncKind
 import com.riders.rider.feature.delivery.domain.DELIVERY_COMPLETED
+import com.riders.rider.feature.delivery.domain.RouteAttempts
 import com.riders.rider.feature.delivery.domain.DELIVERY_STATUS_UNAVAILABLE
 import com.riders.rider.feature.delivery.domain.blockedDeliveryConfirmationMessage
 import com.riders.rider.feature.delivery.domain.HISTORY_CUSTOMER_CANCELLATION
@@ -417,6 +418,7 @@ class DeliveryViewModel @Inject constructor(
                         }
                         availability.applySharing()
                         refreshWallet()
+                        RouteAttempts.clearSession()
                         state.update {
                             it.copy(
                                 riderCancelled = true,
@@ -499,6 +501,7 @@ class DeliveryViewModel @Inject constructor(
                             refreshWallet()
                         }
                         if (confirmed == "DELIVERED") {
+                            RouteAttempts.clearSession()
                             state.update {
                                 it.copy(
                                     status = confirmed,
