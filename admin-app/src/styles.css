@@ -797,3 +797,20 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .rider-detail-page .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rider-account-statuses { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Rider wallet: compact currency selector and right-aligned form actions. */
+.wallet-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.wallet-currency-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: #f1f3f4; margin-inline-start: auto; }
+.wallet-currency-switch label { display: block; position: relative; cursor: pointer; }
+.wallet-currency-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; margin: 0; }
+.wallet-currency-switch span { display: flex; align-items: center; justify-content: center; min-width: 62px; min-height: 34px; padding: 5px 14px; border-radius: 999px; color: var(--text); font-weight: 650; }
+.wallet-currency-switch input:checked + span { background: var(--green-dark); color: #fff; }
+.wallet-currency-switch input:focus-visible + span { outline: 2px solid var(--green-dark); outline-offset: 3px; }
+.rider-detail-page .wallet-actions { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.rider-detail-page .wallet-actions > button { flex: 0 0 auto; width: auto; min-height: 36px; padding: 7px 16px; font-size: .85rem; }
+.rider-detail-page .wallet-actions > .button { background: var(--green-dark); color: #fff; }
+.rider-detail-page .wallet-actions > .button-secondary { background: #f1f3f4; color: var(--text); }
+@media (hover: hover) and (pointer: fine) {
+  .rider-detail-page .wallet-actions > .button:hover:not(:disabled) { background: #06653d; }
+  .rider-detail-page .wallet-actions > .button-secondary:hover:not(:disabled) { background: #e6e9eb; }
+}

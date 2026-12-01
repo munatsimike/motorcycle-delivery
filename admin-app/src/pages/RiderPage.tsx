@@ -42,6 +42,7 @@ export function RiderPage() {
     queryFn: () => adminApi.request<RiderDetail>(`/admin/riders/${riderProfileId}`),
   });
   const [tab, setTab] = useState<RiderTab>('profile');
+  const [walletCurrency, setWalletCurrency] = useState<'USD' | 'ZWG'>('USD');
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [licenceNumber, setLicenceNumber] = useState('');
   const [licenceClass, setLicenceClass] = useState('');
@@ -334,9 +335,21 @@ export function RiderPage() {
       </div>
       <div className="stack" role="tabpanel" id="rider-panel-wallet" aria-labelledby="rider-tab-wallet" hidden={tab !== 'wallet'} tabIndex={0}>
         <section className="panel">
-          <h2>Negative wallet limit</h2>
-          <p className="muted">Platform fees can be deducted while the balance is below zero. Saving a limit does not change the wallet balance or open reservations.</p>
-          {wallet.isLoading ? <Loading label="Loading the negative wallet limit" /> : null}
+          <div className="wallet-section-head">
+            <h2>{walletCurrency === 'USD' ? 'Negative wallet limit' : 'ZiG wallet'}</h2>
+            <div className="wallet-currency-switch" role="radiogroup" aria-label="Wallet currency">
+              <label>
+                <input type="radio" name="rider-wallet-currency" checked={walletCurrency === 'USD'} onChange={() => { setWalletCurrency('USD'); setFormError(null); }} />
+                <span>USD</span>
+              </label>
+              <label>
+                <input type="radio" name="rider-wallet-currency" checked={walletCurrency === 'ZWG'} onChange={() => { setWalletCurrency('ZWG'); setFormError(null); }} />
+                <span>ZiG</span>
+              </label>
+            </div>
+          </div>
+          {walletCurrency === 'USD' ? <p className="muted">Platform fees can be deducted while the balance is below zero. Saving a limit does not change the wallet balance or open reservations.</p> : null}
+          {wallet.isLoading ? <Loading label="Loading the wallet" /> : null}
           {wallet.error ? <ErrorNote>{textOf(wallet.error)}</ErrorNote> : null}
           {wallet.data ? (
             <div className="stack">
@@ -345,166 +358,175 @@ export function RiderPage() {
                   ? 'Restricted from accepting new deliveries. The server reports the restriction and does not store a separate reason.'
                   : 'Not restricted from accepting new deliveries.'}
               </p>
-              <div className="facts">
-                <div><span>Balance</span><b className={wallet.data.balance.trim().startsWith('-') ? 'error' : undefined}>{wallet.data.currency} {wallet.data.balance}</b></div>
-                <div><span>Negative borrowing limit</span><b>{wallet.data.currency} {wallet.data.borrowingLimit}</b></div>
-                <div><span>Limit source</span><b>{limitSource(wallet.data.borrowingLimitSource)}</b></div>
-                <div><span>Reserved fees</span><b>{wallet.data.currency} {wallet.data.reservedFees}</b></div>
-                <div><span>Available capacity</span><b>{wallet.data.currency} {wallet.data.availableCapacity}</b></div>
-                <div><span>Promotional credit</span><b>{wallet.data.currency} {wallet.data.promotionalBalance}</b></div>
-                <div><span>Available promotional credit</span><b>{wallet.data.currency} {wallet.data.availablePromotionalCredit}</b></div>
-              </div>
-              <h3>ZiG wallet</h3>
-              <div className="facts">
-                <div><span>Prepaid balance</span><b>ZiG {wallet.data.zig?.balance ?? '0.00'}</b></div>
-                <div><span>Promotional credit</span><b>ZiG {wallet.data.zig?.promotionalBalance ?? '0.00'}</b></div>
-                <div><span>Reserved fees</span><b>ZiG {wallet.data.zig?.reservedFees ?? '0.00'}</b></div>
-                <div><span>Available capacity</span><b>ZiG {wallet.data.zig?.availableCapacity ?? '0.00'}</b></div>
-              </div>
-              <label>Custom limit (USD)
-                <input value={limitAmount} onChange={(event) => setLimitAmount(event.target.value)} placeholder="1.00" />
-              </label>
-              <div className="actions">
-                <button className="button" type="button" disabled={limit.isPending} onClick={() => {
-                  setFormError(null);
-                  const parsed = moneyValue(limitAmount, true);
-                  if (!parsed) {
-                    setFormError('Enter the limit in dollars and cents. Zero is allowed.');
-                    return;
-                  }
-                  setLimitDraft({ borrowingLimit: parsed });
-                }}>Review custom limit</button>
-                <button className="button-secondary" type="button" disabled={limit.isPending || wallet.data.borrowingLimitSource !== 'OVERRIDE'} onClick={() => {
-                  setFormError(null);
-                  setLimitDraft({ borrowingLimit: null });
-                }}>Use the global default</button>
-              </div>
+              {walletCurrency === 'USD' ? (
+                <div className="facts">
+                  <div><span>Balance</span><b className={wallet.data.balance.trim().startsWith('-') ? 'error' : undefined}>{wallet.data.currency} {wallet.data.balance}</b></div>
+                  <div><span>Negative borrowing limit</span><b>{wallet.data.currency} {wallet.data.borrowingLimit}</b></div>
+                  <div><span>Limit source</span><b>{limitSource(wallet.data.borrowingLimitSource)}</b></div>
+                  <div><span>Reserved fees</span><b>{wallet.data.currency} {wallet.data.reservedFees}</b></div>
+                  <div><span>Available capacity</span><b>{wallet.data.currency} {wallet.data.availableCapacity}</b></div>
+                  <div><span>Promotional credit</span><b>{wallet.data.currency} {wallet.data.promotionalBalance}</b></div>
+                  <div><span>Available promotional credit</span><b>{wallet.data.currency} {wallet.data.availablePromotionalCredit}</b></div>
+                </div>
+              ) : (
+                <div className="facts">
+                  <div><span>Prepaid balance</span><b>ZiG {wallet.data.zig?.balance ?? '0.00'}</b></div>
+                  <div><span>Promotional credit</span><b>ZiG {wallet.data.zig?.promotionalBalance ?? '0.00'}</b></div>
+                  <div><span>Reserved fees</span><b>ZiG {wallet.data.zig?.reservedFees ?? '0.00'}</b></div>
+                  <div><span>Available capacity</span><b>ZiG {wallet.data.zig?.availableCapacity ?? '0.00'}</b></div>
+                </div>
+              )}
+              {walletCurrency === 'USD' ? (<>
+                <label>Custom limit (USD)
+                  <input value={limitAmount} onChange={(event) => setLimitAmount(event.target.value)} placeholder="1.00" />
+                </label>
+                <div className="actions wallet-actions">
+                  <button className="button-secondary" type="button" disabled={limit.isPending || wallet.data.borrowingLimitSource !== 'OVERRIDE'} onClick={() => {
+                    setFormError(null);
+                    setLimitDraft({ borrowingLimit: null });
+                  }}>Use the global default</button>
+                  <button className="button" type="button" disabled={limit.isPending} onClick={() => {
+                    setFormError(null);
+                    const parsed = moneyValue(limitAmount, true);
+                    if (!parsed) {
+                      setFormError('Enter the limit in dollars and cents. Zero is allowed.');
+                      return;
+                    }
+                    setLimitDraft({ borrowingLimit: parsed });
+                  }}>Review custom limit</button>
+                </div>
+              </>) : null}
             </div>
           ) : null}
         </section>
-        <section className="panel">
-          <h2>Manual top-up</h2>
-          <p className="muted">Record a payment already received outside the app. This page does not calculate the wallet balance.</p>
-          <label>Amount (USD)
-            <input value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="10.00" />
-          </label>
-          <label>Method
-            <select value={method} onChange={(event) => setMethod(event.target.value as TopUpMethod)}>
-              <option value="CASH">Cash</option>
-              <option value="ECOCASH">EcoCash</option>
-            </select>
-          </label>
-          {method === 'CASH' ? (
-            <label>Cash receipt
-              <input value={receipt} onChange={(event) => setReceipt(event.target.value)} />
+        {walletCurrency === 'USD' ? (<>
+          <section className="panel">
+            <h2>Manual top-up</h2>
+            <p className="muted">Record a payment already received outside the app. This page does not calculate the wallet balance.</p>
+            <label>Amount (USD)
+              <input value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="10.00" />
             </label>
-          ) : (
-            <label>EcoCash reference
-              <input value={reference} onChange={(event) => setReference(event.target.value)} />
+            <label>Method
+              <select value={method} onChange={(event) => setMethod(event.target.value as TopUpMethod)}>
+                <option value="CASH">Cash</option>
+                <option value="ECOCASH">EcoCash</option>
+              </select>
             </label>
-          )}
-          <button className="button" type="button" disabled={payment.isPending} onClick={() => {
-            setFormError(null);
-            const parsed = moneyValue(amount, false);
-            if (!parsed) {
-              setFormError('Enter the amount in dollars and cents, greater than zero.');
-              return;
-            }
-            if (method === 'ECOCASH' && !reference.trim()) {
-              setFormError('Enter the EcoCash reference.');
-              return;
-            }
-            setTopUp({
-              idempotencyKey: newTopUpKey(),
-              amount: parsed,
-              method,
-              externalReceiptNumber: method === 'CASH' && receipt.trim() ? receipt.trim() : null,
-              ecocashReference: method === 'ECOCASH' ? reference.trim() : null,
-            });
-            setReceived(false);
-          }}>Review top-up</button>
-          {topUpResult ? <p className="note">Recorded {topUpResult.currency} {topUpResult.amount}. Server balance {topUpResult.currency} {topUpResult.balance}.</p> : null}
-        </section>
-        <section className="panel">
-          <h2>USD wallet history</h2>
-          <p className="note">Ledger entries are read only. Amounts stay as the wallet recorded them.</p>
-          {ledger.isLoading ? <Loading label="Loading wallet history" /> : null}
-          {ledger.error ? <ErrorNote>{textOf(ledger.error)}</ErrorNote> : null}
-          {ledger.data && ledger.data.transactions.length === 0 ? <Empty>No wallet entries are recorded.</Empty> : null}
-          {ledger.data && ledger.data.transactions.length > 0 ? (
-            <>
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Type</th>
-                      <th>Amount</th>
-                      <th>Currency</th>
-                      <th>When</th>
-                      <th>Reference</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ledger.data.transactions.map((entry) => (
-                      <tr key={entry.id}>
-                        <td>{label(entry.type)}</td>
-                        <td>{entry.amount}</td>
-                        <td>{entry.currency}</td>
-                        <td>{when(entry.createdAt)}</td>
-                        <td>{ledgerReference(entry)}</td>
+            {method === 'CASH' ? (
+              <label>Cash receipt
+                <input value={receipt} onChange={(event) => setReceipt(event.target.value)} />
+              </label>
+            ) : (
+              <label>EcoCash reference
+                <input value={reference} onChange={(event) => setReference(event.target.value)} />
+              </label>
+            )}
+            <div className="actions wallet-actions">
+              <button className="button" type="button" disabled={payment.isPending} onClick={() => {
+                setFormError(null);
+                const parsed = moneyValue(amount, false);
+                if (!parsed) {
+                  setFormError('Enter the amount in dollars and cents, greater than zero.');
+                  return;
+                }
+                if (method === 'ECOCASH' && !reference.trim()) {
+                  setFormError('Enter the EcoCash reference.');
+                  return;
+                }
+                setTopUp({
+                  idempotencyKey: newTopUpKey(),
+                  amount: parsed,
+                  method,
+                  externalReceiptNumber: method === 'CASH' && receipt.trim() ? receipt.trim() : null,
+                  ecocashReference: method === 'ECOCASH' ? reference.trim() : null,
+                });
+                setReceived(false);
+              }}>Review top-up</button>
+            </div>
+            {topUpResult ? <p className="note">Recorded {topUpResult.currency} {topUpResult.amount}. Server balance {topUpResult.currency} {topUpResult.balance}.</p> : null}
+          </section>
+          <section className="panel">
+            <h2>USD wallet history</h2>
+            <p className="note">Ledger entries are read only. Amounts stay as the wallet recorded them.</p>
+            {ledger.isLoading ? <Loading label="Loading wallet history" /> : null}
+            {ledger.error ? <ErrorNote>{textOf(ledger.error)}</ErrorNote> : null}
+            {ledger.data && ledger.data.transactions.length === 0 ? <Empty>No wallet entries are recorded.</Empty> : null}
+            {ledger.data && ledger.data.transactions.length > 0 ? (
+              <>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Type</th>
+                        <th>Amount</th>
+                        <th>Currency</th>
+                        <th>When</th>
+                        <th>Reference</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="pager">
-                <button className="button-secondary" type="button" disabled={ledgerCursors.length <= 1} onClick={() => setLedgerCursors((current) => current.slice(0, -1))}>Previous</button>
-                <span>Page {ledgerCursors.length}</span>
-                <button className="button-secondary" type="button" disabled={!ledger.data.nextCursor} onClick={() => {
-                  const next = ledger.data?.nextCursor;
-                  if (next) setLedgerCursors((current) => [...current, next]);
-                }}>Next</button>
-              </div>
-            </>
-          ) : null}
-        </section>
-        <section className="panel">
-          <h2>ZiG wallet history</h2>
-          <p className="note">ZiG entries stay separate from the USD ledger.</p>
-          {zigLedger.isLoading ? <Loading label="Loading ZiG wallet history" /> : null}
-          {zigLedger.error ? <ErrorNote>{textOf(zigLedger.error)}</ErrorNote> : null}
-          {zigLedger.data && zigLedger.data.transactions.length === 0 ? <Empty>No ZiG wallet entries are recorded.</Empty> : null}
-          {zigLedger.data && zigLedger.data.transactions.length > 0 ? (
-            <>
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr><th>Type</th><th>Amount</th><th>Currency</th><th>When</th><th>Reference</th></tr>
-                  </thead>
-                  <tbody>
-                    {zigLedger.data.transactions.map((entry) => (
-                      <tr key={entry.id}>
-                        <td>{label(entry.type)}</td>
-                        <td>{entry.amount}</td>
-                        <td>{entry.currency}</td>
-                        <td>{when(entry.createdAt)}</td>
-                        <td>{ledgerReference(entry)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="pager">
-                <button className="button-secondary" type="button" disabled={zigCursors.length <= 1} onClick={() => setZigCursors((current) => current.slice(0, -1))}>Previous ZiG</button>
-                <span>ZiG page {zigCursors.length}</span>
-                <button className="button-secondary" type="button" disabled={!zigLedger.data.nextCursor} onClick={() => {
-                  const next = zigLedger.data?.nextCursor;
-                  if (next) setZigCursors((current) => [...current, next]);
-                }}>Next ZiG</button>
-              </div>
-            </>
-          ) : null}
-        </section>
+                    </thead>
+                    <tbody>
+                      {ledger.data.transactions.map((entry) => (
+                        <tr key={entry.id}>
+                          <td>{label(entry.type)}</td>
+                          <td>{entry.amount}</td>
+                          <td>{entry.currency}</td>
+                          <td>{when(entry.createdAt)}</td>
+                          <td>{ledgerReference(entry)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="pager wallet-actions">
+                  <button className="button-secondary" type="button" disabled={ledgerCursors.length <= 1} onClick={() => setLedgerCursors((current) => current.slice(0, -1))}>Previous</button>
+                  <span>Page {ledgerCursors.length}</span>
+                  <button className="button-secondary" type="button" disabled={!ledger.data.nextCursor} onClick={() => {
+                    const next = ledger.data?.nextCursor;
+                    if (next) setLedgerCursors((current) => [...current, next]);
+                  }}>Next</button>
+                </div>
+              </>
+            ) : null}
+          </section>
+        </>) : (
+          <section className="panel">
+            <h2>ZiG wallet history</h2>
+            <p className="note">ZiG entries stay separate from the USD ledger.</p>
+            {zigLedger.isLoading ? <Loading label="Loading ZiG wallet history" /> : null}
+            {zigLedger.error ? <ErrorNote>{textOf(zigLedger.error)}</ErrorNote> : null}
+            {zigLedger.data && zigLedger.data.transactions.length === 0 ? <Empty>No ZiG wallet entries are recorded.</Empty> : null}
+            {zigLedger.data && zigLedger.data.transactions.length > 0 ? (
+              <>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr><th>Type</th><th>Amount</th><th>Currency</th><th>When</th><th>Reference</th></tr>
+                    </thead>
+                    <tbody>
+                      {zigLedger.data.transactions.map((entry) => (
+                        <tr key={entry.id}>
+                          <td>{label(entry.type)}</td>
+                          <td>{entry.amount}</td>
+                          <td>{entry.currency}</td>
+                          <td>{when(entry.createdAt)}</td>
+                          <td>{ledgerReference(entry)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="pager wallet-actions">
+                  <button className="button-secondary" type="button" disabled={zigCursors.length <= 1} onClick={() => setZigCursors((current) => current.slice(0, -1))}>Previous ZiG</button>
+                  <span>ZiG page {zigCursors.length}</span>
+                  <button className="button-secondary" type="button" disabled={!zigLedger.data.nextCursor} onClick={() => {
+                    const next = zigLedger.data?.nextCursor;
+                    if (next) setZigCursors((current) => [...current, next]);
+                  }}>Next ZiG</button>
+                </div>
+              </>
+            ) : null}
+          </section>
+        )}
         <section className="panel">
           <h2>Payment exceptions</h2>
           <p className="note">These records are read only. Opening them does not change a wallet balance.</p>

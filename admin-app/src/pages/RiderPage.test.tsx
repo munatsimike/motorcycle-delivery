@@ -186,7 +186,8 @@ describe('rider detail tabs', () => {
     await openWallet();
     expect(screen.getByRole('heading', { name: 'Manual top-up' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'USD wallet history' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'ZiG wallet history' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'ZiG wallet history' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'USD' })).toHaveProperty('checked', true);
     expect(screen.getByRole('heading', { name: 'Payment exceptions' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Sample rider' })).toBeTruthy();
   });
@@ -277,7 +278,7 @@ describe('rider negative wallet limit', () => {
     expect(await screen.findByText('Restricted from accepting new deliveries. The server reports the restriction and does not store a separate reason.')).toBeTruthy();
     expect(screen.getByText('USD -0.40')).toBeTruthy();
     expect(screen.getByText('USD -0.40').className).toContain('error');
-    expect(screen.getAllByText('ZiG 0.00').length).toBeGreaterThan(0);
+    expect(screen.queryByText('ZiG 0.00')).toBeNull();
     expect(screen.queryByLabelText('Custom limit (ZiG)')).toBeNull();
     expect(screen.getAllByText('USD 0.30')).toHaveLength(2);
     expect(screen.getByText('USD 1.50')).toBeTruthy();
@@ -317,11 +318,24 @@ describe('rider negative wallet limit', () => {
       createdAt: '2026-10-14T12:00:00.000Z',
     }]);
     await openWallet();
+    fireEvent.change(await screen.findByLabelText('Amount (USD)'), { target: { value: '5.00' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'ZiG' }));
+    expect(screen.getByRole('radio', { name: 'ZiG' })).toHaveProperty('checked', true);
     expect(await screen.findByText('ZiG 12.00')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'ZiG wallet history' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'USD wallet history' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review top-up' })).toBeNull();
+    expect(screen.queryByLabelText('Custom limit (USD)')).toBeNull();
     expect(screen.getByText('ZiG 11.75')).toBeTruthy();
     expect(screen.queryByLabelText('Custom limit (ZiG)')).toBeNull();
     expect(screen.getByText('USD_DEBT_AFTER_ZWG_PAYMENT')).toBeTruthy();
     expect(screen.getByText('PAY-1')).toBeTruthy();
-    expect(screen.getByText('USD -0.40')).toBeTruthy();
+    expect(screen.getByText('-0.40')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'USD' }));
+    expect(screen.getByRole('radio', { name: 'USD' })).toHaveProperty('checked', true);
+    expect(screen.getByLabelText('Amount (USD)')).toHaveProperty('value', '5.00');
+    expect(screen.queryByRole('heading', { name: 'ZiG wallet history' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'USD wallet history' })).toBeTruthy();
+    expect(request.mock.calls.every((call) => (call[1]?.method ?? 'GET') === 'GET')).toBe(true);
   });
 });
