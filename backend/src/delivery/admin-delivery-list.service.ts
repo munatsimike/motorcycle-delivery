@@ -97,7 +97,43 @@ export class AdminDeliveryListService {
       throw new NotFoundException('Delivery not found');
     }
 
-    return toAdminDeliveryDetail(delivery);
+    const detail = toAdminDeliveryDetail(delivery);
+    // DeliveryAssignment has a SQL-only motorcycle ownership FK, not a Prisma relation.
+    // Resolve the exact bikes recorded on the assignments, including inactive bikes.
+    const motorcycleIds = [...new Set(detail.assignments.flatMap((assignment) =>
+      assignment.motorcycleId ? [assignment.motorcycleId] : [],
+    ))];
+    const motorcycles = motorcycleIds.length > 0
+      ? await this.prisma.motorcycle.findMany({
+        where: { id: { in: motorcycleIds } },
+        select: {
+          id: true,
+          riderProfileId: true,
+          registrationNumber: true,
+          make: true,
+          model: true,
+          colour: true,
+        },
+      })
+      : [];
+    const byId = new Map(motorcycles.map((motorcycle) => [motorcycle.id, motorcycle]));
+    const assignments = detail.assignments.map((assignment) => {
+      const motorcycle = assignment.motorcycleId ? byId.get(assignment.motorcycleId) : undefined;
+      return {
+        ...assignment,
+        motorcycle: motorcycle && motorcycle.riderProfileId === assignment.riderProfileId ? {
+          registrationNumber: motorcycle.registrationNumber,
+          make: motorcycle.make,
+          model: motorcycle.model,
+          colour: motorcycle.colour,
+        } : null,
+      };
+    });
+    return {
+      ...detail,
+      assignments,
+      activeAssignment: assignments.find((assignment) => assignment.id === detail.activeAssignment?.id) ?? null,
+    };
   }
 }
 
