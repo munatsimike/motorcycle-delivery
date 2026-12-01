@@ -484,6 +484,28 @@ function jpeg(): Promise<Buffer> {
   }).jpeg().toBuffer();
 }
 
+it('returns the reviewing administrator name beside the stored reviewer id', async () => {
+  const createdAt = new Date('2026-10-13T12:00:00.000Z');
+  let select: unknown;
+  const prisma = {
+    riderProfile: { findUnique: async () => ({ id: 'profile-1' }) },
+    riderLicenceReview: {
+      count: async () => 2,
+      findMany: async (args: { select: unknown }) => {
+        select = args.select;
+        return [
+          { id: 'review-1', decision: 'VERIFY', licenceNumber: 'DL1', licenceClass: '4', rejectionReason: null, reviewerId: 'admin-1', reviewer: { fullName: 'Ada Admin' }, licenceImageId: 'image-1', createdAt },
+          { id: 'review-2', decision: 'REJECT', licenceNumber: null, licenceClass: null, rejectionReason: 'Unreadable', reviewerId: 'admin-2', reviewer: { fullName: '   ' }, licenceImageId: 'image-2', createdAt },
+        ];
+      },
+    },
+  };
+  const page = await new LicenceReviewService(prisma as unknown as PrismaService, {} as ObjectStorage).listForRider('profile-1', {});
+  expect(select).toMatchObject({ reviewerId: true, reviewer: { select: { fullName: true } } });
+  expect(page.data[0]).toMatchObject({ reviewerId: 'admin-1', reviewerName: 'Ada Admin' });
+  expect(page.data[1]).toMatchObject({ reviewerId: 'admin-2', reviewerName: '   ' });
+});
+
 async function waitUntil(predicate: () => boolean): Promise<void> {
   const started = Date.now();
   while (!predicate()) {

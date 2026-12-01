@@ -62,7 +62,7 @@ export class RiderAdminController {
   @ApiParam({ name: 'riderProfileId', format: 'uuid' })
   @ApiQuery({ name: 'page', required: false, schema: { type: 'integer', minimum: 1, default: 1 } })
   @ApiQuery({ name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } })
-  @ApiOkResponse({ description: 'Paginated licence review history. Image bytes are not included.' })
+  @ApiOkResponse({ description: 'Paginated licence review history. Each row includes reviewerId and the administrator full name. Image bytes are not included.' })
   licenceReviews(
     @Req() request: AdminRequest,
     @Param('riderProfileId', new ParseUUIDPipe({ version: '7' })) riderProfileId: string,
@@ -77,7 +77,7 @@ export class RiderAdminController {
   @ApiParam({ name: 'riderProfileId', format: 'uuid' })
   @ApiQuery({ name: 'page', required: false, schema: { type: 'integer', minimum: 1, default: 1 } })
   @ApiQuery({ name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } })
-  @ApiOkResponse({ description: 'Paginated approval audit history.' })
+  @ApiOkResponse({ description: 'Paginated approval audit history. Each row includes actorId and the administrator full name.' })
   approvalAudits(
     @Req() request: AdminRequest,
     @Param('riderProfileId', new ParseUUIDPipe({ version: '7' })) riderProfileId: string,

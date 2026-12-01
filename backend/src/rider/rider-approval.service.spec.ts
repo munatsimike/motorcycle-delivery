@@ -564,6 +564,28 @@ function context() {
   };
 }
 
+it('returns the acting administrator name beside the stored actor id', async () => {
+  const createdAt = new Date('2026-10-13T12:00:00.000Z');
+  let select: unknown;
+  const prisma = {
+    riderProfile: { findUnique: async () => ({ id: 'profile-1' }) },
+    riderApprovalAudit: {
+      count: async () => 2,
+      findMany: async (args: { select: unknown }) => {
+        select = args.select;
+        return [
+          { id: 'audit-1', actorId: 'admin-1', actor: { fullName: 'Ada Admin' }, action: 'APPROVE', previousApprovalStatus: 'PENDING', newApprovalStatus: 'APPROVED', createdAt },
+          { id: 'audit-2', actorId: 'admin-2', actor: { fullName: '' }, action: 'SUSPEND', previousApprovalStatus: 'APPROVED', newApprovalStatus: 'SUSPENDED', createdAt },
+        ];
+      },
+    },
+  };
+  const page = await new RiderApprovalService(prisma as unknown as PrismaService).listAudits('profile-1', {});
+  expect(select).toMatchObject({ actorId: true, actor: { select: { fullName: true } } });
+  expect(page.data[0]).toMatchObject({ actorId: 'admin-1', actorName: 'Ada Admin' });
+  expect(page.data[1]).toMatchObject({ actorId: 'admin-2', actorName: '' });
+});
+
 async function waitUntil(predicate: () => boolean): Promise<void> {
   const started = Date.now();
   while (!predicate()) {

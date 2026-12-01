@@ -57,6 +57,7 @@ export class RiderApprovalService {
         select: {
           id: true,
           actorId: true,
+          actor: { select: { fullName: true } },
           action: true,
           previousApprovalStatus: true,
           newApprovalStatus: true,
@@ -65,7 +66,15 @@ export class RiderApprovalService {
       }),
     ]);
     return {
-      data: rows,
+      data: rows.map((row) => ({
+        id: row.id,
+        actorId: row.actorId,
+        actorName: row.actor.fullName,
+        action: row.action,
+        previousApprovalStatus: row.previousApprovalStatus,
+        newApprovalStatus: row.newApprovalStatus,
+        createdAt: row.createdAt,
+      })),
       pagination: adminPage(page, limit, total),
     };
   }
