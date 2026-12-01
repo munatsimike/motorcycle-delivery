@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ApiError } from '../lib/client';
@@ -90,15 +90,39 @@ describe('DeliveryPage', () => {
     expect(await screen.findByText('Delivery detail is unavailable')).toBeTruthy();
   });
 
-  it('keeps a V1 delivery on the existing record', async () => {
+  it('organises a legacy delivery into the relevant tabs without extra requests', async () => {
     request.mockResolvedValue(detail());
     renderPage();
     expect(await screen.findByText('Avondale')).toBeTruthy();
-    expect(screen.getByText('Status timeline')).toBeTruthy();
-    expect(screen.queryByText('Marketplace booking')).toBeNull();
-    expect(screen.queryByText('Bids')).toBeNull();
-    expect(screen.getByText('Rider Tariro Moyo')).toBeTruthy();
-    expect(screen.getByText(/Created/)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('tab', { name: 'Bids' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Commission' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'All deliveries' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Marketplace booking' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Status timeline' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Assignments' }));
+    expect(within(screen.getByRole('tabpanel', { name: 'Assignments' })).getByText('Rider Tariro Moyo')).toBeTruthy();
+    expect(within(screen.getByRole('tabpanel', { name: 'Assignments' })).getByText('Current assignment')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }));
+    expect(within(screen.getByRole('tabpanel', { name: 'Timeline' })).getByText(/Created/)).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports keyboard navigation with the existing pill tabs', async () => {
+    request.mockResolvedValue(detail({ serviceClass: 'FLEXIBLE' }));
+    renderPage();
+    const overview = await screen.findByRole('tab', { name: 'Overview' });
+    overview.focus();
+    fireEvent.keyDown(overview, { key: 'ArrowRight' });
+    const bids = screen.getByRole('tab', { name: 'Bids' });
+    expect(document.activeElement).toBe(bids);
+    expect(bids.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel', { name: 'Bids' })).toBeTruthy();
+    fireEvent.keyDown(bids, { key: 'End' });
+    expect(screen.getByRole('tab', { name: 'Timeline' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Timeline' }), { key: 'Home' });
+    expect(document.activeElement).toBe(overview);
+    expect(screen.getByRole('tabpanel', { name: 'Overview' })).toBeTruthy();
   });
 
   it('shows a Flexible booking, the accepted bid, and a reserved commission', async () => {
@@ -169,17 +193,22 @@ describe('DeliveryPage', () => {
       ],
     }));
     renderPage();
-    expect(await screen.findByRole('heading', { name: 'Marketplace booking' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Parcel' })).toBeTruthy();
     expect(screen.getByText('Flexible')).toBeTruthy();
-    const booking = screen.getByRole('heading', { name: 'Marketplace booking' }).closest('section');
-    expect(booking?.textContent).toContain('US$ 8.00');
-    expect(booking?.textContent).toContain('Agreed price.');
-    expect(booking?.textContent).toContain('US$ 9.50');
+    const header = screen.getByRole('heading', { name: 'Parcel' }).closest('.page-head');
+    expect(header?.textContent).toContain('Rider assigned');
+    expect(screen.queryByRole('heading', { name: 'Marketplace booking' })).toBeNull();
+    const overview = screen.getByRole('tabpanel', { name: 'Overview' });
+    expect(overview.textContent).toContain('US$ 8.00');
+    expect(overview.textContent).toContain('US$ 9.50');
+    expect(overview.textContent).toContain('Deliver by.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Bids' }));
     const amounts = screen.getAllByRole('cell').map((cell) => cell.textContent);
     expect(amounts).toContain('US$ 9.50');
     expect(amounts.indexOf('US$ 11.00')).toBeLessThan(amounts.indexOf('US$ 9.50'));
-    expect(screen.getAllByText(/Accepted bid/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Reserved at acceptance/)).toBeTruthy();
+    expect(within(screen.getByRole('tabpanel', { name: 'Bids' })).getByText(/Accepted bid/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
+    expect(within(screen.getByRole('tabpanel', { name: 'Commission' })).getByText(/Reserved at acceptance/)).toBeTruthy();
     expect(screen.getAllByText('Rider assigned').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /accept/i })).toBeNull();
   });
@@ -199,12 +228,14 @@ describe('DeliveryPage', () => {
       statusTimeline: [],
     }));
     renderPage();
-    expect(await screen.findByText('No bids have been submitted.')).toBeTruthy();
-    expect(screen.getByText('No bid has been accepted.')).toBeTruthy();
-    expect(screen.getByText('No status events.')).toBeTruthy();
-    const booking = screen.getByRole('heading', { name: 'Marketplace booking' }).closest('section');
-    expect(booking?.textContent).toContain('—');
-    expect(screen.getByText('Express')).toBeTruthy();
+    expect(await screen.findByText('Express')).toBeTruthy();
+    expect(screen.getByRole('tabpanel', { name: 'Overview' }).textContent).toContain('—');
+    fireEvent.click(screen.getByRole('tab', { name: 'Bids' }));
+    expect(within(screen.getByRole('tabpanel', { name: 'Bids' })).getByText('No bids have been submitted.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
+    expect(within(screen.getByRole('tabpanel', { name: 'Commission' })).getByText('No bid has been accepted.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }));
+    expect(within(screen.getByRole('tabpanel', { name: 'Timeline' })).getByText('No status events.')).toBeTruthy();
   });
 
   it('keeps a closed acceptance visible after the request reopens', async () => {
@@ -244,10 +275,12 @@ describe('DeliveryPage', () => {
       }],
     }));
     renderPage();
-    expect((await screen.findAllByText(/Accepted bid/)).length).toBeGreaterThan(0);
-    expect(screen.getByText('No commission was reserved')).toBeTruthy();
-    expect(screen.getByText(/0\.00%/)).toBeTruthy();
-    const booking = screen.getByRole('heading', { name: 'Marketplace booking' }).closest('section');
-    expect(booking?.textContent).toContain('—');
+    const commission = await screen.findByRole('tab', { name: 'Commission' });
+    expect(screen.getByRole('tabpanel', { name: 'Overview' }).textContent).toContain('—');
+    fireEvent.click(commission);
+    const history = screen.getByRole('tabpanel', { name: 'Commission' });
+    expect(within(history).getByText(/Accepted bid/)).toBeTruthy();
+    expect(within(history).getByText('No commission was reserved')).toBeTruthy();
+    expect(within(history).getByText(/0\.00%/)).toBeTruthy();
   });
 });

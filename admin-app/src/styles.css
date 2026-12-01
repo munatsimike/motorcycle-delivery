@@ -715,7 +715,8 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .settings-heading { display: grid; gap: 4px; }
 .settings-page .panel { padding: 22px; gap: 14px; border-color: #dfe5eb; }
 .settings-page .settings-tabs,
-.rider-detail-page .settings-tabs {
+.rider-detail-page .settings-tabs,
+.delivery-detail-page .settings-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
@@ -813,4 +814,24 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 @media (hover: hover) and (pointer: fine) {
   .rider-detail-page .wallet-actions > .button:hover:not(:disabled) { background: #06653d; }
   .rider-detail-page .wallet-actions > .button-secondary:hover:not(:disabled) { background: #e6e9eb; }
+}
+
+/* Delivery details reuse the Settings and Rider pill tabs. */
+.delivery-detail-page, .delivery-detail-page [role="tabpanel"], .delivery-detail-page .panel { min-width: 0; }
+.delivery-detail-page [role="tabpanel"]:focus-visible, .delivery-detail-page .settings-tab:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 2px; }
+.delivery-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.delivery-title-row > .pill { flex: 0 0 auto; align-self: center; white-space: nowrap; }
+.delivery-detail-page .delivery-tabs[data-tab-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.delivery-detail-page .delivery-tabs[data-tab-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.delivery-detail-page .delivery-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.delivery-detail-page .delivery-record-cards { display: grid; }
+.delivery-facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.delivery-facts > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.delivery-facts dt { color: var(--muted); font-size: .85rem; font-weight: 500; }
+.delivery-facts dd { margin: 0; font-weight: 600; }
+.delivery-readonly { font-size: .85rem; }
+@media (max-width: 620px) {
+  .delivery-detail-page .delivery-tabs[data-tab-count] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .delivery-detail-page .delivery-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .delivery-facts { grid-template-columns: minmax(0, 1fr); }
 }
