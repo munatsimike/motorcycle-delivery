@@ -1,4 +1,5 @@
-import { sampleRoadLine, type RoadRoute, type RouteManeuver } from './geoapify.js';
+import { DISPLAY_TOLERANCE_METRES, displayRoute, trimDisplay, type RoutePoint } from './route-geometry.js';
+import type { RoadRoute, RouteManeuver } from './geoapify.js';
 import type { PickupApproachQuery, PickupApproachView } from './pickup-approach.js';
 
 const METRES_PER_DEGREE = 111_320;
@@ -11,7 +12,6 @@ export const ACTIVE_REVERSE_METRES = 40;
 export const ACTIVE_OUTAGE_WINDOW_MS = 10 * 60 * 1000;
 export const ACTIVE_OUTAGE_ATTEMPT_LIMIT = 3;
 export const ACTIVE_DISTANCE_TOLERANCE = 0.05;
-const RENDER_LINE_LIMIT = 40;
 
 export type ActiveRouteLeg = 'collection' | 'dropoff';
 
@@ -31,6 +31,9 @@ type Projection = {
 
 type StoredRoute = {
   path: Point[];
+  display: RoutePoint[];
+  displayAlong: number[];
+  displayTolerance: number;
   steps: RouteManeuver[];
   providerMetres: number;
   providerSeconds: number | null;
@@ -275,7 +278,7 @@ function present(record: ActiveRecord): PickupApproachView | null {
   return {
     metres,
     seconds: remainingManeuverSeconds(record.route.path, record.route.steps, record.cursorMetres),
-    line: renderLine(remaining),
+    line: renderLine(record.route, record.cursorMetres),
     path: remaining,
     steps: record.route.steps,
     routeFetchedAt: new Date(record.route.fetchedAt).toISOString(),
@@ -296,7 +299,7 @@ function presentRecord(stored: StoredRoute, query: ActiveRouteQuery, corridorMet
   }) ?? {
     metres: stored.pathMetres,
     seconds: remainingManeuverSeconds(stored.path, stored.steps, 0),
-    line: renderLine(stored.path),
+    line: renderLine(stored, cursor),
     path: stored.path,
     steps: stored.steps,
     routeFetchedAt: new Date(stored.fetchedAt).toISOString(),
@@ -454,23 +457,29 @@ function storeFromRoad(road: RoadRoute, at: number): StoredRoute | null {
   ));
   if (path.length < 2 || !Number.isFinite(road.metres) || road.metres < 0) return null;
   const measured = pathLength(path);
-  return {
+  return rememberDisplay({
     path,
+    display: path,
+    displayAlong: [],
+    displayTolerance: DISPLAY_TOLERANCE_METRES,
     steps: road.steps,
     providerMetres: road.metres,
     providerSeconds: road.seconds,
     pathMetres: measured,
     consistent: road.metres === 0 ? measured === 0 : Math.abs(measured - road.metres) / road.metres <= ACTIVE_DISTANCE_TOLERANCE,
     fetchedAt: at,
-  };
+  });
 }
 
 function storeFromView(approach: PickupApproachView, at: number): StoredRoute | null {
   const path = approach.path && approach.path.length > 1 ? approach.path : approach.line;
   if (path.length < 2) return null;
   const measured = pathLength(path);
-  return {
+  return rememberDisplay({
     path,
+    display: path,
+    displayAlong: [],
+    displayTolerance: DISPLAY_TOLERANCE_METRES,
     steps: approach.steps ?? [],
     providerMetres: approach.metres,
     providerSeconds: approach.seconds,
@@ -479,19 +488,26 @@ function storeFromView(approach: PickupApproachView, at: number): StoredRoute | 
       ? measured === 0
       : Math.abs(measured - approach.metres) / approach.metres <= ACTIVE_DISTANCE_TOLERANCE,
     fetchedAt: at,
+  });
+}
+
+function rememberDisplay(route: StoredRoute): StoredRoute {
+  const drawn = displayRoute(route.path);
+  return {
+    ...route,
+    display: drawn.line,
+    displayAlong: drawn.along,
+    displayTolerance: drawn.toleranceMetres,
   };
+}
+
+function renderLine(route: StoredRoute, cursorMetres: number): Point[] {
+  return trimDisplay(route.display, route.displayAlong, route.path, cursorMetres, route.displayTolerance);
 }
 
 function outside(query: ActiveRouteQuery, approach: PickupApproachView, corridorMetres: number) {
   const path = approach.path && approach.path.length > 1 ? approach.path : approach.line;
   return classifyProgress(path, 0, query.riderLatitude, query.riderLongitude, corridorMetres).kind === 'off';
-}
-
-function renderLine(path: Point[]): Point[] {
-  const line = sampleRoadLine(path.map((point) => [point.longitude, point.latitude]), RENDER_LINE_LIMIT);
-  return line.flatMap(([longitude, latitude]) => (
-    Number.isFinite(latitude) && Number.isFinite(longitude) ? [{ latitude, longitude }] : []
-  ));
 }
 
 function maneuversUsable(path: Point[], steps: RouteManeuver[]): boolean {

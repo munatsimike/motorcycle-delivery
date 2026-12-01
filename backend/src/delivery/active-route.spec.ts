@@ -9,6 +9,7 @@ import {
   remainingManeuverSeconds,
 } from './active-route.js';
 import { sampleRoadLine, type RoadRoute, type RouteManeuver } from './geoapify.js';
+import { maximumDeviationMetres, simplifyRoute } from './route-geometry.js';
 import { createPickupApproachCache, PICKUP_APPROACH_MAX_AGE_MS, pickupApproachKey, type PickupApproachQuery } from './pickup-approach.js';
 import { toCustomerPickupApproach } from './delivery-view.js';
 
@@ -334,7 +335,16 @@ describe('active delivery leg cache', () => {
     expect(start?.seconds).toBe(600);
     expect(start?.routeFetchedAt).toBe(new Date(box.clock.t).toISOString());
     expect(start?.path?.length).toBeGreaterThan(40);
-    expect(start?.line.length).toBe(40);
+    expect(start?.line.length).toBe(2);
+    expect(start?.line[0]).toEqual(start?.path?.[0]);
+    const drawnEnd = start?.line[start.line.length - 1];
+    expect(drawnEnd).toEqual(start?.path?.[start.path.length - 1]);
+    for (let north = 200; north <= 1_000; north += 200) {
+      const moved = await box.cache.lookup(query(north, 0, `draw-${north}`));
+      expect(moved?.line[moved.line.length - 1]).toBe(drawnEnd);
+      expect(moved?.line[0]?.latitude).toBeCloseTo(pointAt(north).latitude, 5);
+    }
+    expect(box.calls()).toBe(1);
 
     const quarter = await box.cache.lookup(query(1_050, 0, 'quarter'));
     expect(quarter?.metres).toBeCloseTo(3_150, 0);
@@ -483,8 +493,6 @@ describe('active route final checks', () => {
     for (let east = 0; east <= 1_600; east += 20) points.push([pointAt(0, east).longitude, pointAt(0, east).latitude]);
     for (let north = 20; north <= 1_600; north += 20) points.push([pointAt(north, 1_600).longitude, pointAt(north, 1_600).latitude]);
     const sampled = sampleRoadLine(points, 40);
-    expect(sampled[0]).toEqual(points[0]);
-    expect(sampled[sampled.length - 1]).toEqual(points[points.length - 1]);
     const corner = pointAt(0, 1_600);
     const rendered = sampled.map(([longitude, latitude]) => ({ latitude, longitude }));
     let nearest = Number.POSITIVE_INFINITY;
@@ -495,6 +503,12 @@ describe('active route final checks', () => {
       nearest = Math.min(nearest, distanceToChord(corner, start, end));
     }
     expect(Math.round(nearest)).toBe(28);
+    const shapedSource = points.map(([longitude, latitude]) => ({ latitude, longitude }));
+    const shaped = simplifyRoute(shapedSource, 2);
+    expect(shaped[0]).toEqual(shapedSource[0]);
+    expect(shaped[shaped.length - 1]).toEqual(shapedSource[shapedSource.length - 1]);
+    expect(shaped).toContainEqual(corner);
+    expect(maximumDeviationMetres(shapedSource, shaped)).toBeLessThanOrEqual(2);
   });
 
   it('keeps the rolling three-call budget under repeated fixes, concurrent readers, and failed refreshes', async () => {

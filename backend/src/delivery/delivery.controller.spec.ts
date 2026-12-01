@@ -110,7 +110,8 @@ describe('DeliveryController', () => {
       { latitude: -17.1, longitude: 31.1 },
       { latitude: -17.2, longitude: 31.2 },
     ];
-    const path = [...line, { latitude: -17.15, longitude: 31.15 }];
+    const corner = { latitude: -17.1, longitude: 31.2 };
+    const path = [line[0]!, corner, line[1]!];
     const steps = [{ text: 'Turn left', type: 'left', streets: ['Jason Moyo Avenue'] }];
     const routed = new DeliveryController({
       async getById() {
@@ -127,7 +128,11 @@ describe('DeliveryController', () => {
 
     const response = await routed.route({ customer: CUSTOMER }, 'delivery-1');
 
-    expect(response).toEqual({ line, metres: 1800, seconds: 240 });
+    expect(response.metres).toBe(1800);
+    expect(response.seconds).toBe(240);
+    expect(response.line[0]).toEqual(line[0]);
+    expect(response.line).toContainEqual(corner);
+    expect(response.line[response.line.length - 1]).toEqual(line[1]);
     expect(response).not.toHaveProperty('path');
     expect(response).not.toHaveProperty('steps');
   });

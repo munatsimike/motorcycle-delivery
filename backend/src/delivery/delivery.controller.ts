@@ -22,6 +22,7 @@ import { AccountPlacesLimiter } from './account-places-limit.js';
 import { PlacesRateLimitFilter } from './places-rate-limit.filter.js';
 import { DeliveryService } from './delivery.service.js';
 import { toCustomerDeliveryRoute } from './delivery-view.js';
+import { displayRoute } from './route-geometry.js';
 import { DispatchService } from './dispatch.service.js';
 import { PlacesService } from './places.service.js';
 
@@ -89,9 +90,12 @@ export class DeliveryController {
     if (pickupLatitude === null || pickupLongitude === null || dropoffLatitude === null || dropoffLongitude === null) {
       return { line: [] };
     }
-    return toCustomerDeliveryRoute(
-      await this.places.deliveryRoute(pickupLatitude, pickupLongitude, dropoffLatitude, dropoffLongitude),
-    );
+    const route = await this.places.deliveryRoute(pickupLatitude, pickupLongitude, dropoffLatitude, dropoffLongitude);
+    const source = route.path && route.path.length > 1 ? route.path : route.line;
+    return toCustomerDeliveryRoute({
+      ...route,
+      line: source.length > 1 ? displayRoute(source).line : route.line,
+    });
   }
 
   @Get(':deliveryId/map')
