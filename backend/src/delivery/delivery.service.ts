@@ -29,6 +29,17 @@ import { ROAD_DISTANCE, geoapifyRoadDistance, type RoadDistance } from './geoapi
 import { V2_SEARCH_WINDOW_MS } from './v2-search.js';
 import { IDEMPOTENCY_CONFLICT } from '../rider/wallet-ledger.js';
 import { assertZwgOffersOpen, readActiveExchangeRate, suggestedCentsForCurrency } from './exchange-rate.js';
+import {
+  BOOKING_ATTEMPT_IN_PROGRESS,
+  BookingAttemptLost,
+  abandonBookingAttempt as abandonStoredBookingAttempt,
+  claimBookingAttempt,
+  completeBookingAttempt,
+  failBookingAttempt,
+  readBookingAttemptStatus,
+  renewBookingAttempt,
+  type BookingAttemptView,
+} from './booking-attempt.js';
 
 export const PRICING_CLOCK = Symbol('PRICING_CLOCK');
 
@@ -366,22 +377,47 @@ export class DeliveryService {
     return this.createV2Request(customer, body, readIdempotencyKey(idempotencyKey));
   }
 
+  bookingAttemptStatus(customer: CustomerContext, idempotencyKey: string): Promise<BookingAttemptView> {
+    return readBookingAttemptStatus(this.prisma, customer.customerAccountId, readIdempotencyKey(idempotencyKey));
+  }
+
+  abandonBookingAttempt(customer: CustomerContext, idempotencyKey: string): Promise<BookingAttemptView> {
+    return abandonStoredBookingAttempt(this.prisma, {
+      customerId: customer.customerAccountId,
+      idempotencyKey: readIdempotencyKey(idempotencyKey),
+      now: this.clock(),
+    });
+  }
+
   private async createV2Request(customer: CustomerContext, body: unknown, key: string) {
     const now = this.clock();
     const draft = readV2DeliveryDraft(body, now);
     const hash = creationHash(customer.customerAccountId, draft);
-    const replayed = await this.replayCreate(this.prisma, key, hash, customer.customerAccountId);
-    if (replayed) {
+    const claim = await claimBookingAttempt(this.prisma, {
+      customerId: customer.customerAccountId,
+      idempotencyKey: key,
+      payloadHash: hash,
+      now,
+    });
+    if (claim.outcome === 'completed') {
+      const replayed = await this.replayCreate(this.prisma, key, hash, customer.customerAccountId);
+      if (!replayed) {
+        throw new ConflictException(IDEMPOTENCY_CONFLICT);
+      }
       return replayed;
     }
-    assertZwgOffersOpen(draft.currency);
-    const metres = await this.roadMetres(draft);
+    if (claim.outcome === 'in_progress') {
+      throw new ConflictException(BOOKING_ATTEMPT_IN_PROGRESS);
+    }
     try {
+      assertZwgOffersOpen(draft.currency);
+      const metres = await this.roadMetres(draft);
       return await this.prisma.$transaction(async (tx) => {
-        const raced = await this.replayCreate(tx, key, hash, customer.customerAccountId);
-        if (raced) {
-          return raced;
+        const held = await renewBookingAttempt(tx, claim.attemptId, claim.fenceToken, this.clock());
+        if (!held) {
+          throw new BookingAttemptLost();
         }
+        await tx.$executeRaw`SELECT set_config('riders.booking_fence', ${claim.fenceToken}, true)`;
         assertZwgOffersOpen(draft.currency);
         const cooldown = await tx.$queryRaw<Array<{ deadline: Date | null }>>`SELECT route_cooldown_until(CAST(${customer.customerAccountId} AS uuid), CAST(${draft.pickupLatitude} AS double precision), CAST(${draft.pickupLongitude} AS double precision), CAST(${draft.dropoffLatitude} AS double precision), CAST(${draft.dropoffLongitude} AS double precision)) AS deadline`;
         if (cooldown?.[0]?.deadline) throw new ConflictException(`ROUTE_COOLDOWN_UNTIL ${cooldown[0].deadline.toISOString()}`);
@@ -466,17 +502,28 @@ export class DeliveryService {
           },
         });
         await recordDeliveryOpportunity(tx, { deliveryId: created.id, openedAt: now });
+        const completed = await completeBookingAttempt(tx, claim.attemptId, claim.fenceToken, created.id);
+        if (!completed) {
+          throw new BookingAttemptLost();
+        }
         return toCustomerDelivery(created as StoredDelivery);
       });
     } catch (error) {
-      if (!isUniqueViolation(error)) {
-        throw error;
+      if (error instanceof BookingAttemptLost) {
+        throw new ConflictException(BOOKING_ATTEMPT_IN_PROGRESS);
       }
-      const existing = await this.replayCreate(this.prisma, key, hash, customer.customerAccountId);
-      if (existing) {
-        return existing;
+      if (isUniqueViolation(error)) {
+        const existing = await this.replayCreate(this.prisma, key, hash, customer.customerAccountId);
+        if (existing) {
+          await completeBookingAttempt(this.prisma, claim.attemptId, claim.fenceToken, existing.id);
+          return existing;
+        }
+        throw new ConflictException(IDEMPOTENCY_CONFLICT);
       }
-      throw new ConflictException(IDEMPOTENCY_CONFLICT);
+      if (isDefinitiveBookingFailure(error)) {
+        await failBookingAttempt(this.prisma, claim.attemptId, claim.fenceToken, exceptionMessage(error));
+      }
+      throw error;
     }
   }
 
@@ -756,6 +803,20 @@ function creationHash(customerAccountId: string, draft: V2DeliveryDraft): string
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code: string }).code === 'P2002';
+}
+
+function isDefinitiveBookingFailure(error: unknown): boolean {
+  if (error instanceof BookingAttemptLost) return false;
+  if (!(error instanceof BadRequestException || error instanceof ConflictException || error instanceof ServiceUnavailableException)) {
+    return false;
+  }
+  const message = exceptionMessage(error);
+  return message !== IDEMPOTENCY_CONFLICT && message !== BOOKING_ATTEMPT_IN_PROGRESS;
+}
+
+function exceptionMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return 'The delivery could not be booked.';
 }
 
 

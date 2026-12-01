@@ -168,7 +168,11 @@ export const bookingAttemptMemory = new Map<string, string>();
 export const BOOKING_RESULT_HOLD_MS = 30_000;
 export const BOOKING_LOCK_UNAVAILABLE = 'Your browser does not support secure booking. Please update your browser or use a supported browser.';
 export const BOOKING_STORAGE_UNAVAILABLE = 'This booking could not be saved on this device. Check Deliveries before trying again.';
-export const BOOKING_UNFINISHED = 'A booking may already exist. Check Deliveries before trying a different trip.';
+export const BOOKING_UNFINISHED = 'An earlier booking is still unfinished. Open Deliveries to check it. No new booking was sent.';
+export const BOOKING_RECOVERY_IN_PROGRESS = 'An earlier booking is still being processed. Open Deliveries and check its status. No new booking was sent.';
+export const BOOKING_RECOVERY_CLEARED = 'The earlier booking did not go through. Review the trip and confirm it again when you are ready. No booking was sent automatically.';
+export const BOOKING_RECOVERY_KEPT = 'The earlier booking could not be checked. It is still saved on this device. Check your connection, then open Deliveries. No new booking was sent.';
+export const BOOKING_ATTEMPT_ABANDONED = 'This booking attempt was abandoned';
 
 export type BookingLock = {
   exclusive<T>(name: string, run: () => Promise<T>): Promise<T>;
@@ -203,7 +207,8 @@ export function bookingAttemptRejected(error: unknown): boolean {
   return message.startsWith('ROUTE_COOLDOWN_UNTIL ')
     || message === 'Express pricing is not available'
     || message === 'Flexible pricing is not available'
-    || message === 'The published tariff cannot be quoted';
+    || message === 'The published tariff cannot be quoted'
+    || message === BOOKING_ATTEMPT_ABANDONED;
 }
 
 function errorStatus(error: unknown): number | null {
@@ -218,6 +223,7 @@ type HeldAttempt = {
   deliveryId?: string;
   completedAt?: number;
   uncertain?: boolean;
+  dispatched?: boolean;
 };
 
 export type BookingRun =
@@ -244,6 +250,7 @@ export async function runCustomerBooking(input: {
     const claim = claimAttempt(input);
     if (claim.action !== 'send') return claim;
     if (!bookingStillBelongsToAccount(input)) return { action: 'cancelled' };
+    rememberAttempt(input, { fingerprint: input.fingerprint, key: claim.key, dispatched: true });
     try {
       const deliveryId = await input.send(claim.key);
       rememberAttempt(input, { fingerprint: input.fingerprint, key: claim.key, deliveryId, completedAt: input.now });
@@ -258,6 +265,90 @@ export async function runCustomerBooking(input: {
       return { action: 'failed', error };
     }
   });
+}
+
+export type BookingAttemptState = 'absent' | 'in_progress' | 'completed' | 'failed' | 'abandoned';
+
+export type BookingAttemptStatus = {
+  state: BookingAttemptState;
+  deliveryId: string | null;
+};
+
+export type BookingRecovery =
+  | { action: 'none' }
+  | { action: 'open'; deliveryId: string }
+  | { action: 'in_progress'; message: string }
+  | { action: 'cleared'; message: string }
+  | { action: 'kept'; message: string };
+
+export async function recoverStoredBooking(input: {
+  accountId: string;
+  storage: AttemptStorage | null;
+  lock: BookingLock | null;
+  memory: Map<string, string>;
+  storageKey: string;
+  activeAccount?: () => string | null;
+  lookup: (key: string) => Promise<BookingAttemptStatus>;
+  abandon: (key: string) => Promise<BookingAttemptStatus>;
+}): Promise<BookingRecovery> {
+  if (!input.lock) return { action: 'kept', message: BOOKING_LOCK_UNAVAILABLE };
+  return input.lock.exclusive(bookingLockName(input.accountId), async () => {
+    const current = readHeldAttempt(input);
+    if (!current || current.deliveryId) return { action: 'none' };
+    const key = current.key;
+    if (!bookingStillBelongsToAccount(input)) return { action: 'kept', message: BOOKING_RECOVERY_KEPT };
+    let status: BookingAttemptStatus;
+    try {
+      status = await input.lookup(key);
+    } catch {
+      return { action: 'kept', message: BOOKING_RECOVERY_KEPT };
+    }
+    if (!sameStoredAttempt(input, key)) return { action: 'kept', message: BOOKING_RECOVERY_KEPT };
+    if (status.state === 'absent') {
+      try {
+        status = await input.abandon(key);
+      } catch {
+        return { action: 'kept', message: BOOKING_RECOVERY_KEPT };
+      }
+      if (!sameStoredAttempt(input, key)) return { action: 'kept', message: BOOKING_RECOVERY_KEPT };
+    }
+    return applyRecoveryStatus(input, key, status);
+  });
+}
+
+function sameStoredAttempt(input: {
+  accountId: string;
+  storage: AttemptStorage | null;
+  memory: Map<string, string>;
+  storageKey: string;
+  activeAccount?: () => string | null;
+}, key: string): boolean {
+  if (!bookingStillBelongsToAccount(input)) return false;
+  const current = readHeldAttempt(input);
+  return !!current && current.key === key && !current.deliveryId;
+}
+
+function applyRecoveryStatus(input: {
+  accountId: string;
+  storage: AttemptStorage | null;
+  memory: Map<string, string>;
+  storageKey: string;
+}, key: string, status: BookingAttemptStatus): BookingRecovery {
+  if (status.state === 'completed' && status.deliveryId) {
+    const current = readHeldAttempt(input);
+    if (current) {
+      rememberAttempt(input, { ...current, deliveryId: status.deliveryId, completedAt: Date.now(), uncertain: false });
+    }
+    return { action: 'open', deliveryId: status.deliveryId };
+  }
+  if (status.state === 'failed' || status.state === 'abandoned') {
+    if (sameStoredAttempt(input, key)) forgetAttempt(input);
+    return { action: 'cleared', message: BOOKING_RECOVERY_CLEARED };
+  }
+  if (status.state === 'in_progress') {
+    return { action: 'in_progress', message: BOOKING_RECOVERY_IN_PROGRESS };
+  }
+  return { action: 'kept', message: BOOKING_RECOVERY_KEPT };
 }
 
 function bookingStillBelongsToAccount(input: { accountId: string; activeAccount?: () => string | null }): boolean {
@@ -278,8 +369,8 @@ function claimAttempt(input: {
     if (current.deliveryId && current.completedAt !== undefined && input.now - current.completedAt < BOOKING_RESULT_HOLD_MS) {
       return { action: 'resume', deliveryId: current.deliveryId };
     }
-    if (current.uncertain || !current.deliveryId) return { action: 'send', key: current.key };
-  } else if (current?.uncertain) {
+    if (current.uncertain || current.dispatched || !current.deliveryId) return { action: 'send', key: current.key };
+  } else if (current && !current.deliveryId) {
     return { action: 'blocked', message: BOOKING_UNFINISHED };
   }
   const key = input.createKey().trim();
@@ -354,6 +445,7 @@ function parseHeldAttempt(raw: string | null): HeldAttempt | null {
       deliveryId,
       completedAt,
       uncertain: parsed.uncertain === true,
+      dispatched: parsed.dispatched === true,
     };
   } catch {
     return null;

@@ -26,6 +26,7 @@ import { CustomerFcmDeviceService } from '../customer/customer-fcm-device.servic
 import { AdminDeliveryController } from '../delivery/admin-delivery.controller.js';
 import { AdminDeliveryListService } from '../delivery/admin-delivery-list.service.js';
 import { CustomerBidController } from '../delivery/customer-bid.controller.js';
+import { BookingAttemptController } from '../delivery/booking-attempt.controller.js';
 import { DeliveryController } from '../delivery/delivery.controller.js';
 import { BidAcceptanceService } from '../delivery/bid-acceptance.service.js';
 import { BidService } from '../delivery/bid.service.js';
@@ -100,6 +101,7 @@ describe('OpenAPI document', () => {
         AdminCustomerController,
         CustomerFcmDeviceController,
         CustomerBidController,
+        BookingAttemptController,
         DeliveryController,
         RiderBidController,
         PlacesController,
@@ -261,6 +263,15 @@ describe('OpenAPI document', () => {
     expect(customerPush?.put?.responses?.['200']).toBeTruthy();
     expect(customerPush?.delete?.responses?.['204']).toBeTruthy();
     expect(JSON.stringify(customerPush)).not.toMatch(/rider_offer/);
+
+    const attemptStatus = document.paths?.['/customers/me/booking-attempts/{idempotencyKey}']?.get;
+    const attemptAbandon = document.paths?.['/customers/me/booking-attempts/{idempotencyKey}/abandonment']?.post;
+    expect(attemptStatus?.security).toEqual([{ bearer: [] }]);
+    expect(attemptStatus?.responses?.['200']).toBeTruthy();
+    expect(attemptStatus?.responses?.['401']).toBeTruthy();
+    expect(attemptAbandon?.security).toEqual([{ bearer: [] }]);
+    expect(attemptAbandon?.responses?.['200']).toBeTruthy();
+    expect(attemptAbandon?.responses?.['401']).toBeTruthy();
 
     expect(operations.length).toBeGreaterThan(60);
     expect(JSON.stringify(document)).not.toMatch(/refresh-token-value|password-value|123456/);

@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { abandonBookingAttempt, bookingAttemptStatus } from '../booking/api';
+import { bookingAttemptMemory, browserBookingLock, recoverStoredBooking } from '../booking/flow';
+import { bookingSuccessPath } from '../booking/quote';
+import { readStoredSession } from '../auth/contracts';
+import { useSession } from '../auth/sessionContext';
+import { bookingAttemptStorageKey, customerAccountId } from '../privacy/privateCache';
 import { useContainedScroll } from '../app/useContainedScroll';
 import parcelBox from '../assets/parcel-box.webp';
 import { Button } from '../components/Button';
@@ -39,6 +45,10 @@ const FILTERS: { id: DeliveryContentKind | 'all'; label: string; menu: string }[
 ];
 
 export function DeliveriesPage() {
+  const navigate = useNavigate();
+  const { accessToken } = useSession();
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const [checkingRecovery, setCheckingRecovery] = useState(false);
   const [group, setGroup] = useState<DeliveryGroup>('active');
   const [contentKind, setContentKind] = useState<DeliveryContentKind | null>(null);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
@@ -87,6 +97,36 @@ export function DeliveriesPage() {
   const [fabCompact, setFabCompact] = useState(false);
   const [listRetrying, setListRetrying] = useState(false);
   const scrollRef = useContainedScroll<HTMLDivElement>();
+
+  async function checkBookingRecovery() {
+    const token = await accessToken();
+    const accountId = token ? customerAccountId(token) : null;
+    if (!token || !accountId) return;
+    setCheckingRecovery(true);
+    try {
+      const recovery = await recoverStoredBooking({
+        accountId,
+        storage: localStorage,
+        lock: browserBookingLock(),
+        memory: bookingAttemptMemory,
+        storageKey: bookingAttemptStorageKey(accountId),
+        activeAccount: () => customerAccountId(readStoredSession(localStorage)?.accessToken),
+        lookup: (key) => bookingAttemptStatus(token, key),
+        abandon: (key) => abandonBookingAttempt(token, key),
+      });
+      if (recovery.action === 'open') {
+        navigate(bookingSuccessPath(recovery.deliveryId));
+        return;
+      }
+      setRecoveryMessage(recovery.action === 'none' ? null : recovery.message);
+    } finally {
+      setCheckingRecovery(false);
+    }
+  }
+
+  useEffect(() => {
+    void checkBookingRecovery();
+  }, []);
 
   useEffect(() => {
     if (group === 'history') scrollRef.current?.scrollTo({ top: 0 });
@@ -143,6 +183,14 @@ export function DeliveriesPage() {
         }}
       >
         {selected.offlineNote ? <p className="deliveries-saved" role="status">{selected.offlineNote}</p> : null}
+        {recoveryMessage ? (
+          <div className="deliveries-recovery">
+            <ErrorMessage>{recoveryMessage}</ErrorMessage>
+            <Button type="button" variant="secondary" disabled={checkingRecovery} onClick={() => { void checkBookingRecovery(); }}>
+              {checkingRecovery ? 'Checking booking' : 'Check booking status'}
+            </Button>
+          </div>
+        ) : null}
         {selected.error ? (
           <div className="deliveries-error">
             <ErrorMessage>{selected.error}</ErrorMessage>

@@ -573,6 +573,7 @@ model Delivery {
   feeReservations WalletFeeReservation[]
   v2OutboxEvents  V2OutboxEvent[]
   progressCommands DeliveryProgressCommand[]
+  bookingAttempt   BookingAttempt?
 
   @@index([customerId, createdAt])
   @@index([status, createdAt])
@@ -737,8 +738,41 @@ model CustomerAccount {
   riderAvailabilityAlerts RiderAvailabilityAlert[]
   profilePhotos CustomerProfilePhoto[]
   savedAddresses CustomerSavedAddress[]
+  bookingAttempts BookingAttempt[]
 
   @@map("customer_accounts")
+}
+
+// One booking attempt per customer and idempotency key. The fence token is the
+// only proof a worker may still commit. Abandonment and reclaim replace it.
+enum BookingAttemptState {
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  ABANDONED
+
+  @@map("booking_attempt_state")
+}
+
+model BookingAttempt {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  customerId     String              @map("customer_id") @db.Uuid
+  idempotencyKey String              @map("idempotency_key") @db.VarChar(200)
+  payloadHash    String              @map("payload_hash") @db.Char(64)
+  state          BookingAttemptState
+  deliveryId     String?             @unique @map("delivery_id") @db.Uuid
+  fenceToken     String              @map("fence_token") @db.Uuid
+  leaseExpiresAt DateTime            @map("lease_expires_at") @db.Timestamptz(6)
+  failureMessage String?             @map("failure_message") @db.VarChar(200)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer CustomerAccount @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  delivery Delivery?       @relation(fields: [deliveryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([customerId, idempotencyKey], map: "booking_attempts_customer_key_uq")
+  @@index([state, leaseExpiresAt])
+  @@map("booking_attempts")
 }
 
 enum RiderAvailabilityAlertStatus {

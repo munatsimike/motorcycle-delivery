@@ -316,6 +316,14 @@ function context(options?: { metres?: number; now?: Date }) {
   const deliveryRows: Array<
     Record<string, unknown> & { id: string; customerId: string }
   > = [];
+  const attempts: Array<{
+    id: string;
+    customerId: string;
+    idempotencyKey: string;
+    fenceToken: string;
+    state: string;
+    leaseExpiresAt: Date;
+  }> = [];
   const events: Array<Record<string, unknown>> = [];
   const assignments: unknown[] = [];
   const users = [
@@ -446,8 +454,41 @@ function context(options?: { metres?: number; now?: Date }) {
         return { rateVersion: 1, zigPerUsd: '33.0000' };
       },
     },
+    bookingAttempt: {
+      async findUnique({ where }: { where: { id?: string; customerId_idempotencyKey?: { customerId: string; idempotencyKey: string } } }) {
+        const pair = where.customerId_idempotencyKey;
+        const row = attempts.find((item) => pair
+          ? item.customerId === pair.customerId && item.idempotencyKey === pair.idempotencyKey
+          : item.id === where.id);
+        return row ?? null;
+      },
+      async create({ data }: { data: Record<string, unknown> }) {
+        if (attempts.some((item) => item.customerId === data.customerId && item.idempotencyKey === data.idempotencyKey)) {
+          const error = new Error('unique booking attempt');
+          Object.assign(error, { code: 'P2002' });
+          throw error;
+        }
+        const row = { id: `attempt-${attempts.length + 1}`, deliveryId: null, failureMessage: null, ...data };
+        attempts.push(row);
+        return row;
+      },
+      async updateMany({ where, data }: { where: { id?: string; fenceToken?: string; state?: string; leaseExpiresAt?: { lte?: Date } }; data: Record<string, unknown> }) {
+        const matched = attempts.filter((item) => {
+          if (where.id && item.id !== where.id) return false;
+          if (where.fenceToken && item.fenceToken !== where.fenceToken) return false;
+          if (where.state && item.state !== where.state) return false;
+          if (where.leaseExpiresAt?.lte && !(item.leaseExpiresAt <= where.leaseExpiresAt.lte)) return false;
+          return true;
+        });
+        for (const item of matched) Object.assign(item, data);
+        return { count: matched.length };
+      },
+    },
     async $queryRaw() {
       return [];
+    },
+    async $executeRaw() {
+      return 0;
     },
     async $transaction<T>(callback: (tx: object) => Promise<T>) {
       return callback(db);
@@ -929,11 +970,13 @@ describe('flagged service-class quotes', () => {
     expect(ctx.deliveryRows).toHaveLength(1);
     expect(ctx.events).toHaveLength(1);
 
-    const [first, second] = await Promise.all([
+    const raced = await Promise.allSettled([
       ctx.deliveries.create(CUSTOMER, body, 'booking-2'),
       ctx.deliveries.create(CUSTOMER, body, 'booking-2'),
     ]);
-    expect(first.id).toBe(second.id);
+    const won = raced.filter((result) => result.status === 'fulfilled');
+    expect(won.length).toBeGreaterThan(0);
+    expect(new Set(won.map((result) => result.value.id)).size).toBe(1);
     expect(ctx.deliveryRows).toHaveLength(2);
     expect(ctx.events).toHaveLength(2);
     expect(JSON.stringify(replayed)).not.toContain('booking-1');

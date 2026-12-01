@@ -24,7 +24,7 @@ import { Loading } from '../components/Loading';
 import { AddressField } from '../booking/AddressField';
 import { AddressPinDialog } from '../booking/AddressPinDialog';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
-import { createDelivery, quoteDelivery, resolvePlace, reverseGeocodePlace, searchPlaces } from '../booking/api';
+import { abandonBookingAttempt, bookingAttemptStatus, createDelivery, quoteDelivery, resolvePlace, reverseGeocodePlace, searchPlaces } from '../booking/api';
 import {
   requestBookingCurrency,
   bookingPhoneDisplay,
@@ -64,6 +64,7 @@ import {
   nextBookingStep,
   previousBookingStep,
   bookingAttemptMemory,
+  recoverStoredBooking,
   runCustomerBooking,
   type BookingBusy,
   type BookingStep,
@@ -617,6 +618,24 @@ export function BookPage() {
       const accountId = customerAccountId(token);
       if (!accountId) throw new Error('The delivery could not be booked.');
       forgetLegacyPrivateEntries(localStorage);
+      const recovery = await recoverStoredBooking({
+        accountId,
+        storage: bookingStorage(),
+        lock: browserBookingLock(),
+        memory: bookingAttemptMemory,
+        storageKey: bookingAttemptStorageKey(accountId),
+        activeAccount: currentBookingAccount,
+        lookup: (key) => bookingAttemptStatus(token, key),
+        abandon: (key) => abandonBookingAttempt(token, key),
+      });
+      if (recovery.action === 'open') {
+        finish(recovery.deliveryId);
+        return;
+      }
+      if (recovery.action !== 'none') {
+        setError(recovery.message);
+        return;
+      }
       const fingerprint = await bookingFingerprint(accountId, JSON.stringify(v2CreateBody(prepared.booking, decision.offeredPrice)));
       const outcome = await runCustomerBooking({
         accountId,

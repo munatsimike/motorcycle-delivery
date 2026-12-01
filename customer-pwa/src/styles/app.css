@@ -1134,6 +1134,12 @@ button.home-status:disabled {
   border-bottom: 1px solid rgba(40, 75, 60, 0.16);
 }
 
+.deliveries-recovery {
+  display: grid;
+  gap: var(--space-sm);
+  margin: var(--space-md) var(--space-lg) 0;
+}
+
 .deliveries-switch {
   display: flex;
   gap: var(--space-xs);

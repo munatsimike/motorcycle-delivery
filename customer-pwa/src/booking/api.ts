@@ -50,6 +50,41 @@ export function quoteDelivery(accessToken: string, booking: PreparedBooking): Pr
   }).then(readDeliveryQuote);
 }
 
+export function bookingAttemptStatus(accessToken: string, idempotencyKey: string): Promise<BookingAttemptStatusBody> {
+  return apiRequest<unknown>(`/customers/me/booking-attempts/${encodeURIComponent(idempotencyKey)}`, { accessToken })
+    .then(readBookingAttemptStatus);
+}
+
+export function abandonBookingAttempt(accessToken: string, idempotencyKey: string): Promise<BookingAttemptStatusBody> {
+  return apiRequest<unknown>(`/customers/me/booking-attempts/${encodeURIComponent(idempotencyKey)}/abandonment`, {
+    method: 'POST',
+    accessToken,
+  }).then(readBookingAttemptStatus);
+}
+
+export type BookingAttemptStatusBody = {
+  state: 'absent' | 'in_progress' | 'completed' | 'failed' | 'abandoned';
+  deliveryId: string | null;
+};
+
+export function readBookingAttemptStatus(body: unknown): BookingAttemptStatusBody {
+  if (!isRecord(body) || typeof body.state !== 'string') {
+    throw new Error('Invalid response from server (200).');
+  }
+  if (body.state !== 'absent' && body.state !== 'in_progress' && body.state !== 'completed' && body.state !== 'failed' && body.state !== 'abandoned') {
+    throw new Error('Invalid response from server (200).');
+  }
+  const deliveryId = typeof body.deliveryId === 'string' && body.deliveryId.trim() ? body.deliveryId : null;
+  if (body.state === 'completed' && !deliveryId) {
+    throw new Error('Invalid response from server (200).');
+  }
+  return { state: body.state, deliveryId };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function createDelivery(accessToken: string, booking: PreparedBooking, offeredPrice: string, idempotencyKey: string): Promise<OpenBidRequest> {
   return apiRequest<unknown>('/customers/me/deliveries', {
     method: 'POST',

@@ -42,8 +42,12 @@ import {
   bookingMode,
   bookingNavigationDelay,
   canStartBookingSubmit,
+  BOOKING_RECOVERY_CLEARED,
+  BOOKING_RECOVERY_IN_PROGRESS,
+  BOOKING_RECOVERY_KEPT,
   clearBookingAttempt,
   memoryAttemptStore,
+  recoverStoredBooking,
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
@@ -735,6 +739,233 @@ test('the booking sheet grows only while the keyboard covers the page', () => {
   assert.equal(keyboardViewportInset(800, 490, 20), 290);
   assert.equal(keyboardViewportInset(800, 900, 0), 0);
 });
+
+test('recovery opens a completed booking and does not send another', async () => {
+  const saved = new Map<string, string>();
+  const input = recoveryInput(saved);
+  saved.set('attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'stored-key', uncertain: true }));
+  let sent = 0;
+  const recovery = await recoverStoredBooking({
+    ...input,
+    lookup: async () => ({ state: 'completed', deliveryId: 'delivery-1' }),
+    abandon: async () => { throw new Error('abandon was called'); },
+  });
+  assert.deepEqual(recovery, { action: 'open', deliveryId: 'delivery-1' });
+  assert.equal(sent, 0);
+  assert.equal(JSON.parse(saved.get('attempt') ?? '').deliveryId, 'delivery-1');
+});
+
+test('recovery abandons an absent attempt before clearing it', async () => {
+  const saved = new Map<string, string>();
+  const input = recoveryInput(saved);
+  saved.set('attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'stored-key', uncertain: true }));
+  const recovery = await recoverStoredBooking({
+    ...input,
+    lookup: async () => ({ state: 'absent', deliveryId: null }),
+    abandon: async () => ({ state: 'abandoned', deliveryId: null }),
+  });
+  assert.deepEqual(recovery, { action: 'cleared', message: BOOKING_RECOVERY_CLEARED });
+  assert.equal(saved.has('attempt'), false);
+});
+
+test('recovery keeps the key when abandonment or status fails', async () => {
+  const saved = new Map<string, string>();
+  const input = recoveryInput(saved);
+  saved.set('attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'stored-key', uncertain: true }));
+  const statusFailed = await recoverStoredBooking({
+    ...input,
+    lookup: async () => { throw new Error('offline'); },
+    abandon: async () => ({ state: 'abandoned', deliveryId: null }),
+  });
+  assert.deepEqual(statusFailed, { action: 'kept', message: BOOKING_RECOVERY_KEPT });
+  assert.equal(JSON.parse(saved.get('attempt') ?? '').key, 'stored-key');
+  const abandonFailed = await recoverStoredBooking({
+    ...input,
+    lookup: async () => ({ state: 'absent', deliveryId: null }),
+    abandon: async () => { throw new Error('offline'); },
+  });
+  assert.deepEqual(abandonFailed, { action: 'kept', message: BOOKING_RECOVERY_KEPT });
+  assert.equal(saved.has('attempt'), true);
+});
+
+test('recovery leaves an in-progress booking in place', async () => {
+  const saved = new Map<string, string>();
+  const input = recoveryInput(saved);
+  saved.set('attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'stored-key', uncertain: true }));
+  const recovery = await recoverStoredBooking({
+    ...input,
+    lookup: async () => ({ state: 'in_progress', deliveryId: null }),
+    abandon: async () => { throw new Error('abandon was called'); },
+  });
+  assert.deepEqual(recovery, { action: 'in_progress', message: BOOKING_RECOVERY_IN_PROGRESS });
+  assert.equal(JSON.parse(saved.get('attempt') ?? '').key, 'stored-key');
+});
+
+test('recovery ignores a stale response after the account or key changes', async () => {
+  const saved = new Map<string, string>();
+  const input = recoveryInput(saved);
+  saved.set('attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'stored-key', uncertain: true }));
+  let account: string | null = 'account-a';
+  const recovery = await recoverStoredBooking({
+    ...input,
+    activeAccount: () => account,
+    lookup: async () => {
+      account = 'account-b';
+      return { state: 'failed', deliveryId: null };
+    },
+    abandon: async () => ({ state: 'abandoned', deliveryId: null }),
+  });
+  assert.equal(recovery.action, 'kept');
+  assert.equal(JSON.parse(saved.get('attempt') ?? '').key, 'stored-key');
+});
+
+test('concurrent tabs recover one uncertain attempt without sending a booking', async () => {
+  const saved = new Map<string, string>();
+  const input = recoveryInput(saved);
+  saved.set('attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'stored-key', uncertain: true }));
+  let abandons = 0;
+  const [first, second] = await Promise.all([
+    recoverStoredBooking({
+      ...input,
+      lookup: async () => ({ state: 'absent', deliveryId: null }),
+      abandon: async () => { abandons += 1; return { state: 'abandoned', deliveryId: null }; },
+    }),
+    recoverStoredBooking({
+      ...input,
+      lookup: async () => ({ state: 'absent', deliveryId: null }),
+      abandon: async () => { abandons += 1; return { state: 'abandoned', deliveryId: null }; },
+    }),
+  ]);
+  assert.equal(first.action, 'cleared');
+  assert.equal(second.action, 'none');
+  assert.equal(abandons, 1);
+  assert.equal(saved.has('attempt'), false);
+});
+
+test('a terminated booking is recovered from the dispatched key without another delivery', async () => {
+  const saved = new Map<string, string>();
+  let release: () => void = () => undefined;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  let entered: () => void = () => undefined;
+  const started = new Promise<void>((resolve) => { entered = resolve; });
+  const input = bookingInput(saved, () => 'dispatched-key');
+  const hung = runCustomerBooking({
+    ...input,
+    send: async () => { entered(); await hold; return 'delivery-hung'; },
+  });
+  await started;
+  const persisted = JSON.parse(saved.get('attempt') ?? '{}') as { key?: string; dispatched?: boolean; uncertain?: boolean; deliveryId?: string };
+  assert.equal(persisted.key, 'dispatched-key');
+  assert.equal(persisted.dispatched, true);
+  assert.equal(persisted.uncertain, undefined);
+  assert.equal(persisted.deliveryId, undefined);
+  const reloaded = new Map<string, string>([['attempt', saved.get('attempt') ?? '']]);
+  const blocked = await runCustomerBooking({
+    ...bookingInput(reloaded, () => 'replacement-key'),
+    fingerprint: 'different-trip',
+    lock: serialLock(),
+    memory: new Map(),
+    send: async () => { throw new Error('a second booking was sent'); },
+  });
+  assert.deepEqual(blocked, { action: 'blocked', message: BOOKING_UNFINISHED });
+  const completed = await recoverStoredBooking({
+    ...recoveryInput(reloaded),
+    lock: serialLock(),
+    memory: new Map(),
+    lookup: async () => ({ state: 'completed', deliveryId: 'delivery-finished' }),
+    abandon: async () => { throw new Error('completed booking was abandoned'); },
+  });
+  assert.deepEqual(completed, { action: 'open', deliveryId: 'delivery-finished' });
+  const absentSaved = new Map<string, string>([['attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'dispatched-key', dispatched: true })]]);
+  const cleared = await recoverStoredBooking({
+    ...recoveryInput(absentSaved),
+    lookup: async () => ({ state: 'absent', deliveryId: null }),
+    abandon: async () => ({ state: 'abandoned', deliveryId: null }),
+  });
+  assert.deepEqual(cleared, { action: 'cleared', message: BOOKING_RECOVERY_CLEARED });
+  assert.equal(absentSaved.has('attempt'), false);
+  const next = await runCustomerBooking({
+    ...bookingInput(absentSaved, () => 'fresh-key'),
+    fingerprint: 'different-trip',
+    send: async (key) => key,
+  });
+  assert.deepEqual(next, { action: 'created', deliveryId: 'fresh-key' });
+  release();
+  await hung;
+});
+
+test('an in-progress booking can be checked and cleared after the server releases it', async () => {
+  const saved = new Map<string, string>([['attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'live-key' })]]);
+  const waiting = await recoverStoredBooking({
+    ...recoveryInput(saved),
+    lookup: async () => ({ state: 'in_progress', deliveryId: null }),
+    abandon: async () => { throw new Error('live booking was abandoned'); },
+  });
+  assert.deepEqual(waiting, { action: 'in_progress', message: BOOKING_RECOVERY_IN_PROGRESS });
+  assert.equal(JSON.parse(saved.get('attempt') ?? '').key, 'live-key');
+  const cleared = await recoverStoredBooking({
+    ...recoveryInput(saved),
+    lookup: async () => ({ state: 'abandoned', deliveryId: null }),
+    abandon: async () => { throw new Error('status already abandoned'); },
+  });
+  assert.deepEqual(cleared, { action: 'cleared', message: BOOKING_RECOVERY_CLEARED });
+  assert.equal(saved.has('attempt'), false);
+});
+
+test('Deliveries cannot abandon a booking that another tab is still sending', async () => {
+  const saved = new Map<string, string>();
+  const lock = serialLock();
+  let release: () => void = () => undefined;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  let entered: () => void = () => undefined;
+  const started = new Promise<void>((resolve) => { entered = resolve; });
+  let abandons = 0;
+  const booking = runCustomerBooking({
+    ...bookingInput(saved, () => 'tab-key'),
+    lock,
+    send: async () => { entered(); await hold; return 'delivery-tab'; },
+  });
+  await started;
+  const recovery = recoverStoredBooking({
+    ...recoveryInput(saved),
+    lock,
+    lookup: async () => { throw new Error('recovery ran while the booking lock was held'); },
+    abandon: async () => { abandons += 1; return { state: 'abandoned', deliveryId: null }; },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(abandons, 0);
+  assert.equal(JSON.parse(saved.get('attempt') ?? '').dispatched, true);
+  release();
+  const created = await booking;
+  const settled = await recovery;
+  assert.equal(created.action, 'created');
+  assert.equal(settled.action, 'none');
+  assert.equal(abandons, 0);
+  assert.equal(JSON.parse(saved.get('attempt') ?? '').deliveryId, 'delivery-tab');
+});
+
+test('an abandoned booking response clears the stored attempt', async () => {
+  const saved = new Map<string, string>();
+  const result = await runCustomerBooking({
+    ...bookingInput(saved, () => 'same-key'),
+    send: async () => {
+      throw Object.assign(new Error('This booking attempt was abandoned'), { status: 409 });
+    },
+  });
+  assert.equal(result.action, 'failed');
+  assert.equal(bookingAttemptRejected(result.action === 'failed' ? result.error : null), true);
+  assert.equal(saved.has('attempt'), false);
+});
+
+function recoveryInput(saved: Map<string, string>) {
+  return {
+    accountId: 'account-a',
+    storage: mapStorage(saved),
+    lock: serialLock(),
+    memory: new Map<string, string>(),
+    storageKey: 'attempt',
+  };
+}
 
 function bookingInput(saved: Map<string, string>, createKey: () => string) {
   return {
