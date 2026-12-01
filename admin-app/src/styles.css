@@ -203,7 +203,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .overview-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .overview-panel-head .muted { margin-top: 3px; }
 .overview-panel-head .button-secondary { padding: 6px 10px; }
-.overview-chart-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 16px; width: 100%; max-width: 600px; margin-inline: auto; padding: 12px 0 16px; }
+.overview-chart-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 16px; width: 100%; max-width: 600px; margin-inline: max(0px, calc((100% - 600px) / 2 - 24px)) auto; padding: 12px 0 16px; }
 .overview-donut { position: relative; width: min(100%, 290px); justify-self: center; aspect-ratio: 1; }
 .overview-donut svg { width: 100%; height: 100%; display: block; }
 .donut-track { stroke: #edf1f3; }
@@ -368,7 +368,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .overview-metrics .kpi b { font-size: 1.75rem; }
   .overview-metrics .kpi-customers { grid-column: 1 / -1; }
   .overview-refresh { width: 100%; justify-content: space-between; }
-  .overview-chart-layout { grid-template-columns: minmax(0, 1fr); max-width: none; gap: 12px; }
+  .overview-chart-layout { grid-template-columns: minmax(0, 1fr); max-width: none; margin-inline: 0; gap: 12px; }
   .overview-donut { width: min(68%, 240px); }
   .overview-status-link { gap: 8px; }
 }
@@ -806,7 +806,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 
 /* Rider wallet: compact currency selector and right-aligned form actions. */
 .wallet-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.wallet-currency-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--green-light); margin-inline-start: auto; max-width: 100%; }
+.wallet-currency-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: #edf1ef; margin-inline-start: auto; max-width: 100%; }
 .wallet-currency-switch label { display: block; position: relative; cursor: pointer; }
 .wallet-currency-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; margin: 0; }
 .wallet-currency-switch span { display: flex; align-items: center; justify-content: center; min-width: 84px; min-height: 32px; padding: 4px 24px; border-radius: 999px; color: var(--text); font-weight: 650; }
