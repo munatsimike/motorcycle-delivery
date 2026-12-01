@@ -56,6 +56,20 @@ describe('EcoCash credit evidence', () => {
     expect(ecocashCreditAllowed(payment, transaction({ ecocashReference: 'MP99999999' }))).toBe(false);
     expect(ecocashCreditAllowed(payment, transaction({ transactionOperationStatus: 'Pending' }))).toBe(false);
     expect(ecocashCreditAllowed(payment, transaction({ responseCode: '05' }))).toBe(false);
+    expect(ecocashCreditAllowed(payment, transaction({
+      transactionOperationStatus: 'PENDING SUBSCRIBER VALIDATION',
+    }))).toBe(false);
+    expect(ecocashCreditAllowed(payment, transaction({
+      transactionOperationStatus: 'FAILED',
+      responseCode: 'FAILED',
+      ecocashReference: 'MP261201.1125.T5314742',
+      amountCents: 10,
+    }))).toBe(false);
+    expect(ecocashCreditAllowed(payment, transaction({
+      transactionOperationStatus: 'FAILED',
+      responseCode: '00',
+      ecocashReference: 'MP261201.1125.T5314742',
+    }))).toBe(false);
     expect(ecocashCreditAllowed({ ...payment, status: WalletPaymentStatus.UNRESOLVED, verifiedAt: null }, transaction())).toBe(false);
     expect(ecocashCreditAllowed({ ...payment, status: WalletPaymentStatus.REVERSED }, transaction())).toBe(false);
     expect(ecocashCreditAllowed({ ...payment, status: WalletPaymentStatus.REFUNDED }, transaction())).toBe(false);

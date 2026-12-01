@@ -36,19 +36,54 @@ export type EcocashLookupRequest = {
   endUserId: string;
 };
 
+export const ECOCASH_PENDING_SUBSCRIBER_VALIDATION = 'PENDING SUBSCRIBER VALIDATION';
+export const ECOCASH_FAILED_STATUS = 'FAILED';
+
 export type EcocashTransaction = {
   clientCorrelator: string;
   referenceCode: string;
   endUserId: string;
   ecocashReference: string | null;
+  serverReferenceCode?: string | null;
   transactionOperationStatus: string;
   responseCode: string;
   amountCents: number | null;
+  requestedAmountCents?: number | null;
+  chargedAmountCents?: number | null;
+  currency: string | null;
+};
+
+export type EcocashPendingTransaction = {
+  clientCorrelator: string;
+  referenceCode: string;
+  endUserId: string;
+  ecocashReference: string | null;
+  serverReferenceCode: string | null;
+  transactionOperationStatus: typeof ECOCASH_PENDING_SUBSCRIBER_VALIDATION;
+  responseCode: null;
+  requestedAmountCents: number | null;
+  chargedAmountCents: number | null;
+  currency: string | null;
+};
+
+export type EcocashFailedTransaction = {
+  clientCorrelator: string;
+  referenceCode: string;
+  endUserId: string;
+  ecocashReference: string | null;
+  serverReferenceCode: string | null;
+  transactionOperationStatus: typeof ECOCASH_FAILED_STATUS;
+  responseCode: string;
+  responseMessage: string | null;
+  requestedAmountCents: number | null;
+  chargedAmountCents: number | null;
   currency: string | null;
 };
 
 export type EcocashProviderResult =
   | { kind: 'transaction'; httpStatus: number; transaction: EcocashTransaction }
+  | { kind: 'pending'; httpStatus: number; transaction: EcocashPendingTransaction }
+  | { kind: 'failed'; httpStatus: number; transaction: EcocashFailedTransaction }
   | { kind: 'not_found' }
   | { kind: 'declined'; httpStatus: number; responseCode: string | null }
   | { kind: 'rejected'; reason: 'unauthorized' | 'bad_request'; httpStatus: number }
@@ -243,6 +278,18 @@ async function classifyResponse(response: Response): Promise<EcocashProviderResu
   if (response.status !== 200 || !body) {
     return { kind: 'uncertain', reason: 'invalid_response' };
   }
+  if (text(body.transactionOperationStatus) === ECOCASH_PENDING_SUBSCRIBER_VALIDATION) {
+    const pending = readPending(body);
+    return pending
+      ? { kind: 'pending', httpStatus: 200, transaction: pending }
+      : { kind: 'uncertain', reason: 'invalid_response' };
+  }
+  if (text(body.transactionOperationStatus) === ECOCASH_FAILED_STATUS) {
+    const failed = readFailed(body);
+    if (failed) {
+      return { kind: 'failed', httpStatus: 200, transaction: failed };
+    }
+  }
   const transaction = readTransaction(body);
   if (!transaction) {
     return { kind: 'uncertain', reason: 'invalid_response' };
@@ -259,29 +306,79 @@ function readTransaction(body: Record<string, unknown>): EcocashTransaction | nu
   if (!clientCorrelator || !referenceCode || !endUserId || !status || !responseCode) {
     return null;
   }
-  const reference = text(body.ecocashReference);
+  if (status === ECOCASH_PENDING_SUBSCRIBER_VALIDATION || status === ECOCASH_FAILED_STATUS || !numericCode(responseCode)) {
+    return null;
+  }
+  const money = readMoney(body);
   return {
     clientCorrelator,
     referenceCode,
     endUserId,
-    ecocashReference: reference,
+    ecocashReference: text(body.ecocashReference),
+    serverReferenceCode: text(body.serverReferenceCode),
     transactionOperationStatus: status,
     responseCode,
-    amountCents: centsFrom(body.amount ?? nestedAmount(body)),
-    currency: text(body.currency) ?? nestedCurrency(body),
+    amountCents: money.requestedAmountCents,
+    ...money,
   };
 }
 
-function nestedAmount(body: Record<string, unknown>): unknown {
-  const payment = record(body.paymentAmount);
-  const charging = record(payment?.charginginformation);
-  return charging?.amount;
+function readFailed(body: Record<string, unknown>): EcocashFailedTransaction | null {
+  const clientCorrelator = text(body.clientCorrelator);
+  const referenceCode = text(body.referenceCode);
+  const endUserId = text(body.endUserId);
+  const responseCode = nonNumericCode(body.responseCode)
+    ?? nonNumericCode(body.ecocashResponseCode)
+    ?? numericResponseCode(body.responseCode);
+  if (!clientCorrelator || !referenceCode || !endUserId || !responseCode) {
+    return null;
+  }
+  return {
+    clientCorrelator,
+    referenceCode,
+    endUserId,
+    ecocashReference: text(body.ecocashReference),
+    serverReferenceCode: text(body.serverReferenceCode),
+    transactionOperationStatus: ECOCASH_FAILED_STATUS,
+    responseCode,
+    responseMessage: text(body.responseMessage),
+    ...readMoney(body),
+  };
 }
 
-function nestedCurrency(body: Record<string, unknown>): string | null {
+function readPending(body: Record<string, unknown>): EcocashPendingTransaction | null {
+  const clientCorrelator = text(body.clientCorrelator);
+  const referenceCode = text(body.referenceCode);
+  const endUserId = text(body.endUserId);
+  if (!clientCorrelator || !referenceCode || !endUserId) {
+    return null;
+  }
+  return {
+    clientCorrelator,
+    referenceCode,
+    endUserId,
+    ecocashReference: text(body.ecocashReference),
+    serverReferenceCode: text(body.serverReferenceCode),
+    transactionOperationStatus: ECOCASH_PENDING_SUBSCRIBER_VALIDATION,
+    responseCode: null,
+    ...readMoney(body),
+  };
+}
+
+function readMoney(body: Record<string, unknown>): {
+  requestedAmountCents: number | null;
+  chargedAmountCents: number | null;
+  currency: string | null;
+} {
   const payment = record(body.paymentAmount);
   const charging = record(payment?.charginginformation);
-  return text(charging?.currency);
+  return {
+    requestedAmountCents: centsFrom(body.amount ?? charging?.amount),
+    chargedAmountCents: payment && Object.prototype.hasOwnProperty.call(payment, 'totalAmountCharged')
+      ? centsFrom(payment.totalAmountCharged)
+      : null,
+    currency: text(body.currency) ?? text(charging?.currency) ?? text(body.currencyCode),
+  };
 }
 
 function centsFrom(value: unknown): number | null {
@@ -309,13 +406,27 @@ function codeFrom(body: Record<string, unknown> | null): string | null {
 }
 
 function responseCode(result: EcocashProviderResult): string | null {
-  if (result.kind === 'transaction') {
+  if (result.kind === 'transaction' || result.kind === 'failed') {
     return result.transaction.responseCode;
   }
   if (result.kind === 'declined') {
     return result.responseCode;
   }
   return null;
+}
+
+function numericCode(value: string): boolean {
+  return /^[0-9]+$/.test(value);
+}
+
+function nonNumericCode(value: unknown): string | null {
+  const code = text(value);
+  return code && !numericCode(code) ? code : null;
+}
+
+function numericResponseCode(value: unknown): string | null {
+  const code = text(value);
+  return code && numericCode(code) ? code : null;
 }
 
 async function readJson(response: Response): Promise<Record<string, unknown> | null> {

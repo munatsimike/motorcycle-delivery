@@ -10,7 +10,7 @@ import type { RiderContext } from '../auth/rider-access.service.js';
 import { normalizeZimbabweMobile } from '../auth/phone-number.js';
 import { readMoneyCents } from '../delivery/money.js';
 import { EcocashConfigurationError, ECOCASH_PROVIDER, readEcocashSandboxConfig } from './ecocash-config.js';
-import type { EcocashPaymentProvider, EcocashProviderResult, EcocashTransaction } from './ecocash-client.js';
+import type { EcocashFailedTransaction, EcocashPaymentProvider, EcocashProviderResult, EcocashTransaction } from './ecocash-client.js';
 import { postEcocashCredit, type EcocashCreditClient } from './ecocash-credit.js';
 import { assertNoUsdCashDebt, ensureRiderWallet, usdWalletWhere } from './wallet-ledger.js';
 import { formatSignedCents, signedCentsFromDecimal } from './wallet-money.js';
@@ -276,6 +276,16 @@ export function chargeUpdate(payment: PaymentRow, result: EcocashProviderResult,
   if (result.kind === 'not_found') {
     return uncertainData(now);
   }
+  if (result.kind === 'pending') {
+    return {
+      status: WalletPaymentStatus.PENDING,
+      lastProviderResponseCode: 'PENDING_SUBSCRIBER_VALIDATION',
+      nextLookupAt: new Date(now.getTime() + LOOKUP_DELAY_MS),
+    };
+  }
+  if (result.kind === 'failed') {
+    return failedPaymentUpdate(result.transaction);
+  }
   if (!chargeIdentityMatches(payment, result.transaction) || result.transaction.responseCode !== '00') {
     if (result.transaction.responseCode !== '00') {
       return { status: WalletPaymentStatus.FAILED, lastProviderResponseCode: clip(result.transaction.responseCode) };
@@ -319,6 +329,16 @@ export function lookupUpdate(payment: PaymentRow, result: EcocashProviderResult,
   }
   if (result.kind === 'declined') {
     return { status: WalletPaymentStatus.FAILED, lastProviderResponseCode: clip(result.responseCode) };
+  }
+  if (result.kind === 'pending') {
+    return {
+      status: WalletPaymentStatus.PENDING,
+      lastProviderResponseCode: 'PENDING_SUBSCRIBER_VALIDATION',
+      nextLookupAt: backoff(now, payment),
+    };
+  }
+  if (result.kind === 'failed') {
+    return failedPaymentUpdate(result.transaction);
   }
   const transaction = result.transaction;
   if (!payerIdentityMatches(payment, transaction)) {
@@ -626,6 +646,15 @@ function requiredText(value: string | null): string {
     throw new ConflictException('Wallet top-up is incomplete');
   }
   return value;
+}
+
+function failedPaymentUpdate(transaction: EcocashFailedTransaction): Prisma.WalletPaymentUpdateInput {
+  const reference = providerReference(transaction.ecocashReference);
+  return {
+    status: WalletPaymentStatus.FAILED,
+    lastProviderResponseCode: clip(transaction.responseCode),
+    ...(reference ? { providerTransactionId: reference, ecocashReference: reference } : {}),
+  };
 }
 
 function clip(value: string | null): string | null {

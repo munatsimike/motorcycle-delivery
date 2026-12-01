@@ -14,6 +14,74 @@ describe('EcoCash Phase 1 state machine', () => {
     expect(chargeUpdate(row(), { kind: 'uncertain', reason: 'unavailable' }, NOW)).not.toMatchObject({ status: WalletPaymentStatus.FAILED });
   });
 
+  it('leaves subscriber validation pending and does not verify or store a provider reference', () => {
+    const pending = {
+      kind: 'pending' as const,
+      httpStatus: 200,
+      transaction: {
+        clientCorrelator: '3637467336098310',
+        referenceCode: 'RDR3637467336098310',
+        endUserId: '771234567',
+        ecocashReference: null,
+        serverReferenceCode: 'SRV-PENDING-1',
+        transactionOperationStatus: 'PENDING SUBSCRIBER VALIDATION' as const,
+        responseCode: null,
+        requestedAmountCents: 500,
+        chargedAmountCents: 0,
+        currency: 'USD',
+      },
+    };
+    expect(chargeUpdate(row(), pending, NOW)).toEqual({
+      status: WalletPaymentStatus.PENDING,
+      lastProviderResponseCode: 'PENDING_SUBSCRIBER_VALIDATION',
+      nextLookupAt: new Date('2026-11-06T12:00:15.000Z'),
+    });
+    expect(lookupUpdate(row(), pending, NOW)).toMatchObject({
+      status: WalletPaymentStatus.PENDING,
+      lastProviderResponseCode: 'PENDING_SUBSCRIBER_VALIDATION',
+    });
+    expect(lookupUpdate(row(), pending, NOW)).not.toHaveProperty('verifiedAt');
+    expect(lookupUpdate(row(), pending, NOW)).not.toHaveProperty('providerTransactionId');
+  });
+
+  it('marks the sandbox FAILED lookup failed and keeps its EcoCash reference', () => {
+    const failed = {
+      kind: 'failed' as const,
+      httpStatus: 200,
+      transaction: {
+        clientCorrelator: '3842721109171373',
+        referenceCode: 'RDR3842721109171373',
+        endUserId: '771234567',
+        ecocashReference: 'MP261201.1125.T5314742',
+        serverReferenceCode: 'SRV-FAILED-010',
+        transactionOperationStatus: 'FAILED' as const,
+        responseCode: 'FAILED',
+        responseMessage: 'Transaction processing failed',
+        requestedAmountCents: 10,
+        chargedAmountCents: 10,
+        currency: 'USD',
+      },
+    };
+    expect(chargeUpdate(row(), failed, NOW)).toEqual({
+      status: WalletPaymentStatus.FAILED,
+      lastProviderResponseCode: 'FAILED',
+      providerTransactionId: 'MP261201.1125.T5314742',
+      ecocashReference: 'MP261201.1125.T5314742',
+    });
+    const lookedUp = lookupUpdate(row(), failed, NOW);
+    expect(lookedUp).toMatchObject({
+      status: WalletPaymentStatus.FAILED,
+      lastProviderResponseCode: 'FAILED',
+      providerTransactionId: 'MP261201.1125.T5314742',
+      ecocashReference: 'MP261201.1125.T5314742',
+    });
+    expect(lookedUp).not.toHaveProperty('verifiedAt');
+    const verified = row();
+    verified.status = WalletPaymentStatus.VERIFIED;
+    verified.verifiedAt = NOW;
+    expect(lookupUpdate(verified, failed, LATER)).toEqual({});
+  });
+
   it('marks a documented business decline failed and does not verify it', () => {
     expect(chargeUpdate(row(), { kind: 'declined', httpStatus: 422, responseCode: null }, NOW)).toMatchObject({
       status: WalletPaymentStatus.FAILED,
