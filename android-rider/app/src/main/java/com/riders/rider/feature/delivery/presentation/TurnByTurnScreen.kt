@@ -67,10 +67,8 @@ import com.riders.rider.feature.delivery.domain.NAVIGATION_ZOOM
 import com.riders.rider.feature.delivery.domain.markerStaysAttached
 import com.riders.rider.feature.delivery.domain.formatArrival
 import com.riders.rider.feature.delivery.domain.formatMetres
-import com.riders.rider.feature.delivery.domain.guidanceRouteKey
 import com.riders.rider.feature.delivery.domain.metresBetween
 import com.riders.rider.feature.delivery.domain.navigationVoiceCue
-import com.riders.rider.feature.delivery.domain.routeProgress
 import com.riders.rider.feature.offers.presentation.locationDrawableMarker
 
 @Composable
@@ -83,9 +81,11 @@ fun TurnByTurnScreen(
     val rider by model.rider.collectAsStateWithLifecycle()
     val bearing by model.bearing.collectAsStateWithLifecycle()
     val road by model.road.collectAsStateWithLifecycle()
+    val cue by model.cue.collectAsStateWithLifecycle()
     val routeFailed by model.routeFailed.collectAsStateWithLifecycle()
     val following by model.following.collectAsStateWithLifecycle()
     val voiceEnabled by model.voiceEnabled.collectAsStateWithLifecycle()
+    val routeKey by model.routeIdentity.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val speaker = remember(context) { NavigationSpeaker(context) }
     val motorcycle = remember(context) { riderMotorcycleImage(context) }
@@ -105,16 +105,6 @@ fun TurnByTurnScreen(
         MarkerState(LatLng(destination.latitude, destination.longitude))
     }
     val guided = road
-    val cue = rider?.let { fix ->
-        guided?.let { route ->
-            routeProgress(
-                GeoPoint(fix.latitude, fix.longitude),
-                route.path,
-                route.steps,
-                route.seconds,
-            )
-        }
-    }
     var lastCamera by remember { mutableStateOf<Pair<GeoPoint, Float>?>(null) }
     var wasFollowing by remember { mutableStateOf(false) }
     val markerGate = remember { MarkerCameraGate() }
@@ -131,7 +121,6 @@ fun TurnByTurnScreen(
         heldBearing = liveBearing
     }
     val stroke = with(LocalDensity.current) { 5.dp.toPx() }
-    val routeKey = guided?.let { guidanceRouteKey(it.path, it.steps) }.orEmpty()
     var spokenRoute by remember { mutableStateOf("") }
     var spoken by remember { mutableStateOf(emptySet<String>()) }
     var lastSpoken by remember { mutableStateOf<String?>(null) }

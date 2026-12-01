@@ -29,18 +29,16 @@ fun navigationVoiceCue(
 }
 
 fun guidanceRouteKey(path: List<GeoPoint>, steps: List<RouteManeuver>): String {
-    val first = path.firstOrNull()
-    val last = path.lastOrNull()
-    val maneuvers = steps.joinToString("|") { "${it.type}:${it.street.orEmpty()}:${it.fromIndex}:${it.toIndex}" }
-    return "${path.size}:${first?.latitude}:${first?.longitude}:${last?.latitude}:${last?.longitude}:$maneuvers"
+    return routeIdentity(path)
 }
 
 private fun voiceCueId(cue: GuidanceCue): String {
+    val anchor = cue.maneuverKey.ifBlank { "step:${cue.stepIndex}" }
     return when (voiceBand(cue)) {
         "arrival" -> "arrival"
-        "near" -> "step:${cue.stepIndex}:near"
-        "approach" -> "step:${cue.stepIndex}:approach"
-        else -> "step:${cue.stepIndex}:start"
+        "near" -> "$anchor:near"
+        "approach" -> "$anchor:approach"
+        else -> "$anchor:start"
     }
 }
 

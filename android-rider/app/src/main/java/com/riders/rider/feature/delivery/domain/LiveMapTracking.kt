@@ -42,10 +42,12 @@ fun shouldRefreshLiveMapRoute(
     nowMillis: Long,
     path: List<GeoPoint>,
     accuracyMetres: Float?,
+    cursorMetres: Double = 0.0,
+    headingDegrees: Float? = null,
 ): Boolean {
     val accurateEnough = accuracyMetres == null ||
         (accuracyMetres.isFinite() && accuracyMetres > 0f && accuracyMetres <= 80f)
-    val offRoute = accurateEnough && isOffRoute(origin, path, accuracyMetres)
+    val offRoute = accurateEnough && isOffRoute(origin, path, accuracyMetres, cursorMetres, headingDegrees)
     if (offRoute && (lastRequestAtMillis == null ||
             nowMillis - lastRequestAtMillis >= MAP_OFF_ROUTE_REFRESH_MS)) {
         return true

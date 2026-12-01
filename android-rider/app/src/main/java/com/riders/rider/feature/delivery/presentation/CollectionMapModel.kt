@@ -9,7 +9,8 @@ import com.riders.rider.feature.delivery.data.CollectionLocationWatch
 import com.riders.rider.feature.delivery.data.PickupRoad
 import com.riders.rider.feature.delivery.data.PickupRouteRepository
 import com.riders.rider.feature.delivery.domain.GeoPoint
-import com.riders.rider.feature.delivery.domain.projectOntoPath
+import com.riders.rider.feature.delivery.domain.RouteCursor
+import com.riders.rider.feature.delivery.domain.navigationCrossTrackMetres
 import com.riders.rider.feature.delivery.domain.riderReachedPickup
 import com.riders.rider.feature.delivery.domain.routeCalculationFix
 import com.riders.rider.feature.delivery.domain.shouldRefreshLiveMapRoute
@@ -42,6 +43,9 @@ class CollectionMapModel @Inject constructor(
     private val owner = legStore.identity()
     private var leg: LiveMapLegState? = null
     private var routeFix: GpsFix? = null
+    private val routeCursor = RouteCursor()
+    private var routedLine: List<GeoPoint> = emptyList()
+    private var routeIdentity = ""
     private val displayPointState = MutableStateFlow<GeoPoint?>(null)
     val displayPoint: StateFlow<GeoPoint?> = displayPointState.asStateFlow()
     private val headingState = MutableStateFlow<Float?>(null)
@@ -141,15 +145,29 @@ class CollectionMapModel @Inject constructor(
         requestRoute(current, fix)
     }
 
+    private fun identityFor(line: List<GeoPoint>): String {
+        if (line !== routedLine) {
+            routedLine = line
+            routeIdentity = routeCursor.install(line)
+        }
+        return routeIdentity
+    }
+
     private fun requestRoute(current: CollectionTarget, fix: GpsFix) {
         if (arrivedState.value || routeJob?.isActive == true) return
         val origin = GeoPoint(fix.latitude, fix.longitude)
         val now = System.currentTimeMillis()
         val line = routeState.value.line
-        val distance = projectOntoPath(origin, line)?.distanceMetres
+        val identity = identityFor(line)
+        val cursor = routeCursor.prepare(identity)
+        val distance = navigationCrossTrackMetres(origin, line, cursor, fix.accuracyMetres, headingState.value)
         if (!shouldRefreshLiveMapRoute(
                 lastOrigin, origin, lastRequestAtMillis, now, line, fix.accuracyMetres,
+                cursor, headingState.value,
             )) {
+            routeCursor.observe(
+                identity, now, origin, line, emptyList(), null, headingState.value, fix.accuracyMetres,
+            )
             logRouteRefresh("wait", distance, fix.accuracyMetres, null)
             return
         }

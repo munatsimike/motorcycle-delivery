@@ -10,8 +10,12 @@ import com.riders.rider.feature.delivery.data.NavigationLocationWatch
 import com.riders.rider.feature.delivery.data.NavigationVoiceStore
 import com.riders.rider.feature.delivery.data.PickupRouteRepository
 import com.riders.rider.feature.delivery.domain.GeoPoint
+import com.riders.rider.feature.delivery.domain.GuidanceCue
+import com.riders.rider.feature.delivery.domain.GuidanceRequestGate
+import com.riders.rider.feature.delivery.domain.RouteCursor
 import com.riders.rider.feature.delivery.domain.isOffRoute
-import com.riders.rider.feature.delivery.domain.projectOntoPath
+import com.riders.rider.feature.delivery.domain.navigationCrossTrackMetres
+import com.riders.rider.feature.delivery.domain.progressContinuesDuringRequest
 import com.riders.rider.feature.delivery.domain.reliableBearing
 import com.riders.rider.feature.delivery.domain.routeCalculationFix
 import com.riders.rider.feature.delivery.domain.shouldReplaceGuidance
@@ -44,12 +48,16 @@ class TurnByTurnModel @Inject constructor(
     private val roadState = MutableStateFlow<GuidedRoad?>(null)
     private val failedState = MutableStateFlow(false)
     private val followingState = MutableStateFlow(true)
+    private val cueState = MutableStateFlow<GuidanceCue?>(null)
 
     val rider: StateFlow<GpsFix?> = riderState.asStateFlow()
     val bearing: StateFlow<Float?> = bearingState.asStateFlow()
     val road: StateFlow<GuidedRoad?> = roadState.asStateFlow()
     val routeFailed: StateFlow<Boolean> = failedState.asStateFlow()
     val following: StateFlow<Boolean> = followingState.asStateFlow()
+    val cue: StateFlow<GuidanceCue?> = cueState.asStateFlow()
+    private val routeIdentityState = MutableStateFlow("")
+    val routeIdentity: StateFlow<String> = routeIdentityState.asStateFlow()
     val voiceEnabled: StateFlow<Boolean?> = voice.enabled.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setVoiceEnabled(enabled: Boolean) {
@@ -60,21 +68,29 @@ class TurnByTurnModel @Inject constructor(
     private var listenJob: Job? = null
     private var routeJob: Job? = null
     private var lastRequestAtMillis: Long? = null
-    private var requesting = false
+    private var appliedFixAtMillis = Long.MIN_VALUE
+    private val cursor = RouteCursor()
+    private val requests = GuidanceRequestGate()
 
     fun start(next: GuidanceTarget) {
         val continuing = target == next && listenJob?.isActive == true
         target = next
         if (!continuing) {
             roadState.value = null
+            cueState.value = null
+            routeIdentityState.value = ""
+            cursor.prepare("")
             failedState.value = false
             lastRequestAtMillis = null
+            appliedFixAtMillis = Long.MIN_VALUE
+            requests.changeAssignment(targetKey(next))
+            routeJob?.cancel()
             followingState.value = true
             riderState.value = hub.fresh(System.currentTimeMillis())
         }
         watch.start()
         if (listenJob?.isActive == true) {
-            riderState.value?.let(::considerRoute)
+            riderState.value?.let { considerRoute(it, appliedFixAtMillis) }
             return
         }
         listenJob = viewModelScope.launch {
@@ -83,13 +99,17 @@ class TurnByTurnModel @Inject constructor(
                 if (System.currentTimeMillis() - saved.atMillis > LOCATION_MAX_FIX_AGE_MS) {
                     return@collect
                 }
+                if (saved.atMillis < appliedFixAtMillis) {
+                    return@collect
+                }
+                appliedFixAtMillis = saved.atMillis
                 riderState.value = saved.fix
                 reliableBearing(
                     saved.fix.speedMetresPerSecond,
                     saved.fix.bearingDegrees,
                     saved.fix.bearingAccuracyDegrees,
                 )?.let { bearingState.value = it }
-                considerRoute(saved.fix)
+                considerRoute(saved.fix, saved.atMillis)
             }
         }
     }
@@ -99,7 +119,7 @@ class TurnByTurnModel @Inject constructor(
         routeJob?.cancel()
         listenJob = null
         routeJob = null
-        requesting = false
+        requests.closeScreen()
         target = null
         watch.stop()
     }
@@ -112,11 +132,8 @@ class TurnByTurnModel @Inject constructor(
         followingState.value = false
     }
 
-    private fun considerRoute(fix: GpsFix) {
+    private fun considerRoute(fix: GpsFix, observedAtMillis: Long) {
         val active = target ?: return
-        if (requesting) {
-            return
-        }
         val routeFix = routeCalculationFix(fix, 0L) ?: run {
             logRouteRefresh("accuracy", null, fix.accuracyMetres, null)
             return
@@ -124,20 +141,59 @@ class TurnByTurnModel @Inject constructor(
         val origin = GeoPoint(routeFix.latitude, routeFix.longitude)
         val current = roadState.value
         val hasRoute = current != null && current.path.size > 1
-        val distance = if (current != null) projectOntoPath(origin, current.path)?.distanceMetres else null
-        val offRoute = current != null && current.path.size > 1 &&
-            isOffRoute(origin, current.path, routeFix.accuracyMetres)
-        val now = System.currentTimeMillis()
-        if (!shouldReplaceGuidance(hasRoute, offRoute, now, lastRequestAtMillis)) {
+        val heading = bearingState.value
+        val identity = routeIdentityState.value
+        val cursorBefore = if (hasRoute) cursor.prepare(identity) else 0.0
+        val distance = if (current != null && hasRoute) {
+            navigationCrossTrackMetres(origin, current.path, cursorBefore, routeFix.accuracyMetres, heading)
+        } else {
+            null
+        }
+        if (current != null && hasRoute && progressContinuesDuringRequest(requests.inFlight)) {
+            cueState.value = cursor.observe(
+                identity,
+                observedAtMillis,
+                origin,
+                current.path,
+                current.steps,
+                current.seconds,
+                heading,
+                routeFix.accuracyMetres,
+            )
+        }
+        if (requests.inFlight) {
             logRouteRefresh("wait", distance, routeFix.accuracyMetres, null)
             return
         }
+        if (current != null && hasRoute) {
+            val offRoute = isOffRoute(origin, current.path, routeFix.accuracyMetres, cursorBefore, heading)
+            val now = System.currentTimeMillis()
+            if (!shouldReplaceGuidance(hasRoute, offRoute, now, lastRequestAtMillis)) {
+                logRouteRefresh("wait", distance, routeFix.accuracyMetres, null)
+                return
+            }
+            requestReplacement(active, routeFix, distance)
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!shouldReplaceGuidance(hasRoute, offRoute = false, now, lastRequestAtMillis)) {
+            logRouteRefresh("wait", distance, routeFix.accuracyMetres, null)
+            return
+        }
+        requestReplacement(active, routeFix, distance)
+    }
+
+    private fun requestReplacement(
+        active: GuidanceTarget,
+        routeFix: GpsFix,
+        distance: Double?,
+    ) {
         logRouteRefresh("request", distance, routeFix.accuracyMetres, null)
-        requesting = true
+        val token = requests.begin(targetKey(active))
         routeJob = viewModelScope.launch {
             try {
                 val next = routes.guidance(active.assignmentId, routeFix, active.dropoff)
-                if (!isActive || target != active) {
+                if (!isActive || !requests.admit(token, targetKey(active))) {
                     return@launch
                 }
                 val accepted = next != null && next.path.size > 1
@@ -146,13 +202,32 @@ class TurnByTurnModel @Inject constructor(
                 if (next != null && next.path.size > 1) {
                     roadState.value = next
                     failedState.value = false
+                    val identity = cursor.install(next.path)
+                    routeIdentityState.value = identity
+                    val fix = riderState.value
+                    if (fix != null) {
+                        cueState.value = cursor.observe(
+                            identity,
+                            appliedFixAtMillis,
+                            GeoPoint(fix.latitude, fix.longitude),
+                            next.path,
+                            next.steps,
+                            next.seconds,
+                            bearingState.value,
+                            fix.accuracyMetres,
+                        )
+                    }
                 } else {
                     failedState.value = true
                 }
             } finally {
-                requesting = false
+                requests.finish(token)
             }
         }
+    }
+
+    private fun targetKey(target: GuidanceTarget): String {
+        return "${target.assignmentId}:${target.dropoff}:${target.destination.latitude}:${target.destination.longitude}"
     }
 
     override fun onCleared() {

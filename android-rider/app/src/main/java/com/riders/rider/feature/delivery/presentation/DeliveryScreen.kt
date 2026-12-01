@@ -144,11 +144,19 @@ fun DeliveryScreen(
             if (id == deliveryId) model.refreshForCancellation(id)
         }
     }
-    androidx.compose.runtime.LaunchedEffect(ui.missing, ui.readOnly, ui.status) {
-        if (ui.missing || (ui.readOnly && ui.marketplaceParcel) || ui.status == "CANCELLED") {
+    androidx.compose.runtime.LaunchedEffect(ui.missing, ui.readOnly, ui.status, ui.finished) {
+        if (ui.missing || (ui.readOnly && ui.marketplaceParcel) || ui.status == "CANCELLED" ||
+            ui.status == "DELIVERED" || ui.finished
+        ) {
             guidance = null
             confirmAction = null
             cancelOpen = false
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(ui.assignmentId) {
+        val active = guidance
+        if (active != null && active.assignmentId != ui.assignmentId) {
+            guidance = null
         }
     }
     BackHandler(enabled = guidance != null) { guidance = null }

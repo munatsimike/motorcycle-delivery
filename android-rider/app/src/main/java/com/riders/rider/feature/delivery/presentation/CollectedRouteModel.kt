@@ -15,7 +15,8 @@ import com.riders.rider.feature.delivery.domain.deliveryRouteKey
 import com.riders.rider.feature.delivery.domain.pickupTagLabel
 import com.riders.rider.feature.delivery.domain.dropoffArrivalReading
 import com.riders.rider.feature.delivery.domain.isRiderDropoffRoad
-import com.riders.rider.feature.delivery.domain.projectOntoPath
+import com.riders.rider.feature.delivery.domain.RouteCursor
+import com.riders.rider.feature.delivery.domain.navigationCrossTrackMetres
 import com.riders.rider.feature.delivery.domain.routeCalculationFix
 import com.riders.rider.feature.delivery.domain.shouldRefreshLiveMapRoute
 import com.riders.rider.feature.delivery.domain.LiveMapLegKey
@@ -66,6 +67,9 @@ class CollectedRouteModel @Inject constructor(
     private var lastOrigin: GeoPoint? = null
     private var lastRequestAtMillis: Long? = null
     private var roadMetres: Double? = null
+    private val routeCursor = RouteCursor()
+    private var routedLine: List<GeoPoint> = emptyList()
+    private var routeIdentity = ""
     private var roadSeconds: Int? = null
 
     fun load(assignmentId: String, pickup: GeoPoint?, dropoff: GeoPoint?) {
@@ -173,6 +177,14 @@ class CollectedRouteModel @Inject constructor(
         stopFollowing()
     }
 
+    private fun identityFor(line: List<GeoPoint>): String {
+        if (line !== routedLine) {
+            routedLine = line
+            routeIdentity = routeCursor.install(line)
+        }
+        return routeIdentity
+    }
+
     private fun publishRider() {
         if (!legStore.isCurrent(owner)) return
         val tracking = leg ?: return
@@ -214,10 +226,16 @@ class CollectedRouteModel @Inject constructor(
         }
         val origin = GeoPoint(routeFix.latitude, routeFix.longitude)
         val now = System.currentTimeMillis()
-        val distance = projectOntoPath(origin, liveLine)?.distanceMetres
+        val identity = identityFor(liveLine)
+        val cursor = routeCursor.prepare(identity)
+        val distance = navigationCrossTrackMetres(origin, liveLine, cursor, routeFix.accuracyMetres, travelHeading)
         if (!shouldRefreshLiveMapRoute(
                 lastOrigin, origin, lastRequestAtMillis, now, liveLine, routeFix.accuracyMetres,
+                cursor, travelHeading,
             )) {
+            routeCursor.observe(
+                identity, now, origin, liveLine, emptyList(), null, travelHeading, routeFix.accuracyMetres,
+            )
             logRouteRefresh("wait", distance, routeFix.accuracyMetres, null)
             return
         }

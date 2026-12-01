@@ -28,6 +28,9 @@ data class GuidanceCue(
     val metresToManeuver: Double,
     val remainingMetres: Double,
     val remainingSeconds: Double?,
+    val alongMetres: Double = 0.0,
+    val departed: Boolean = false,
+    val maneuverKey: String = "",
 )
 
 data class PathProjection(
@@ -160,9 +163,18 @@ fun offRouteLimitMetres(accuracyMetres: Float?): Double {
  * A rider who is still on the road is not off route, however far they have
  * travelled along it. A poor fix must be much farther away before it counts.
  */
-fun isOffRoute(rider: GeoPoint, path: List<GeoPoint>, accuracyMetres: Float?): Boolean {
-    val projection = projectOntoPath(rider, path) ?: return false
-    return projection.distanceMetres > offRouteLimitMetres(accuracyMetres)
+fun isOffRoute(
+    rider: GeoPoint,
+    path: List<GeoPoint>,
+    accuracyMetres: Float?,
+    cursorMetres: Double = 0.0,
+    headingDegrees: Float? = null,
+): Boolean {
+    if (path.size < 2) {
+        return false
+    }
+    val match = classifyNavigation(rider, path, cursorMetres, offRouteLimitMetres(accuracyMetres), headingDegrees)
+    return match.kind == RouteMatch.OFF || match.kind == RouteMatch.REVERSE
 }
 
 /**
@@ -190,10 +202,19 @@ fun routeProgress(
     path: List<GeoPoint>,
     steps: List<RouteManeuver>,
     totalSeconds: Int?,
+    cursorMetres: Double = 0.0,
+    headingDegrees: Float? = null,
+    accuracyMetres: Float? = null,
 ): GuidanceCue? {
-    val projection = projectOntoPath(rider, path) ?: return null
+    if (path.size < 2) {
+        return null
+    }
+    val match = classifyNavigation(rider, path, cursorMetres, offRouteLimitMetres(accuracyMetres), headingDegrees)
+    val departed = match.kind == RouteMatch.OFF || match.kind == RouteMatch.REVERSE
+    val hold = !departed && match.alongMetres < cursorMetres
+    val along = (if (departed || hold) cursorMetres else match.alongMetres).coerceIn(0.0, pathLength(path))
+    val segmentIndex = if (departed || hold) segmentAt(path, along) else match.segmentIndex
     val total = pathLength(path)
-    val along = projection.alongMetres.coerceIn(0.0, total)
     val remaining = (total - along).coerceAtLeast(0.0)
     if (steps.isEmpty()) {
         return GuidanceCue(
@@ -204,13 +225,17 @@ fun routeProgress(
             metresToManeuver = remaining,
             remainingMetres = remaining,
             remainingSeconds = scaledSeconds(totalSeconds, total, remaining),
+            alongMetres = along,
+            departed = departed,
+            maneuverKey = "",
         )
     }
-    val stepIndex = steps.indexOfLast { it.fromIndex <= projection.segmentIndex }.let { index ->
+    val stepIndex = steps.indexOfLast { it.fromIndex <= segmentIndex }.let { index ->
         if (index < 0) 0 else index
     }
     val step = steps[stepIndex]
-    val maneuverAt = metresUntilIndex(path, step.toIndex.coerceIn(0, path.lastIndex))
+    val endIndex = step.toIndex.coerceIn(0, path.lastIndex)
+    val maneuverAt = metresUntilIndex(path, endIndex)
     val toManeuver = (maneuverAt - along).coerceAtLeast(0.0)
     return GuidanceCue(
         stepIndex = stepIndex,
@@ -221,7 +246,17 @@ fun routeProgress(
         remainingMetres = remaining,
         remainingSeconds = scaledSeconds(totalSeconds, total, remaining)
             ?: remainingStepSeconds(steps, stepIndex, toManeuver, step),
+        alongMetres = along,
+        departed = departed,
+        maneuverKey = maneuverAnchor(step, path[endIndex]),
     )
+}
+
+/** Stable across a trimmed remainder: the maneuver ends at the same junction. */
+fun maneuverAnchor(step: RouteManeuver, point: GeoPoint): String {
+    val latitude = (point.latitude * 10_000.0).toInt()
+    val longitude = (point.longitude * 10_000.0).toInt()
+    return "${step.type}:${step.street.orEmpty()}:$latitude:$longitude"
 }
 
 fun formatMetres(metres: Double): String {
