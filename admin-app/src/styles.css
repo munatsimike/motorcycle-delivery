@@ -573,8 +573,6 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .customer-kind .pill { background: #edf1f7; color: #46566b; }
 .customer-status .pill { gap: 5px; white-space: nowrap; }
 .customer-status .pill::before { content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%; flex: none; }
-.customer-with-icon { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.customer-with-icon .customer-icon { width: 15px; height: 15px; color: var(--muted); }
 .customer-view { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #edf7f1; color: var(--green-dark); }
 .customer-view .customer-icon { width: 17px; height: 17px; }
 .customer-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: .85rem; }

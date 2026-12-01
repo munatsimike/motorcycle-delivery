@@ -54,6 +54,18 @@ function renderPage(path = '/customers') {
 }
 
 describe('customer search', () => {
+  it('renders customer address and joined date without decorative icons', async () => {
+    renderPage();
+    const address = await screen.findByRole('cell', { name: customer.address });
+    expect(address.querySelector('svg')).toBeNull();
+    const joined = address.nextElementSibling;
+    expect(joined?.textContent?.trim()).toBeTruthy();
+    expect(joined?.querySelector('svg')).toBeNull();
+    const mobileAddress = screen.getAllByText(customer.address).find((element) => element.closest('.customer-mobile-cards'));
+    expect(mobileAddress).toBeTruthy();
+    expect(mobileAddress?.querySelector('svg')).toBeNull();
+  });
+
   it('opens customer details when clicking a non-name cell', async () => {
     renderPage();
     const phone = await screen.findByRole('cell', { name: customer.phone });

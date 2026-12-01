@@ -134,8 +134,8 @@ export function CustomersPage() {
                     <td className="customer-phone">{customer.phone}</td>
                     <td><span className="customer-kind"><Status value={customer.kind} /></span></td>
                     <td><span className="customer-status"><Status value={customer.accountStatus} /></span></td>
-                    <td><span className="customer-with-icon"><Icon><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></Icon><span>{customer.address || '—'}</span></span></td>
-                    <td><span className="customer-with-icon customer-joined"><Icon><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></Icon>{when(customer.createdAt)}</span></td>
+                    <td>{customer.address || '—'}</td>
+                    <td className="customer-joined">{when(customer.createdAt)}</td>
                   </ClickableTableRow>
                 ))}
               </tbody>
@@ -148,7 +148,7 @@ export function CustomersPage() {
                   <div className="customer-mobile-head"><CustomerName customer={customer}/><span className="customer-status"><Status value={customer.accountStatus}/></span></div>
                   <span>{customer.phone}</span>
                   <span className="customer-kind"><Status value={customer.kind}/></span>
-                  <span className="customer-with-icon"><Icon><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></Icon><span>{customer.address || '—'}</span></span>
+                  <span>{customer.address || '—'}</span>
                   <small className="muted">Joined {when(customer.createdAt)}</small>
                 </article>
               </li>
