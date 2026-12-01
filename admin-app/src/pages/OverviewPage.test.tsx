@@ -110,7 +110,11 @@ describe('admin overview', () => {
     expect(screen.queryByRole('link', { name: /Completed/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /^Cancelled/ })).toBeNull();
     expect(screen.getByRole('link', { name: /Customers/ }).textContent).toContain('9');
-    expect(screen.getByText('Last 24 hours').parentElement?.textContent).toContain('3');
+    expect(screen.getByText('Deliveries (last 24 hours)').parentElement?.textContent).toContain('3');
+    const figures = screen.getByRole('region', { name: 'Key figures' });
+    expect(figures.querySelectorAll('.overview-metric-copy > small')).toHaveLength(0);
+    expect(screen.getByRole('link', { name: /Active deliveries/ }).getAttribute('href')).toBe('/deliveries');
+    expect(screen.getByRole('link', { name: /Customers/ }).getAttribute('href')).toBe('/customers');
     expect(screen.getByRole('link', { name: /Failed/ }).textContent).toContain('0');
     const approvals = screen.getByRole('link', { name: /Rider approvals/ });
     const licences = screen.getByRole('link', { name: /Licence reviews/ });

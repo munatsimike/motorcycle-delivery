@@ -72,15 +72,13 @@ export function OverviewPage() {
                 <span className="overview-metric-copy">
                   <span className="kpi-label">Active deliveries</span>
                   <b className="kpi-good">{data.deliveries.active}</b>
-                  <small>View deliveries <span aria-hidden="true">↗</span></small>
                 </span>
               </Link>
               <article className="kpi kpi-recent">
                 <span className="overview-metric-icon"><Icon><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></Icon></span>
                 <span className="overview-metric-copy">
-                  <span className="kpi-label">Last 24 hours</span>
+                  <span className="kpi-label">Deliveries (last 24 hours)</span>
                   <b>{data.deliveries.last24Hours}</b>
-                  <small>Deliveries</small>
                 </span>
               </article>
               <Link className="kpi kpi-customers" to="/customers">
@@ -88,7 +86,6 @@ export function OverviewPage() {
                 <span className="overview-metric-copy">
                   <span className="kpi-label">Customers</span>
                   <b>{data.customers.total}</b>
-                  <small>{data.customers.individual} individual · {data.customers.business} business</small>
                 </span>
               </Link>
             </div>

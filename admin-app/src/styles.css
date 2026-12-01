@@ -191,12 +191,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .overview-metrics .kpi { min-width: 0; box-shadow: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; gap: 2px 13px; padding: 10px 20px; background: var(--bg); border-color: var(--line); }
 .overview-metrics .kpi b { font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.overview-metrics .kpi small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 .overview-metrics .overview-metric-copy { display: contents; color: inherit; }
 .overview-metrics .overview-metric-icon { grid-column: 1; grid-row: 1; }
-.overview-metrics .overview-metric-copy > .kpi-label { grid-column: 2; grid-row: 1; min-width: 0; }
+.overview-metrics .overview-metric-copy > .kpi-label { grid-column: 2; grid-row: 1; min-width: 0; color: var(--text); }
 .overview-metrics .overview-metric-copy > b { grid-column: 2; grid-row: 2; min-width: 0; }
-.overview-metrics .overview-metric-copy > small { grid-column: 2; grid-row: 3; min-width: 0; }
 .kpi-label { color: var(--muted); font-weight: 500; font-size: .85rem; overflow-wrap: anywhere; }
 .overview-metric-icon .overview-icon { width: 23px; height: 23px; }
 .kpi-active .kpi-label, .kpi-active .kpi-good { color: #000; }
@@ -789,11 +787,11 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 
 /* Rider wallet: compact currency selector and right-aligned form actions. */
 .wallet-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.wallet-currency-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: #f1f3f4; margin-inline-start: auto; }
+.wallet-currency-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--green-light); margin-inline-start: auto; max-width: 100%; }
 .wallet-currency-switch label { display: block; position: relative; cursor: pointer; }
 .wallet-currency-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; margin: 0; }
-.wallet-currency-switch span { display: flex; align-items: center; justify-content: center; min-width: 62px; min-height: 34px; padding: 5px 14px; border-radius: 999px; color: var(--text); font-weight: 650; }
-.wallet-currency-switch input:checked + span { background: var(--green-dark); color: #fff; }
+.wallet-currency-switch span { display: flex; align-items: center; justify-content: center; min-width: 84px; min-height: 32px; padding: 4px 24px; border-radius: 999px; color: var(--text); font-weight: 650; }
+.wallet-currency-switch input:checked + span { background: var(--bg); color: var(--green-dark); }
 .wallet-currency-switch input:focus-visible + span { outline: 2px solid var(--green-dark); outline-offset: 3px; }
 .rider-detail-page .wallet-actions { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .rider-detail-page .wallet-actions > button { flex: 0 0 auto; width: auto; min-height: 36px; padding: 7px 16px; font-size: .85rem; }
@@ -853,3 +851,21 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .delivery-detail-page .delivery-timeline-table { display: block; min-width: 0; max-width: 100%; }
 .delivery-detail-page .delivery-timeline-table:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 2px; }
 .delivery-timeline-table td:nth-child(1), .delivery-timeline-table td:nth-child(2) { white-space: nowrap; }
+
+/* Compact desktop action buttons: keep touch and confirmation targets comfortable. */
+@media (pointer: fine) {
+  .workspace :is(.button, .button-secondary, .button-danger, .button-cancel) {
+    min-height: 34px;
+    padding: 5px 20px;
+  }
+  .workspace .overview .button-secondary { min-height: 34px; padding: 5px 16px; }
+  .workspace .customers-page .button,
+  .workspace .customer-secondary,
+  .workspace .admin-list-filters .button,
+  .workspace .settings-form-actions .button { min-height: 36px; padding: 5px 22px; }
+  .workspace .rider-detail-page .wallet-actions > button { min-height: 34px; padding: 5px 20px; }
+  .workspace .dialog-actions > button { min-height: 44px; padding: 10px 12px; }
+}
+@media (pointer: coarse) {
+  .wallet-currency-switch span { min-height: 44px; }
+}
