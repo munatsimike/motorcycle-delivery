@@ -41,6 +41,7 @@ class CollectedRouteModel @Inject constructor(
     var line by mutableStateOf<List<GeoPoint>>(emptyList())
         private set
     var liveLine by mutableStateOf<List<GeoPoint>>(emptyList())
+    private var livePath: List<GeoPoint> = emptyList()
         private set
     var rider by mutableStateOf<GpsFix?>(null)
         private set
@@ -77,7 +78,7 @@ class CollectedRouteModel @Inject constructor(
             return
         }
         val next = assignmentId + "|" + deliveryRouteKey(pickup, dropoff)
-        if (requestedKey == next && (line.size > 2 || job?.isActive == true)) {
+        if (requestedKey == next && (line.size >= 2 || job?.isActive == true)) {
             return
         }
         val replacing = requestedKey != next
@@ -88,13 +89,13 @@ class CollectedRouteModel @Inject constructor(
         job?.cancel()
         job = viewModelScope.launch {
             var road = routes.deliveryRoad(assignmentId, pickup, dropoff)
-            if (road.size <= 2 && requestedKey == next) {
+            if (road.size < 2 && requestedKey == next) {
                 delay(700)
                 road = routes.deliveryRoad(assignmentId, pickup, dropoff)
             }
             if (requestedKey == next) {
                 line = road
-                if (road.size <= 2) {
+                if (road.size < 2) {
                     requestedKey = null
                 }
             }
@@ -121,6 +122,7 @@ class CollectedRouteModel @Inject constructor(
             roadMetres = null
             roadSeconds = null
             liveLine = emptyList()
+            livePath = emptyList()
             approachLabel = if (retained.arrived) PICKUP_ARRIVED_TAG else null
             leg = retained
             displayPoint = retained.point
@@ -166,6 +168,7 @@ class CollectedRouteModel @Inject constructor(
         roadSeconds = null
         rider = null
         liveLine = emptyList()
+        livePath = emptyList()
         leg = null
         arrivedAtDropoff = false
         approachLabel = null
@@ -176,6 +179,8 @@ class CollectedRouteModel @Inject constructor(
     override fun onCleared() {
         stopFollowing()
     }
+
+    private fun trackedPath(): List<GeoPoint> = livePath
 
     private fun identityFor(line: List<GeoPoint>): String {
         if (line !== routedLine) {
@@ -204,7 +209,7 @@ class CollectedRouteModel @Inject constructor(
         )
         if (fix != null && shared != null && riderPoint != null) {
             tracking.update(riderPoint, shared.atMillis, fix.accuracyMetres, fix.speedMetresPerSecond,
-                fix.bearingDegrees, fix.bearingAccuracyDegrees, reading, liveLine,
+                fix.bearingDegrees, fix.bearingAccuracyDegrees, reading, trackedPath(),
                 legOrigin = followingPickup)
         }
         travelHeading = tracking.heading
@@ -217,6 +222,7 @@ class CollectedRouteModel @Inject constructor(
         }
         if (fix == null) {
             liveLine = emptyList()
+            livePath = emptyList()
             return
         }
         if (approachJob?.isActive == true) return
@@ -226,15 +232,16 @@ class CollectedRouteModel @Inject constructor(
         }
         val origin = GeoPoint(routeFix.latitude, routeFix.longitude)
         val now = System.currentTimeMillis()
-        val identity = identityFor(liveLine)
+        val path = trackedPath()
+        val identity = identityFor(path)
         val cursor = routeCursor.prepare(identity)
-        val distance = navigationCrossTrackMetres(origin, liveLine, cursor, routeFix.accuracyMetres, travelHeading)
+        val distance = navigationCrossTrackMetres(origin, path, cursor, routeFix.accuracyMetres, travelHeading)
         if (!shouldRefreshLiveMapRoute(
-                lastOrigin, origin, lastRequestAtMillis, now, liveLine, routeFix.accuracyMetres,
+                lastOrigin, origin, lastRequestAtMillis, now, path, routeFix.accuracyMetres,
                 cursor, travelHeading,
             )) {
             routeCursor.observe(
-                identity, now, origin, liveLine, emptyList(), null, travelHeading, routeFix.accuracyMetres,
+                identity, now, origin, path, emptyList(), null, travelHeading, routeFix.accuracyMetres,
             )
             logRouteRefresh("wait", distance, routeFix.accuracyMetres, null)
             return
@@ -245,7 +252,8 @@ class CollectedRouteModel @Inject constructor(
             if (!legStore.isCurrent(owner) || followingId != assignmentId || followingDropoff != dropoff || rider == null || arrivedAtDropoff) {
                 return@launch
             }
-            val accepted = isRiderDropoffRoad(road.line, origin, dropoff)
+            val navigation = if (road.path.size >= 2) road.path else road.line
+            val accepted = isRiderDropoffRoad(navigation, origin, dropoff)
             logRouteRefresh("response", distance, routeFix.accuracyMetres, accepted)
             lastRequestAtMillis = System.currentTimeMillis()
             if (!accepted) {
@@ -254,8 +262,9 @@ class CollectedRouteModel @Inject constructor(
             lastOrigin = origin
             roadMetres = road.metres
             roadSeconds = road.seconds
+            livePath = road.path
             liveLine = road.line
-            tracking.chooseHeading(road.line)
+            tracking.chooseHeading(livePath)
             travelHeading = tracking.heading
             approachLabel = pickupTagLabel(origin, dropoff, road.metres, road.seconds)
         }

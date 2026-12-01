@@ -76,7 +76,8 @@ class CollectionMapTest {
         val dropoff = GeoPoint(-17.8200, 31.0400)
         val road = listOf(rider, GeoPoint(-17.8250, 31.0450), dropoff)
         assertTrue(isRiderDropoffRoad(road, rider, dropoff))
-        assertFalse(isRiderDropoffRoad(listOf(rider, dropoff), rider, dropoff))
+        assertTrue(isRiderDropoffRoad(listOf(rider, dropoff), rider, dropoff))
+        assertFalse(isRiderDropoffRoad(listOf(rider, rider), rider, dropoff))
         val pickupRoad = listOf(pickup, GeoPoint(-17.8220, 31.0360), dropoff)
         assertFalse(isRiderDropoffRoad(pickupRoad, rider, dropoff))
     }
@@ -288,11 +289,12 @@ class CollectionMapTest {
     }
 
     @Test
-    fun drivingRouteKeepsRoadBendsAndDropsAStraightTwoPointLine() {
+    fun drivingRouteKeepsAStraightRoadAndDropsDuplicates() {
         val dropoff = GeoPoint(-17.83, 31.04)
         val bend = GeoPoint(-17.828, 31.05)
-        assertTrue(drivingRouteLine(listOf(pickup, dropoff)).isEmpty())
+        assertEquals(listOf(pickup, dropoff), drivingRouteLine(listOf(pickup, dropoff)))
         assertTrue(drivingRouteLine(listOf(pickup)).isEmpty())
+        assertTrue(drivingRouteLine(listOf(pickup, pickup)).isEmpty())
         assertEquals(listOf(pickup, bend, dropoff), drivingRouteLine(listOf(pickup, bend, dropoff)))
         assertEquals(deliveryRouteKey(pickup, dropoff), deliveryRouteKey(GeoPoint(-17.8252004, 31.0335004), GeoPoint(-17.8300004, 31.0400004)))
         assertTrue(deliveryRouteKey(pickup, dropoff) != deliveryRouteKey(dropoff, pickup))

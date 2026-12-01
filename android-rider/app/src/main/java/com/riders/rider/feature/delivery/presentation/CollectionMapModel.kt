@@ -127,7 +127,7 @@ class CollectionMapModel @Inject constructor(
             val wasArrived = tracking.arrived
             val atPickup = wasArrived || (pickup != null && riderReachedPickup(point, pickup))
             tracking.update(point, shared.atMillis, fix.accuracyMetres, fix.speedMetresPerSecond,
-                fix.bearingDegrees, fix.bearingAccuracyDegrees, atPickup, routeState.value.line)
+                fix.bearingDegrees, fix.bearingAccuracyDegrees, atPickup, trackedPath())
             headingState.value = tracking.heading
             displayPointState.value = tracking.point
             routeFix = routeCalculationFix(fix, System.currentTimeMillis() - shared.atMillis)
@@ -145,6 +145,10 @@ class CollectionMapModel @Inject constructor(
         requestRoute(current, fix)
     }
 
+    private fun trackedPath(road: PickupRoad = routeState.value): List<GeoPoint> {
+        return road.path
+    }
+
     private fun identityFor(line: List<GeoPoint>): String {
         if (line !== routedLine) {
             routedLine = line
@@ -157,7 +161,7 @@ class CollectionMapModel @Inject constructor(
         if (arrivedState.value || routeJob?.isActive == true) return
         val origin = GeoPoint(fix.latitude, fix.longitude)
         val now = System.currentTimeMillis()
-        val line = routeState.value.line
+        val line = trackedPath()
         val identity = identityFor(line)
         val cursor = routeCursor.prepare(identity)
         val distance = navigationCrossTrackMetres(origin, line, cursor, fix.accuracyMetres, headingState.value)
@@ -185,7 +189,7 @@ class CollectionMapModel @Inject constructor(
             }
             lastOrigin = origin
             routeState.value = road
-            leg?.chooseHeading(road.line)
+            leg?.chooseHeading(if (road.path.size >= 2) road.path else road.line)
             headingState.value = leg?.heading
         }
     }

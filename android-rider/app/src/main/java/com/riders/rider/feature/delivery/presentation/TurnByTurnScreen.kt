@@ -240,10 +240,11 @@ fun TurnByTurnScreen(
                 }
             },
         ) {
-            val path = guided?.path.orEmpty()
-            if (path.size > 1) {
+            val drawn = guided?.display?.takeIf { it.size > 1 } ?: guided?.path.orEmpty()
+            val routePoints = remember(drawn) { drawn.map { LatLng(it.latitude, it.longitude) } }
+            if (routePoints.size > 1) {
                 Polyline(
-                    points = path.map { LatLng(it.latitude, it.longitude) },
+                    points = routePoints,
                     color = dropoffPinColor,
                     width = stroke,
                     jointType = JointType.ROUND,

@@ -369,11 +369,8 @@ fun roadLine(points: List<GeoPoint>): List<GeoPoint> {
     return if (usable.size > 1) usable else emptyList()
 }
 
-/** Road geometry has intermediate points. The two stop coordinates alone are not a driving route. */
-fun drivingRouteLine(points: List<GeoPoint>): List<GeoPoint> {
-    val usable = points.filter { it.latitude.isFinite() && it.longitude.isFinite() }
-    return if (usable.size > 2) usable else emptyList()
-}
+/** A provider road, including a straight road of two distinct points. Duplicate and invalid paths are empty. */
+fun drivingRouteLine(points: List<GeoPoint>): List<GeoPoint> = navigationPath(points)
 
 /** A snapped road may start a short distance from the GPS fix. Farther than this, it is not the rider's route. */
 const val LIVE_ROUTE_ORIGIN_METRES = 150.0
@@ -382,15 +379,16 @@ const val LIVE_ROUTE_ORIGIN_METRES = 150.0
 const val LIVE_ROUTE_DESTINATION_METRES = 250.0
 
 /**
- * True only for a road with intermediate points that starts at the rider and ends at the drop-off.
- * A pickup-to-drop-off line, or the two stop coordinates alone, is not the rider's live route.
+ * A road that starts near the rider and ends near the drop-off.
+ * Two distinct provider points are enough. A duplicate-point path is not.
  */
 fun isRiderDropoffRoad(line: List<GeoPoint>, rider: GeoPoint, dropoff: GeoPoint): Boolean {
-    if (line.size <= 2) {
+    val road = drivingRouteLine(line)
+    if (road.size < 2) {
         return false
     }
-    return metresBetween(line.first(), rider) <= LIVE_ROUTE_ORIGIN_METRES &&
-        metresBetween(line.last(), dropoff) <= LIVE_ROUTE_DESTINATION_METRES
+    return metresBetween(road.first(), rider) <= LIVE_ROUTE_ORIGIN_METRES &&
+        metresBetween(road.last(), dropoff) <= LIVE_ROUTE_DESTINATION_METRES
 }
 
 fun deliveryRouteKey(pickup: GeoPoint, dropoff: GeoPoint): String {

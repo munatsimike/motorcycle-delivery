@@ -217,7 +217,7 @@ class TurnByTurnModel @Inject constructor(
                             fix.accuracyMetres,
                         )
                     }
-                } else {
+                } else if ((roadState.value?.path?.size ?: 0) <= 1) {
                     failedState.value = true
                 }
             } finally {
