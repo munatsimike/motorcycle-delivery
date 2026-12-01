@@ -52,11 +52,11 @@ afterEach(() => {
   request.mockReset();
 });
 
-function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string, string>> = [], availability = profile.availability, histories: { reviews?: RiderLicenceReview[]; approvals?: RiderApprovalAudit[] } = {}) {
+function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string, string>> = [], availability = profile.availability, histories: { reviews?: RiderLicenceReview[]; approvals?: RiderApprovalAudit[]; motorcycles?: RiderDetail['motorcycles'] } = {}) {
   const puts: unknown[] = [];
   request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
-    if (method === 'GET' && path === `/admin/riders/${RIDER}`) return { ...profile, availability };
+    if (method === 'GET' && path === `/admin/riders/${RIDER}`) return { ...profile, availability, motorcycles: histories.motorcycles ?? profile.motorcycles };
     if (method === 'GET' && path.startsWith(`/admin/riders/${RIDER}/activity`)) {
       return { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
     }
@@ -136,6 +136,24 @@ describe('rider detail tabs', () => {
     expect(await within(account).findByText('Sam Admin')).toBeTruthy();
     expect(within(account).getByText('Name unavailable')).toBeTruthy();
     expect(within(account).queryByText('internal-actor-id')).toBeNull();
+  });
+
+  it('shows a green Active badge only on the active motorcycle and hides verification labels', async () => {
+    const bike = { id: 'bike-1', registrationNumber: 'BIKE 001', make: 'Yamaha', model: '125', colour: 'Blue', verificationStatus: 'VERIFIED', isActive: false };
+    renderPage(summary('DEFAULT'), [], profile.availability, {
+      motorcycles: [bike, { ...bike, id: 'bike-2', registrationNumber: 'BIKE 002', isActive: true }],
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Motorcycles' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Motorcycles' });
+    const cards = within(panel).getAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).queryByText('Active')).toBeNull();
+    expect(within(cards[1]).getByText('Active').classList.contains('good')).toBe(true);
+    expect(within(panel).queryByText('Verified')).toBeNull();
+    expect(within(panel).queryByText('Verification')).toBeNull();
+    expect(within(panel).queryByText('Active motorcycle')).toBeNull();
+    expect(within(panel).getAllByRole('button', { name: 'Revoke' })).toHaveLength(2);
+    expect(request.mock.calls.every((call) => (call[1]?.method ?? 'GET') === 'GET')).toBe(true);
   });
 
   it('starts on Profile and groups existing information in five accessible tabs', async () => {

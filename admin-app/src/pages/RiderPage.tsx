@@ -574,9 +574,11 @@ export function RiderPage() {
             <ul className="cards" style={{ display: 'grid' }}>
               {person.motorcycles.map((bike) => (
                 <li key={bike.id}><article>
-                  <strong>{bike.registrationNumber}</strong>
+                  <div className="rider-title-row">
+                    <strong>{bike.registrationNumber}</strong>
+                    {bike.isActive ? <Status value="ACTIVE" /> : null}
+                  </div>
                   <span>{bike.make} {bike.model} · {bike.colour}</span>
-                  <span>Verification <Status value={bike.verificationStatus} /> {bike.isActive ? '· Active motorcycle' : ''}</span>
                   <div className="actions">
                     {bike.verificationStatus === 'PENDING' ? (
                       <>
