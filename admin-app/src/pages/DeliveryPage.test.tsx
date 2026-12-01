@@ -244,7 +244,7 @@ describe('DeliveryPage', () => {
     const overview = screen.getByRole('tabpanel', { name: 'Overview' });
     expect(overview.textContent).toContain('US$ 8.00');
     expect(overview.textContent).toContain('US$ 9.50');
-    expect(overview.textContent).toContain('Deliver by.');
+    expect(within(overview).getByText('Deliver by', { selector: 'dt' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Bids' }));
     const amounts = screen.getAllByRole('cell').map((cell) => cell.textContent);
     expect(amounts).toContain('US$ 9.50');
@@ -255,7 +255,7 @@ describe('DeliveryPage', () => {
     expect(within(commission).getByText(/Reserved at acceptance/)).toBeTruthy();
     expect(commission.textContent).not.toContain('Tariro Moyo');
     expect(commission.textContent).not.toContain('rider-1');
-    const facts = commission.querySelector('.commission-facts');
+    const facts = commission.querySelector('.detail-fields');
     expect(facts?.tagName).toBe('DL');
     expect(within(commission).getByText('Commission', { selector: 'dt' }).nextElementSibling?.textContent).toBe('US$ 0.95');
     expect(within(commission).getByText('Accepted bid', { selector: 'dt' }).nextElementSibling?.textContent).toBe('US$ 9.50');

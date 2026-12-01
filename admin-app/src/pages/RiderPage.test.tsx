@@ -147,6 +147,8 @@ describe('rider detail tabs', () => {
     const panel = screen.getByRole('tabpanel', { name: 'Motorcycles' });
     const cards = within(panel).getAllByRole('article');
     expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByText('Make', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Yamaha');
+    expect(within(cards[1]).getByText('Colour', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Blue');
     expect(within(cards[0]).queryByText('Active')).toBeNull();
     expect(within(cards[1]).getByText('Active').classList.contains('good')).toBe(true);
     expect(within(panel).queryByText('Verified')).toBeNull();

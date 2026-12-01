@@ -1,3 +1,4 @@
+import { DetailField, DetailFields } from '../DetailFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -218,8 +219,16 @@ export function RiderPage() {
             <h2>Driving licence</h2>
             <Status value={person.verificationStatus} />
           </div>
-          {person.licenceNumber ? <p>Number {person.licenceNumber} · class {person.licenceClass}</p> : <p className="muted">No verified licence number is on file.</p>}
-          {person.verifiedAt ? <p className="muted">Verified {when(person.verifiedAt)}</p> : null}
+          {person.licenceNumber || person.verifiedAt ? (
+            <DetailFields>
+              {person.licenceNumber ? <>
+                <DetailField label="Licence number">{person.licenceNumber}</DetailField>
+                <DetailField label="Licence class">{person.licenceClass ?? '—'}</DetailField>
+              </> : null}
+              {person.verifiedAt ? <DetailField label="Verified at">{when(person.verifiedAt)}</DetailField> : null}
+            </DetailFields>
+          ) : null}
+          {!person.licenceNumber ? <p className="muted">No verified licence number is on file.</p> : null}
           <LicenceImage riderProfileId={person.riderProfileId} imageId={person.licenceImage?.id ?? null} />
           {canReviewLicence ? (
             <div className="stack">
@@ -284,12 +293,12 @@ export function RiderPage() {
       <div className="stack" role="tabpanel" id="rider-panel-account" aria-labelledby="rider-tab-account" hidden={tab !== 'account'} tabIndex={0}>
         <section className="panel">
           <h2>Account status</h2>
-          <dl className="rider-account-statuses">
-            <div><dt>Account approval</dt><dd><Status value={person.approvalStatus} /></dd></div>
-            <div><dt>Driving licence</dt><dd><Status value={person.verificationStatus} /></dd></div>
-            <div><dt>Availability</dt><dd><Status value={person.availability} /></dd></div>
-            <div><dt>Account</dt><dd><Status value={person.accountStatus} /></dd></div>
-          </dl>
+          <DetailFields>
+            <DetailField label="Account approval"><Status value={person.approvalStatus} /></DetailField>
+            <DetailField label="Driving licence"><Status value={person.verificationStatus} /></DetailField>
+            <DetailField label="Availability"><Status value={person.availability} /></DetailField>
+            <DetailField label="Account"><Status value={person.accountStatus} /></DetailField>
+          </DetailFields>
         </section>
         <section className="panel">
           <h2>Approval</h2>
@@ -359,22 +368,22 @@ export function RiderPage() {
                   : 'Not restricted from accepting new deliveries.'}
               </p>
               {walletCurrency === 'USD' ? (
-                <div className="facts">
-                  <div><span>Balance</span><b className={wallet.data.balance.trim().startsWith('-') ? 'error' : undefined}>{wallet.data.currency} {wallet.data.balance}</b></div>
-                  <div><span>Negative borrowing limit</span><b>{wallet.data.currency} {wallet.data.borrowingLimit}</b></div>
-                  <div><span>Limit source</span><b>{limitSource(wallet.data.borrowingLimitSource)}</b></div>
-                  <div><span>Reserved fees</span><b>{wallet.data.currency} {wallet.data.reservedFees}</b></div>
-                  <div><span>Available capacity</span><b>{wallet.data.currency} {wallet.data.availableCapacity}</b></div>
-                  <div><span>Promotional credit</span><b>{wallet.data.currency} {wallet.data.promotionalBalance}</b></div>
-                  <div><span>Available promotional credit</span><b>{wallet.data.currency} {wallet.data.availablePromotionalCredit}</b></div>
-                </div>
+                <DetailFields>
+                  <DetailField label="Balance" valueClassName={wallet.data.balance.trim().startsWith('-') ? 'error' : undefined}>{wallet.data.currency} {wallet.data.balance}</DetailField>
+                  <DetailField label="Negative borrowing limit">{wallet.data.currency} {wallet.data.borrowingLimit}</DetailField>
+                  <DetailField label="Limit source">{limitSource(wallet.data.borrowingLimitSource)}</DetailField>
+                  <DetailField label="Reserved fees">{wallet.data.currency} {wallet.data.reservedFees}</DetailField>
+                  <DetailField label="Available capacity">{wallet.data.currency} {wallet.data.availableCapacity}</DetailField>
+                  <DetailField label="Promotional credit">{wallet.data.currency} {wallet.data.promotionalBalance}</DetailField>
+                  <DetailField label="Available promotional credit">{wallet.data.currency} {wallet.data.availablePromotionalCredit}</DetailField>
+                </DetailFields>
               ) : (
-                <div className="facts">
-                  <div><span>Prepaid balance</span><b>ZiG {wallet.data.zig?.balance ?? '0.00'}</b></div>
-                  <div><span>Promotional credit</span><b>ZiG {wallet.data.zig?.promotionalBalance ?? '0.00'}</b></div>
-                  <div><span>Reserved fees</span><b>ZiG {wallet.data.zig?.reservedFees ?? '0.00'}</b></div>
-                  <div><span>Available capacity</span><b>ZiG {wallet.data.zig?.availableCapacity ?? '0.00'}</b></div>
-                </div>
+                <DetailFields>
+                  <DetailField label="Prepaid balance">ZiG {wallet.data.zig?.balance ?? '0.00'}</DetailField>
+                  <DetailField label="Promotional credit">ZiG {wallet.data.zig?.promotionalBalance ?? '0.00'}</DetailField>
+                  <DetailField label="Reserved fees">ZiG {wallet.data.zig?.reservedFees ?? '0.00'}</DetailField>
+                  <DetailField label="Available capacity">ZiG {wallet.data.zig?.availableCapacity ?? '0.00'}</DetailField>
+                </DetailFields>
               )}
               {walletCurrency === 'USD' ? (<>
                 <label>Custom limit (USD)
@@ -600,7 +609,11 @@ export function RiderPage() {
                     <strong>{bike.registrationNumber}</strong>
                     {bike.isActive ? <Status value="ACTIVE" /> : null}
                   </div>
-                  <span>{bike.make} {bike.model} · {bike.colour}</span>
+                  <DetailFields>
+                    <DetailField label="Make">{bike.make}</DetailField>
+                    <DetailField label="Model">{bike.model}</DetailField>
+                    <DetailField label="Colour">{bike.colour}</DetailField>
+                  </DetailFields>
                   <div className="actions">
                     {bike.verificationStatus === 'PENDING' ? (
                       <>
@@ -656,14 +669,14 @@ export function RiderPage() {
           onClose={() => { if (!payment.isPending) setTopUp(null); }}
           onConfirm={() => payment.mutate(topUp)}
         >
-          <div className="facts">
-            <div><span>Rider</span><b>{person.fullName}</b></div>
-            <div><span>Phone</span><b>{person.phone}</b></div>
-            <div><span>Amount</span><b>USD {topUp.amount}</b></div>
-            <div><span>Method</span><b>{label(topUp.method)}</b></div>
-            {topUp.ecocashReference ? <div><span>EcoCash reference</span><b>{topUp.ecocashReference}</b></div> : null}
-            {topUp.externalReceiptNumber ? <div><span>Cash receipt</span><b>{topUp.externalReceiptNumber}</b></div> : null}
-          </div>
+          <DetailFields>
+            <DetailField label="Rider">{person.fullName}</DetailField>
+            <DetailField label="Phone">{person.phone}</DetailField>
+            <DetailField label="Amount">USD {topUp.amount}</DetailField>
+            <DetailField label="Method">{label(topUp.method)}</DetailField>
+            {topUp.ecocashReference ? <DetailField label="EcoCash reference">{topUp.ecocashReference}</DetailField> : null}
+            {topUp.externalReceiptNumber ? <DetailField label="Cash receipt">{topUp.externalReceiptNumber}</DetailField> : null}
+          </DetailFields>
           <label className="check">
             <input type="checkbox" checked={received} onChange={(event) => setReceived(event.target.checked)} />
             <span>I confirm this payment was received.</span>

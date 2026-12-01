@@ -1,3 +1,4 @@
+import { DetailField, DetailFields } from '../DetailFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -218,7 +219,10 @@ function CommissionSettings({ setError, setDraft }: { setError: (value: string |
             setDraft({ kind: 'v2-commission', percentage: percentage.trim().replace(/%$/, '') });
           }}>
             {v2Commission.data.configured ? (
-              <p className="muted">{v2Commission.data.percentage}% · Version {v2Commission.data.rateVersion}</p>
+              <DetailFields>
+                <DetailField label="Current percentage">{v2Commission.data.percentage}%</DetailField>
+                <DetailField label="Version">{v2Commission.data.rateVersion}</DetailField>
+              </DetailFields>
             ) : (
               <p>No V2 commission percentage has been published.</p>
             )}
@@ -254,7 +258,10 @@ function ExchangeSettings({ setError, setDraft }: { setError: (value: string | n
             }
             setDraft({ kind: 'exchange-rate', zigPerUsd });
           }}>
-            <p className="muted">Current rate: 1 USD = {exchangeRate.data.zigPerUsd} ZiG · Version {exchangeRate.data.rateVersion}</p>
+            <DetailFields>
+              <DetailField label="Current rate">1 USD = {exchangeRate.data.zigPerUsd} ZiG</DetailField>
+              <DetailField label="Version">{exchangeRate.data.rateVersion}</DetailField>
+            </DetailFields>
             <div className="settings-fields settings-fields-single">
               <label>ZiG per 1 USD<input name="zigPerUsd" inputMode="decimal" defaultValue={exchangeRate.data.zigPerUsd} /></label>
             </div>
@@ -479,21 +486,21 @@ function DraftSummary({ draft }: { draft: Exclude<Draft, null> }) {
   if (draft.kind === 'wallet') {
     return <>
       <p>Review the wallet amounts before saving.</p>
-      <dl className="settings-review">
-        <div><dt>Welcome bonus</dt><dd>USD {draft.welcomeBonus}</dd></div>
-        <div><dt>Default negative wallet limit</dt><dd>USD {draft.defaultBorrowingLimit}</dd></div>
-        <div><dt>Platform fee</dt><dd>USD {draft.platformFee}</dd></div>
-      </dl>
+      <DetailFields>
+        <DetailField label="Welcome bonus">USD {draft.welcomeBonus}</DetailField>
+        <DetailField label="Default negative wallet limit">USD {draft.defaultBorrowingLimit}</DetailField>
+        <DetailField label="Platform fee">USD {draft.platformFee}</DetailField>
+      </DetailFields>
     </>;
   }
   if (draft.kind === 'exchange-rate') {
     return <>
-      <dl className="settings-review"><div><dt>New rate</dt><dd>1 USD = {draft.zigPerUsd} ZiG</dd></div></dl>
+      <DetailFields><DetailField label="New rate">1 USD = {draft.zigPerUsd} ZiG</DetailField></DetailFields>
       <p>Existing deliveries keep the rate already stored on them.</p>
     </>;
   }
   return <>
-    <dl className="settings-review"><div><dt>Commission rate</dt><dd>{draft.percentage}%</dd></div></dl>
+    <DetailFields><DetailField label="Commission rate">{draft.percentage}%</DetailField></DetailFields>
     <p>Applies to Express and Flexible deliveries.</p>
   </>;
 }

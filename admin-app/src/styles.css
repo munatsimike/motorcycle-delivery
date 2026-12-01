@@ -300,10 +300,6 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 }
 .dialog { width: min(520px, 100%); padding: 20px; display: grid; gap: 12px; }
 .check { color: var(--text); font-size: .9rem; font-weight: 500; grid-template-columns: auto 1fr; align-items: start; }
-.facts { display: grid; gap: 4px; }
-.facts div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding: 6px 0; }
-.facts > div > span { color: var(--muted); font-size: .85rem; font-weight: 500; }
-.facts > div > b { font-weight: 600; }
 /* Inline label/value pairs on delivery detail panels. */
 .panel > p:has(> strong:first-child) { font-weight: 600; }
 .panel > p > strong:first-child { color: var(--muted); font-size: .85rem; font-weight: 500; }
@@ -677,7 +673,6 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 }
 .dialog-body > ul, .dialog-body .stack > ul { margin: 0; padding-inline-start: 20px; }
 .dialog-body li + li { margin-top: 6px; }
-.dialog-body .facts div { flex-wrap: wrap; }
 .dialog-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -766,11 +761,6 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .settings-page .editor-card .days label { min-height: 36px; }
 .settings-page .table-scroll { display: block; min-width: 0; border: 1px solid var(--line); border-radius: 10px; }
 .settings-page .table-scroll:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 2px; }
-.settings-review { margin: 0; padding: 4px 12px; background: #f5f7f6; border-radius: 12px; }
-.settings-review > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; padding: 12px 0; }
-.settings-review > div + div { border-top: 1px solid var(--line); }
-.settings-review dt { color: var(--muted); font-size: .85rem; font-weight: 500; }
-.settings-review dd { margin: 0 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 620px) {
   .settings-page .settings-tabs,
   .rider-detail-page .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -790,13 +780,8 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .rider-detail-page .settings-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .rider-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .rider-title-row > .pill { flex: 0 0 auto; align-self: center; white-space: nowrap; }
-.rider-account-statuses { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
-.rider-account-statuses > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.rider-account-statuses dt { color: var(--muted); font-size: .85rem; font-weight: 500; }
-.rider-account-statuses dd { margin: 0; }
 @media (max-width: 620px) {
   .rider-detail-page .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rider-account-statuses { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Rider wallet: compact currency selector and right-aligned form actions. */
@@ -827,36 +812,39 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .delivery-price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .delivery-price-row > .pill { white-space: nowrap; flex: 0 0 auto; }
 .delivery-detail-page .delivery-record-cards { display: grid; }
-.commission-facts {
+.delivery-readonly { font-size: .85rem; }
+@media (max-width: 620px) {
+  .delivery-detail-page .delivery-tabs[data-tab-count] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .delivery-detail-page .delivery-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Shared read-only detail layout (not forms or table cells). */
+.detail-fields {
   display: grid;
-  grid-template-columns: minmax(0, min(40%, 10rem)) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(40%, 12rem)) minmax(0, 1fr);
   gap: 8px 16px;
   align-items: baseline;
   margin: 0;
+  min-width: 0;
 }
-.commission-facts > dt {
+.detail-fields > dt {
   color: var(--muted);
   font-size: .85rem;
   font-weight: 400;
   text-align: right;
   overflow-wrap: anywhere;
 }
-.commission-facts > dd {
+.detail-fields > dd {
   margin: 0;
   min-width: 0;
   color: var(--text);
+  font-size: 1rem;
   font-weight: 400;
   text-align: left;
   overflow-wrap: anywhere;
 }
-.commission-facts > dd > .pill { max-width: 100%; }
-.delivery-facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
-.delivery-facts > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.delivery-facts dt { color: var(--muted); font-size: .85rem; font-weight: 500; }
-.delivery-facts dd { margin: 0; font-weight: 600; }
-.delivery-readonly { font-size: .85rem; }
-@media (max-width: 620px) {
-  .delivery-detail-page .delivery-tabs[data-tab-count] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .delivery-detail-page .delivery-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .delivery-facts { grid-template-columns: minmax(0, 1fr); }
+.detail-fields > dd > .pill { max-width: 100%; }
+.detail-fields > dd.error { color: var(--danger); justify-self: start; }
+@media (max-width: 480px) {
+  .detail-fields { gap: 8px 12px; }
 }

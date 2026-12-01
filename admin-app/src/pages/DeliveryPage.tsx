@@ -1,3 +1,4 @@
+import { DetailField, DetailFields } from '../DetailFields';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
@@ -95,16 +96,18 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
         </section>
         <section className="panel">
           <h2>Stops</h2>
-          <p><strong>Pickup.</strong> {trip.pickupAddress}</p>
-          <p><strong>Drop-off.</strong> {trip.dropoffAddress}</p>
-          {trip.deliverBy ? <p><strong>Deliver by.</strong> {when(trip.deliverBy)}</p> : null}
+          <DetailFields>
+            <DetailField label="Pickup">{trip.pickupAddress}</DetailField>
+            <DetailField label="Drop-off">{trip.dropoffAddress}</DetailField>
+            {trip.deliverBy ? <DetailField label="Deliver by">{when(trip.deliverBy)}</DetailField> : null}
+          </DetailFields>
         </section>
         <section className="panel">
           <h2>Rider</h2>
-          <dl className="delivery-facts">
-            <div><dt>Rider name</dt><dd>{riderAssignment?.riderName?.trim() || '—'}</dd></div>
-            <div><dt>Motorcycle</dt><dd>{motorcycleName || '—'}</dd></div>
-          </dl>
+          <DetailFields>
+            <DetailField label="Rider name">{riderAssignment?.riderName?.trim() || '—'}</DetailField>
+            <DetailField label="Motorcycle">{motorcycleName || '—'}</DetailField>
+          </DetailFields>
         </section>
       </DeliveryTabPanel>
       {hasBids ? <DeliveryTabPanel id="bids" selected={tab}>
@@ -185,16 +188,16 @@ function Acceptance({ acceptance }: { acceptance: AdminAcceptance }) {
   const recordedAt = commissionStateTime(acceptance);
   return (
     <article>
-      <dl className="commission-facts">
-        <dt>Status</dt><dd><Status value={acceptance.assignmentStatus} /></dd>
-        <dt>Accepted bid</dt><dd>{acceptance.bidAmount ? deliveryMoney(acceptance.currency, acceptance.bidAmount) : '—'}</dd>
-        <dt>Accepted</dt><dd>{when(acceptance.acceptedAt)}</dd>
-        <dt>Commission rate</dt><dd>{commissionPercent(acceptance.basisPoints)}</dd>
-        <dt>Commission</dt><dd>{acceptance.commissionAmount ? deliveryMoney(acceptance.currency, acceptance.commissionAmount) : '—'}</dd>
-        <dt>Commission status</dt><dd>{commissionStateLabel(acceptance.commissionState)}</dd>
-        {recordedAt ? <><dt>Recorded at</dt><dd>{when(recordedAt)}</dd></> : null}
-        {acceptance.reservation ? <><dt>Reservation</dt><dd>{deliveryMoney(acceptance.currency, acceptance.reservation.amount)}</dd></> : null}
-      </dl>
+      <DetailFields>
+        <DetailField label="Status"><Status value={acceptance.assignmentStatus} /></DetailField>
+        <DetailField label="Accepted bid">{acceptance.bidAmount ? deliveryMoney(acceptance.currency, acceptance.bidAmount) : '—'}</DetailField>
+        <DetailField label="Accepted">{when(acceptance.acceptedAt)}</DetailField>
+        <DetailField label="Commission rate">{commissionPercent(acceptance.basisPoints)}</DetailField>
+        <DetailField label="Commission">{acceptance.commissionAmount ? deliveryMoney(acceptance.currency, acceptance.commissionAmount) : '—'}</DetailField>
+        <DetailField label="Commission status">{commissionStateLabel(acceptance.commissionState)}</DetailField>
+        {recordedAt ? <><DetailField label="Recorded at">{when(recordedAt)}</DetailField></> : null}
+        {acceptance.reservation ? <><DetailField label="Reservation">{deliveryMoney(acceptance.currency, acceptance.reservation.amount)}</DetailField></> : null}
+      </DetailFields>
     </article>
   );
 }

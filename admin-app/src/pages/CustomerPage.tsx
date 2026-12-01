@@ -1,3 +1,4 @@
+import { DetailField, DetailFields } from '../DetailFields';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
@@ -38,16 +39,16 @@ export function CustomerPage() {
       </div>
       <section className="panel">
         <h2>Profile</h2>
-        <div className="facts">
-          <div><span>Account name</span><b>{person.fullName}</b></div>
-          <div><span>Contact</span><b>{person.contactName ?? '—'}</b></div>
-          <div><span>Phone</span><b>{person.phone}</b></div>
-          <div><span>Kind</span><b><Status value={person.kind} /></b></div>
-          <div><span>Account</span><b><Status value={person.accountStatus} /></b></div>
-          <div><span>Address</span><b>{person.address}</b></div>
-          <div><span>Joined</span><b>{when(person.createdAt)}</b></div>
-          <div><span>Updated</span><b>{when(person.updatedAt)}</b></div>
-        </div>
+        <DetailFields>
+          <DetailField label="Account name">{person.fullName}</DetailField>
+          <DetailField label="Contact">{person.contactName ?? '—'}</DetailField>
+          <DetailField label="Phone">{person.phone}</DetailField>
+          <DetailField label="Kind"><Status value={person.kind} /></DetailField>
+          <DetailField label="Account"><Status value={person.accountStatus} /></DetailField>
+          <DetailField label="Address">{person.address}</DetailField>
+          <DetailField label="Joined">{when(person.createdAt)}</DetailField>
+          <DetailField label="Updated">{when(person.updatedAt)}</DetailField>
+        </DetailFields>
       </section>
       <section className="panel">
         <h2>Deliveries</h2>

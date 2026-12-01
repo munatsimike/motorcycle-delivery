@@ -65,6 +65,7 @@ describe('customer delivery history', () => {
     expect(await screen.findByRole('heading', { name: 'Ada Stores' })).toBeTruthy();
     expect(screen.getAllByText('+263771000001').length).toBeGreaterThan(0);
     expect(screen.getByText('Harare')).toBeTruthy();
+    expect(screen.getByText('Address', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Harare');
     expect(await screen.findByText('Pickup street')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Parcel' })).toHaveProperty('href', expect.stringContaining('/deliveries/018f5b2a-6c3d-7e4f-8a9b-0c1d2e3f4a5c'));
     expect(screen.getByText('Delivery history is read only.')).toBeTruthy();

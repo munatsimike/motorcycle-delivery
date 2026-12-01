@@ -1,3 +1,4 @@
+import { DetailField, DetailFields } from '../DetailFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
@@ -301,15 +302,20 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
 function PublishSummary({ serviceClass, body }: { serviceClass: ServiceClassName; body: ClassPublishBody }) {
   return (
     <div className="stack">
-      <p>{serviceName(serviceClass)} tariff. Model: {label(body.pricingModel)}. Currency USD. {body.minimumTripMetres} to {body.maximumTripMetres} metres.</p>
-      {body.includedMetres !== undefined ? (
-        <p>Base price USD {body.baseFee} includes {body.includedMetres} metres. Additional distance is USD {body.pricePerKilometre} per kilometre.</p>
-      ) : (
-        <>
-          {body.baseFee !== undefined ? <p>Base fee USD {body.baseFee}.</p> : null}
-          {body.pricePerKilometre !== undefined ? <p>USD {body.pricePerKilometre} per kilometre.</p> : null}
-        </>
-      )}
+      <DetailFields>
+        <DetailField label="Tariff">{serviceName(serviceClass)}</DetailField>
+        <DetailField label="Pricing model">{label(body.pricingModel)}</DetailField>
+        <DetailField label="Currency">USD</DetailField>
+        <DetailField label="Trip distance">{body.minimumTripMetres} to {body.maximumTripMetres} metres</DetailField>
+        {body.includedMetres !== undefined ? <>
+          <DetailField label="Base price">USD {body.baseFee}</DetailField>
+          <DetailField label="Included distance">{body.includedMetres} metres</DetailField>
+          <DetailField label="Additional distance">USD {body.pricePerKilometre} per kilometre</DetailField>
+        </> : <>
+          {body.baseFee !== undefined ? <DetailField label="Base fee">USD {body.baseFee}</DetailField> : null}
+          {body.pricePerKilometre !== undefined ? <DetailField label="Per kilometre">USD {body.pricePerKilometre}</DetailField> : null}
+        </>}
+      </DetailFields>
       {body.tiers ? (
         <ul>
           {body.tiers.map((tier) => <li key={tier.position}>Tier {tier.position}: up to {tier.upToMetres} metres at USD {tier.amount} per kilometre.</li>)}

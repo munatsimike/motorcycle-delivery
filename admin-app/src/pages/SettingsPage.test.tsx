@@ -260,7 +260,7 @@ describe('admin pricing settings', () => {
     expect((within(panel).getByLabelText('Additional price per kilometre (USD)') as HTMLInputElement).value).toBe('0.80');
     fireEvent.change(within(panel).getByLabelText('Included distance (km)'), { target: { value: '5' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
-    expect(screen.getByRole('dialog').textContent).toContain('includes 5000 metres');
+    expect(within(screen.getByRole('dialog')).getByText('Included distance', { selector: 'dt' }).nextElementSibling?.textContent).toBe('5000 metres');
     fireEvent.click(screen.getByRole('button', { name: 'Publish pricing' }));
     await waitFor(() => expect(world.posts).toHaveLength(1));
     expect(world.posts[0]).toEqual({
@@ -355,8 +355,8 @@ describe('admin pricing settings', () => {
     fillWindow(window, '22:00', '02:00', '-5');
     fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
     const dialog = screen.getByRole('dialog');
-    expect(dialog.textContent).toContain('Model: Fixed');
-    expect(dialog.textContent).toContain('Base fee USD 3.50');
+    expect(within(dialog).getByText('Pricing model', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Fixed');
+    expect(within(dialog).getByText('Base fee', { selector: 'dt' }).nextElementSibling?.textContent).toBe('USD 3.50');
     expect(dialog.textContent).toContain('crosses midnight');
     expect(dialog.textContent).toContain('-5%');
     world.express = classTariff('EXPRESS', 3);
@@ -501,7 +501,8 @@ describe('admin pricing settings', () => {
     cleanup();
     await renderReady('commission');
     const published = v2Section();
-    expect(published.textContent).toContain('0% · Version 3');
+    expect(within(published).getByText('Current percentage', { selector: 'dt' }).nextElementSibling?.textContent).toBe('0%');
+    expect(within(published).getByText('Version', { selector: 'dt' }).nextElementSibling?.textContent).toBe('3');
     expect(published.textContent).not.toContain('No V2 commission percentage has been published.');
     expect((within(published).getByLabelText('Percentage') as HTMLInputElement).value).toBe('0');
   });
