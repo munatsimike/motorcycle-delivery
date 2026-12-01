@@ -264,6 +264,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   color: var(--muted);
 }
 .pill.good { background: var(--green-light); color: var(--green-dark); }
+.pill.accepted-bid { background: #e5f5ec; color: #087a4a; }
 .pill.warn { background: var(--warn-bg); color: var(--warn); }
 .pill.bad { background: var(--danger-bg); color: var(--danger); }
 .pill.info { background: var(--info-bg); color: var(--info); }
