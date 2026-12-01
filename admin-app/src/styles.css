@@ -890,3 +890,38 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 @media (pointer: coarse) {
   .wallet-currency-switch span { min-height: 44px; }
 }
+
+/* Feedback for controls that previously had little or no visible hover response. */
+@media (hover: hover) and (pointer: fine) {
+  .sidebar footer .button-secondary:hover:not(:disabled) {
+    background: #d6f0e2;
+    color: #06653d;
+  }
+  .settings-form-actions .button:hover:not(:disabled) { background: #06653d; }
+  .settings-tab[aria-selected="true"]:hover:not(:disabled) {
+    box-shadow: 0 2px 6px rgba(23, 33, 29, .13);
+  }
+  .wallet-currency-switch label:hover input:not(:checked):not(:disabled) + span {
+    background: #e0e7e2;
+    color: var(--green-dark);
+  }
+  .wallet-currency-switch label:hover input:checked:not(:disabled) + span {
+    box-shadow: 0 1px 4px rgba(23, 33, 29, .12);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-tab, .wallet-currency-switch span {
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
+  }
+  .settings-tab:active:not(:disabled),
+  .wallet-currency-switch label:active input:not(:disabled) + span {
+    transform: scale(.98);
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .sidebar footer .button-secondary {
+    transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+  }
+  .sidebar footer .button-secondary .admin-icon { transition: transform 160ms ease; }
+  .sidebar footer .button-secondary:hover:not(:disabled) .admin-icon { transform: translateX(2px); }
+}
