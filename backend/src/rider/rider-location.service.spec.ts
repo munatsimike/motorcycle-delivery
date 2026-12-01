@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { readGps } from './rider-location.js';
+import { readGps, readGpsAccuracy } from './rider-location.js';
 import { RiderLocationService } from './rider-location.service.js';
 import { OUTSIDE_SERVICE_AREA } from '../delivery/service-area.js';
 
@@ -17,6 +17,18 @@ describe('rider location updates', () => {
     expect(readGps({ latitude: '90', longitude: '180' })).toEqual({
       latitude: '90.0000000',
       longitude: '180.0000000',
+    });
+  });
+
+  it('keeps a usable accuracy in metres and ignores an invalid one', () => {
+    expect(readGpsAccuracy({ latitude: -17.8, longitude: 31, accuracyMetres: 12.5 })).toBe(12.5);
+    expect(readGpsAccuracy({ latitude: -17.8, longitude: 31, accuracy: '8' })).toBe(8);
+    expect(readGpsAccuracy({ latitude: -17.8, longitude: 31 })).toBeNull();
+    expect(readGpsAccuracy({ latitude: -17.8, longitude: 31, accuracy: 0 })).toBeNull();
+    expect(readGpsAccuracy({ latitude: -17.8, longitude: 31, accuracy: 5_000 })).toBeNull();
+    expect(readGps({ latitude: -17.8, longitude: 31.05, accuracy: 'nope' })).toEqual({
+      latitude: '-17.8000000',
+      longitude: '31.0500000',
     });
   });
 

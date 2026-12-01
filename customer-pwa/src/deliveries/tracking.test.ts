@@ -45,6 +45,7 @@ import {
   showsCompletedRoute,
   sortRiderOffers,
   showsTrackingRoute,
+  trackingRouteKey,
   trackingCameraRegion,
   trackingCameraShouldMove,
   trackingFrameHolds,
@@ -708,6 +709,32 @@ function memoryStore() {
   };
 }
 
+
+test('the map route identity follows longitude and a geometry change without a new map', () => {
+  const line = [
+    { latitude: -17.82001, longitude: 31.05001 },
+    { latitude: -17.822, longitude: 31.052 },
+    { latitude: -17.825, longitude: 31.055 },
+    { latitude: -17.828, longitude: 31.058 },
+    { latitude: -17.83, longitude: 31.06 },
+  ];
+  const key = trackingRouteKey(line);
+  assert.equal(trackingRouteKey(line), key);
+  const shifted = line.map((point, index) => (
+    index === 1 ? { ...point, longitude: point.longitude + 0.00001 } : point
+  ));
+  assert.notEqual(trackingRouteKey(shifted), key);
+  assert.equal(shifted[0].longitude, line[0].longitude);
+  assert.equal(shifted[2].longitude, line[2].longitude);
+  assert.equal(shifted[4].longitude, line[4].longitude);
+  assert.notEqual(trackingRouteKey([{ ...line[0], longitude: line[0].longitude + 0.01 }, ...line.slice(1)]), key);
+  assert.equal(trackingRouteKey([line[0]]), '');
+  const width = 390;
+  const height = 640;
+  const framed = trackingRouteCamera(line, width, height, TRACKING_SHEET_OVERLAP);
+  assert.equal(trackingFrameHolds(shifted, framed, width, height, TRACKING_SHEET_OVERLAP), true);
+  assert.equal(trackingMapCreation(true, false), 'keep');
+});
 
 test('offer notices distinguish confirmed withdrawals, expiry and unknown removals', () => {
   const offer = (id: string, status: string) => ({ id, status });

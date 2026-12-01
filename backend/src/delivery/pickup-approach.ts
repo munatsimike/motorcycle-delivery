@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { GPS_FRESH_MS } from './dispatch.constants.js';
 import { createGeoapifyClient, sampleRoadLine, type RoadRoute, type RouteManeuver } from './geoapify.js';
 
 const logger = new Logger('PickupApproach');
@@ -14,6 +15,8 @@ export const PICKUP_APPROACH_CELL = 0.0015;
 export const PICKUP_APPROACH_MAX_AGE_MS = 3 * 60 * 1000;
 export const PICKUP_APPROACH_FAILURE_MS = 30 * 1000;
 export const PICKUP_APPROACH_LINE_LIMIT = 40;
+/** GPS accuracy is metres. Values outside this range are treated as missing. */
+export const ACCURACY_MAX_METRES = 1_000;
 const CACHE_LIMIT = 100;
 
 export type PickupApproachView = {
@@ -42,6 +45,46 @@ type CacheEntry = {
   at: number;
 };
 
+type ApproachFlight = {
+  promise: Promise<PickupApproachView | null>;
+  ticket: number;
+  riderLatitude: number;
+  riderLongitude: number;
+};
+
+/**
+ * Accuracy is the rider fix radius in metres. Missing, non-numeric, non-positive,
+ * and implausibly large values stay unset so the loose corridor is used.
+ * A timestamp older than the live GPS window is stale and is also unset.
+ * Omitting the timestamp keeps a valid radius, which is the case for a fix just received.
+ */
+export function usableAccuracyMetres(
+  value: unknown,
+  updatedAt?: number | Date | string | null,
+  now = Date.now(),
+): number | null {
+  const metres = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim() !== ''
+      ? Number(value)
+      : Number.NaN;
+  if (!Number.isFinite(metres) || metres <= 0 || metres > ACCURACY_MAX_METRES) {
+    return null;
+  }
+  if (updatedAt != null && updatedAt !== '') {
+    const time = updatedAt instanceof Date ? updatedAt.getTime() : new Date(updatedAt).getTime();
+    if (!Number.isFinite(time) || now - time > GPS_FRESH_MS || time - now > 5_000) {
+      return null;
+    }
+  }
+  return metres;
+}
+
+/** An older in-flight route must not replace a route started after it. */
+export function shouldKeepApproachResult(ticket: number, latestTicket: number | undefined): boolean {
+  return latestTicket === ticket;
+}
+
 export function approachCell(value: number): number {
   return Math.round(value / PICKUP_APPROACH_CELL) * PICKUP_APPROACH_CELL;
 }
@@ -66,27 +109,57 @@ export function createPickupApproachCache(
   now: () => number = Date.now,
 ): PickupApproachLookup {
   const cache = new Map<string, CacheEntry>();
-  const inflight = new Map<string, Promise<PickupApproachView | null>>();
+  const inflight = new Map<string, ApproachFlight>();
+  const latestTicket = new Map<string, number>();
+  let tickets = 0;
   return {
     async lookup(query) {
       if (!usableQuery(query)) {
         return null;
       }
-      const key = pickupApproachKey(query);
-      const cached = cachedApproach(cache, key, now());
-      if (cached !== undefined && !outsideCachedCorridor(query, cached)) {
-        return cached;
-      }
-      const pending = inflight.get(key);
-      if (pending && cached === undefined) {
-        return pending;
-      }
-      const work = loadApproach(route, cache, query, now);
-      inflight.set(key, work);
-      try {
-        return await work;
-      } finally {
-        inflight.delete(key);
+      const checked: PickupApproachQuery = {
+        ...query,
+        accuracyMetres: usableAccuracyMetres(query.accuracyMetres, null, now()),
+      };
+      const key = pickupApproachKey(checked);
+      for (;;) {
+        const cached = cachedApproach(cache, key, now());
+        if (cached !== undefined && !outsideCachedCorridor(checked, cached)) {
+          return cached;
+        }
+        const pending = inflight.get(key);
+        if (pending) {
+          const shared = await pending.promise;
+          const ownsFlight = pending.riderLatitude === checked.riderLatitude
+            && pending.riderLongitude === checked.riderLongitude;
+          if (ownsFlight || !outsideCachedCorridor(checked, shared)) {
+            return shared;
+          }
+          continue;
+        }
+        const ticket = tickets + 1;
+        tickets = ticket;
+        latestTicket.set(key, ticket);
+        const work = loadApproach(route, checked)
+          .then((approach) => {
+            if (shouldKeepApproachResult(ticket, latestTicket.get(key))) {
+              remember(cache, key, approach, now());
+            }
+            return approach;
+          })
+          .finally(() => {
+            const current = inflight.get(key);
+            if (current?.ticket === ticket) {
+              inflight.delete(key);
+            }
+          });
+        inflight.set(key, {
+          promise: work,
+          ticket,
+          riderLatitude: checked.riderLatitude,
+          riderLongitude: checked.riderLongitude,
+        });
+        return work;
       }
     },
   };
@@ -115,9 +188,7 @@ async function loadApproach(
     toLatitude: number,
     toLongitude: number,
   ) => Promise<RoadRoute>,
-  cache: Map<string, CacheEntry>,
   query: PickupApproachQuery,
-  now: () => number,
 ): Promise<PickupApproachView | null> {
   try {
     const road = await route(
@@ -126,11 +197,8 @@ async function loadApproach(
       query.pickupLatitude,
       query.pickupLongitude,
     );
-    const approach = toApproach(road);
-    remember(cache, pickupApproachKey(query), approach, now());
-    return approach;
+    return toApproach(road);
   } catch {
-    remember(cache, pickupApproachKey(query), null, now());
     return null;
   }
 }

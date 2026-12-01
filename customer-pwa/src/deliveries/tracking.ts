@@ -728,6 +728,16 @@ export function showsTrackingRoute(pointCount: number): boolean {
   return pointCount > 1;
 }
 
+/**
+ * Identity of the drawn road line. Every point is included so a changed intermediate
+ * vertex updates the polyline. Rider GPS ticks are not part of this line, and the
+ * map is not recreated when the identity changes.
+ */
+export function trackingRouteKey(line: readonly RoutePoint[]): string {
+  if (!showsTrackingRoute(line.length)) return '';
+  return line.map((point) => `${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`).join('|');
+}
+
 export type OffersMapFrame = {
   latitude: number;
   longitude: number;

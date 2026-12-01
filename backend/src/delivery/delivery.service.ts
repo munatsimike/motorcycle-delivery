@@ -21,7 +21,7 @@ import { recordDeliveryOpportunity } from './v2-outbox.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { readDeliveryDraft, readQuoteRequest, readV2DeliveryDraft, type QuotePins, type QuoteRequest, type V2DeliveryDraft } from './delivery-request.js';
 import { assignedRiderStatus, customerCancellationView, customerRoutesToDropoff, customerSharesRiderLocation, freshRiderPoint, toCustomerDelivery, toCustomerDeliverySummary, withAssignedRider, withCollectingRiderLocation, withCustomerCancellation, withCustomerRating, withPickupApproach, type AssignedRiderView, type PickupApproachView, type RiderPoint, type StoredDelivery } from './delivery-view.js';
-import { PICKUP_APPROACH, type PickupApproachLookup } from './pickup-approach.js';
+import { PICKUP_APPROACH, usableAccuracyMetres, type PickupApproachLookup } from './pickup-approach.js';
 import { centsFromDecimal, formatCents, roundSuggestedCents } from './money.js';
 import { lockActiveClassPricing } from './pricing-lock.js';
 import { calculateTariffPrice, PricingCalculationError, type TariffSnapshot } from './pricing-calculator.js';
@@ -170,6 +170,7 @@ export class DeliveryService {
         riderLongitude,
         pickupLatitude: pickupLat,
         pickupLongitude: pickupLng,
+        accuracyMetres: usableAccuracyMetres(point?.accuracyMetres, point?.updatedAt),
       });
     } catch {
       return null;
@@ -190,7 +191,7 @@ export class DeliveryService {
     }
     const location = await this.prisma.riderLocation.findUnique({
       where: { riderProfileId: assignment.riderProfileId },
-      select: { latitude: true, longitude: true, updatedAt: true },
+      select: { latitude: true, longitude: true, updatedAt: true, accuracyMetres: true },
     });
     if (!location) {
       return null;
@@ -206,6 +207,7 @@ export class DeliveryService {
       ...fresh,
       updatedAt: location.updatedAt.toISOString(),
       riderProfileId: assignment.riderProfileId,
+      accuracyMetres: accuracyMetres(location.accuracyMetres),
     };
   }
 
@@ -739,6 +741,13 @@ function readStatuses(value: unknown): DeliveryStatus[] | undefined {
     statuses.push(item as DeliveryStatus);
   }
   return statuses;
+}
+
+function accuracyMetres(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (value == null) return null;
+  const metres = Number(value);
+  return Number.isFinite(metres) ? metres : null;
 }
 
 function coordinateNumber(value: string | null | undefined): number | null {

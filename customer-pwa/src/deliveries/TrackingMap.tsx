@@ -19,6 +19,7 @@ import {
   offersMapCamera,
   showsTrackingRoute,
   stopMarkerIconKey,
+  trackingRouteKey,
   trackingCameraRegion,
   trackingCameraShouldMove,
   trackingFrameHolds,
@@ -197,10 +198,7 @@ export function TrackingMap({
         `${point.id}:${point.latitude}:${point.longitude}:${point.expiresAt}:${point.pickupEtaSeconds}`,
     )
     .join("|");
-  const routeKey =
-    line.length > 1
-      ? `${line.length}:${line[0].latitude.toFixed(4)}:${line[line.length - 1].latitude.toFixed(4)}`
-      : "";
+  const routeKey = trackingRouteKey(line);
   const stopKey = stop
     ? `${stop.latitude.toFixed(5)}:${stop.longitude.toFixed(5)}`
     : "";
@@ -519,9 +517,7 @@ export function TrackingMap({
 
   function activeRoutePoints(): RoutePoint[] {
     const current = props.current;
-    const route = current.hideRoute
-      ? []
-      : trackingRoute(current.line, current.rider, current.stop, current.pickup);
+    const route = current.hideRoute ? [] : trackingRoute(current.line);
     const points = [...route];
     if (current.rider) points.push(current.rider);
     if (current.stop) points.push(current.stop);
@@ -555,12 +551,7 @@ export function TrackingMap({
       );
     }
     if (!current.live && current.pickup && current.stop) {
-      const fitted = trackingRoute(
-        current.line,
-        current.rider,
-        current.stop,
-        current.pickup,
-      );
+      const fitted = trackingRoute(current.line);
       const points = current.rider ? [...fitted, current.rider] : fitted;
       return routeCamera(
         points.length > 0 ? points : [current.pickup, current.stop],
@@ -600,14 +591,7 @@ export function TrackingMap({
     const map = mapRef.current;
     if (!maps || !map) return;
     const current = props.current;
-    const route = current.hideRoute
-      ? []
-      : trackingRoute(
-          current.line,
-          current.rider,
-          current.stop,
-          current.pickup,
-        );
+    const route = current.hideRoute ? [] : trackingRoute(current.line);
     const path = route.map((point) => ({
       lat: point.latitude,
       lng: point.longitude,
@@ -983,16 +967,8 @@ function wrapDeliveredAddress(value: string, maxCharacters: number): string[] {
   return lines;
 }
 
-function trackingRoute(
-  line: RoutePoint[],
-  rider: RoutePoint | null,
-  stop: RoutePoint | null,
-  pickup: RoutePoint | null,
-): RoutePoint[] {
-  if (showsTrackingRoute(line.length)) return line;
-  if (rider && stop) return [rider, stop];
-  if (pickup && stop) return [pickup, stop];
-  return [];
+function trackingRoute(line: RoutePoint[]): RoutePoint[] {
+  return showsTrackingRoute(line.length) ? line : [];
 }
 
 function routeCamera(points: RoutePoint[]) {

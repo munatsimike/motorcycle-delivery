@@ -357,6 +357,54 @@ export function DeliveryDetailsPage() {
   useEffect(() => {
     const poll = new DeliveryPoll();
     const routes = completedRoutes.current;
+    let retryTimer: number | null = null;
+    function clearRouteRetry() {
+      if (retryTimer === null) return;
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    function scheduleRouteRetry() {
+      clearRouteRetry();
+      const delay = routes.retryDelayMs();
+      if (delay == null) return;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        if (document.visibilityState !== 'visible') return;
+        void readLegacyRoute();
+      }, delay);
+    }
+    async function readLegacyRoute() {
+      const loaded = latest.current;
+      if (!loaded) return;
+      const routeDecision = routes.decide(loaded);
+      if (routeDecision.action === 'clear' || (routeDecision.action === 'fetch' && routeDecision.clearLine)) {
+        setRouteLine([]);
+      }
+      if (routeDecision.action !== 'fetch') return;
+      try {
+        const sessionToken = await accessToken();
+        if (!sessionToken) return;
+        const line = await loadDeliveryRoute(sessionToken, loaded.id, routeDecision.signal);
+        const applied = routes.accept(routeDecision.generation, line);
+        if (applied === 'stored') setRouteLine(routes.line());
+        if (applied === 'unavailable') {
+          setRouteLine([]);
+          scheduleRouteRetry();
+        }
+      } catch (caught) {
+        const outcome = routes.reject(routeDecision.generation, isDiscardedRequest(caught));
+        if (outcome === 'retry') scheduleRouteRetry();
+      }
+    }
+    function recoverLegacyRoute() {
+      if (document.visibilityState === 'hidden') return;
+      if (routes.allowForegroundRecovery()) {
+        clearRouteRetry();
+        void readLegacyRoute();
+        return;
+      }
+      if (retryTimer === null) scheduleRouteRetry();
+    }
     async function load() {
       const current = latest.current;
       if (current && !shouldPollDelivery(current) && !showsRiderOffers(current)) return;
@@ -402,20 +450,7 @@ export function DeliveryDetailsPage() {
           setOfferNotice(null);
         }
         if (poll.applies(started.generation)) {
-          const routeDecision = routes.decide(loaded);
-          if (routeDecision.action === 'clear' || (routeDecision.action === 'fetch' && routeDecision.clearLine)) {
-            setRouteLine([]);
-          }
-          if (routeDecision.action === 'fetch') {
-            const requested = routeDecision;
-            void loadDeliveryRoute(token, loaded.id, requested.signal).then((line) => {
-              const applied = routes.accept(requested.generation, line);
-              if (applied === 'stored') setRouteLine(routes.line());
-              if (applied === 'unavailable') setRouteLine([]);
-            }).catch((caught) => {
-              routes.reject(requested.generation, isDiscardedRequest(caught));
-            });
-          }
+          await readLegacyRoute();
         }
       } catch (caught) {
         const outcome = deliveryPollOutcome({
@@ -454,7 +489,12 @@ export function DeliveryDetailsPage() {
       clock: window,
       listen: browserPollEvents,
     });
+    document.addEventListener('visibilitychange', recoverLegacyRoute);
+    window.addEventListener('online', recoverLegacyRoute);
     return () => {
+      clearRouteRetry();
+      document.removeEventListener('visibilitychange', recoverLegacyRoute);
+      window.removeEventListener('online', recoverLegacyRoute);
       poll.stop();
       routes.stop();
       setRouteLine([]);
@@ -902,10 +942,7 @@ export function DeliveryDetailsPage() {
           stop={{ latitude: delivery.dropoffLatitude ?? 0, longitude: delivery.dropoffLongitude ?? 0 }}
           pickup={{ latitude: delivery.pickupLatitude ?? 0, longitude: delivery.pickupLongitude ?? 0 }}
           headingToDropoff
-          line={routeLine.length > 1 ? routeLine : [
-            { latitude: delivery.pickupLatitude ?? 0, longitude: delivery.pickupLongitude ?? 0 },
-            { latitude: delivery.dropoffLatitude ?? 0, longitude: delivery.dropoffLongitude ?? 0 },
-          ]}
+          line={routeLine.length > 1 ? routeLine : []}
           summary={null}
           stroke="#1A73E8"
         />

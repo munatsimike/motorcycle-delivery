@@ -5,6 +5,24 @@ export type GpsPoint = {
   longitude: string;
 };
 
+/** Optional horizontal accuracy in metres. Invalid values do not reject the location update. */
+export function readGpsAccuracy(body: unknown): number | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const record = body as Record<string, unknown>;
+  const value = record.accuracyMetres ?? record.accuracy;
+  return usableAccuracy(value);
+}
+
+function usableAccuracy(value: unknown): number | null {
+  const metres = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim() !== ''
+      ? Number(value)
+      : Number.NaN;
+  if (!Number.isFinite(metres) || metres <= 0 || metres > 1_000) return null;
+  return metres;
+}
+
 export function readGps(body: unknown): GpsPoint {
   const record = recordOf(body);
   return {

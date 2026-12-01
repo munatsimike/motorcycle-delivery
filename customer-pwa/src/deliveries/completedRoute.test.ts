@@ -3,6 +3,8 @@ import test from 'node:test';
 import { TRACKING_POLL_MS, shouldPollDelivery, type CustomerDeliveryDetail } from './tracking.ts';
 import {
   CompletedRouteRead,
+  LEGACY_ROUTE_ATTEMPT_LIMIT,
+  LEGACY_ROUTE_RETRY_DELAYS_MS,
   completedRouteIdentity,
   completedRouteShowsError,
   sameCompletedRoute,
@@ -161,6 +163,87 @@ test('motorcycle tracking stays on the delivery poll and is not part of the rout
   });
   assert.equal(completedRouteIdentity(marketplace), null);
   assert.equal(shouldPollDelivery(marketplace), true);
+});
+
+test('a failed legacy route retries a bounded number of times and then waits for foreground recovery', () => {
+  const routes = new CompletedRouteRead();
+  let delay = routes.retryDelayMs();
+  assert.equal(delay, null);
+  for (let attempt = 1; attempt <= LEGACY_ROUTE_ATTEMPT_LIMIT; attempt += 1) {
+    const started = routes.decide(trip());
+    assert.equal(started.action, 'fetch');
+    if (started.action !== 'fetch') return;
+    const outcome = routes.reject(started.generation, false);
+    assert.equal(outcome, attempt < LEGACY_ROUTE_ATTEMPT_LIMIT ? 'retry' : 'exhausted');
+    delay = routes.retryDelayMs();
+  }
+  assert.equal(delay, null);
+  assert.deepEqual(LEGACY_ROUTE_RETRY_DELAYS_MS, [2_000, 8_000]);
+  assert.equal(routes.decide(trip()).action, 'hold');
+  assert.equal(routes.line().length, 0);
+  assert.equal(routes.allowForegroundRecovery(), true);
+  const recovered = routes.decide(trip());
+  assert.equal(recovered.action, 'fetch');
+  if (recovered.action !== 'fetch') return;
+  assert.equal(routes.accept(recovered.generation, LINE), 'stored');
+  assert.equal(routes.decide(trip()).action, 'reuse');
+  assert.equal(routes.allowForegroundRecovery(), false);
+});
+
+test('repeated visibility and online events cannot bypass the recovery throttle', () => {
+  const routes = new CompletedRouteRead();
+  const start = 1_000_000;
+  const first = routes.decide(trip());
+  if (first.action !== 'fetch') return;
+  assert.equal(routes.reject(first.generation, false, start), 'retry');
+  assert.equal(routes.retryDelayMs(start), 2_000);
+  assert.equal(routes.allowForegroundRecovery(start + 1_999), false);
+  assert.equal(routes.retryDelayMs(start + 1_000), 1_000);
+  for (let attempt = 1; attempt < LEGACY_ROUTE_ATTEMPT_LIMIT; attempt += 1) {
+    const started = routes.decide(trip());
+    if (started.action !== 'fetch') return;
+    routes.reject(started.generation, false, start);
+  }
+  assert.equal(routes.allowForegroundRecovery(start), true);
+  assert.equal(routes.allowForegroundRecovery(start), false);
+  assert.equal(routes.allowForegroundRecovery(start + 1), false);
+  const recovered = routes.decide(trip());
+  assert.equal(recovered.action, 'fetch');
+  if (recovered.action !== 'fetch') return;
+  assert.equal(routes.decide(trip()).action, 'wait');
+  assert.equal(routes.reject(recovered.generation, false, start + 50), 'exhausted');
+  assert.equal(routes.allowForegroundRecovery(start + 50), false);
+  assert.equal(routes.allowForegroundRecovery(start + 7_999), false);
+  assert.equal(routes.allowForegroundRecovery(start + 8_000), true);
+  assert.equal(routes.allowForegroundRecovery(start + 8_000), false);
+});
+
+test('an empty road line is not drawn and does not retry without a bound', () => {
+  const routes = new CompletedRouteRead();
+  for (let attempt = 0; attempt < LEGACY_ROUTE_ATTEMPT_LIMIT; attempt += 1) {
+    const started = routes.decide(trip());
+    if (started.action !== 'fetch') return;
+    assert.equal(routes.accept(started.generation, [{ latitude: -17.82, longitude: 31.05 }]), 'unavailable');
+    assert.equal(routes.line().length, 0);
+  }
+  assert.equal(routes.retryDelayMs(), null);
+  assert.equal(routes.decide(trip()).action, 'hold');
+});
+
+test('switching delivery does not reuse a held route from the previous delivery', () => {
+  const routes = new CompletedRouteRead();
+  for (let attempt = 0; attempt < LEGACY_ROUTE_ATTEMPT_LIMIT; attempt += 1) {
+    const started = routes.decide(trip());
+    if (started.action !== 'fetch') return;
+    routes.reject(started.generation, false);
+  }
+  assert.equal(routes.decide(trip()).action, 'hold');
+  const other = routes.decide(trip({ id: 'delivery-2' }));
+  assert.equal(other.action, 'fetch');
+  if (other.action !== 'fetch') return;
+  assert.equal(routes.accept(other.generation, LINE), 'stored');
+  assert.equal(routes.line()[0]?.latitude, -17.82);
+  assert.equal(routes.decide(trip()).action, 'fetch');
 });
 
 test('a route that no longer applies is cleared', () => {

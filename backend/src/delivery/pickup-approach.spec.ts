@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadRoute } from './geoapify.js';
+import { GPS_FRESH_MS } from './dispatch.constants.js';
 import {
   PICKUP_APPROACH_MAX_AGE_MS,
   approachCell,
   createPickupApproachCache,
   pickupApproachKey,
+  shouldKeepApproachResult,
+  usableAccuracyMetres,
 } from './pickup-approach.js';
 
 const query = {
@@ -165,5 +168,80 @@ describe('pickup approach cache', () => {
     }, () => now);
     expect(await failing.lookup(query)).toBeNull();
     expect(await failing.lookup({ ...query, pickupLatitude: -17.9 })).toBeNull();
+  });
+
+  it('keeps GPS noise inside the corridor and shares one off-route lookup', async () => {
+    let calls = 0;
+    const cache = createPickupApproachCache(async () => {
+      calls += 1;
+      return road();
+    }, () => 1_000);
+    await cache.lookup({ ...query, accuracyMetres: 8 });
+    await cache.lookup({
+      ...query,
+      riderLongitude: query.riderLongitude + eastDegrees(10),
+      accuracyMetres: 8,
+    });
+    await cache.lookup({
+      ...query,
+      riderLongitude: query.riderLongitude + eastDegrees(30),
+      accuracyMetres: null,
+    });
+    expect(calls).toBe(1);
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let overlapped = 0;
+    const racing = createPickupApproachCache(async (fromLatitude, fromLongitude) => {
+      overlapped += 1;
+      const call = overlapped;
+      if (call === 1) await gate;
+      return {
+        metres: 300,
+        seconds: call,
+        line: [[fromLongitude, fromLatitude], [query.pickupLongitude, query.pickupLatitude]],
+        steps: [],
+      };
+    }, () => 1_000);
+    const near = {
+      ...query,
+      riderLongitude: query.riderLongitude + eastDegrees(40),
+      accuracyMetres: 8,
+    };
+    const far = {
+      ...near,
+      riderLongitude: near.riderLongitude + eastDegrees(40),
+    };
+    const first = racing.lookup(near);
+    const second = racing.lookup(far);
+    const inside = racing.lookup({
+      ...near,
+      riderLongitude: near.riderLongitude + eastDegrees(10),
+    });
+    expect(overlapped).toBe(1);
+    release();
+    const nearRoute = await first;
+    const insideRoute = await inside;
+    const farRoute = await second;
+    expect(insideRoute).toEqual(nearRoute);
+    expect(farRoute).not.toEqual(nearRoute);
+    expect(farRoute?.line[0]).toEqual({ longitude: far.riderLongitude, latitude: far.riderLatitude });
+    expect(overlapped).toBe(2);
+    expect(shouldKeepApproachResult(2, 2)).toBe(true);
+    expect(shouldKeepApproachResult(1, 2)).toBe(false);
+  });
+
+  it('treats missing, invalid, and stale accuracy as no tighter than the loose corridor', () => {
+    const now = 1_000_000;
+    expect(usableAccuracyMetres(undefined, null, now)).toBeNull();
+    expect(usableAccuracyMetres(Number.NaN, null, now)).toBeNull();
+    expect(usableAccuracyMetres(0, null, now)).toBeNull();
+    expect(usableAccuracyMetres(-5, null, now)).toBeNull();
+    expect(usableAccuracyMetres(1_001, null, now)).toBeNull();
+    expect(usableAccuracyMetres('12.5', null, now)).toBe(12.5);
+    expect(usableAccuracyMetres(8, new Date(now - GPS_FRESH_MS - 1), now)).toBeNull();
+    expect(usableAccuracyMetres(8, new Date(now - 1_000), now)).toBe(8);
   });
 });

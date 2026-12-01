@@ -1488,13 +1488,28 @@ describe('customer live rider location', () => {
     ).rejects.toThrow('Delivery not found');
     expect(foreign.destinations).toEqual([]);
   });
+
+  it('passes a fresh GPS accuracy in metres and drops an invalid one', async () => {
+    const precise = trackingService(DeliveryStatus.COLLECTING, { accuracy: 12 });
+    await precise.service.getById(CUSTOMER, 'delivery-1');
+    expect(precise.accuracies).toEqual([12]);
+
+    const invalid = trackingService(DeliveryStatus.COLLECTING, { accuracy: -4 });
+    await invalid.service.getById(CUSTOMER, 'delivery-1');
+    expect(invalid.accuracies).toEqual([null]);
+
+    const missing = trackingService(DeliveryStatus.COLLECTING);
+    await missing.service.getById(CUSTOMER, 'delivery-1');
+    expect(missing.accuracies).toEqual([null]);
+  });
 });
 
 function trackingService(
   status: DeliveryStatus,
-  options: { assigned?: boolean; fresh?: boolean } = {},
+  options: { assigned?: boolean; fresh?: boolean; accuracy?: number | null; accuracyAgeMs?: number } = {},
 ) {
   const destinations: Array<{ latitude: number; longitude: number }> = [];
+  const accuracies: Array<number | null | undefined> = [];
   const prisma = {
     customerAccount: {
       async findFirst() {
@@ -1549,17 +1564,19 @@ function trackingService(
           updatedAt:
             options.fresh === false
               ? new Date(Date.now() - 61_000)
-              : new Date(),
+              : new Date(Date.now() - (options.accuracyAgeMs ?? 0)),
+          accuracyMetres: options.accuracy,
         };
       },
     },
   };
   const approach = {
-    async lookup(query: { pickupLatitude: number; pickupLongitude: number }) {
+    async lookup(query: { pickupLatitude: number; pickupLongitude: number; accuracyMetres?: number | null }) {
       destinations.push({
         latitude: query.pickupLatitude,
         longitude: query.pickupLongitude,
       });
+      accuracies.push(query.accuracyMetres);
       return {
         metres: 2400,
         seconds: 420,
@@ -1575,6 +1592,7 @@ function trackingService(
       approach,
     ),
     destinations,
+    accuracies,
   };
 }
 

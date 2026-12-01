@@ -89,6 +89,8 @@ export type RiderPoint = {
   longitude: string;
   updatedAt?: string;
   riderProfileId?: string;
+  /** Horizontal GPS accuracy in metres, when the rider fix included a usable value. */
+  accuracyMetres?: number | null;
 };
 
 export type PickupApproachView = {
