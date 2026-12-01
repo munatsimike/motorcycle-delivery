@@ -1,5 +1,5 @@
 import { DISPLAY_TOLERANCE_METRES, displayRoute, trimDisplay, type RoutePoint } from './route-geometry.js';
-import type { RoadRoute, RouteManeuver } from './geoapify.js';
+import { sampleRoadLine, type RoadRoute, type RouteManeuver } from './geoapify.js';
 import type { PickupApproachQuery, PickupApproachView } from './pickup-approach.js';
 
 const METRES_PER_DEGREE = 111_320;
@@ -11,6 +11,9 @@ export const ACTIVE_REVERSE_METRES = 40;
 /** At most this many provider calls while routing is failing. */
 export const ACTIVE_OUTAGE_WINDOW_MS = 10 * 60 * 1000;
 export const ACTIVE_OUTAGE_ATTEMPT_LIMIT = 3;
+/** Matches the rider map's off-route refresh interval. */
+export const ACTIVE_RIDER_RECALC_MS = 8_000;
+const RIDER_LINE_LIMIT = 40;
 export const ACTIVE_DISTANCE_TOLERANCE = 0.05;
 
 export type ActiveRouteLeg = 'collection' | 'dropoff';
@@ -50,6 +53,8 @@ type ActiveRecord = {
   lastFixKey: string | null;
   pendingOff: string | null;
   pendingReverse: string | null;
+  appliedFixAt: number | null;
+  lastDeviationAt: number | null;
 };
 
 type CellHit = { approach: PickupApproachView; at: number };
@@ -70,7 +75,7 @@ export function createActiveLegCache(
   now: () => number,
 ) {
   const records = new Map<string, ActiveRecord>();
-  const inflight = new Map<string, { promise: Promise<PickupApproachView | null>; ticket: number }>();
+  const inflight = new Map<string, { promise: Promise<{ stored: StoredRoute | null }>; ticket: number }>();
   const latestTicket = new Map<string, number>();
   let tickets = 0;
 
@@ -96,39 +101,51 @@ export function createActiveLegCache(
     ];
   }
 
-  return {
+  const api = {
     async lookup(query: ActiveRouteQuery, corridorMetres: number): Promise<PickupApproachView | null> {
       const key = activeRouteKey(query);
       const at = now();
       {
         const record = records.get(key);
         const decision = decide(record, query, corridorMetres, at);
-        if (decision.action === 'reuse' && record?.route && !record.suppressed) {
+        if (decision.stale && record) {
+          if (record.suppressed || !record.route) return null;
+          return present(record, query.audience);
+        }
+        if (decision.action === 'reuse' && record?.route) {
+          if (record.suppressed || decision.suppress) return null;
+          if (olderThanApplied(record, query)) return present(record, query.audience);
           record.cursorMetres = decision.cursorMetres;
           record.pendingOff = decision.pendingOff;
           record.pendingReverse = decision.pendingReverse;
           record.lastFixKey = decision.fixKey;
+          noteObservation(record, query);
           touch(key, record);
-          return present(record);
+          return present(record, query.audience);
         }
         if (!budgetOpen(record, at)) {
-          if (record?.route && !record.suppressed) return present(record);
+          if (record?.route && !record.suppressed) return present(record, query.audience);
           return null;
+        }
+        if (query.audience === 'rider' && record?.route && decision.suppress) {
+          record.lastDeviationAt = at;
+          touch(key, record);
         }
         releaseOtherLegs(query.deliveryId, key);
         const pending = inflight.get(key);
-        if (pending) return pending.promise;
+        if (pending) return viewFor(key, await pending.promise, query, corridorMetres);
         const ticket = ++tickets;
         latestTicket.set(key, ticket);
         const work = fetchRoute(load, readCell, query, corridorMetres, at, !record?.route)
           .then((stored) => {
             const current = records.get(key) ?? emptyRecord();
-            if (latestTicket.get(key) !== ticket) return stored ? presentRecord(stored, query, corridorMetres) : null;
+            if (latestTicket.get(key) !== ticket) return { stored };
+            if (olderThanApplied(current, query)) return { stored: null };
             if (!stored) {
               noteFailure(current, at);
               if (decision.suppress) current.suppressed = true;
               touch(key, current);
-              return current.route && !current.suppressed ? present(current) : null;
+              return { stored: null };
             }
             current.route = stored;
             current.suppressed = false;
@@ -137,15 +154,16 @@ export function createActiveLegCache(
             current.pendingReverse = null;
             current.lastFixKey = fixKey(query);
             current.cursorMetres = placementCursor(stored.path, query, corridorMetres);
+            noteObservation(current, query);
             touch(key, current);
-            return present(current);
+            return { stored };
           })
           .finally(() => {
             const flight = inflight.get(key);
             if (flight?.ticket === ticket) inflight.delete(key);
           });
         inflight.set(key, { promise: work, ticket });
-        return work;
+        return viewFor(key, await work, query, corridorMetres);
       }
     },
     forgetDelivery(deliveryId: string) {
@@ -160,6 +178,19 @@ export function createActiveLegCache(
       return records.size;
     },
   };
+  return api;
+
+  function viewFor(
+    key: string,
+    result: { stored: StoredRoute | null },
+    query: ActiveRouteQuery,
+    corridorMetres: number,
+  ): PickupApproachView | null {
+    const saved = records.get(key);
+    if (saved?.suppressed) return null;
+    if (saved?.route) return present(saved, query.audience);
+    return result.stored ? presentUnsaved(result.stored, query, corridorMetres) : null;
+  }
 
   function releaseOtherLegs(deliveryId: string, keep: string) {
     for (const key of new Set([...records.keys(), ...latestTicket.keys()])) {
@@ -182,12 +213,28 @@ function decide(
   pendingReverse: string | null;
   fixKey: string | null;
   suppress: boolean;
+  stale: boolean;
 } {
   const identity = fixKey(query);
+  const observed = observedMillis(query.fixObservedAt);
+  if (record && observed != null && record.appliedFixAt != null && observed < record.appliedFixAt) {
+    return {
+      action: 'reuse',
+      cursorMetres: record.cursorMetres,
+      pendingOff: record.pendingOff,
+      pendingReverse: record.pendingReverse,
+      fixKey: record.lastFixKey,
+      suppress: false,
+      stale: true,
+    };
+  }
   if (!record?.route || record.route.path.length < 2) {
     return blank('fetch', identity);
   }
   if (record.suppressed) {
+    if (riderDeviationCooling(record, query, at)) {
+      return { ...blank('reuse', identity), suppress: true, cursorMetres: record.cursorMetres };
+    }
     return { ...blank('fetch', identity), suppress: true };
   }
   if (at - record.route.fetchedAt >= ACTIVE_ROUTE_MAX_AGE_MS) {
@@ -202,6 +249,7 @@ function decide(
       pendingReverse: null,
       fixKey: identity,
       suppress: false,
+      stale: false,
     };
   }
   if (identity === record.lastFixKey) {
@@ -212,7 +260,22 @@ function decide(
       pendingReverse: record.pendingReverse,
       fixKey: identity,
       suppress: false,
+      stale: false,
     };
+  }
+  if (query.audience === 'rider') {
+    if (riderDeviationCooling(record, query, at)) {
+      return {
+        action: 'reuse',
+        cursorMetres: record.cursorMetres,
+        pendingOff: record.pendingOff,
+        pendingReverse: record.pendingReverse,
+        fixKey: record.lastFixKey,
+        suppress: false,
+        stale: false,
+      };
+    }
+    return { ...blank('fetch', identity), suppress: true, cursorMetres: record.cursorMetres };
   }
   if (progress.kind === 'reverse') {
     if (record.pendingReverse && record.pendingReverse !== identity) {
@@ -225,6 +288,7 @@ function decide(
       pendingReverse: identity,
       fixKey: identity,
       suppress: false,
+      stale: false,
     };
   }
   if (record.pendingOff && record.pendingOff !== identity) {
@@ -237,10 +301,17 @@ function decide(
     pendingReverse: null,
     fixKey: identity,
     suppress: false,
+    stale: false,
   };
 }
 
-function blank(action: 'fetch', identity: string) {
+function riderDeviationCooling(record: ActiveRecord, query: ActiveRouteQuery, at: number): boolean {
+  return query.audience === 'rider'
+    && record.lastDeviationAt != null
+    && at - record.lastDeviationAt < ACTIVE_RIDER_RECALC_MS;
+}
+
+function blank(action: 'reuse' | 'fetch', identity: string) {
   return {
     action,
     cursorMetres: 0,
@@ -248,6 +319,7 @@ function blank(action: 'fetch', identity: string) {
     pendingReverse: null,
     fixKey: identity,
     suppress: false,
+    stale: false,
   };
 }
 
@@ -271,22 +343,33 @@ async function fetchRoute(
   }
 }
 
-function present(record: ActiveRecord): PickupApproachView | null {
+function present(record: ActiveRecord, audience: ActiveRouteQuery['audience']): PickupApproachView | null {
   if (!record.route || record.suppressed || record.route.path.length < 2) return null;
   const remaining = trimPath(record.route.path, record.cursorMetres);
-  const metres = pathLength(remaining);
+  const routeFetchedAt = new Date(record.route.fetchedAt).toISOString();
+  if (audience === 'rider') {
+    return {
+      metres: pathLength(remaining),
+      seconds: scaledProviderSeconds(record.route, record.cursorMetres),
+      line: riderLine(remaining),
+      path: remaining,
+      steps: rebaseSteps(record.route.path, record.route.steps, record.cursorMetres),
+      routeFetchedAt,
+      distanceConsistent: record.route.consistent,
+    };
+  }
   return {
-    metres,
+    metres: pathLength(remaining),
     seconds: remainingManeuverSeconds(record.route.path, record.route.steps, record.cursorMetres),
     line: renderLine(record.route, record.cursorMetres),
     path: remaining,
     steps: record.route.steps,
-    routeFetchedAt: new Date(record.route.fetchedAt).toISOString(),
+    routeFetchedAt,
     distanceConsistent: record.route.consistent,
   };
 }
 
-function presentRecord(stored: StoredRoute, query: ActiveRouteQuery, corridorMetres: number): PickupApproachView {
+function presentUnsaved(stored: StoredRoute, query: ActiveRouteQuery, corridorMetres: number): PickupApproachView {
   const cursor = placementCursor(stored.path, query, corridorMetres);
   return present({
     route: stored,
@@ -296,10 +379,12 @@ function presentRecord(stored: StoredRoute, query: ActiveRouteQuery, corridorMet
     lastFixKey: null,
     pendingOff: null,
     pendingReverse: null,
-  }) ?? {
+    appliedFixAt: null,
+    lastDeviationAt: null,
+  }, query.audience) ?? {
     metres: stored.pathMetres,
     seconds: remainingManeuverSeconds(stored.path, stored.steps, 0),
-    line: renderLine(stored, cursor),
+    line: query.audience === 'rider' ? riderLine(trimPath(stored.path, cursor)) : renderLine(stored, cursor),
     path: stored.path,
     steps: stored.steps,
     routeFetchedAt: new Date(stored.fetchedAt).toISOString(),
@@ -670,7 +755,76 @@ function emptyRecord(): ActiveRecord {
     lastFixKey: null,
     pendingOff: null,
     pendingReverse: null,
+    appliedFixAt: null,
+    lastDeviationAt: null,
   };
+}
+
+function olderThanApplied(record: ActiveRecord, query: ActiveRouteQuery): boolean {
+  const observed = observedMillis(query.fixObservedAt);
+  return observed != null && record.appliedFixAt != null && observed < record.appliedFixAt;
+}
+
+function noteObservation(record: ActiveRecord, query: ActiveRouteQuery) {
+  const observed = observedMillis(query.fixObservedAt);
+  if (observed == null) return;
+  if (record.appliedFixAt == null || observed > record.appliedFixAt) record.appliedFixAt = observed;
+}
+
+function observedMillis(value: ActiveRouteQuery['fixObservedAt']): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function riderLine(path: Point[]): Point[] {
+  const sampled = sampleRoadLine(path.map((point) => [point.longitude, point.latitude]), RIDER_LINE_LIMIT);
+  return sampled.flatMap(([longitude, latitude]) => (
+    Number.isFinite(latitude) && Number.isFinite(longitude) ? [{ latitude, longitude }] : []
+  ));
+}
+
+/** Provider duration scaled by remaining geometry. Geoapify drive mode does not request live traffic. */
+function scaledProviderSeconds(route: StoredRoute, cursorMetres: number): number | null {
+  if (route.providerSeconds == null || route.providerSeconds < 0 || route.pathMetres < 1) return route.providerSeconds;
+  const remaining = pathLength(trimPath(route.path, cursorMetres));
+  return Math.round(route.providerSeconds * (remaining / route.pathMetres));
+}
+
+function rebaseSteps(path: Point[], steps: RouteManeuver[], cursorMetres: number): RouteManeuver[] {
+  if (cursorMetres <= 0) return steps;
+  const cut = cutIndex(path, cursorMetres);
+  if (!cut) return [];
+  const origin = cut.fraction >= 1 ? cut.index + 1 : cut.index;
+  return steps.flatMap((step) => {
+    if (step.toIndex < origin || (cut.fraction > 0 && step.toIndex <= cut.index)) return [];
+    const mapIndex = (index: number) => cut.fraction >= 1 ? index - (cut.index + 1) : index - cut.index;
+    const fromIndex = Math.max(0, mapIndex(step.fromIndex));
+    const limit = cut.fraction >= 1 ? path.length - (cut.index + 1) - 1 : path.length - cut.index - 1;
+    return [{
+      ...step,
+      fromIndex,
+      toIndex: Math.min(Math.max(fromIndex, mapIndex(step.toIndex)), Math.max(fromIndex, limit)),
+    }];
+  });
+}
+
+function cutIndex(path: Point[], alongMetres: number): { index: number; fraction: number } | null {
+  let travelled = 0;
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const start = path[index];
+    const end = path[index + 1];
+    if (!start || !end) continue;
+    const length = segmentMetres(start, end);
+    if (travelled + length < alongMetres && index < path.length - 2) {
+      travelled += length;
+      continue;
+    }
+    const fraction = length < 0.5 ? 0 : Math.min(1, Math.max(0, (alongMetres - travelled) / length));
+    return { index, fraction };
+  }
+  return null;
 }
 
 function fixKey(query: ActiveRouteQuery): string {

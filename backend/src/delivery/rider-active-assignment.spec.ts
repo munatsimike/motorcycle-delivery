@@ -368,6 +368,7 @@ describe('pickup route', () => {
         return {
           assignments: [{
             assignmentId: 'assignment-1',
+            deliveryId: 'delivery-1',
             status: 'RIDER_ASSIGNED',
             pickup: { latitude: '-17.8252000', longitude: '31.0335000' },
           }],
@@ -389,7 +390,13 @@ describe('pickup route', () => {
 
     const route = await controller.pickupRoute(request, 'assignment-1', '-17.83', '31.04');
 
-    expect(queries[0]).toMatchObject({ pickupLatitude: -17.8252, riderLatitude: -17.83 });
+    expect(queries[0]).toMatchObject({
+      pickupLatitude: -17.8252,
+      riderLatitude: -17.83,
+      deliveryId: 'delivery-1',
+      leg: 'collection',
+      audience: 'rider',
+    });
     expect(route.line).toHaveLength(2);
     expect(route.geometry.length).toBeGreaterThan(0);
     expect(route).toMatchObject({ metres: 1200, seconds: 180 });
@@ -404,6 +411,47 @@ describe('pickup route', () => {
       },
     });
     expect(await failed.pickupRoute(request, 'assignment-1', '-17.83', '31.04')).toEqual({ geometry: '', line: [] });
+    await expect(failed.pickupRoute(request, 'assignment-1', 'south', '31.04')).rejects.toThrow('Enter a valid location');
+  });
+
+  it('does not serve a cached route after the assignment is completed, cancelled, or reassigned', async () => {
+    let status = 'DELIVERED';
+    const calls: string[] = [];
+    const controller = new RiderAssignmentController({
+      async liveAssignments() {
+        return {
+          assignments: status === 'REASSIGNED' ? [] : [{
+            assignmentId: 'assignment-1',
+            deliveryId: 'delivery-1',
+            status,
+            pickup: { latitude: '-17.8252000', longitude: '31.0335000' },
+            dropoff: { latitude: '-17.8200000', longitude: '31.0400000' },
+          }],
+        };
+      },
+    } as unknown as DispatchService, {
+      async lookup() {
+        calls.push('lookup');
+        return {
+          metres: 500,
+          seconds: 60,
+          line: [
+            { latitude: -17.83, longitude: 31.04 },
+            { latitude: -17.8252, longitude: 31.0335 },
+            { latitude: -17.82, longitude: 31.04 },
+          ],
+        };
+      },
+      forgetDelivery(deliveryId: string) {
+        calls.push(`forget:${deliveryId}`);
+      },
+    });
+    expect(await controller.pickupRoute(request, 'assignment-1', '-17.83', '31.04')).toEqual({ geometry: '', line: [] });
+    expect(await controller.deliveryRoute(request, 'assignment-1', '-17.83', '31.04', '1')).toEqual({ geometry: '', line: [] });
+    status = 'REASSIGNED';
+    await expect(controller.pickupRoute(request, 'assignment-1', '-17.83', '31.04')).rejects.toThrow('Delivery not found');
+    expect(await controller.deliveryRoute(request, 'assignment-1', '-17.83', '31.04', '1')).toEqual({ geometry: '', line: [] });
+    expect(calls).toEqual(['forget:delivery-1', 'forget:delivery-1']);
   });
 });
 
@@ -492,6 +540,91 @@ describe('delivery route', () => {
 
     expect(route).toMatchObject({ line, path, steps, metres: 900, seconds: 120 });
     expect(route.geometry.length).toBeGreaterThan(0);
+  });
+
+  it('uses the shared leg cache for a rider fix and keeps the stored preview on Places', async () => {
+    const lookups: Array<{ deliveryId?: string; leg?: string; audience?: string; pickupLatitude: number }> = [];
+    const origins: number[][] = [];
+    const controller = new RiderAssignmentController({
+      async liveAssignments() {
+        return {
+          assignments: [{
+            assignmentId: 'assignment-1',
+            deliveryId: 'delivery-1',
+            status: 'COLLECTED',
+            pickup: { latitude: '-17.8252000', longitude: '31.0335000' },
+            dropoff: { latitude: '-17.8200000', longitude: '31.0400000' },
+          }],
+        };
+      },
+    } as unknown as DispatchService, {
+      async lookup(query: { deliveryId?: string; leg?: string; audience?: string; pickupLatitude: number }) {
+        lookups.push(query);
+        return {
+          metres: 800,
+          seconds: 90,
+          line: [
+            { latitude: -17.83, longitude: 31.05 },
+            { latitude: -17.825, longitude: 31.045 },
+            { latitude: -17.82, longitude: 31.04 },
+          ],
+          path: [
+            { latitude: -17.83, longitude: 31.05 },
+            { latitude: -17.825, longitude: 31.045 },
+            { latitude: -17.822, longitude: 31.042 },
+            { latitude: -17.82, longitude: 31.04 },
+          ],
+          steps: [{ text: 'Continue', type: 'straight', streets: [], metres: 800, seconds: 90, fromIndex: 0, toIndex: 3, latitude: -17.83, longitude: 31.05 }],
+        };
+      },
+      forgetDelivery() {},
+    }, {
+      async deliveryRoute(originLatitude: number, originLongitude: number, dropoffLatitude: number, dropoffLongitude: number) {
+        origins.push([originLatitude, originLongitude, dropoffLatitude, dropoffLongitude]);
+        return {
+          line: [
+            { latitude: originLatitude, longitude: originLongitude },
+            { latitude: dropoffLatitude, longitude: dropoffLongitude },
+          ],
+          metres: 1_400,
+          seconds: 200,
+        };
+      },
+    } as unknown as PlacesService);
+
+    const guided = await controller.deliveryRoute(request, 'assignment-1', '-17.8300', '31.0500');
+    expect(origins).toEqual([]);
+    expect(lookups[0]).toMatchObject({
+      deliveryId: 'delivery-1',
+      leg: 'dropoff',
+      audience: 'rider',
+      pickupLatitude: -17.82,
+    });
+    expect(guided.line).toHaveLength(3);
+    expect(guided).toMatchObject({ metres: 800, seconds: 90 });
+    expect(guided.path).toHaveLength(4);
+
+    const preview = await controller.deliveryRoute(request, 'assignment-1');
+    expect(origins).toEqual([[-17.8252, 31.0335, -17.82, 31.04]]);
+    expect(preview.line).toHaveLength(2);
+    expect(lookups).toHaveLength(1);
+
+    const closed = new RiderAssignmentController({
+      async liveAssignments() {
+        return { assignments: [] };
+      },
+    } as unknown as DispatchService, {
+      async lookup() {
+        throw new Error('cancelled delivery must not route');
+      },
+      forgetDelivery() {},
+    }, {
+      async deliveryRoute() {
+        throw new Error('cancelled delivery must not route');
+      },
+    } as unknown as PlacesService);
+    expect(await closed.deliveryRoute(request, 'assignment-1', '-17.83', '31.05')).toEqual({ geometry: '', line: [] });
+    await expect(closed.pickupRoute(request, 'assignment-1', '-17.83', '31.05')).rejects.toThrow('Delivery not found');
   });
 });
 

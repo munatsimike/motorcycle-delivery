@@ -40,10 +40,15 @@ export type PickupApproachQuery = {
   pickupLatitude: number;
   pickupLongitude: number;
   accuracyMetres?: number | null;
-  /** Set only for a customer's live delivery. Offers and Android pickup stay on the cell cache. */
+  /** Set for a live delivery leg. Offers stay on the cell cache. */
   deliveryId?: string;
   leg?: 'collection' | 'dropoff';
   fixObservedAt?: number | string | null;
+  /**
+   * Rider navigation confirms a deviation on one fix and receives the sampled
+   * road line. Customer tracking keeps the two-fix rule and the display line.
+   */
+  audience?: 'customer' | 'rider';
 };
 
 export type PickupApproachLookup = {

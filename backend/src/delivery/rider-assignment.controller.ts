@@ -4,7 +4,7 @@ import { RiderAccessGuard, type RiderRequest } from '../auth/rider-access.guard.
 import type { RiderContext } from '../auth/rider-access.service.js';
 import { DispatchService } from './dispatch.service.js';
 import { encodePolyline } from './geoapify.js';
-import { PICKUP_APPROACH, type PickupApproachLookup } from './pickup-approach.js';
+import { PICKUP_APPROACH, type PickupApproachLookup, type PickupApproachView } from './pickup-approach.js';
 import { PlacesService } from './places.service.js';
 
 type AssignmentRequest = RiderRequest & {
@@ -100,6 +100,7 @@ export class RiderAssignmentController {
       throw new NotFoundException('Delivery not found');
     }
     if (!COLLECTION_STATUSES.has(match.status) || !this.routes) {
+      forgetIneligible(this.routes, match.deliveryId, match.status);
       return { geometry: '', line: [] };
     }
     const pickupLatitude = finiteCoordinate(match.pickup.latitude, 90);
@@ -114,19 +115,14 @@ export class RiderAssignmentController {
       pickupLatitude,
       pickupLongitude,
       accuracyMetres: finiteAccuracy(accuracy),
-    }).catch(() => null);
-    const line = approach?.line ?? [];
-    const drawn = line.length > 1;
-    return {
-      geometry: drawn ? encodePolyline(line.map((point) => [point.longitude, point.latitude])) : '',
-      line,
-      ...(approach && drawn ? {
-        metres: approach.metres,
-        seconds: approach.seconds,
-        path: approach.path && approach.path.length > 1 ? approach.path : line,
-        steps: approach.steps ?? [],
+      ...(match.deliveryId ? {
+        deliveryId: match.deliveryId,
+        leg: 'collection' as const,
+        audience: 'rider' as const,
+        fixObservedAt: Date.now(),
       } : {}),
-    };
+    }).catch(() => null);
+    return drawnRoute(approach);
   }
 
   @Get(':assignmentId/delivery-route')
@@ -144,6 +140,7 @@ export class RiderAssignmentController {
     const { assignments } = await this.dispatch.liveAssignments(rider);
     const match = assignments.find((item) => item.assignmentId === assignmentId);
     if (!match || !DELIVERY_ROUTE_STATUSES.has(match.status)) {
+      forgetIneligible(this.routes, match?.deliveryId, match?.status);
       return { geometry: '', line: [] };
     }
     const pickupLatitude = finiteCoordinate(match.pickup.latitude, 90);
@@ -153,15 +150,30 @@ export class RiderAssignmentController {
     if (pickupLatitude === null || pickupLongitude === null || dropoffLatitude === null || dropoffLongitude === null) {
       return { geometry: '', line: [] };
     }
-    if (!this.places) {
-      return { geometry: '', line: [] };
-    }
     const riderLatitude = finiteCoordinate(latitude, 90);
     const riderLongitude = finiteCoordinate(longitude, 180);
     const guiding = guidance === '1' || guidance === 'true';
     const fromRider = riderLatitude !== null
       && riderLongitude !== null
       && (guiding || match.status === 'COLLECTED' || match.status === 'PICKED_UP');
+    if (fromRider && this.routes && match.deliveryId) {
+      const approach = await this.routes.lookup({
+        riderProfileId: rider.riderProfileId,
+        riderLatitude,
+        riderLongitude,
+        pickupLatitude: dropoffLatitude,
+        pickupLongitude: dropoffLongitude,
+        accuracyMetres: null,
+        deliveryId: match.deliveryId,
+        leg: 'dropoff',
+        audience: 'rider',
+        fixObservedAt: Date.now(),
+      }).catch(() => null);
+      return drawnRoute(approach);
+    }
+    if (!this.places) {
+      return { geometry: '', line: [] };
+    }
     const route = await this.places.deliveryRoute(
       fromRider && riderLatitude !== null ? riderLatitude : pickupLatitude,
       fromRider && riderLongitude !== null ? riderLongitude : pickupLongitude,
@@ -194,6 +206,31 @@ export class RiderAssignmentController {
   cancel(@Req() request: AssignmentRequest, @Param('assignmentId') assignmentId: string, @Body() body: unknown) {
     return this.dispatch.cancelBeforePickup(requiredRider(request), assignmentId, readIdempotencyKey(request), body);
   }
+}
+
+function forgetIneligible(
+  routes: PickupApproachLookup | null,
+  deliveryId: string | undefined,
+  status: string | undefined,
+) {
+  if (!routes || !deliveryId || !status) return;
+  if (COLLECTION_STATUSES.has(status) || DELIVERY_ROUTE_STATUSES.has(status)) return;
+  routes.forgetDelivery?.(deliveryId);
+}
+
+function drawnRoute(approach: PickupApproachView | null) {
+  const line = approach?.line ?? [];
+  const drawn = line.length > 1;
+  return {
+    geometry: drawn ? encodePolyline(line.map((point) => [point.longitude, point.latitude])) : '',
+    line,
+    ...(approach && drawn ? {
+      path: approach.path && approach.path.length > 1 ? approach.path : line,
+      steps: approach.steps ?? [],
+      ...(typeof approach.metres === 'number' ? { metres: approach.metres } : {}),
+      ...(typeof approach.seconds === 'number' ? { seconds: Math.round(approach.seconds) } : {}),
+    } : {}),
+  };
 }
 
 function readIdempotencyKey(request: AssignmentRequest): string {

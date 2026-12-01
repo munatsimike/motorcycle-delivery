@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_OUTAGE_ATTEMPT_LIMIT,
   ACTIVE_OUTAGE_WINDOW_MS,
+  ACTIVE_RIDER_RECALC_MS,
   ACTIVE_ROUTE_LIMIT,
   ACTIVE_ROUTE_MAX_AGE_MS,
   classifyProgress,
@@ -42,9 +43,10 @@ function maneuver(
   metres: number,
   seconds: number,
   point: { latitude: number; longitude: number } | undefined,
+  text = 'Continue',
 ): RouteManeuver {
   return {
-    text: 'Continue',
+    text,
     type: 'Straight',
     streets: ['Simon Mazorodze Road'],
     metres,
@@ -53,6 +55,29 @@ function maneuver(
     toIndex,
     latitude: point?.latitude ?? ORIGIN_LAT,
     longitude: point?.longitude ?? ORIGIN_LNG,
+  };
+}
+
+function androidStep(steps: RouteManeuver[], segmentIndex: number): RouteManeuver | undefined {
+  let selected = -1;
+  steps.forEach((step, index) => {
+    if (step.fromIndex <= segmentIndex) selected = index;
+  });
+  return steps[selected < 0 ? 0 : selected];
+}
+
+function maneuverRoad(): RoadRoute {
+  const points = northPoints(1_000, 100);
+  const measured = pathLength(points);
+  return {
+    metres: measured,
+    seconds: 900,
+    line: lineBetween(points),
+    steps: [
+      maneuver(0, 4, measured / 3, 300, points[0], 'First'),
+      maneuver(4, 7, measured / 3, 300, points[4], 'Middle'),
+      maneuver(7, points.length - 1, measured / 3, 300, points[7], 'Last'),
+    ],
   };
 }
 
@@ -656,6 +681,255 @@ describe('active route final checks', () => {
       refresh: { active: 4, cell: 69 },
       deviation: { active: 5, cell: 71 },
     });
+  });
+});
+
+describe('shared rider and customer routing', () => {
+  it('serves one pickup route to the customer display and the rider navigation line', async () => {
+    const box = harness(() => northRoad(4_200));
+    const [customer, rider] = await Promise.all([
+      box.cache.lookup(query(0, 0, 1_000)),
+      box.cache.lookup(query(0, 0, 1_000, { audience: 'rider' })),
+    ]);
+    expect(box.calls()).toBe(1);
+    expect(customer?.line).toHaveLength(2);
+    expect(customer?.seconds).toBe(600);
+    expect(rider?.line).toHaveLength(40);
+    expect(rider?.path?.length).toBeGreaterThan(40);
+    expect(rider?.seconds).toBe(9_999);
+    expect(rider?.steps?.[0]?.fromIndex).toBe(0);
+    expect(rider?.steps?.every((step) => step.toIndex < (rider.path?.length ?? 0))).toBe(true);
+  });
+
+  it('serves one drop-off route to both audiences', async () => {
+    const box = harness(() => northRoad(6_000));
+    const customer = await box.cache.lookup(query(0, 0, 1_000, { leg: 'dropoff' }));
+    const rider = await box.cache.lookup(query(200, 0, 2_000, { leg: 'dropoff', audience: 'rider' }));
+    expect(box.calls()).toBe(1);
+    expect(customer?.line).toHaveLength(2);
+    expect(rider?.line).toHaveLength(40);
+    expect(rider?.metres).toBeLessThan(customer?.metres ?? 0);
+    expect(rider?.path?.[0]?.latitude).not.toBe(customer?.path?.[0]?.latitude);
+  });
+
+  it('does not call the provider again while the rider stays on route across cells and periodic requests', async () => {
+    const box = harness(() => northRoad(2_000));
+    const periodicRequests = 36;
+    for (let index = 0; index < periodicRequests; index += 1) {
+      box.clock.t = 1_000 + index * 20_000;
+      await box.cache.lookup(query(index * 50, 0, box.clock.t, { audience: 'rider' }));
+      await box.cache.lookup(query(index * 50, 0, box.clock.t + 1));
+    }
+    expect(box.calls()).toBe(1);
+    expect(periodicRequests).toBe(36);
+  });
+
+  it('recalculates on one rider deviation and the customer poll reuses that route', async () => {
+    const box = harness((call, latitude, longitude) => (
+      call === 1 ? northRoad(2_000) : eastRoad(latitude, longitude, 500)
+    ));
+    await box.cache.lookup(query(0, 0, 1_000, { audience: 'rider' }));
+    const replaced = await box.cache.lookup(query(200, 80, 2_000, { audience: 'rider' }));
+    expect(box.calls()).toBe(2);
+    expect(replaced?.metres).toBeLessThan(600);
+    const customer = await box.cache.lookup(query(200, 80, 3_000));
+    expect(box.calls()).toBe(2);
+    expect(customer?.metres).toBe(replaced?.metres);
+    expect(customer?.line).toHaveLength(2);
+    expect(replaced?.line.length).toBeGreaterThan(2);
+  });
+
+  it('keeps the customer two-fix confirmation and the rider eight second cooldown', async () => {
+    const customer = harness((call, latitude, longitude) => (
+      call === 1 ? northRoad(1_000) : eastRoad(latitude, longitude, 400)
+    ));
+    await customer.cache.lookup(query(0, 0, 'on'));
+    await customer.cache.lookup(query(100, 80, 'off-1'));
+    expect(customer.calls()).toBe(1);
+    await customer.cache.lookup(query(100, 80, 'off-2'));
+    expect(customer.calls()).toBe(2);
+
+    const rider = harness((call, latitude, longitude) => (
+      call === 1 ? northRoad(1_000) : eastRoad(latitude, longitude, 400)
+    ));
+    rider.clock.t = 10_000;
+    await rider.cache.lookup(query(0, 0, 10_000, { audience: 'rider' }));
+    await rider.cache.lookup(query(100, 80, 11_000, { audience: 'rider' }));
+    expect(rider.calls()).toBe(2);
+    rider.clock.t = 10_000 + ACTIVE_RIDER_RECALC_MS - 1;
+    await rider.cache.lookup(query(300, 80, rider.clock.t, { audience: 'rider' }));
+    expect(rider.calls()).toBe(2);
+    rider.clock.t = 10_000 + ACTIVE_RIDER_RECALC_MS;
+    await rider.cache.lookup(query(300, 80, rider.clock.t, { audience: 'rider' }));
+    expect(rider.calls()).toBe(3);
+  });
+
+  it('ignores an older customer fix after a newer rider fix', async () => {
+    const box = harness(() => northRoad(2_000));
+    await box.cache.lookup(query(0, 0, '2026-12-01T21:00:00.000Z'));
+    const rider = await box.cache.lookup(query(500, 0, Date.parse('2026-12-01T21:00:05.000Z'), { audience: 'rider' }));
+    const stale = await box.cache.lookup(query(0, 0, '2026-12-01T21:00:01.000Z'));
+    expect(stale?.metres).toBe(rider?.metres);
+    expect(box.calls()).toBe(1);
+    const newer = await box.cache.lookup(query(800, 0, '2026-12-01T21:00:06.000Z'));
+    expect(newer?.metres).toBeLessThan(rider?.metres ?? 0);
+  });
+
+  it('drops the previous leg after a transition and does not restore a forgotten delivery', async () => {
+    const box = harness((call, latitude, longitude) => (
+      call === 2 ? eastRoad(latitude, longitude, 500) : northRoad(call === 1 ? 2_000 : 1_500)
+    ));
+    const collection = await box.cache.lookup(query(0, 0, 1_000, { audience: 'rider' }));
+    const destination = pointAt(6_000);
+    const dropoff = await box.cache.lookup(query(0, 0, 2_000, {
+      audience: 'rider',
+      leg: 'dropoff',
+      pickupLatitude: destination.latitude,
+      pickupLongitude: destination.longitude,
+    }));
+    expect(box.calls()).toBe(2);
+    expect(dropoff?.metres).not.toBe(collection?.metres);
+    expect(box.cache.activeRouteCount?.()).toBe(1);
+    box.cache.forgetDelivery?.('delivery-1');
+    expect(box.cache.activeRouteCount?.()).toBe(0);
+    box.clock.t += PICKUP_APPROACH_MAX_AGE_MS + 1;
+    await box.cache.lookup(query(0, 0, 4_000, { audience: 'rider' }));
+    expect(box.calls()).toBe(3);
+  });
+
+  it('keeps the last line through a temporary failure and hides a rider deviation that cannot be replaced', async () => {
+    let fail = false;
+    const refresh = harness(() => {
+      if (fail) throw new Error('timeout');
+      return northRoad(2_000);
+    });
+    const initial = await refresh.cache.lookup(query(0, 0, 1_000, { audience: 'rider' }));
+    fail = true;
+    refresh.clock.t = 1_000 + ACTIVE_ROUTE_MAX_AGE_MS;
+    const kept = await refresh.cache.lookup(query(100, 0, refresh.clock.t, { audience: 'rider' }));
+    expect(kept?.metres).toBe(initial?.metres);
+    for (let step = 1; step < 8; step += 1) {
+      refresh.clock.t = 1_000 + ACTIVE_ROUTE_MAX_AGE_MS + step * ACTIVE_RIDER_RECALC_MS;
+      await refresh.cache.lookup(query(100, 0, refresh.clock.t, { audience: 'rider' }));
+    }
+    expect(refresh.calls()).toBe(1 + ACTIVE_OUTAGE_ATTEMPT_LIMIT);
+
+    const deviation = harness((call) => {
+      if (call > 1) throw new Error('timeout');
+      return northRoad(2_000);
+    });
+    await deviation.cache.lookup(query(0, 0, 1_000, { audience: 'rider' }));
+    const hidden = await deviation.cache.lookup(query(0, 80, 2_000, { audience: 'rider' }));
+    expect(hidden).toBeNull();
+    expect(deviation.calls()).toBe(2);
+    deviation.clock.t = 1_000 + ACTIVE_RIDER_RECALC_MS - 1;
+    await deviation.cache.lookup(query(0, 90, deviation.clock.t, { audience: 'rider' }));
+    expect(deviation.calls()).toBe(2);
+  });
+
+  it('rebases rider manoeuvre indexes onto the remaining path', async () => {
+    const box = harness(() => northRoad(1_000));
+    const rider = await box.cache.lookup(query(100, 0, 1_000, { audience: 'rider' }));
+    const path = rider?.path ?? [];
+    expect(path.length).toBeGreaterThan(2);
+    expect(rider?.steps?.length).toBeGreaterThan(0);
+    for (const step of rider?.steps ?? []) {
+      expect(step.fromIndex).toBeGreaterThanOrEqual(0);
+      expect(step.toIndex).toBeGreaterThanOrEqual(step.fromIndex);
+      expect(step.toIndex).toBeLessThan(path.length);
+    }
+  });
+
+  it('keeps the current manoeuvre when the rider is partway through it', async () => {
+    const box = harness(() => maneuverRoad());
+    const rider = await box.cache.lookup(query(550, 0, 1_000, { audience: 'rider' }));
+    const path = rider?.path ?? [];
+    const steps = rider?.steps ?? [];
+    expect(path.length).toBeGreaterThan(2);
+    expect(steps.every((step) => step.fromIndex >= 0 && step.fromIndex < path.length && step.toIndex < path.length)).toBe(true);
+    const current = androidStep(steps, 0);
+    expect(current?.text).toBe('Middle');
+    expect(pathLength(path.slice(0, (current?.toIndex ?? 0) + 1))).toBeGreaterThan(140);
+    expect(pathLength(path.slice(0, (current?.toIndex ?? 0) + 1))).toBeLessThan(170);
+    const later = androidStep(steps, current?.toIndex ?? 0);
+    expect(later?.text).toBe('Last');
+  });
+
+  it('returns a two-point remainder without inventing a third point', async () => {
+    const box = harness(() => northRoad(200, 100));
+    const rider = await box.cache.lookup(query(150, 0, 1_000, { audience: 'rider' }));
+    expect(rider?.path).toHaveLength(2);
+    expect(rider?.line).toHaveLength(2);
+    expect(rider?.steps?.every((step) => step.fromIndex < (rider.path?.length ?? 0))).toBe(true);
+  });
+
+  it('does not let an older in-flight rider fix replace newer progress', async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const box = harness(async (call, latitude, longitude) => {
+      if (call === 2) await gate;
+      return call === 1 ? northRoad(2_000) : eastRoad(latitude, longitude, 400);
+    });
+    await box.cache.lookup(query(0, 0, 1_000, { audience: 'rider' }));
+    const staleRefresh = box.cache.lookup(query(0, 80, 2_000, { audience: 'rider' }));
+    const newer = await box.cache.lookup(query(400, 0, 3_000, { audience: 'rider' }));
+    release?.();
+    await staleRefresh;
+    const retained = await box.cache.lookup(query(400, 0, 3_000, { audience: 'rider' }));
+    expect(box.calls()).toBe(2);
+    expect(retained?.metres).toBe(newer?.metres);
+    expect(retained?.metres).toBeGreaterThan(1_500);
+  });
+
+  it('ignores an older off-route rider fix, a loose accuracy fix, and a repeated on-route request', async () => {
+    const box = harness((call, latitude, longitude) => (
+      call === 1 ? northRoad(1_000) : eastRoad(latitude, longitude, 400)
+    ));
+    await box.cache.lookup(query(200, 0, 5_000, { audience: 'rider' }));
+    const staleOff = await box.cache.lookup(query(0, 80, 1_000, { audience: 'rider', accuracyMetres: 8 }));
+    expect(box.calls()).toBe(1);
+    expect(staleOff?.metres).toBeGreaterThan(700);
+    const loose = await box.cache.lookup(query(200, 40, 6_000, { audience: 'rider', accuracyMetres: 5_000 }));
+    expect(box.calls()).toBe(1);
+    expect(loose?.metres).toBeGreaterThan(700);
+    await box.cache.lookup(query(200, 0, 7_000, { audience: 'rider' }));
+    expect(box.calls()).toBe(1);
+  });
+
+  it('runs one delivery from pickup through a wrong turn, a provider failure, and the drop-off leg', async () => {
+    const box = harness((call, latitude, longitude) => {
+      if (call === 3) throw new Error('timeout');
+      if (call === 2) return eastRoad(latitude, longitude, 400);
+      return northRoad(call === 1 ? 2_000 : 1_500);
+    });
+    for (let north = 0; north <= 600; north += 200) {
+      box.clock.t = 1_000 + north * 40;
+      await box.cache.lookup(query(north, 0, box.clock.t, { audience: 'rider' }));
+      await box.cache.lookup(query(north, 0, box.clock.t + 1));
+    }
+    expect(box.calls()).toBe(1);
+    const turned = await box.cache.lookup(query(200, 80, 30_000, { audience: 'rider' }));
+    expect(box.calls()).toBe(2);
+    expect(turned?.metres).toBeLessThan(500);
+    const customer = await box.cache.lookup(query(200, 80, 31_000));
+    expect(box.calls()).toBe(2);
+    expect(customer?.metres).toBe(turned?.metres);
+    box.clock.t = 30_000 + ACTIVE_RIDER_RECALC_MS;
+    const failed = await box.cache.lookup(query(400, 80, box.clock.t, { audience: 'rider' }));
+    expect(failed).toBeNull();
+    expect(box.calls()).toBe(3);
+    const destination = pointAt(6_000);
+    const dropoff = await box.cache.lookup(query(0, 0, box.clock.t + 1, {
+      audience: 'rider',
+      leg: 'dropoff',
+      pickupLatitude: destination.latitude,
+      pickupLongitude: destination.longitude,
+    }));
+    expect(box.calls()).toBe(4);
+    expect(dropoff?.metres).toBeGreaterThan(1_400);
+    expect(box.cache.activeRouteCount?.()).toBe(1);
   });
 });
 
