@@ -137,6 +137,45 @@ describe('DeliveryPage', () => {
     expect(within(overview).queryByText('Other rider')).toBeNull();
   });
 
+  it('shows the accepted rider when the delivery is active even if activeAssignment is empty', async () => {
+    const trip = detail({ status: 'COLLECTED', activeAssignment: null });
+    trip.assignments[0].motorcycle = { registrationNumber: 'ABC 123', make: 'Yamaha', model: '125', colour: 'Blue' };
+    request.mockResolvedValue(trip);
+    renderPage();
+    const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
+    expect(within(overview).getByText('Tariro Moyo')).toBeTruthy();
+    expect(within(overview).getByText('Yamaha 125 · ABC 123 · Blue')).toBeTruthy();
+  });
+
+  it('shows the stored rider and motorcycle after cancellation', async () => {
+    const trip = detail({ status: 'CANCELLED', activeAssignment: null, paymentMethod: null });
+    trip.assignments[0] = {
+      ...trip.assignments[0],
+      status: 'RELEASED',
+      motorcycle: { registrationNumber: 'ABC 123', make: 'Honda', model: 'Ace', colour: 'Red' },
+    };
+    trip.acceptances = [{
+      assignmentId: 'assignment-1',
+      assignmentStatus: 'RELEASED',
+      riderProfileId: 'rider-1',
+      riderName: 'Tariro Moyo',
+      acceptedBidId: 'bid-1',
+      acceptedAt: '2026-10-24T10:00:00.000Z',
+      bidAmount: '5.00',
+      currency: 'USD',
+      basisPoints: 1000,
+      rateVersion: 3,
+      commissionAmount: '0.50',
+      reservation: null,
+      commissionState: 'RELEASED',
+    }];
+    request.mockResolvedValue(trip);
+    renderPage();
+    const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
+    expect(within(overview).getByText('Tariro Moyo')).toBeTruthy();
+    expect(within(overview).getByText('Honda Ace · ABC 123 · Red')).toBeTruthy();
+  });
+
   it('does not present a cancelled historical assignment as a current rider', async () => {
     const trip = detail({ status: 'SEARCHING', activeAssignment: null, paymentMethod: null });
     trip.assignments[0].status = 'CANCELLED';
@@ -249,7 +288,10 @@ describe('DeliveryPage', () => {
     const amounts = screen.getAllByRole('cell').map((cell) => cell.textContent);
     expect(amounts).toContain('US$ 9.50');
     expect(amounts.indexOf('US$ 11.00')).toBeLessThan(amounts.indexOf('US$ 9.50'));
-    expect(within(screen.getByRole('tabpanel', { name: 'Bids' })).getByText(/Accepted bid/)).toBeTruthy();
+    const accepted = within(screen.getByRole('tabpanel', { name: 'Bids' })).getByText('Accepted');
+    expect(accepted.className).toContain('pill');
+    expect(accepted.className).toContain('accepted-bid');
+    expect(screen.getByRole('tabpanel', { name: 'Bids' }).textContent).not.toContain('Accepted bid');
     fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
     const commission = screen.getByRole('tabpanel', { name: 'Commission' });
     expect(within(commission).getByText(/Reserved at acceptance/)).toBeTruthy();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agreedBidAmount, commissionPercent, commissionStateLabel, commissionStateTime } from './deliveryDetail';
+import { agreedBidAmount, assignedRider, commissionPercent, commissionStateLabel, commissionStateTime, motorcycleLabel } from './deliveryDetail';
 import type { AdminAcceptance, DeliveryDetail } from './types';
 
 function acceptance(patch: Partial<AdminAcceptance> = {}): AdminAcceptance {
@@ -95,5 +95,73 @@ describe('delivery detail presentation', () => {
       },
     }))).toBe('2026-10-24T12:00:00.000Z');
     expect(commissionStateTime(acceptance({ commissionState: 'NOT_RESERVED', reservation: null }))).toBeNull();
+  });
+
+  it('uses the assignment recorded for the delivery, including a completed motorcycle', () => {
+    const completed = {
+      id: 'assignment-completed',
+      riderProfileId: 'rider-1',
+      riderName: 'Tariro Moyo',
+      motorcycleId: 'bike-then',
+      motorcycle: { registrationNumber: 'XYZ 999', make: 'Honda', model: '125', colour: 'Black' },
+      status: 'COMPLETED',
+      offerExpiresAt: null,
+      respondedAt: '2026-10-24T11:05:00.000Z',
+      releaseReason: null,
+      releasedAt: null,
+      createdAt: '2026-10-24T11:00:00.000Z',
+    };
+    const laterOffer = { ...completed, id: 'later-offer', status: 'CANCELLED', riderName: 'Other rider', motorcycleId: null, motorcycle: null };
+    const delivered = delivery({
+      status: 'DELIVERED',
+      activeAssignment: null,
+      assignments: [laterOffer, completed],
+    });
+    expect(assignedRider(delivered)?.id).toBe('assignment-completed');
+    expect(motorcycleLabel(assignedRider(delivered))).toBe('Honda 125 · XYZ 999 · Black');
+
+    const active = delivery({
+      status: 'COLLECTED',
+      activeAssignment: null,
+      assignments: [{ ...completed, id: 'assignment-active', status: 'ACCEPTED', motorcycle: { registrationNumber: 'ABC 123', make: 'Yamaha', model: '125', colour: 'Blue' } }],
+    });
+    expect(assignedRider(active)?.riderName).toBe('Tariro Moyo');
+    expect(motorcycleLabel(assignedRider(active))).toBe('Yamaha 125 · ABC 123 · Blue');
+    expect(assignedRider(delivery({ status: 'CREATED', activeAssignment: null, assignments: [] }))).toBeNull();
+    expect(motorcycleLabel(null)).toBeNull();
+  });
+
+  it('shows the released rider on a cancelled delivery and ignores an unassigned offer', () => {
+    const released = {
+      id: 'assignment-1',
+      riderProfileId: 'rider-1',
+      riderName: 'Tariro Moyo',
+      motorcycleId: 'bike-1',
+      motorcycle: { registrationNumber: 'ABC 123', make: 'Honda', model: 'Ace', colour: 'Red' },
+      status: 'RELEASED',
+      offerExpiresAt: null,
+      respondedAt: '2026-10-24T11:05:00.000Z',
+      releaseReason: 'CUSTOMER_CANCELLED',
+      releasedAt: '2026-10-24T11:20:00.000Z',
+      createdAt: '2026-10-24T11:00:00.000Z',
+    };
+    expect(assignedRider(delivery({
+      status: 'CANCELLED',
+      activeAssignment: null,
+      assignments: [released],
+      acceptances: [acceptance({ assignmentStatus: 'RELEASED' })],
+    }))?.id).toBe('assignment-1');
+    expect(assignedRider(delivery({
+      status: 'SEARCHING',
+      activeAssignment: null,
+      assignments: [{ ...released, status: 'CANCELLED', motorcycle: null, motorcycleId: null }],
+      acceptances: [],
+    }))).toBeNull();
+    expect(assignedRider(delivery({
+      status: 'NO_RIDER_FOUND',
+      activeAssignment: null,
+      assignments: [],
+      acceptances: [],
+    }))).toBeNull();
   });
 });

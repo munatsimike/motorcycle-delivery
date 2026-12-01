@@ -1,5 +1,41 @@
 import type { AdminAcceptance, DeliveryDetail } from './types';
 
+const ACTIVE_DELIVERY = new Set([
+  'ASSIGNED',
+  'RIDER_ASSIGNED',
+  'COLLECTING',
+  'COLLECTED',
+  'OUT_FOR_DELIVERY',
+  'ARRIVED_AT_PICKUP',
+  'PICKED_UP',
+  'IN_TRANSIT',
+  'ARRIVED_AT_DROPOFF',
+]);
+
+type Assignment = DeliveryDetail['assignments'][number];
+
+export function assignedRider(delivery: DeliveryDetail): Assignment | null {
+  const assignments = delivery.assignments ?? [];
+  const withStatus = (status: string) => assignments.find((assignment) => assignment.status === status) ?? null;
+  if (delivery.status === 'DELIVERED') return withStatus('COMPLETED') ?? withStatus('ACCEPTED');
+  if (ACTIVE_DELIVERY.has(delivery.status)) return withStatus('ACCEPTED');
+  if (delivery.status === 'CANCELLED') {
+    const acceptedIds = new Set(delivery.acceptances.map((acceptance) => acceptance.assignmentId));
+    return assignments.find((assignment) => assignment.status === 'RELEASED' && acceptedIds.has(assignment.id))
+      ?? assignments.find((assignment) => assignment.status === 'RELEASED' && assignment.motorcycleId)
+      ?? null;
+  }
+  return null;
+}
+
+export function motorcycleLabel(assignment: Assignment | null): string | null {
+  const motorcycle = assignment?.motorcycle;
+  if (!motorcycle) return null;
+  const name = [motorcycle.make, motorcycle.model].filter(Boolean).join(' ');
+  const label = [name, motorcycle.registrationNumber, motorcycle.colour].filter(Boolean).join(' · ');
+  return label || null;
+}
+
 export function agreedBidAmount(delivery: DeliveryDetail): string | null {
   const current = delivery.activeAssignment
     ? delivery.acceptances.find((acceptance) => acceptance.assignmentId === delivery.activeAssignment?.id)

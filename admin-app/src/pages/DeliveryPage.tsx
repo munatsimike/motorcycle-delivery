@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
-import { commissionPercent, commissionStateLabel, commissionStateTime } from '../lib/deliveryDetail';
+import { assignedRider, commissionPercent, commissionStateLabel, commissionStateTime, motorcycleLabel } from '../lib/deliveryDetail';
 import { label, when } from '../lib/labels';
 import { deliveryMoney } from '../lib/money';
 import type { AdminAcceptance, DeliveryDetail } from '../lib/types';
@@ -35,14 +35,8 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
   const hasCommission = Boolean(trip.serviceClass) || trip.acceptances.length > 0 || trip.unmatchedReservations.length > 0;
   const tabs = DELIVERY_TABS.filter(([id]) => (id !== 'bids' || hasBids) && (id !== 'commission' || hasCommission));
   const tab = tabs.some(([id]) => id === selectedTab) ? selectedTab : 'overview';
-  const riderAssignment = trip.status === 'DELIVERED'
-    ? trip.assignments.find((assignment) => assignment.status === 'COMPLETED')
-      ?? trip.assignments.find((assignment) => assignment.id === trip.activeAssignment?.id)
-    : trip.assignments.find((assignment) => assignment.id === trip.activeAssignment?.id);
-  const motorcycle = riderAssignment?.motorcycle;
-  const motorcycleName = motorcycle
-    ? [ [motorcycle.make, motorcycle.model].filter(Boolean).join(' '), motorcycle.registrationNumber, motorcycle.colour ].filter(Boolean).join(' · ')
-    : '—';
+  const riderAssignment = assignedRider(trip);
+  const motorcycleName = motorcycleLabel(riderAssignment);
   return (
     <div className="stack delivery-detail-page">
       <div className="page-head">
@@ -152,7 +146,7 @@ function Bids({ delivery }: { delivery: DeliveryDetail }) {
                   <tr key={bid.id}>
                     <td>{bid.riderName || bid.riderProfileId}</td>
                     <td>{deliveryMoney(bid.currency, bid.amount)}</td>
-                    <td>{bid.accepted ? 'Accepted bid ' : null}<Status value={bid.status} /></td>
+                    <td>{bid.accepted ? <span className="pill accepted-bid">Accepted</span> : <Status value={bid.status} />}</td>
                     <td>{when(bid.createdAt)}</td>
                     <td>{when(bid.closedAt)}</td>
                   </tr>
