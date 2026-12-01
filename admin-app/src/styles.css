@@ -189,7 +189,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .workspace:has(.overview) { background: #f4f6f9; min-width: 0; }
 .overview .panel .muted { font-size: .82rem; }
 .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.overview-metrics .kpi { min-width: 0; box-shadow: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; gap: 3px 13px; padding: 20px; background: var(--bg); border-color: var(--line); }
+.overview-metrics .kpi { min-width: 0; box-shadow: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; gap: 2px 13px; padding: 10px 20px; background: var(--bg); border-color: var(--line); }
 .overview-metrics .kpi b { font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .overview-metrics .kpi small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 .overview-metrics .overview-metric-copy { display: contents; color: inherit; }
@@ -365,8 +365,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .overview-board { grid-template-columns: minmax(0, 1fr); }
   .overview .panel { padding: 14px; }
   .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .overview-metrics .kpi { padding: 12px; column-gap: 7px; }
-  .overview-metrics .overview-metric-icon { width: 32px; height: 32px; }
+  .overview-metrics .kpi { padding: 10px 12px; column-gap: 7px; }
   .overview-metric-icon .overview-icon { width: 19px; height: 19px; }
   .overview-metrics .kpi b { font-size: 1.75rem; }
   .overview-metrics .kpi-customers { grid-column: 1 / -1; }
@@ -544,6 +543,10 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 .overview-metrics .overview-metric-icon,
 .overview-review-icon { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--summary-icon-color); background: var(--summary-icon-bg); }
 .overview-review-icon { width: 36px; height: 36px; }
+.overview-metrics .overview-metric-icon { width: 36px; height: 36px; }
+@media (max-width: 760px) {
+  .overview-metrics .overview-metric-icon { width: 32px; height: 32px; }
+}
 .customer-metric-icon .customer-icon { width: 23px; height: 23px; }
 .customer-search { gap: 10px; align-items: center; }
 .customer-search-field { position: relative; flex: 0 1 380px; min-width: 0 !important; }
