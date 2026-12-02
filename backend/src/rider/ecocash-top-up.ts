@@ -9,7 +9,8 @@ import {
 import type { RiderContext } from '../auth/rider-access.service.js';
 import { normalizeZimbabweMobile } from '../auth/phone-number.js';
 import { readMoneyCents } from '../delivery/money.js';
-import { EcocashConfigurationError, ECOCASH_PROVIDER, readEcocashSandboxConfig } from './ecocash-config.js';
+import { ecocashAttemptAmount, ecocashAttemptState, type EcocashAttemptView } from './ecocash-attempt-history.js';
+import { EcocashConfigurationError, ecocashTopUpInitiationEnabled, ECOCASH_PROVIDER, readEcocashSandboxConfig } from './ecocash-config.js';
 import type { EcocashFailedTransaction, EcocashPaymentProvider, EcocashProviderResult, EcocashTransaction } from './ecocash-client.js';
 import { postEcocashCredit, type EcocashCreditClient } from './ecocash-credit.js';
 import { assertNoUsdCashDebt, ensureRiderWallet, usdWalletWhere } from './wallet-ledger.js';
@@ -116,6 +117,14 @@ export async function initiateEcocashTopUp(
   idempotencyKey: string,
   now = new Date(),
 ): Promise<EcocashTopUpView> {
+  if (!ecocashTopUpInitiationEnabled()) {
+    throw new ServiceUnavailableException({
+      statusCode: 503,
+      code: PAYMENT_METHOD_UNAVAILABLE,
+      message: 'EcoCash top-up is unavailable',
+      error: 'Service Unavailable',
+    });
+  }
   const requested = readEcocashTopUp(body, idempotencyKey, rider.riderProfileId);
   if (requested.currency === Currency.ZWG) {
     await prisma.$transaction((tx) => assertNoUsdCashDebt(tx, rider.riderProfileId));
@@ -231,6 +240,36 @@ export async function reconcileEcocashTopUps(
     }
   }
   return processed;
+}
+
+export async function recoverEcocashTopUp(
+  prisma: PrismaClientLike,
+  rider: RiderContext,
+  body: unknown,
+  idempotencyKey: string,
+): Promise<EcocashAttemptView> {
+  const requested = readEcocashTopUp(body, idempotencyKey, rider.riderProfileId);
+  const payment = await prisma.walletPayment.findUnique({
+    where: { idempotencyKey: requested.idempotencyKey },
+    include: {
+      riderWallet: { select: { riderProfileId: true } },
+      entry: { select: { id: true } },
+    },
+  });
+  if (!payment || payment.riderWallet.riderProfileId !== rider.riderProfileId || !isEcocashGateway(payment)) {
+    throw new NotFoundException('Wallet top-up not found');
+  }
+  if (payment.payloadHash !== requested.payloadHash || payment.currency !== requested.currency) {
+    throw new ConflictException('This idempotency key was already used');
+  }
+  return {
+    paymentId: payment.id,
+    state: ecocashAttemptState(payment.status, payment.entry != null),
+    amount: ecocashAttemptAmount(payment.amount),
+    currency: payment.currency,
+    createdAt: payment.createdAt.toISOString(),
+    referenceCode: payment.referenceCode,
+  };
 }
 
 export function readEcocashTopUp(body: unknown, idempotencyKey: string, riderProfileId: string): TopUpInput {

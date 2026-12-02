@@ -167,6 +167,7 @@ function remember(saved: Map<string, string | undefined>): void {
     NODE_ENV: 'development',
     JWT_ACCESS_SECRET: SECRET,
     ECOCASH_ENABLED: 'true',
+    ECOCASH_TOP_UP_ENABLED: 'true',
     ECOCASH_ENVIRONMENT: 'sandbox',
     ECOCASH_SANDBOX_BASE_URL: 'https://developers.ecocash.co.zw',
     ECOCASH_USERNAME: 'sandbox-user',

@@ -1,8 +1,8 @@
-import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Header, HttpCode, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiForbiddenResponse, ApiHeader, ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { RiderAccessGuard, type RiderRequest } from '../auth/rider-access.guard.js';
 import type { RiderContext } from '../auth/rider-access.service.js';
-import { EcocashTopUpBody } from '../openapi/schemas.js';
+import { EcocashAttemptViewBody, EcocashTopUpBody } from '../openapi/schemas.js';
 import { EcocashTopUpService } from './ecocash-top-up.service.js';
 
 @ApiTags('Rider wallet')
@@ -22,6 +22,17 @@ export class EcocashTopUpController {
   @ApiOkResponse({ description: 'The pending EcoCash payment. A verified provider status does not credit the wallet in this phase.' })
   initiate(@Req() request: RiderRequest, @Body() body: unknown) {
     return this.topUps.initiate(requiredRider(request), body, readIdempotencyKey(request));
+  }
+
+  @Post('ecocash-top-ups/recovery')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Recover a saved EcoCash top-up without charging it' })
+  @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'The original key for this top-up.' })
+  @ApiBody({ type: EcocashTopUpBody })
+  @ApiOkResponse({ type: EcocashAttemptViewBody, description: 'The saved payment attempt. This does not charge EcoCash or change the wallet.' })
+  recover(@Req() request: RiderRequest, @Body() body: unknown) {
+    return this.topUps.recover(requiredRider(request), body, readIdempotencyKey(request));
   }
 
   @Post('ecocash-top-ups/:paymentId/lookup')

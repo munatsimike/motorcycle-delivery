@@ -79,13 +79,57 @@ class EcocashPaymentTest {
         assertNull(store.read()?.paymentId)
         val reopened = session(script, store)
         assertEquals(EcocashPhase.RECOVERY, reopened.open("USD").phase)
+        reopened.check()
         assertEquals(listOf("key-1"), script.charges)
-        reopened.check()
-        reopened.check()
+        assertEquals("key-1", store.read()?.idempotencyKey)
+        assertNull(store.read()?.paymentId)
+        reopened.retry()
+        reopened.retry()
         assertEquals(listOf("key-1", "key-1"), script.charges)
         assertEquals(listOf("key-1"), script.providerCharges)
         assertEquals(1, script.minted)
         assertFalse(reopened.ui.toString().contains("771234567"))
+    }
+
+    @Test
+    fun recoveryAttachesOnlyTheConfirmedPaymentAndKeepsTheKeyWhenItIsMissing() = runTest {
+        val store = MemoryRecovery()
+        val script = script { fail(EcocashFailureKind.SAME_KEY) }
+        val session = session(script, store)
+        session.confirm(draft)
+        script.onRecover = { EcocashOutcome.Failed(EcocashFailureKind.NOT_FOUND, "Wallet top-up not found") }
+        val missing = session(script, store).open("USD")
+        assertEquals(EcocashPhase.RECOVERY, missing.phase)
+        assertNull(store.read()?.paymentId)
+        assertEquals("key-1", store.read()?.idempotencyKey)
+        assertEquals(listOf("key-1"), script.charges)
+        script.history = listOf(attempt("pay-1", "10.00", state = "pending"))
+        script.onRecover = {
+            EcocashOutcome.Ok(attempt("pay-1", "10.00"))
+        }
+        val found = session(script, store).open("USD")
+        assertEquals(EcocashPhase.PENDING, found.phase)
+        assertEquals("pay-1", store.read()?.paymentId)
+        assertEquals(listOf("key-1"), script.charges)
+        assertEquals(0, script.lookups)
+    }
+
+    @Test
+    fun recoveryDoesNotAttachADifferentRequestOrChargeWhenInitiationIsDisabled() = runTest {
+        val store = MemoryRecovery()
+        val script = script { fail(EcocashFailureKind.SAME_KEY) }
+        session(script, store).confirm(draft)
+        script.onRecover = { EcocashOutcome.Failed(EcocashFailureKind.CONFLICT, "This idempotency key was already used") }
+        val reopened = session(script, store, enabled = { false })
+        val conflict = reopened.open("USD")
+        assertEquals(EcocashPhase.RECOVERY, conflict.phase)
+        assertNull(store.read()?.paymentId)
+        assertFalse(conflict.canRetry)
+        reopened.retry()
+        reopened.confirm(draft)
+        assertEquals(listOf("key-1"), script.charges)
+        assertEquals(1, script.recoveries)
+        assertEquals("key-1", store.read()?.idempotencyKey)
     }
 
     @Test
@@ -396,14 +440,22 @@ class EcocashPaymentTest {
         val charges = mutableListOf<String>()
         val providerCharges = mutableListOf<String>()
         var lookups = 0
+        var recoveries = 0
         var refreshes = 0
         var minted = 0
         var history: List<EcocashAttemptView> = emptyList()
         var onCharge: suspend (EcocashChargeRequest) -> EcocashOutcome<EcocashServerPayment> = { pendingOutcome() }
+        var onRecover: suspend (EcocashChargeRequest) -> EcocashOutcome<EcocashAttemptView> = {
+            EcocashOutcome.Failed(EcocashFailureKind.NOT_FOUND, "Wallet top-up not found")
+        }
         var onLookup: suspend () -> EcocashOutcome<EcocashServerPayment> = { pendingOutcome() }
         override suspend fun charge(request: EcocashChargeRequest): EcocashOutcome<EcocashServerPayment> {
             charges += request.key
             return onCharge(request)
+        }
+        override suspend fun recover(request: EcocashChargeRequest): EcocashOutcome<EcocashAttemptView> {
+            recoveries += 1
+            return onRecover(request)
         }
         override suspend fun lookup(paymentId: String): EcocashOutcome<EcocashServerPayment> {
             lookups += 1

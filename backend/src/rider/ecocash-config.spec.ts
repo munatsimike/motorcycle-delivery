@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   assertEcocashConfiguration,
   ecocashAutoCreditEnabled,
+  ecocashTopUpInitiationEnabled,
   EcocashConfigurationError,
   readEcocashSandboxConfig,
 } from './ecocash-config.js';
@@ -70,6 +71,13 @@ describe('EcoCash sandbox configuration', () => {
     expect(config.environment).toBe('sandbox');
     remember(ENABLED);
     expect(() => assertEcocashConfiguration()).not.toThrow();
+  });
+
+  it('keeps payment initiation disabled unless its own switch is exactly true', () => {
+    expect(ecocashTopUpInitiationEnabled({})).toBe(false);
+    expect(ecocashTopUpInitiationEnabled({ ...ENABLED, ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBe(false);
+    expect(ecocashTopUpInitiationEnabled({ ECOCASH_TOP_UP_ENABLED: 'false' })).toBe(false);
+    expect(ecocashTopUpInitiationEnabled({ ECOCASH_TOP_UP_ENABLED: 'true' })).toBe(true);
   });
 
   it('keeps automatic crediting disabled unless its own switch is exactly true', () => {

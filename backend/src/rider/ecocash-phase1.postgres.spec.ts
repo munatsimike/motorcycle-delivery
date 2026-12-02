@@ -82,6 +82,7 @@ beforeAll(async () => {
   process.env.NODE_ENV = 'development';
   process.env.JWT_ACCESS_SECRET = SECRET;
   process.env.ECOCASH_ENABLED = 'true';
+  process.env.ECOCASH_TOP_UP_ENABLED = 'true';
   process.env.ECOCASH_ENVIRONMENT = 'sandbox';
   process.env.ECOCASH_SANDBOX_BASE_URL = 'https://developers.ecocash.co.zw';
   process.env.ECOCASH_USERNAME = 'sandbox-user';
@@ -170,6 +171,67 @@ it('creates one pending payment for the authenticated rider and does not credit 
   expect(stored?.clientCorrelator).toMatch(/^[0-9]{16}$/);
   expect(stored?.referenceCode).toBe(`RDR${stored?.clientCorrelator}`);
   expect(stored?.entry).toBeNull();
+  expect(await financialSnapshot()).toBe(before);
+});
+
+it('recovers the original payment without charging, crediting, or exposing another rider', async () => {
+  const before = await financialSnapshot();
+  const charges = provider.charges;
+  const lookups = provider.lookups;
+  const entries = await prisma.riderWalletEntry.count();
+  const recovered = await request(app.getHttpServer())
+    .post('/riders/me/wallet/ecocash-top-ups/recovery')
+    .set('authorization', await token(USER_A, 'RIDER', SESSION_A))
+    .set('idempotency-key', 'top-up-1')
+    .send({ amount: '2.50', currency: 'USD', endUserId: '0771234567' });
+  expect(recovered.status).toBe(200);
+  expect(recovered.headers['cache-control']).toBe('private, no-store');
+  expect(Object.keys(recovered.body).sort()).toEqual(['amount', 'createdAt', 'currency', 'paymentId', 'referenceCode', 'state']);
+  expect(recovered.body).toMatchObject({ state: 'pending', amount: '2.50', currency: 'USD' });
+  expect(JSON.stringify(recovered.body)).not.toContain('771234567');
+  const unknown = await request(app.getHttpServer())
+    .post('/riders/me/wallet/ecocash-top-ups/recovery')
+    .set('authorization', await token(USER_A, 'RIDER', SESSION_A))
+    .set('idempotency-key', 'missing-top-up')
+    .send({ amount: '2.50', currency: 'USD', endUserId: '0771234567' });
+  const differentAmount = await request(app.getHttpServer())
+    .post('/riders/me/wallet/ecocash-top-ups/recovery')
+    .set('authorization', await token(USER_A, 'RIDER', SESSION_A))
+    .set('idempotency-key', 'top-up-1')
+    .send({ amount: '9.00', currency: 'USD', endUserId: '0771234567' });
+  const differentSubscriber = await request(app.getHttpServer())
+    .post('/riders/me/wallet/ecocash-top-ups/recovery')
+    .set('authorization', await token(USER_A, 'RIDER', SESSION_A))
+    .set('idempotency-key', 'top-up-1')
+    .send({ amount: '2.50', currency: 'USD', endUserId: '0771111111' });
+  const otherRider = await request(app.getHttpServer())
+    .post('/riders/me/wallet/ecocash-top-ups/recovery')
+    .set('authorization', await token(USER_B, 'RIDER', SESSION_B))
+    .set('idempotency-key', 'top-up-1')
+    .send({ amount: '2.50', currency: 'USD', endUserId: '0771234567' });
+  expect(unknown.status).toBe(404);
+  expect(differentAmount.status).toBe(409);
+  expect(differentSubscriber.status).toBe(409);
+  expect(otherRider.status).toBe(404);
+  process.env.ECOCASH_TOP_UP_ENABLED = 'false';
+  const blocked = await request(app.getHttpServer())
+    .post('/riders/me/wallet/ecocash-top-ups')
+    .set('authorization', await token(USER_A, 'RIDER', SESSION_A))
+    .set('idempotency-key', 'top-up-disabled')
+    .send({ amount: '2.50', currency: 'USD', endUserId: '0771234567' });
+  const stillRecovered = await request(app.getHttpServer())
+    .post('/riders/me/wallet/ecocash-top-ups/recovery')
+    .set('authorization', await token(USER_A, 'RIDER', SESSION_A))
+    .set('idempotency-key', 'top-up-1')
+    .send({ amount: '2.50', currency: 'USD', endUserId: '0771234567' });
+  process.env.ECOCASH_TOP_UP_ENABLED = 'true';
+  expect(blocked.status).toBe(503);
+  expect(stillRecovered.status).toBe(200);
+  expect(provider.charges).toBe(charges);
+  expect(provider.lookups).toBe(lookups);
+  expect(await prisma.riderWalletEntry.count()).toBe(entries);
+  const stored = await prisma.walletPayment.findUnique({ where: { idempotencyKey: 'top-up-1' } });
+  expect(stored?.status).toBe('PENDING');
   expect(await financialSnapshot()).toBe(before);
 });
 
@@ -1491,7 +1553,7 @@ async function checksum(databaseUrl: string): Promise<string> {
 }
 
 function rememberEnv(): void {
-  for (const key of ['DATABASE_URL', 'DATABASE_SSL_CA', 'NODE_ENV', 'JWT_ACCESS_SECRET', 'ECOCASH_ENABLED', 'ECOCASH_ENVIRONMENT', 'ECOCASH_SANDBOX_BASE_URL', 'ECOCASH_USERNAME', 'ECOCASH_PASSWORD', 'ECOCASH_MERCHANT_CODE', 'ECOCASH_MERCHANT_NUMBER', 'ECOCASH_MERCHANT_PIN', 'ECOCASH_TERMINAL_ID', 'ECOCASH_LOCATION', 'ECOCASH_SUPER_MERCHANT_NAME', 'ECOCASH_MERCHANT_NAME', 'ECOCASH_PURCHASE_CATEGORY', 'ECOCASH_CHARGE_DESCRIPTION', 'TRUST_RAILWAY_EDGE_CLIENT_IP']) {
+  for (const key of ['DATABASE_URL', 'DATABASE_SSL_CA', 'NODE_ENV', 'JWT_ACCESS_SECRET', 'ECOCASH_ENABLED', 'ECOCASH_TOP_UP_ENABLED', 'ECOCASH_ENVIRONMENT', 'ECOCASH_SANDBOX_BASE_URL', 'ECOCASH_USERNAME', 'ECOCASH_PASSWORD', 'ECOCASH_MERCHANT_CODE', 'ECOCASH_MERCHANT_NUMBER', 'ECOCASH_MERCHANT_PIN', 'ECOCASH_TERMINAL_ID', 'ECOCASH_LOCATION', 'ECOCASH_SUPER_MERCHANT_NAME', 'ECOCASH_MERCHANT_NAME', 'ECOCASH_PURCHASE_CATEGORY', 'ECOCASH_CHARGE_DESCRIPTION', 'TRUST_RAILWAY_EDGE_CLIENT_IP']) {
     if (!savedEnv.has(key)) savedEnv.set(key, process.env[key]);
   }
 }

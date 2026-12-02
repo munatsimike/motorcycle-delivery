@@ -36,10 +36,10 @@ fun ecocashCallFailure(error: ApiError): EcocashOutcome.Failed {
         is ApiError.Validation -> EcocashFailureKind.VALIDATION
         ApiError.Forbidden -> EcocashFailureKind.VALIDATION
         ApiError.Unavailable -> EcocashFailureKind.UNAVAILABLE
-        is ApiError.Unexpected -> if (error.message.contains("unavailable", ignoreCase = true)) {
-            EcocashFailureKind.UNAVAILABLE
-        } else {
-            EcocashFailureKind.SAME_KEY
+        is ApiError.Unexpected -> when {
+            error.message.contains("not found", ignoreCase = true) -> EcocashFailureKind.NOT_FOUND
+            error.message.contains("unavailable", ignoreCase = true) -> EcocashFailureKind.UNAVAILABLE
+            else -> EcocashFailureKind.SAME_KEY
         }
         else -> EcocashFailureKind.SAME_KEY
     }
@@ -97,6 +97,13 @@ class EcocashTopUpViewModel @Inject constructor(
         }
     }
 
+    fun retry() {
+        viewModelScope.launch {
+            state.value = session.retry()
+            if (session.foreground) watch(true)
+        }
+    }
+
     fun watch(visible: Boolean) {
         session.watch(visible)
         pollJob?.cancel()
@@ -116,6 +123,13 @@ class EcocashTopUpViewModel @Inject constructor(
     ) : EcocashGateway {
         override suspend fun charge(request: EcocashChargeRequest): EcocashOutcome<EcocashServerPayment> {
             return wallets.chargeEcocash(request.key, request.amount, request.endUserId).toPayment()
+        }
+
+        override suspend fun recover(request: EcocashChargeRequest): EcocashOutcome<EcocashAttemptView> {
+            return when (val result = wallets.recoverEcocash(request.key, request.amount, request.endUserId)) {
+                is ApiResult.Ok -> EcocashOutcome.Ok(result.value)
+                is ApiResult.Err -> ecocashCallFailure(result.error)
+            }
         }
 
         override suspend fun lookup(paymentId: String): EcocashOutcome<EcocashServerPayment> {

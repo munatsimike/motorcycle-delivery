@@ -48,6 +48,12 @@ export function ecocashEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.ECOCASH_ENABLED === 'true';
 }
 
+// Charge initiation is independent of provider lookup and automatic crediting.
+// A missing value stays off. Lookup and payment recovery do not read this switch.
+export function ecocashTopUpInitiationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.ECOCASH_TOP_UP_ENABLED === 'true';
+}
+
 // Automatic crediting is a separate switch from ECOCASH_ENABLED. It stays off
 // unless ECOCASH_AUTO_CREDIT_ENABLED is exactly true. Production, staging, and
 // hosted environments ignore that value. The switch does not replace provider

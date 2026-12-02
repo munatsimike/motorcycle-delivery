@@ -240,6 +240,12 @@ interface RiderService {
         @Body body: EcocashChargeRequestBody,
     ): EcocashChargeResponse
 
+    @POST("riders/me/wallet/ecocash-top-ups/recovery")
+    suspend fun recoverEcocash(
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body body: EcocashChargeRequestBody,
+    ): EcocashAttemptResponse
+
     @POST("riders/me/wallet/ecocash-top-ups/{paymentId}/lookup")
     suspend fun lookupEcocash(@Path("paymentId") paymentId: String): EcocashChargeResponse
 

@@ -127,6 +127,7 @@ fun EcocashTopUpSheet(
                 else -> PaymentStep(
                     payment = payment,
                     onCheck = model::check,
+                    onRetry = model::retry,
                     onClose = onDismiss,
                     onEdit = {
                         state = returnToEcocashForm(state)
@@ -272,6 +273,7 @@ private fun ReviewStep(
 private fun PaymentStep(
     payment: EcocashPaymentUi,
     onCheck: () -> Unit,
+    onRetry: () -> Unit,
     onClose: () -> Unit,
     onEdit: () -> Unit,
 ) {
@@ -296,6 +298,14 @@ private fun PaymentStep(
         RidersPrimaryButton(
             label = if (payment.phase == EcocashPhase.RESUME) "Confirm top-up" else "Check status",
             onClick = onCheck,
+            enabled = !payment.busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (payment.canRetry) {
+        RidersSecondaryButton(
+            label = "Send the same request",
+            onClick = onRetry,
             enabled = !payment.busy,
             modifier = Modifier.fillMaxWidth(),
         )

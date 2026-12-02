@@ -2,6 +2,7 @@ package com.riders.rider.feature.wallet.data
 
 import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.EcocashAttemptPageResponse
+import com.riders.rider.core.network.EcocashAttemptResponse
 import com.riders.rider.core.network.EcocashChargeRequestBody
 import com.riders.rider.core.network.EcocashChargeResponse
 import com.riders.rider.core.network.RiderService
@@ -82,6 +83,15 @@ class WalletRepository @Inject constructor(
         }
     }
 
+    suspend fun recoverEcocash(key: String, amount: String, endUserId: String): ApiResult<EcocashAttemptView> {
+        return when (val result = apiCall {
+            riders.recoverEcocash(key, EcocashChargeRequestBody(amount = amount, endUserId = endUserId, currency = "USD"))
+        }) {
+            is ApiResult.Ok -> ApiResult.Ok(result.value.toAttempt())
+            is ApiResult.Err -> result
+        }
+    }
+
     suspend fun lookupEcocash(paymentId: String): ApiResult<EcocashChargeResponse> {
         return apiCall { riders.lookupEcocash(paymentId) }
     }
@@ -90,6 +100,15 @@ class WalletRepository @Inject constructor(
         const val PAGE_SIZE = 20
     }
 }
+
+private fun EcocashAttemptResponse.toAttempt(): EcocashAttemptView = EcocashAttemptView(
+    paymentId = paymentId,
+    state = state,
+    amount = amount,
+    currency = currency,
+    createdAt = createdAt,
+    referenceCode = referenceCode?.takeIf { it.isNotBlank() },
+)
 
 private fun EcocashAttemptPageResponse.toPage(): EcocashAttemptPage = EcocashAttemptPage(
     attempts = attempts.map { row ->

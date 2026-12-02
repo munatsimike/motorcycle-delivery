@@ -1,8 +1,8 @@
-import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
-import { afterEach, describe, expect, it } from 'vitest';
+import { ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Currency, WalletPaymentMethod, WalletPaymentStatus } from '../generated/prisma/client.js';
 import type { EcocashPaymentProvider, EcocashProviderResult } from './ecocash-client.js';
-import { initiateEcocashTopUp, lookupEcocashTopUp, normalizeEcocashMsisdn, reconcileEcocashTopUps } from './ecocash-top-up.js';
+import { initiateEcocashTopUp, lookupEcocashTopUp, normalizeEcocashMsisdn, recoverEcocashTopUp, reconcileEcocashTopUps } from './ecocash-top-up.js';
 import type { PrismaClientLike } from './ecocash-top-up.js';
 
 const NOW = new Date('2026-11-06T12:00:00.000Z');
@@ -189,6 +189,95 @@ describe('EcoCash top-up initiation and lookup', () => {
     expect(ctx.balanceWrites).toBe(0);
   });
 
+  it('recovers the saved payment without a provider call or a ledger write', async () => {
+    enable(previous);
+    const ctx = context();
+    const started = await initiateEcocashTopUp(ctx.db, ctx.provider([charged()]), RIDER, body(), 'top-up-1', NOW);
+    const recovered = await recoverEcocashTopUp(ctx.db, RIDER, body(), 'top-up-1');
+    expect(recovered).toMatchObject({
+      paymentId: started.paymentId,
+      state: 'pending',
+      amount: '2.50',
+      currency: 'USD',
+      referenceCode: started.referenceCode,
+    });
+    expect(recovered.createdAt).toBe(NOW.toISOString());
+    expect(JSON.stringify(recovered)).not.toContain('771234567');
+    expect(ctx.charges).toBe(1);
+    expect(ctx.ledgerWrites).toBe(0);
+    expect(ctx.payments[0]?.status).toBe(WalletPaymentStatus.PENDING);
+  });
+
+  it('returns 404 for an unknown key and 409 when the saved details differ', async () => {
+    enable(previous);
+    const ctx = context();
+    await initiateEcocashTopUp(ctx.db, ctx.provider([charged()]), RIDER, body(), 'top-up-1', NOW);
+    await expect(recoverEcocashTopUp(ctx.db, RIDER, body(), 'missing-key')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(recoverEcocashTopUp(ctx.db, RIDER, body('9.00'), 'top-up-1')).rejects.toBeInstanceOf(ConflictException);
+    await expect(recoverEcocashTopUp(ctx.db, RIDER, { ...body(), endUserId: '0771111111' }, 'top-up-1')).rejects.toBeInstanceOf(ConflictException);
+    await expect(recoverEcocashTopUp(ctx.db, RIDER, { ...body(), currency: Currency.ZWG }, 'top-up-1')).rejects.toBeInstanceOf(ConflictException);
+    ctx.payments[0]!.ownerProfileId = 'profile-2';
+    await expect(recoverEcocashTopUp(ctx.db, RIDER, body(), 'top-up-1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(ctx.charges).toBe(1);
+    expect(ctx.ledgerWrites).toBe(0);
+    expect(ctx.payments).toHaveLength(1);
+  });
+
+  it('finds a payment that is created after the first recovery and does not charge twice', async () => {
+    enable(previous);
+    const ctx = context();
+    await expect(recoverEcocashTopUp(ctx.db, RIDER, body(), 'top-up-1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(ctx.payments).toHaveLength(0);
+    await initiateEcocashTopUp(ctx.db, ctx.provider([charged()]), RIDER, body(), 'top-up-1', NOW);
+    const recovered = await recoverEcocashTopUp(ctx.db, RIDER, body(), 'top-up-1');
+    expect(recovered.state).toBe('pending');
+    expect(ctx.charges).toBe(1);
+    expect(ctx.ledgerWrites).toBe(0);
+  });
+
+  it('recovers a payment while its original charge is still in flight', async () => {
+    enable(previous);
+    const ctx = context();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const inner = ctx.provider([charged()]);
+    const provider: EcocashPaymentProvider = {
+      async charge(request) {
+        const result = inner.charge(request);
+        await gate;
+        return result;
+      },
+      lookup: (request) => inner.lookup(request),
+    };
+    const started = initiateEcocashTopUp(ctx.db, provider, RIDER, body(), 'top-up-1', NOW);
+    await vi.waitUntil(() => ctx.charges === 1);
+    const recovered = await recoverEcocashTopUp(ctx.db, RIDER, body(), 'top-up-1');
+    expect(recovered.state).toBe('pending');
+    expect(ctx.charges).toBe(1);
+    expect(ctx.ledgerWrites).toBe(0);
+    release();
+    await started;
+    expect(ctx.charges).toBe(1);
+    expect(ctx.ledgerWrites).toBe(0);
+  });
+
+  it('blocks a new charge while initiation is disabled and still allows lookup and recovery', async () => {
+    enable(previous);
+    const ctx = context();
+    const started = await initiateEcocashTopUp(ctx.db, ctx.provider([charged()]), RIDER, body(), 'top-up-1', NOW);
+    process.env.ECOCASH_TOP_UP_ENABLED = 'false';
+    await expect(initiateEcocashTopUp(ctx.db, ctx.provider([charged()]), RIDER, body(), 'another-key', NOW)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    const recovered = await recoverEcocashTopUp(ctx.db, RIDER, body(), 'top-up-1');
+    const lookedUp = await lookupEcocashTopUp(ctx.db, ctx.provider([{ kind: 'not_found' }]), RIDER, started.paymentId, NOW);
+    expect(recovered.paymentId).toBe(started.paymentId);
+    expect(lookedUp.paymentId).toBe(started.paymentId);
+    expect(ctx.charges).toBe(1);
+    expect(ctx.payments).toHaveLength(1);
+    expect(ctx.ledgerWrites).toBe(0);
+  });
+
   it('does not create a payment when sandbox configuration is disabled', async () => {
     remember(previous, { ECOCASH_ENABLED: 'false', NODE_ENV: 'development' });
     const ctx = context();
@@ -224,6 +313,7 @@ function enable(saved: Map<string, string | undefined>): void {
   remember(saved, {
     NODE_ENV: 'development',
     ECOCASH_ENABLED: 'true',
+    ECOCASH_TOP_UP_ENABLED: 'true',
     ECOCASH_ENVIRONMENT: 'sandbox',
     ECOCASH_SANDBOX_BASE_URL: 'https://developers.ecocash.co.zw',
     ECOCASH_USERNAME: 'sandbox-user',
@@ -286,7 +376,7 @@ function context() {
       async findUnique({ where, include }: { where: { id?: string; idempotencyKey?: string }; include?: unknown }) {
         const row = payments.find((payment) => payment.id === where.id || payment.idempotencyKey === where.idempotencyKey) ?? null;
         if (!row || !include) return row;
-        return { ...row, riderWallet: { riderProfileId: 'profile-1' } };
+        return { ...row, riderWallet: { riderProfileId: String(row.ownerProfileId ?? 'profile-1') }, entry: row.entry ?? null };
       },
       async findFirst({ where }: { where: { riderWalletId: string; status: { in: string[] } } }) {
         return payments.find((payment) => payment.riderWalletId === where.riderWalletId && where.status.in.includes(String(payment.status))) ?? null;

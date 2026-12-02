@@ -21,6 +21,7 @@ enum class EcocashPhase {
 
 enum class EcocashFailureKind {
     SAME_KEY,
+    NOT_FOUND,
     CONFLICT,
     VALIDATION,
     UNAVAILABLE,
@@ -89,6 +90,7 @@ data class EcocashPaymentUi(
     val referenceCode: String? = null,
     val message: String = "",
     val manualCheck: Boolean = false,
+    val canRetry: Boolean = false,
     val busy: Boolean = false,
 ) {
     override fun toString(): String {
@@ -103,6 +105,7 @@ sealed interface EcocashOutcome<out T> {
 
 interface EcocashGateway {
     suspend fun charge(request: EcocashChargeRequest): EcocashOutcome<EcocashServerPayment>
+    suspend fun recover(request: EcocashChargeRequest): EcocashOutcome<EcocashAttemptView>
     suspend fun lookup(paymentId: String): EcocashOutcome<EcocashServerPayment>
     suspend fun attempts(): EcocashOutcome<List<EcocashAttemptView>>
     suspend fun refreshWallet()
@@ -205,7 +208,7 @@ class EcocashPaymentSession(
     }
 
     fun delayUntilNextPoll(): Long? {
-        if (!foreground || !initiationEnabled()) return null
+        if (!foreground) return null
         val record = latest ?: return null
         if (!automaticLookupEligible(record, now())) return null
         return (nextLookupAt - now()).coerceAtLeast(0L)
@@ -216,13 +219,20 @@ class EcocashPaymentSession(
         if (currency != "USD") {
             return assign(captured, blocked(zigTopUpNotice("0.00")))
         }
-        if (!initiationEnabled()) {
-            return assign(captured, EcocashPaymentUi())
-        }
         val record = store.read()
         if (captured != epoch) return ui
         latest = record
-        return assign(captured, if (record == null) EcocashPaymentUi() else present(record, classifyWithoutNetwork(record)))
+        if (record == null) return assign(captured, EcocashPaymentUi())
+        if (record.paymentId == null && record.dispatched) {
+            if (!lock.tryLock()) return ui
+            try {
+                if (captured != epoch) return ui
+                return recoverSaved(captured, record)
+            } finally {
+                lock.unlock()
+            }
+        }
+        return assign(captured, present(record, classifyWithoutNetwork(record)))
     }
 
     suspend fun confirm(draft: EcocashDraft): EcocashPaymentUi {
@@ -234,15 +244,15 @@ class EcocashPaymentSession(
             val account = store.currentAccount() ?: return assign(captured, blocked("Sign in again before topping up."))
             val existing = store.read()
             if (existing != null && existing.accountId != account) {
-                return assign(captured, recovery("This payment could not be matched to this account. No new payment was sent."))
+                return assign(captured, recoveryUi("This payment could not be matched to this account. No new payment was sent."))
             }
             if (existing != null && !sameBody(existing, draft)) {
-                return assign(captured, recovery("A different top-up is already saved. No new payment was sent."))
+                return assign(captured, recoveryUi("A different top-up is already saved. No new payment was sent."))
             }
-            val record = existing ?: remember(captured, account, draft) ?: return assign(captured, recovery("The payment could not be saved. No payment was sent."))
+            val record = existing ?: remember(captured, account, draft) ?: return assign(captured, recoveryUi("The payment could not be saved. No payment was sent."))
             if (record.paymentId != null) return lookup(captured, record)
             val dispatched = record.copy(dispatched = true)
-            if (!persist(captured, dispatched)) return assign(captured, recovery("The payment could not be saved. No payment was sent."))
+            if (!persist(captured, dispatched)) return assign(captured, recoveryUi("The payment could not be saved. No payment was sent."))
             return post(captured, dispatched)
         } finally {
             lock.unlock()
@@ -253,20 +263,41 @@ class EcocashPaymentSession(
         if (!lock.tryLock()) return ui
         val captured = epoch
         try {
-            if (!initiationEnabled()) return ui
             val record = store.read() ?: return ui
             if (record.paymentId != null) {
                 if (!manualLookupEligible(record)) return ui
                 return lookup(captured, record)
             }
+            if (record.dispatched) return recoverSaved(captured, record)
+            if (!initiationEnabled()) return ui
             return post(captured, record)
         } finally {
             lock.unlock()
         }
     }
 
+    suspend fun retry(): EcocashPaymentUi {
+        if (!initiationEnabled()) return ui
+        if (!lock.tryLock()) return ui
+        val captured = epoch
+        try {
+            val record = store.read() ?: return ui
+            if (record.paymentId != null) {
+                if (!manualLookupEligible(record)) return ui
+                return lookup(captured, record)
+            }
+            val dispatched = record.copy(dispatched = true)
+            if (!persist(captured, dispatched)) {
+                return assign(captured, recoveryUi("The payment could not be saved. No payment was sent."))
+            }
+            return post(captured, dispatched)
+        } finally {
+            lock.unlock()
+        }
+    }
+
     suspend fun poll() {
-        if (!foreground || lookupRunning || !initiationEnabled()) return
+        if (!foreground || lookupRunning) return
         val captured = epoch
         val record = store.read() ?: return
         if (!automaticLookupEligible(record, now())) return
@@ -317,11 +348,39 @@ class EcocashPaymentSession(
                 }
                 EcocashFailureKind.CONFLICT -> assign(
                     captured,
-                    recovery("A top-up is already in progress. It could not be matched safely, so no new payment was sent."),
+                    recoveryUi("A top-up is already in progress. It could not be matched safely, so no new payment was sent."),
+                )
+                EcocashFailureKind.NOT_FOUND -> assign(
+                    captured,
+                    recoveryUi("No payment was found for this request. No new payment was sent."),
                 )
                 EcocashFailureKind.UNAVAILABLE -> assign(captured, blocked(outcome.message).copy(amount = record.amount))
-                EcocashFailureKind.SAME_KEY -> assign(captured, recovery("The payment request did not finish. The same request will be checked. No new payment was sent."))
+                EcocashFailureKind.SAME_KEY -> assign(captured, recoveryUi("The payment request did not finish. The same request will be checked. No new payment was sent."))
             }
+        }
+    }
+
+    private suspend fun recoverSaved(captured: Int, record: StoredEcocashAttempt): EcocashPaymentUi {
+        if (captured != epoch) return ui
+        val outcome = gateway.recover(
+            EcocashChargeRequest(record.idempotencyKey, record.amount, record.currency, record.endUserId),
+        )
+        if (captured != epoch) return ui
+        return when (outcome) {
+            is EcocashOutcome.Ok -> {
+                val saved = record.copy(
+                    paymentId = outcome.value.paymentId,
+                    referenceCode = outcome.value.referenceCode,
+                    serverStatus = statusForAttempt(outcome.value.state),
+                    dispatched = true,
+                )
+                persist(captured, saved)
+                classify(captured, saved, saved.serverStatus ?: "UNKNOWN")
+            }
+            is EcocashOutcome.Failed -> assign(
+                captured,
+                present(record, EcocashPhase.RECOVERY).copy(message = recoveryMessage(outcome.kind)),
+            )
         }
     }
 
@@ -414,7 +473,8 @@ class EcocashPaymentSession(
 
     private fun present(record: StoredEcocashAttempt, phase: EcocashPhase): EcocashPaymentUi {
         val manual = when (phase) {
-            EcocashPhase.PENDING, EcocashPhase.RECOVERY, EcocashPhase.RESUME -> true
+            EcocashPhase.PENDING, EcocashPhase.RECOVERY -> true
+            EcocashPhase.RESUME -> initiationEnabled()
             else -> false
         }
         return EcocashPaymentUi(
@@ -424,6 +484,16 @@ class EcocashPaymentSession(
             referenceCode = record.referenceCode,
             message = messageFor(phase),
             manualCheck = manual,
+            canRetry = initiationEnabled() && phase == EcocashPhase.RECOVERY && record.paymentId == null,
+        )
+    }
+
+    private fun recoveryUi(message: String): EcocashPaymentUi {
+        return EcocashPaymentUi(
+            phase = EcocashPhase.RECOVERY,
+            message = message,
+            manualCheck = true,
+            canRetry = initiationEnabled(),
         )
     }
 
@@ -447,4 +517,16 @@ private fun messageFor(phase: EcocashPhase): String = when (phase) {
 
 private fun blocked(message: String): EcocashPaymentUi = EcocashPaymentUi(phase = EcocashPhase.BLOCKED, message = message)
 
-private fun recovery(message: String): EcocashPaymentUi = EcocashPaymentUi(phase = EcocashPhase.RECOVERY, message = message, manualCheck = true)
+private fun statusForAttempt(state: String): String = when (state) {
+    "pending" -> "PENDING"
+    "failed" -> "FAILED"
+    "verified_awaiting_credit", "credited" -> "VERIFIED"
+    "credited_conflict" -> "REFUNDED"
+    else -> "UNKNOWN"
+}
+
+private fun recoveryMessage(kind: EcocashFailureKind): String = when (kind) {
+    EcocashFailureKind.NOT_FOUND -> "No payment was found for this request. No new payment was sent."
+    EcocashFailureKind.CONFLICT -> "This request does not match the saved payment. No new payment was sent."
+    else -> "The payment could not be checked. No new payment was sent."
+}
