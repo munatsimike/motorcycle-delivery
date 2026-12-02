@@ -27,7 +27,20 @@ test('normalizes Zimbabwe mobile numbers the same way as the customer app', () =
   assert.equal(normalizePhone('0771234567'), '+263771234567');
   assert.equal(normalizePhone('771234567'), '+263771234567');
   assert.equal(normalizePhone('+263771234567'), '+263771234567');
-  assert.throws(() => normalizePhone('123'), /Zimbabwe mobile number/);
+  assert.throws(() => normalizePhone('123'), /Enter a valid mobile number\./);
+});
+
+test('normalizes a Netherlands mobile without changing a local Zimbabwe number', () => {
+  assert.equal(normalizePhone('+31612345678'), '+31612345678');
+  assert.equal(normalizePhone('+31 6 1234 5678'), '+31612345678');
+  assert.equal(normalizePhone('0031612345678'), '+31612345678');
+  assert.equal(normalizePhone('31612345678'), '+31612345678');
+  assert.equal(normalizePhone('+310612345678'), '+31612345678');
+  assert.equal(normalizePhone('310612345678'), '+31612345678');
+  assert.equal(normalizePhone('00310612345678'), '+31612345678');
+  assert.equal(normalizePhone(localPhoneEntry('+31612345678')), '+31612345678');
+  assert.equal(normalizePhone(localPhoneEntry('31612345678')), '+31612345678');
+  assert.throws(() => normalizePhone('+31712345678'), /Enter a valid mobile number\./);
 });
 
 test('keeps a pasted Zimbabwe number beside the fixed +263 prefix', () => {

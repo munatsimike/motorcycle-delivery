@@ -207,7 +207,7 @@ fun SignInScreen(
         error = ui.error ?: notice?.takeUnless { showsSignedOutDialog(it) || isSessionSignInNotice(it) },
         sessionNotice = sessionNotice,
         onSessionNoticeConsumed = { noticeConsumed = true },
-        onSubmit = { model.startWhatsAppLogin(riderPhoneEntry(phone, allowDutchTestNumbers = BuildConfig.DEBUG)) },
+        onSubmit = { model.startWhatsAppLogin(riderPhoneEntry(phone, allowDutchTestNumbers = true)) },
         onCreateAccount = onCreateAccount,
     )
 }
@@ -235,7 +235,7 @@ fun RegisterScreen(
         error = ui.error,
         onSubmit = {
             model.startWhatsAppRegistration(
-                riderPhoneEntry(phone, allowDutchTestNumbers = BuildConfig.DEBUG),
+                riderPhoneEntry(phone, allowDutchTestNumbers = true),
                 consent,
             )
         },
@@ -739,7 +739,7 @@ private fun PreviewSignIn() {
 @Composable
 private fun PreviewSignInError() {
     RiderTheme {
-        SignInContent("", {}, false, "Enter a valid Zimbabwe mobile number", {}, {})
+        SignInContent("", {}, false, "Enter a valid mobile number.", {}, {})
     }
 }
 

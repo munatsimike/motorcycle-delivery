@@ -3,7 +3,7 @@ const DUTCH_MOBILE = /^\+316\d{8}$/;
 
 export class InvalidPhoneNumberError extends Error {
   constructor() {
-    super('Enter a valid Zimbabwe mobile number');
+    super('Enter a valid mobile number.');
     this.name = 'InvalidPhoneNumberError';
   }
 }
@@ -16,21 +16,15 @@ export function normalizeZimbabweMobile(input: string): string {
   return e164;
 }
 
-// Registration, login, and OTP verification share this check. Dutch mobiles
-// are a local testing aid and stay disabled outside development.
+// Registration, login, and OTP verification share this check. A local number
+// stays Zimbabwean. A Netherlands mobile is accepted in international form.
 export function normalizeAuthPhone(input: string): string {
   const digits = compactDigits(input);
-  if (dutchTestNumbersAllowed()) {
-    const dutch = dutchTestE164(digits);
-    if (dutch && DUTCH_MOBILE.test(dutch)) {
-      return dutch;
-    }
+  const dutch = dutchMobileE164(digits);
+  if (dutch && DUTCH_MOBILE.test(dutch)) {
+    return dutch;
   }
   return normalizeStoredDigits(digits);
-}
-
-function dutchTestNumbersAllowed(): boolean {
-  return process.env.NODE_ENV === 'development' && process.env.ALLOW_TEST_NL_PHONE_NUMBERS === 'true';
 }
 
 function normalizeStoredDigits(digits: string): string {
@@ -53,7 +47,7 @@ function compactDigits(input: string): string {
   return digits;
 }
 
-function dutchTestE164(digits: string): string | null {
+function dutchMobileE164(digits: string): string | null {
   if (digits.startsWith('00')) {
     return dutchFromCountryCode(digits.slice(2));
   }

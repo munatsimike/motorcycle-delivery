@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { CoordinateSource, CustomerSavedAddressLabel } from '../generated/prisma/client.js';
 import { hasGivenNameAndSurname, InvalidPersonNameError, normalizePersonName } from '../auth/person-name.js';
-import { InvalidPhoneNumberError, normalizeAuthPhone } from '../auth/phone-number.js';
+import { InvalidPhoneNumberError, normalizeZimbabweMobile } from '../auth/phone-number.js';
 import { isPlaceId } from '../delivery/google-places.js';
 
 export type SavedAddressInput = {
@@ -129,7 +129,7 @@ function readPerson(value: unknown, unchanged?: string): string {
 function readPhone(value: unknown): string {
   if (typeof value !== 'string' || !value.trim()) throw new BadRequestException('Enter the contact phone');
   try {
-    return normalizeAuthPhone(value);
+    return normalizeZimbabweMobile(value);
   } catch (error) {
     if (error instanceof InvalidPhoneNumberError) throw new BadRequestException('Invalid phone number');
     throw error;

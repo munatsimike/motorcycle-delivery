@@ -5,7 +5,7 @@ private val DutchMobile = Regex("^\\+316\\d{8}$")
 
 fun looksLikeDutchTestNumber(input: String): Boolean {
     val head = input.trim().replace(Regex("[\\s().-]"), "")
-    return head.startsWith("+31") || head.startsWith("0031") || head.startsWith("316") || Regex("^0?6\\d{0,8}$").matches(head)
+    return head.startsWith("+31") || head.startsWith("0031") || head.startsWith("316") || head.startsWith("3106") || Regex("^0?6\\d{0,8}$").matches(head)
 }
 
 fun riderPhoneEntry(local: String, allowDutchTestNumbers: Boolean = false): String {
@@ -24,11 +24,11 @@ fun riderPhoneEntry(local: String, allowDutchTestNumbers: Boolean = false): Stri
 fun normalizeRiderPhone(input: String, allowDutchTestNumbers: Boolean = false): String {
     val compact = input.trim().replace(Regex("[\\s().-]"), "")
     if (compact.isEmpty()) {
-        throw IllegalArgumentException("Enter a valid Zimbabwe mobile number")
+        throw IllegalArgumentException("Enter a valid mobile number.")
     }
     val digits = if (compact.startsWith("+")) compact.drop(1) else compact
     if (!digits.all { it.isDigit() }) {
-        throw IllegalArgumentException("Enter a valid Zimbabwe mobile number")
+        throw IllegalArgumentException("Enter a valid mobile number.")
     }
     if (allowDutchTestNumbers) {
         dutchTestE164(digits)?.let { return it }
@@ -47,13 +47,14 @@ fun normalizeRiderPhone(input: String, allowDutchTestNumbers: Boolean = false): 
     }
     val e164 = "+$national"
     if (!ZimbabweMobile.matches(e164)) {
-        throw IllegalArgumentException("Enter a valid Zimbabwe mobile number")
+        throw IllegalArgumentException("Enter a valid mobile number.")
     }
     return e164
 }
 
 private fun dutchTestE164(digits: String): String? {
     val international = when {
+        digits.startsWith("003106") && digits.length == 14 -> "+316${digits.drop(6)}"
         digits.startsWith("00316") && digits.length == 13 -> "+316${digits.drop(5)}"
         Regex("^316\\d{8}$").matches(digits) -> "+$digits"
         Regex("^3106\\d{8}$").matches(digits) -> "+316${digits.drop(4)}"

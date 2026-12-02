@@ -91,7 +91,7 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
     try {
       normalized = normalizePhone(phone);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Enter a valid Zimbabwe mobile number.');
+      setError(caught instanceof Error ? caught.message : 'Enter a valid mobile number.');
       return;
     }
     setIsLoading(true);

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { InvalidPersonNameError, normalizePersonName } from '../auth/person-name.js';
-import { InvalidPhoneNumberError, normalizeAuthPhone } from '../auth/phone-number.js';
+import { InvalidPhoneNumberError, normalizeZimbabweMobile } from '../auth/phone-number.js';
 import { CoordinateSource, Currency, DeliveryPayer, ParcelSize, PaymentMethod, ServiceClass } from '../generated/prisma/client.js';
 import { isPlaceId } from './google-places.js';
 import { readMoneyCents } from './money.js';
@@ -344,7 +344,7 @@ function readPhone(value: unknown, message: string): string {
     throw new BadRequestException(message);
   }
   try {
-    return normalizeAuthPhone(value);
+    return normalizeZimbabweMobile(value);
   } catch (error) {
     if (error instanceof InvalidPhoneNumberError) {
       throw new BadRequestException('Invalid phone number');

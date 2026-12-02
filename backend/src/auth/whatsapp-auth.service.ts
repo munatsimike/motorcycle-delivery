@@ -1404,7 +1404,7 @@ function assertConsent(body: unknown): void {
 
 function readPhone(body: unknown): string {
   if (!isRecord(body) || typeof body.phone !== 'string') {
-    throw new BadRequestException('Enter a valid Zimbabwe mobile number');
+    throw new BadRequestException('Enter a valid mobile number.');
   }
   try {
     return normalizeAuthPhone(body.phone);

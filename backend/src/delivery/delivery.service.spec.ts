@@ -125,6 +125,12 @@ describe('DeliveryService', () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
+      ctx.deliveries.create(CUSTOMER, {
+        ...deliveryBody('1.00'),
+        pickup: { ...stop('+31612345678', 'Tendai Moyo', '12 Samora Machel Avenue') },
+      }),
+    ).rejects.toThrow('Invalid phone number');
+    await expect(
       ctx.deliveries.create(CUSTOMER, deliveryBody('1000.00')),
     ).rejects.toThrow('Bidding is not available');
     expect(ctx.deliveryRows).toHaveLength(0);

@@ -83,11 +83,29 @@ class RiderDomainTest {
         assertEquals("+31612345678", normalizeRiderPhone("612345678", allowDutchTestNumbers = true))
         assertEquals("+31612345678", normalizeRiderPhone("+31 6 12345678", allowDutchTestNumbers = true))
         assertEquals("+31612345678", normalizeRiderPhone("0031612345678", allowDutchTestNumbers = true))
+        assertEquals("+31612345678", normalizeRiderPhone("+310612345678", allowDutchTestNumbers = true))
         assertEquals(
             "+31612345678",
             normalizeRiderPhone(riderPhoneEntry("612345678", allowDutchTestNumbers = true), allowDutchTestNumbers = true),
         )
         assertInvalid("+31612345678")
+    }
+
+    @Test
+    fun releaseFieldsSubmitTypedAndPastedNetherlandsNumbers() {
+        assertEquals("+31612345678", submittedAuthPhone("+31612345678"))
+        assertEquals("+31612345678", submittedAuthPhone("31612345678"))
+        assertEquals("+31612345678", submittedAuthPhone("310612345678"))
+        assertEquals("+31612345678", submittedAuthPhone("+310612345678"))
+        assertEquals("+31612345678", submittedAuthPhone("0031612345678"))
+        assertEquals("+31612345678", submittedAuthPhone("00310612345678"))
+        assertEquals("+31612345678", submittedAuthPhone("+31 6 1234 5678"))
+        assertEquals("+31612345678", submittedAuthPhone(" +31612345678 "))
+        assertEquals("+263771234567", submittedAuthPhone("771234567"))
+        assertEquals("+263771234567", submittedAuthPhone("0771234567"))
+        assertFalse(submittedAuthPhone("31612345678").startsWith("+263"))
+        assertFalse(submittedAuthPhone("310612345678").startsWith("+263"))
+        assertFalse(submittedAuthPhone("+31612345678").startsWith("+263"))
     }
 
     @Test
@@ -208,12 +226,16 @@ class RiderDomainTest {
 
     private fun readiness(json: String) = riderReadiness(ApiJson.decodeFromString(OnboardingResponse.serializer(), json).toOnboarding())
 
+    private fun submittedAuthPhone(fieldValue: String): String {
+        return normalizeRiderPhone(riderPhoneEntry(fieldValue, allowDutchTestNumbers = true), allowDutchTestNumbers = true)
+    }
+
     private fun assertInvalid(input: String) {
         try {
             normalizeRiderPhone(input)
             error("expected rejection")
         } catch (error: IllegalArgumentException) {
-            assertEquals("Enter a valid Zimbabwe mobile number", error.message)
+            assertEquals("Enter a valid mobile number.", error.message)
         }
     }
 }

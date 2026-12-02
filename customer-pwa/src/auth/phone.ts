@@ -31,6 +31,22 @@ export function normalizePhone(phone: string): string {
     return `+31${cleaned}`;
   }
 
+  if (/^003106\d{8}$/.test(cleaned)) {
+    return `+316${cleaned.slice(6)}`;
+  }
+
+  if (/^00316\d{8}$/.test(cleaned)) {
+    return `+316${cleaned.slice(5)}`;
+  }
+
+  if (/^3106\d{8}$/.test(cleaned)) {
+    return `+316${cleaned.slice(4)}`;
+  }
+
+  if (/^\+3106\d{8}$/.test(cleaned)) {
+    return `+316${cleaned.slice(5)}`;
+  }
+
   if (/^\+(2637\d{8}|316\d{8})$/.test(cleaned)) {
     return cleaned;
   }
@@ -39,5 +55,5 @@ export function normalizePhone(phone: string): string {
     return `+${cleaned}`;
   }
 
-  throw new Error('Enter a valid Zimbabwe mobile number.');
+  throw new Error('Enter a valid mobile number.');
 }
