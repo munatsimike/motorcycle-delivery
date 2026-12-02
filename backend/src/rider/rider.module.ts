@@ -64,6 +64,7 @@ import { createS3Client, S3_CLIENT_FACTORY, S3ObjectStorage } from './s3-object-
     RiderOnboardingController,
     RiderPushDeviceController,
     RiderWalletController,
+    EcocashTopUpController,
     V2CommissionRateController,
     WalletConfigController,
     WalletBorrowingLimitAuditController,
