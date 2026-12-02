@@ -118,6 +118,20 @@ function keepShape(points: readonly RoutePoint[], toleranceMetres: number): Mark
   return marked.filter((_, index) => keep[index] === 1);
 }
 
+export type DisplayTrack = {
+  /** Remaining line, including the open-segment join. */
+  line: RoutePoint[];
+  /** Point on the full provider path at the cursor. This is not a display vertex. */
+  progress: RoutePoint;
+  /**
+   * Open-segment head, without the next retained display vertex.
+   * A single point means the head is the progress point.
+   */
+  join: RoutePoint[];
+  /** First cached display vertex still ahead of the cursor. */
+  nextIndex: number;
+};
+
 /**
  * Starts the drawn line at the rider's projected point.
  * The open segment is simplified again only when it is short, so a long collapsed
@@ -130,35 +144,85 @@ export function trimDisplay(
   cursorMetres: number,
   toleranceMetres = DISPLAY_TOLERANCE_METRES,
 ): RoutePoint[] {
+  return trackDisplay(display, along, path, cursorMetres, toleranceMetres)?.line
+    ?? display.map((point) => ({ ...point }));
+}
+
+/**
+ * Progress against the cached display line.
+ * Vertices are chosen by their distance along the full provider path.
+ * The simplified line's own length is not used, so a shortcut or a loop cannot
+ * select a vertex the rider has not reached.
+ */
+export function trackDisplay(
+  display: readonly RoutePoint[],
+  along: readonly number[],
+  path: readonly RoutePoint[],
+  cursorMetres: number,
+  toleranceMetres = DISPLAY_TOLERANCE_METRES,
+): DisplayTrack | null {
   const marked = markPoints(path);
   const start = pointAlongMarked(marked, cursorMetres);
-  if (!start) return display.map((point) => ({ ...point }));
-  let nextIndex = display.length;
-  for (let index = 0; index < display.length; index += 1) {
-    if ((along[index] ?? 0) > cursorMetres + 0.5) {
-      nextIndex = index;
-      break;
-    }
-  }
+  if (!start) return null;
+  const nextIndex = nextDisplayIndex(display, along, cursorMetres);
   const next = display[nextIndex];
   const nextAlong = along[nextIndex];
   if (!next || nextAlong == null) {
     const last = marked[marked.length - 1];
-    return last && !samePoint(start, last) ? [start, plain(last)] : [start];
+    const join = last && !samePoint(start, last) ? [start, plain(last)] : [start];
+    return { line: join.map(copyPoint), progress: start, join, nextIndex };
   }
   const middle = marked.filter((point) => point.along > cursorMetres + 0.5 && point.along < nextAlong - 0.5);
-  let head: RoutePoint[] = [start];
+  let join: RoutePoint[] = [start];
   if (middle.length > 0 && middle.length <= OPEN_SEGMENT_SOURCE_LIMIT) {
     const local = simplifyRoute([start, ...middle.map(plain), next], toleranceMetres);
-    if (local.length >= 2 && local.length <= OPEN_SEGMENT_RESULT_LIMIT) head = local.slice(0, -1);
+    if (local.length >= 2 && local.length <= OPEN_SEGMENT_RESULT_LIMIT) join = local.slice(0, -1);
   }
-  const line = [...head];
+  return {
+    line: joinReusableDisplay(display, nextIndex, join),
+    progress: start,
+    join,
+    nextIndex,
+  };
+}
+
+/** Trims a cached display line with the server progress point and optional open-segment join. */
+export function trimReusableDisplay(
+  display: readonly RoutePoint[],
+  along: readonly number[],
+  cursorMetres: number,
+  progress: RoutePoint,
+  join: readonly RoutePoint[] = [],
+): RoutePoint[] {
+  const nextIndex = nextDisplayIndex(display, along, cursorMetres);
+  const head = join.length > 0 ? join : [progress];
+  if (display[nextIndex] == null) return head.map(copyPoint);
+  return joinReusableDisplay(display, nextIndex, head);
+}
+
+function nextDisplayIndex(display: readonly RoutePoint[], along: readonly number[], cursorMetres: number): number {
+  for (let index = 0; index < display.length; index += 1) {
+    if ((along[index] ?? 0) > cursorMetres + 0.5) return index;
+  }
+  return display.length;
+}
+
+function joinReusableDisplay(
+  display: readonly RoutePoint[],
+  nextIndex: number,
+  head: readonly RoutePoint[],
+): RoutePoint[] {
+  const line = head.map(copyPoint);
   for (const point of display.slice(nextIndex)) {
     const previous = line[line.length - 1];
     if (previous && samePoint(previous, point)) continue;
     line.push(point);
   }
   return line;
+}
+
+function copyPoint(point: RoutePoint): RoutePoint {
+  return { latitude: point.latitude, longitude: point.longitude };
 }
 
 export function maximumDeviationMetres(source: readonly RoutePoint[], simplified: readonly RoutePoint[]): number {

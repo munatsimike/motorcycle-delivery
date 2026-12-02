@@ -1,4 +1,4 @@
-import { DISPLAY_TOLERANCE_METRES, displayRoute, trimDisplay, type RoutePoint } from './route-geometry.js';
+import { DISPLAY_TOLERANCE_METRES, displayRoute, trackDisplay, trimDisplay, type RoutePoint } from './route-geometry.js';
 import { sampleRoadLine, type RoadRoute, type RouteManeuver } from './geoapify.js';
 import type { PickupApproachQuery, PickupApproachView } from './pickup-approach.js';
 
@@ -358,14 +358,25 @@ function present(record: ActiveRecord, audience: ActiveRouteQuery['audience']): 
       distanceConsistent: record.route.consistent,
     };
   }
+  const tracked = trackDisplay(
+    record.route.display,
+    record.route.displayAlong,
+    record.route.path,
+    record.cursorMetres,
+    record.route.displayTolerance,
+  );
   return {
     metres: pathLength(remaining),
     seconds: remainingManeuverSeconds(record.route.path, record.route.steps, record.cursorMetres),
-    line: renderLine(record.route, record.cursorMetres),
+    line: tracked?.line ?? renderLine(record.route, record.cursorMetres),
     path: remaining,
     steps: record.route.steps,
     routeFetchedAt,
     distanceConsistent: record.route.consistent,
+    display: record.route.display.map((point) => ({ ...point })),
+    displayAlong: [...record.route.displayAlong],
+    cursorMetres: record.cursorMetres,
+    ...(tracked ? { progress: tracked.progress, join: tracked.join } : {}),
   };
 }
 

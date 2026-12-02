@@ -2,6 +2,7 @@ import { apiRequest, DiscardedRequestError } from '../api/client.ts';
 import type { ReadReason } from '../api/screenRecovery.ts';
 import { readCustomerAccount, type CustomerAccount } from '../auth/contracts.ts';
 import { readSavedAddresses, type SavedAddress } from '../booking/savedAddress.ts';
+import { clearTrackedGeometry } from '../deliveries/routeGeometry.ts';
 import { customerAccountId } from '../privacy/privateCache.ts';
 
 export const SESSION_DATA_FRESH_MS = 30_000;
@@ -161,6 +162,7 @@ function loadSlot<T>(
 export function clearSessionDataCache(): void {
   dropSlot(accounts);
   dropSlot(addresses);
+  clearTrackedGeometry();
 }
 
 export function readFreshSessionAccount(accessToken: string, now = Date.now()): CustomerAccount | null {

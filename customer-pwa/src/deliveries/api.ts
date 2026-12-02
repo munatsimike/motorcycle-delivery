@@ -1,4 +1,5 @@
 import { ApiError, apiRequest, isDiscardedRequest } from '../api/client';
+import { customerDeliveryPath } from './routeGeometry';
 import { customerDeliveryListPath, readCustomerDeliveryPage, type CustomerDelivery, type DeliveryStatus } from './rules';
 import { readBidAcceptance, readCustomerBids, readCustomerDeliveryDetail, readRouteLine, type BidAcceptance, type CustomerBid, type CustomerDeliveryDetail, type RoutePoint } from './tracking';
 
@@ -6,9 +7,16 @@ export function listDeliveries(accessToken: string, page: number, statuses: read
   return apiRequest<unknown>(customerDeliveryListPath(page, statuses), { accessToken, signal }).then(readCustomerDeliveryPage);
 }
 
-export function loadDelivery(accessToken: string, deliveryId: string, signal?: AbortSignal): Promise<CustomerDeliveryDetail> {
-  return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}`, { accessToken, signal }).then(readCustomerDeliveryDetail);
+export function loadDelivery(
+  accessToken: string,
+  deliveryId: string,
+  signal?: AbortSignal,
+  geometryVersion?: string,
+): Promise<CustomerDeliveryDetail> {
+  return apiRequest<unknown>(customerDeliveryPath(deliveryId, geometryVersion), { accessToken, signal }).then(readCustomerDeliveryDetail);
 }
+
+export { customerDeliveryPath };
 
 export function loadOffers(accessToken: string, deliveryId: string, signal?: AbortSignal): Promise<CustomerBid[]> {
   return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}/bids`, { accessToken, signal }).then(readCustomerBids);

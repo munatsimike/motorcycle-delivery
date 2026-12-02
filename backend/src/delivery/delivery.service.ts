@@ -21,6 +21,7 @@ import { recordDeliveryOpportunity } from './v2-outbox.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { readDeliveryDraft, readQuoteRequest, readV2DeliveryDraft, type QuotePins, type QuoteRequest, type V2DeliveryDraft } from './delivery-request.js';
 import { assignedRiderStatus, customerCancellationView, customerRoutesToDropoff, customerSharesRiderLocation, freshRiderPoint, toCustomerDelivery, toCustomerDeliverySummary, withAssignedRider, withCollectingRiderLocation, withCustomerCancellation, withCustomerRating, withPickupApproach, type AssignedRiderView, type PickupApproachView, type RiderPoint, type StoredDelivery } from './delivery-view.js';
+import { shapeCustomerApproach } from './customer-geometry.js';
 import { PICKUP_APPROACH, usableAccuracyMetres, type PickupApproachLookup } from './pickup-approach.js';
 import { centsFromDecimal, formatCents, roundSuggestedCents } from './money.js';
 import { lockActiveClassPricing } from './pricing-lock.js';
@@ -60,7 +61,7 @@ export class DeliveryService {
     this.pickupApproach = pickupApproach ?? { lookup: async () => null };
   }
 
-  async getById(customer: CustomerContext, deliveryId: string) {
+  async getById(customer: CustomerContext, deliveryId: string, geometryVersion?: string) {
     if (customer.role !== UserRole.CUSTOMER) {
       const owned = await this.prisma.customerAccount.findFirst({
         where: { id: customer.customerAccountId, userId: customer.userId },
@@ -93,18 +94,35 @@ export class DeliveryService {
     if (!customerSharesRiderLocation(delivery.status)) {
       this.pickupApproach.forgetDelivery?.(delivery.id);
     }
-    const point = customerSharesRiderLocation(delivery.status)
-      ? await this.collectingRiderPoint(delivery.id)
-      : null;
+    const sharing = customerSharesRiderLocation(delivery.status);
+    const fix = sharing ? await this.collectingFix(delivery.id) : null;
+    const point = fix?.point ?? null;
     const rider = assignedRiderStatus(delivery.status) ? await this.assignedRider(delivery.id) : null;
-    const destination = customerRoutesToDropoff(delivery.status) ? view.dropoff : view.pickup;
+    const leg = customerRoutesToDropoff(delivery.status) ? 'dropoff' as const : 'collection' as const;
+    const destination = leg === 'dropoff' ? view.dropoff : view.pickup;
+    const destinationLatitude = coordinateNumber(destination.latitude);
+    const destinationLongitude = coordinateNumber(destination.longitude);
     const approach = await this.pickupApproachFor(point, destination.latitude, destination.longitude, {
       deliveryId: delivery.id,
-      leg: customerRoutesToDropoff(delivery.status) ? 'dropoff' : 'collection',
+      leg,
     });
+    const tracked = shapeCustomerApproach(
+      approach,
+      geometryVersion,
+      fix && destinationLatitude !== null && destinationLongitude !== null
+        ? {
+          assignmentId: fix.assignmentId,
+          leg,
+          destinationLatitude,
+          destinationLongitude,
+          routeFetchedAt: approach?.routeFetchedAt ?? '',
+        }
+        : null,
+    );
     const rating = await this.customerRating(delivery.id, delivery.status, rider != null);
+    const located = withAssignedRider(withCollectingRiderLocation(view, point), rider);
     const rated = withCustomerRating(
-      withAssignedRider(withPickupApproach(withCollectingRiderLocation(view, point), approach), rider),
+      tracked === null ? located : { ...located, pickupApproach: tracked },
       rating,
     );
     if (delivery.status !== DeliveryStatus.CANCELLED) {
@@ -187,16 +205,16 @@ export class DeliveryService {
     }
   }
 
-  private async collectingRiderPoint(deliveryId: string): Promise<RiderPoint | null> {
+  private async collectingFix(deliveryId: string): Promise<{ point: RiderPoint; assignmentId: string } | null> {
     const assignment = await this.prisma.deliveryAssignment.findFirst({
       where: {
         deliveryId,
         status: AssignmentStatus.ACCEPTED,
         acceptedBidAmount: { not: null },
       },
-      select: { riderProfileId: true },
+      select: { id: true, riderProfileId: true },
     });
-    if (!assignment) {
+    if (!assignment?.riderProfileId) {
       return null;
     }
     const location = await this.prisma.riderLocation.findUnique({
@@ -214,10 +232,13 @@ export class DeliveryService {
       return null;
     }
     return {
-      ...fresh,
-      updatedAt: location.updatedAt.toISOString(),
-      riderProfileId: assignment.riderProfileId,
-      accuracyMetres: accuracyMetres(location.accuracyMetres),
+      assignmentId: typeof assignment.id === 'string' ? assignment.id : '',
+      point: {
+        ...fresh,
+        updatedAt: location.updatedAt.toISOString(),
+        riderProfileId: assignment.riderProfileId,
+        accuracyMetres: accuracyMetres(location.accuracyMetres),
+      },
     };
   }
 

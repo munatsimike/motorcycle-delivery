@@ -31,6 +31,16 @@ export type PickupApproachView = {
   routeFetchedAt?: string;
   /** True when the drawn path length is within 5% of the provider distance. */
   distanceConsistent?: boolean;
+  /** Full simplified display line. Customer versioning only. Not a rider field. */
+  display?: Array<{ latitude: number; longitude: number }>;
+  /** Distance of each display vertex along the full provider path, in metres. */
+  displayAlong?: number[];
+  /** Cursor along the full provider path, in metres. */
+  cursorMetres?: number;
+  /** Point on the full provider path at the cursor. */
+  progress?: { latitude: number; longitude: number };
+  /** Open-segment join. The first point is the progress point. */
+  join?: Array<{ latitude: number; longitude: number }>;
 };
 
 export type PickupApproachQuery = {

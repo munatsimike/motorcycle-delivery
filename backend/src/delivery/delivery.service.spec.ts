@@ -1441,6 +1441,9 @@ describe('customer live rider location', () => {
     expect(collecting.destinations).toEqual([pickup]);
     expect(collecting.legs).toEqual(['collection']);
     expect(JSON.stringify(collectingView)).not.toContain('rider-1');
+    expect(collectingView.pickupApproach).not.toHaveProperty('geometry');
+    const optedIn = await collecting.service.getById(CUSTOMER, 'delivery-1', '');
+    expect(optedIn.pickupApproach).toEqual({ geometry: 'unavailable' });
 
     const collected = trackingService(DeliveryStatus.COLLECTED);
     expect(
@@ -1556,7 +1559,7 @@ function trackingService(
       async findFirst() {
         return options.assigned === false
           ? null
-          : { riderProfileId: 'rider-1' };
+          : { id: 'assignment-1', riderProfileId: 'rider-1' };
       },
     },
     riderLocation: {

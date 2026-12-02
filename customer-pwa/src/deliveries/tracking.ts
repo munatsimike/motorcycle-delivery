@@ -41,6 +41,16 @@ export type PickupApproach = {
   line: RoutePoint[];
   /** When the stored route was fetched. The minute label is that route's duration, not a live traffic update. */
   routeFetchedAt?: string;
+  /** Absent on an older backend, which still sends the trimmed line on every poll. */
+  geometry?: 'new' | 'unchanged' | 'unavailable';
+  geometryVersion?: string;
+  /** Metres along the full provider path. Not the length of the simplified line. */
+  cursorMetres?: number;
+  progress?: RoutePoint;
+  /** Full-path distance of each reusable display vertex. Present with new geometry. */
+  along?: number[];
+  /** Open-segment join when it contains more than the progress point. */
+  join?: RoutePoint[];
 };
 export type ServiceClass = 'EXPRESS' | 'FLEXIBLE';
 
@@ -1040,22 +1050,49 @@ function readBearing(value: unknown): number | null {
 }
 
 function readPickupApproach(value: unknown): PickupApproach | null {
-  if (!isRecord(value) || typeof value.metres !== 'number' || !Number.isFinite(value.metres) || value.metres < 0) return null;
+  if (!isRecord(value)) return null;
+  if (value.geometry === 'unavailable') {
+    return { geometry: 'unavailable', metres: 0, seconds: null, line: [] };
+  }
+  if (typeof value.metres !== 'number' || !Number.isFinite(value.metres) || value.metres < 0) return null;
   const seconds = typeof value.seconds === 'number' && Number.isFinite(value.seconds) && value.seconds >= 0
     ? value.seconds
     : value.seconds == null
       ? null
       : undefined;
   if (seconds === undefined) return null;
-  const line = Array.isArray(value.line) ? value.line.flatMap((point) => {
-    if (!isRecord(point)) return [];
-    const latitude = num(point.latitude, 90);
-    const longitude = num(point.longitude, 180);
-    return latitude === null || longitude === null ? [] : [{ latitude, longitude }];
-  }) : [];
+  const line = Array.isArray(value.line) ? readRoutePoints(value.line) : [];
   const approach: PickupApproach = { metres: value.metres, seconds, line };
   if (typeof value.routeFetchedAt === 'string' && value.routeFetchedAt) approach.routeFetchedAt = value.routeFetchedAt;
+  if (value.geometry === 'new' || value.geometry === 'unchanged') approach.geometry = value.geometry;
+  if (typeof value.geometryVersion === 'string' && value.geometryVersion) approach.geometryVersion = value.geometryVersion;
+  if (typeof value.cursorMetres === 'number' && Number.isFinite(value.cursorMetres) && value.cursorMetres >= 0) {
+    approach.cursorMetres = value.cursorMetres;
+  }
+  const progress = readRoutePoint(value.progress);
+  if (progress) approach.progress = progress;
+  if (Array.isArray(value.along) && value.along.every((item) => typeof item === 'number' && Number.isFinite(item) && item >= 0)) {
+    approach.along = [...value.along];
+  }
+  if (Array.isArray(value.join)) {
+    const join = readRoutePoints(value.join);
+    if (join.length > 1) approach.join = join;
+  }
   return approach;
+}
+
+function readRoutePoints(value: readonly unknown[]): RoutePoint[] {
+  return value.flatMap((point) => {
+    const parsed = readRoutePoint(point);
+    return parsed ? [parsed] : [];
+  });
+}
+
+function readRoutePoint(value: unknown): RoutePoint | null {
+  if (!isRecord(value)) return null;
+  const latitude = num(value.latitude, 90);
+  const longitude = num(value.longitude, 180);
+  return latitude === null || longitude === null ? null : { latitude, longitude };
 }
 
 function coordinate(latitude: number | null, longitude: number | null): RoutePoint | null {

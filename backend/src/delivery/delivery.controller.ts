@@ -126,12 +126,23 @@ export class DeliveryController {
   }
 
   @Get(':deliveryId')
+  @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Read one customer delivery' })
   @ApiParam({ name: 'deliveryId', format: 'uuid' })
-  @ApiOkResponse({ description: 'The delivery, including pickup, drop-off, and current status. riderLocation and pickupApproach are included while this delivery is RIDER_ASSIGNED, COLLECTING, COLLECTED, or OUT_FOR_DELIVERY and the accepted rider point is fresh.' })
+  @ApiQuery({
+    name: 'geometryVersion',
+    required: false,
+    description: 'Omit this parameter to receive the trimmed route line on every poll. Send an empty value to opt into route versioning when no geometry is cached. Send the previously returned geometryVersion to receive progress without the route line.',
+  })
+  @ApiOkResponse({ description: 'The delivery, including pickup, drop-off, and current status. riderLocation and pickupApproach are included while this delivery is RIDER_ASSIGNED, COLLECTING, COLLECTED, or OUT_FOR_DELIVERY and the accepted rider point is fresh. A geometryVersion query selects versioned geometry: new, unchanged, or unavailable.' })
   @ApiNotFoundResponse({ description: 'Delivery not found' })
-  getById(@Req() request: CustomerRequest, @Param('deliveryId') deliveryId: string) {
-    return this.deliveries.getById(requiredCustomer(request), deliveryId);
+  getById(
+    @Req() request: CustomerRequest,
+    @Param('deliveryId') deliveryId: string,
+    @Query('geometryVersion') geometryVersion?: string | string[],
+  ) {
+    const version = Array.isArray(geometryVersion) ? geometryVersion[0] : geometryVersion;
+    return this.deliveries.getById(requiredCustomer(request), deliveryId, version);
   }
   @Post(':deliveryId/search')
   @HttpCode(200)

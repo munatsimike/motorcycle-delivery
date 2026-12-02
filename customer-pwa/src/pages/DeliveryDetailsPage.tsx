@@ -14,6 +14,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { TopSpinner } from '../components/TopSpinner';
 import { ContentMark, DeliveryLabels } from '../components/DeliveryLabels';
 import { acceptOffer, adjustOffer, cancelDelivery, deliveryErrorMessage, dismissOffer, loadDelivery, loadDeliveryRoute, loadOffers, searchForRider } from '../deliveries/api';
+import { applyTrackedGeometry, geometryResponseCurrent, trackingGeometryQuery } from '../deliveries/routeGeometry';
 import { recoverCancellation } from '../deliveries/cancellationRecovery';
 import { CompletedRouteRead } from '../deliveries/completedRoute';
 import { CooldownCountdown, OfferResponseCountdown, SearchCountdown } from '../deliveries/countdownClock';
@@ -24,6 +25,7 @@ import { TrackingMap } from '../deliveries/TrackingMap';
 import { offerRiderMarkers } from '../deliveries/offerMarkers';
 import { fetchNearbyRiders } from '../home/nearbyApi';
 import { filterValidNearbyRiderPoints, NEARBY_MARKER_PRUNE_MS, type NearbyRiderMapPoint } from '../home/nearby';
+import { customerAccountId } from '../privacy/privateCache';
 import { beginPageTransition } from '../motion/pageTransition';
 import { motionClass, usePresence } from '../motion/usePresence';
 import {
@@ -419,12 +421,26 @@ export function DeliveryDetailsPage() {
           return;
         }
         setToken(token);
-        const loaded = await loadDelivery(token, id, started.signal);
+        const accountId = customerAccountId(token);
+        const loaded = await loadDelivery(token, id, started.signal, trackingGeometryQuery(accountId, id));
         if (!poll.applies(started.generation)) return;
-        latest.current = loaded;
-        setDelivery(loaded);
+        const currentAccount = customerAccountId(await accessToken());
+        if (!geometryResponseCurrent(started.generation, started.generation, accountId, currentAccount)) return;
+        let applied = applyTrackedGeometry(accountId, loaded);
+        if (applied.inconsistent) {
+          const retryAccount = customerAccountId(await accessToken());
+          if (!poll.applies(started.generation) || !geometryResponseCurrent(started.generation, started.generation, accountId, retryAccount)) return;
+          const again = await loadDelivery(token, id, started.signal, '');
+          if (!poll.applies(started.generation)) return;
+          const afterAccount = customerAccountId(await accessToken());
+          if (!geometryResponseCurrent(started.generation, started.generation, accountId, afterAccount)) return;
+          applied = applyTrackedGeometry(accountId, again);
+        }
+        const published = applied.delivery;
+        latest.current = published;
+        setDelivery(published);
         setError(null);
-        if (showsRiderOffers(loaded)) {
+        if (showsRiderOffers(published)) {
           try {
             const bids = await loadOffers(token, id, started.signal);
             if (!poll.applies(started.generation)) return;
