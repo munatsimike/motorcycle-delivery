@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { INestApplication } from '@nestjs/common';
+import { MODULE_METADATA } from '@nestjs/common/constants.js';
 import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
@@ -17,8 +18,11 @@ import { EcocashPaymentProvider, type EcocashChargeRequest, type EcocashProvider
 import { reconcileEcocashTopUps, lookupEcocashTopUp, type PrismaClientLike } from './ecocash-top-up.js';
 import { postEcocashCredit, reconcileUncreditedEcocashCredits, type EcocashCreditClient } from './ecocash-credit.js';
 import { signedCentsFromDecimal } from './wallet-money.js';
+import { EcocashAttemptHistoryController } from './ecocash-attempt-history.controller.js';
+import { EcocashAttemptHistoryService } from './ecocash-attempt-history.service.js';
 import { EcocashTopUpController } from './ecocash-top-up.controller.js';
 import { EcocashTopUpService } from './ecocash-top-up.service.js';
+import { RiderModule } from './rider.module.js';
 
 const exec = promisify(execFile);
 const HOST = '127.0.0.1';
@@ -101,9 +105,10 @@ beforeAll(async () => {
   await prisma.$connect();
   await seed();
   const moduleRef = await Test.createTestingModule({
-    controllers: [EcocashTopUpController],
+    controllers: registeredWalletControllers(),
     providers: [
       EcocashTopUpService,
+      EcocashAttemptHistoryService,
       RiderAccessGuard,
       RiderAccessService,
       AccessTokenService,
@@ -763,6 +768,161 @@ it('keeps sandbox pending and failed results uncredited, then protects a verifie
   expect(process.env.ECOCASH_AUTO_CREDIT_ENABLED).toBe('false');
 });
 
+it('lists one page of the authenticated rider EcoCash attempts without calling the provider', async () => {
+  const charges = provider.charges;
+  const lookups = provider.lookups;
+  const paymentsBefore = await prisma.walletPayment.count();
+  const entriesBefore = await prisma.riderWalletEntry.count();
+  const walletA = await prisma.riderWallet.findUniqueOrThrow({
+    where: { riderProfileId_currency: { riderProfileId: PROFILE_A, currency: 'USD' } },
+  });
+  const walletB = await prisma.riderWallet.upsert({
+    where: { riderProfileId_currency: { riderProfileId: PROFILE_B, currency: 'USD' } },
+    update: {},
+    create: { riderProfileId: PROFILE_B, currency: 'USD', balance: '0.00', promotionalBalance: '0.00' },
+  });
+  const sameTime = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const created: string[] = [];
+  const same = [
+      ['00000000-0000-7000-8000-000000000303', WalletPaymentStatus.FAILED],
+      ['00000000-0000-7000-8000-000000000302', WalletPaymentStatus.FAILED],
+      ['00000000-0000-7000-8000-000000000301', WalletPaymentStatus.EXPIRED],
+    ] as const;
+    for (const [id, status] of same) {
+      created.push(await historyPayment(walletA.id, { id, status, createdAt: sameTime, referenceCode: `RDRSAME${id.slice(-4)}` }));
+    }
+    created.push(await historyPayment(walletA.id, {
+      id: '00000000-0000-7000-8000-000000000211',
+      status: WalletPaymentStatus.FAILED,
+      createdAt: new Date(sameTime.getTime() - 60_000),
+      referenceCode: 'RDRFAILED',
+      amount: '0.10',
+    }));
+    created.push(await historyPayment(walletA.id, {
+      id: '00000000-0000-7000-8000-000000000212',
+      status: WalletPaymentStatus.VERIFIED,
+      createdAt: new Date(sameTime.getTime() - 50_000),
+      referenceCode: 'RDRWAITING',
+      amount: '10.50',
+    }));
+    const credited = await historyPayment(walletA.id, {
+      id: '00000000-0000-7000-8000-000000000213',
+      status: WalletPaymentStatus.VERIFIED,
+      createdAt: new Date(sameTime.getTime() - 40_000),
+      referenceCode: 'RDRCREDITED',
+      amount: '2.00',
+      credit: true,
+    });
+    const refundedCredit = await historyPayment(walletA.id, {
+      id: '00000000-0000-7000-8000-000000000214',
+      status: WalletPaymentStatus.REFUNDED,
+      createdAt: new Date(sameTime.getTime() - 30_000),
+      referenceCode: 'RDRREFUND',
+      amount: '3.00',
+      credit: true,
+    });
+    const reversedCredit = await historyPayment(walletA.id, {
+      id: '00000000-0000-7000-8000-000000000215',
+      status: WalletPaymentStatus.REVERSED,
+      createdAt: new Date(sameTime.getTime() - 20_000),
+      referenceCode: 'RDRREVERSE',
+      amount: '4.00',
+      credit: true,
+    });
+    created.push(credited, refundedCredit, reversedCredit, await historyPayment(walletA.id, {
+      id: '00000000-0000-7000-8000-000000000216',
+      status: WalletPaymentStatus.REFUNDED,
+      createdAt: new Date(sameTime.getTime() - 10_000),
+      referenceCode: 'RDRREFUNDED',
+    }));
+    const openB = await prisma.walletPayment.findFirst({
+      where: { riderWalletId: walletB.id, status: { in: [WalletPaymentStatus.PENDING, WalletPaymentStatus.UNRESOLVED] } },
+    });
+    const pendingB = openB?.id ?? await historyPayment(walletB.id, {
+      id: '00000000-0000-7000-8000-000000000402',
+      status: WalletPaymentStatus.PENDING,
+      createdAt: new Date(sameTime.getTime() - 120_000),
+      referenceCode: 'RDRPENDING',
+    });
+    if (!openB) created.push(pendingB);
+    const other = await historyPayment(walletB.id, {
+      id: '00000000-0000-7000-8000-000000000401',
+      status: WalletPaymentStatus.VERIFIED,
+      createdAt: new Date(sameTime.getTime() + 60_000),
+      referenceCode: 'RDROTHER',
+      amount: '9.00',
+      credit: true,
+    });
+    created.push(other);
+
+    const first = await listAttempts(USER_A, SESSION_A, 'limit=1');
+    const second = await listAttempts(USER_A, SESSION_A, `limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`);
+    const third = await listAttempts(USER_A, SESSION_A, `limit=1&cursor=${encodeURIComponent(second.body.nextCursor)}`);
+    expect([first.status, second.status, third.status]).toEqual([200, 200, 200]);
+    expect(first.body.attempts.map((row: { paymentId: string }) => row.paymentId)).toEqual(['00000000-0000-7000-8000-000000000303']);
+    expect(second.body.attempts.map((row: { paymentId: string }) => row.paymentId)).toEqual(['00000000-0000-7000-8000-000000000302']);
+    expect(third.body.attempts.map((row: { paymentId: string }) => row.paymentId)).toEqual(['00000000-0000-7000-8000-000000000301']);
+    expect(first.body.attempts[0]).toMatchObject({ state: 'failed', amount: '1.00', currency: 'USD', referenceCode: 'RDRSAME0303' });
+    expect(third.body.attempts[0]).toMatchObject({ state: 'pending', referenceCode: 'RDRSAME0301' });
+    expect(new Set([first.body.attempts[0].createdAt, second.body.attempts[0].createdAt, third.body.attempts[0].createdAt]).size).toBe(1);
+
+    const otherRow = await prisma.walletPayment.findUniqueOrThrow({ where: { id: other } });
+    const foreignCursor = await listAttempts(USER_A, SESSION_A, `cursor=${encodeURIComponent(Buffer.from(`${otherRow.createdAt.toISOString()}\n${other}`, 'utf8').toString('base64url'))}`);
+    const all = await listAttempts(USER_A, SESSION_A, 'limit=50');
+    const ids = all.body.attempts.map((row: { paymentId: string }) => row.paymentId);
+    expect(ids).not.toContain(other);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(foreignCursor.body.attempts.map((row: { paymentId: string }) => row.paymentId)).not.toContain(other);
+    expect(all.body.nextCursor).toBeNull();
+    expect(all.body.attempts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ paymentId: '00000000-0000-7000-8000-000000000212', state: 'verified_awaiting_credit', amount: '10.50', referenceCode: 'RDRWAITING' }),
+      expect.objectContaining({ paymentId: credited, state: 'credited', amount: '2.00', referenceCode: 'RDRCREDITED' }),
+      expect.objectContaining({ paymentId: refundedCredit, state: 'credited_conflict', amount: '3.00', referenceCode: 'RDRREFUND' }),
+      expect.objectContaining({ paymentId: reversedCredit, state: 'credited_conflict', amount: '4.00', referenceCode: 'RDRREVERSE' }),
+      expect.objectContaining({ paymentId: '00000000-0000-7000-8000-000000000216', state: 'failed', referenceCode: 'RDRREFUNDED' }),
+      expect.objectContaining({ paymentId: '00000000-0000-7000-8000-000000000211', state: 'failed', amount: '0.10', referenceCode: 'RDRFAILED' }),
+    ]));
+    const cash = await prisma.walletPayment.findFirstOrThrow({ where: { method: 'CASH' } });
+    const manual = await prisma.walletPayment.findFirstOrThrow({ where: { method: 'ECOCASH' } });
+    expect(ids).not.toContain(cash.id);
+    expect(ids).not.toContain(manual.id);
+    const body = JSON.stringify(all.body);
+    expect(body).not.toMatch(/771000999|secretcorrelator|providersecret|historyidem|SECRET-CODE|sandbox-pass|2468/);
+    expect(Object.keys(all.body.attempts[0]).sort()).toEqual(['amount', 'createdAt', 'currency', 'paymentId', 'referenceCode', 'state']);
+
+    const own = await listAttempts(USER_B, SESSION_B, 'limit=50');
+    expect(own.body.attempts[0]).toMatchObject({ paymentId: other, state: 'credited', amount: '9.00', referenceCode: 'RDROTHER' });
+    expect(own.body.attempts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ paymentId: pendingB, state: 'pending' }),
+    ]));
+    expect(own.body.attempts.map((row: { paymentId: string }) => row.paymentId)).not.toContain('00000000-0000-7000-8000-000000000303');
+    expect(provider.charges).toBe(charges);
+    expect(provider.lookups).toBe(lookups);
+    expect(await prisma.walletPayment.count()).toBe(paymentsBefore + created.length);
+    expect(await prisma.riderWalletEntry.count()).toBe(entriesBefore + 4);
+
+    const malformed = await Promise.all([
+      listAttempts(USER_A, SESSION_A, 'limit=0'),
+      listAttempts(USER_A, SESSION_A, 'limit=51'),
+      listAttempts(USER_A, SESSION_A, 'limit=abc'),
+      listAttempts(USER_A, SESSION_A, 'cursor=%%%'),
+      listAttempts(USER_A, SESSION_A, 'cursor=not-a-cursor'),
+    ]);
+    expect(malformed.map((response) => response.status)).toEqual([400, 400, 400, 400, 400]);
+    expect(created.length).toBeGreaterThan(0);
+});
+
+function registeredWalletControllers(): Function[] {
+  const registered = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, RiderModule) as Function[];
+  const required = [EcocashTopUpController, EcocashAttemptHistoryController];
+  for (const controller of required) {
+    if (!registered.includes(controller)) {
+      throw new Error(`${controller.name} is imported but not registered on RiderModule`);
+    }
+  }
+  return required;
+}
+
 async function waitFor(ready: () => boolean | Promise<boolean>): Promise<void> {
   const started = Date.now();
   while (Date.now() - started < 5_000) {
@@ -784,6 +944,70 @@ async function postTopUp(
     .set('authorization', await token(userId, role, sessionId))
     .set('idempotency-key', key)
     .send({ currency: 'USD', ...body });
+}
+
+async function listAttempts(userId: string, sessionId: string, query: string) {
+  return request(app.getHttpServer())
+    .get(`/riders/me/wallet/ecocash-top-ups?${query}`)
+    .set('authorization', await token(userId, 'RIDER', sessionId));
+}
+
+async function historyPayment(walletId: string, input: {
+  id: string;
+  status: WalletPaymentStatus;
+  createdAt: Date;
+  referenceCode: string;
+  amount?: string;
+  credit?: boolean;
+}): Promise<string> {
+  const amount = input.amount ?? '1.00';
+  const closed = input.status === WalletPaymentStatus.VERIFIED
+    || input.status === WalletPaymentStatus.REFUNDED
+    || input.status === WalletPaymentStatus.REVERSED;
+  const providerReference = `providersecret${input.id.slice(-4)}`;
+  await prisma.walletPayment.create({
+    data: {
+      id: input.id,
+      riderWalletId: walletId,
+      method: 'GATEWAY',
+      provider: 'ECOCASH',
+      status: input.status,
+      amount,
+      currency: 'USD',
+      referenceCode: input.referenceCode,
+      payerMsisdn: '771000999',
+      clientCorrelator: `secretcorrelator${input.id.slice(-4)}`,
+      providerTransactionId: providerReference,
+      ecocashReference: providerReference,
+      idempotencyKey: `historyidem${input.id.replaceAll('-', '')}`,
+      payloadHash: 'a'.repeat(64),
+      lastProviderResponseCode: 'SECRET-CODE',
+      nextLookupAt: input.createdAt,
+      expiresAt: new Date(input.createdAt.getTime() + 15 * 60 * 1000),
+      verifiedAt: closed ? input.createdAt : null,
+      refundReference: input.status === WalletPaymentStatus.REFUNDED || input.status === WalletPaymentStatus.REVERSED
+        ? `refund${input.id.slice(-4)}`
+        : null,
+      createdAt: input.createdAt,
+    },
+  });
+  if (input.credit) {
+    await prisma.riderWalletEntry.create({
+      data: {
+        riderWalletId: walletId,
+        entryType: 'TOP_UP',
+        amount,
+        balanceAfter: amount,
+        currency: 'USD',
+        configVersion: 1,
+        idempotencyKey: `history-entry-${input.id}`,
+        payloadHash: 'b'.repeat(64),
+        walletPaymentId: input.id,
+        actorType: 'SYSTEM',
+      },
+    });
+  }
+  return input.id;
 }
 
 async function token(userId: string, role: 'RIDER' | 'CUSTOMER', sessionId: string, skewSeconds = 0): Promise<string> {

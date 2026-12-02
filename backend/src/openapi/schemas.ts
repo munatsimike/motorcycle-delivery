@@ -767,6 +767,37 @@ export class NegativeWalletLimitBody {
   borrowingLimit!: string | null;
 }
 
+export class EcocashAttemptViewBody {
+  @ApiProperty({ format: 'uuid' })
+  paymentId!: string;
+
+  @ApiProperty({
+    enum: ['pending', 'failed', 'verified_awaiting_credit', 'credited', 'credited_conflict'],
+    description: 'Derived from the stored payment and its ledger credit. credited_conflict means a credit exists after the payment is no longer verified.',
+  })
+  state!: 'pending' | 'failed' | 'verified_awaiting_credit' | 'credited' | 'credited_conflict';
+
+  @ApiProperty({ description: 'Decimal amount with two decimal places.' })
+  amount!: string;
+
+  @ApiProperty({ enum: ['USD', 'ZWG'] })
+  currency!: 'USD' | 'ZWG';
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ nullable: true, description: 'Rider-visible reference code. Provider identifiers are omitted.' })
+  referenceCode!: string | null;
+}
+
+export class EcocashAttemptPageBody {
+  @ApiProperty({ type: [EcocashAttemptViewBody] })
+  attempts!: EcocashAttemptViewBody[];
+
+  @ApiProperty({ nullable: true })
+  nextCursor!: string | null;
+}
+
 export class EcocashTopUpBody {
   @ApiPropertyOptional({ enum: ['USD'] })
   currency?: 'USD';

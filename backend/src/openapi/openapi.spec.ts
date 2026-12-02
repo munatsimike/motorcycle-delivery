@@ -77,6 +77,8 @@ import { RiderLocationService } from '../rider/rider-location.service.js';
 import { RiderOnboardingController } from '../rider/rider-onboarding.controller.js';
 import { RiderOnboardingService } from '../rider/rider-onboarding.service.js';
 import { RiderWalletController } from '../rider/rider-wallet.controller.js';
+import { EcocashAttemptHistoryController } from '../rider/ecocash-attempt-history.controller.js';
+import { EcocashAttemptHistoryService } from '../rider/ecocash-attempt-history.service.js';
 import { EcocashTopUpController } from '../rider/ecocash-top-up.controller.js';
 import { EcocashTopUpService } from '../rider/ecocash-top-up.service.js';
 import { WalletConfigController } from '../rider/wallet-config.controller.js';
@@ -124,6 +126,7 @@ describe('OpenAPI document', () => {
         CustomerProfilePhotoController,
         CustomerAccountProfilePhotoController,
         RiderWalletController,
+        EcocashAttemptHistoryController,
         RiderAdminController,
         MotorcycleReviewController,
         V2CommissionRateController,
@@ -164,6 +167,7 @@ describe('OpenAPI document', () => {
         { provide: CustomerProfilePhotoService, useValue: unused },
         { provide: CustomerAccountProfilePhotoService, useValue: unused },
         { provide: WalletService, useValue: unused },
+        { provide: EcocashAttemptHistoryService, useValue: unused },
         { provide: LicenceReviewService, useValue: unused },
         { provide: RiderApprovalService, useValue: unused },
         { provide: RiderListService, useValue: unused },
@@ -272,6 +276,19 @@ describe('OpenAPI document', () => {
     expect(attemptAbandon?.security).toEqual([{ bearer: [] }]);
     expect(attemptAbandon?.responses?.['200']).toBeTruthy();
     expect(attemptAbandon?.responses?.['401']).toBeTruthy();
+
+    const attempts = document.paths?.['/riders/me/wallet/ecocash-top-ups']?.get;
+    expect(attempts?.security).toEqual([{ bearer: [] }]);
+    expect(attempts?.responses?.['200']).toBeTruthy();
+    expect(attempts?.responses?.['401']).toBeTruthy();
+    const attemptPage = schemaOf(document, attempts?.responses?.['200']);
+    expect(attemptPage.properties?.attempts).toBeTruthy();
+    const attemptSchemas = JSON.stringify({
+      page: document.components?.schemas?.EcocashAttemptPageBody,
+      attempt: document.components?.schemas?.EcocashAttemptViewBody,
+    });
+    expect(attemptSchemas).toContain('credited_conflict');
+    expect(attemptSchemas).not.toMatch(/payerMsisdn|clientCorrelator|providerTransactionId|idempotencyKey|merchantPin/);
 
     expect(operations.length).toBeGreaterThan(60);
     expect(JSON.stringify(document)).not.toMatch(/refresh-token-value|password-value|123456/);
