@@ -503,3 +503,36 @@ data class WalletTransactionsResponse(
     val transactions: List<WalletTransactionResponse>,
     val nextCursor: String? = null,
 )
+
+@Serializable
+data class EcocashChargeRequestBody(
+    val amount: String,
+    val endUserId: String,
+    val currency: String = "USD",
+)
+
+@Serializable
+data class EcocashChargeResponse(
+    val paymentId: String,
+    val status: String,
+    val amount: String,
+    val currency: String,
+    val referenceCode: String = "",
+    val replayed: Boolean = false,
+)
+
+@Serializable
+data class EcocashAttemptResponse(
+    val paymentId: String,
+    val state: String,
+    val amount: String,
+    val currency: String,
+    val createdAt: String,
+    val referenceCode: String? = null,
+)
+
+@Serializable
+data class EcocashAttemptPageResponse(
+    val attempts: List<EcocashAttemptResponse> = emptyList(),
+    val nextCursor: String? = null,
+)

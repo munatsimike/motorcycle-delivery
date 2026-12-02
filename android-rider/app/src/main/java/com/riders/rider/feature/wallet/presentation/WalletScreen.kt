@@ -49,7 +49,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.riders.rider.BuildConfig
 import com.riders.rider.R
 import com.riders.rider.core.design.LocalAppDark
 import com.riders.rider.core.design.RidersChangingText
@@ -64,9 +63,11 @@ import com.riders.rider.core.design.RidersPullRefresh
 import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersType
+import com.riders.rider.feature.wallet.domain.EcocashAttemptView
 import com.riders.rider.feature.wallet.domain.WalletEntry
 import com.riders.rider.feature.wallet.domain.WalletSummary
-import com.riders.rider.feature.wallet.domain.ecocashDemoControlsEnabled
+import com.riders.rider.feature.wallet.domain.ecocashAttemptTitle
+import com.riders.rider.feature.wallet.domain.manualAttemptCheck
 import com.riders.rider.feature.wallet.domain.showsBorrowingLimit
 import com.riders.rider.feature.wallet.domain.walletBalanceIsNegative
 import com.riders.rider.feature.wallet.domain.statementAmount
@@ -75,8 +76,10 @@ import com.riders.rider.feature.wallet.domain.walletActivityLabel
 import com.riders.rider.feature.wallet.domain.walletEntryLabel
 import com.riders.rider.feature.wallet.domain.WALLET_TOP_UP_REQUIRED
 import com.riders.rider.feature.wallet.domain.signedWalletLabel
+import com.riders.rider.feature.wallet.domain.topUpsFollowCurrency
 import com.riders.rider.feature.wallet.domain.walletMoneyLabel
 import com.riders.rider.feature.wallet.domain.walletPaymentMethodLabel
+import com.riders.rider.feature.wallet.domain.zigTopUpNotice
 
 
 @Composable
@@ -103,9 +106,11 @@ fun WalletScreen(
     val summaryForTopUp = if (ui.currency == "ZWG") ui.zig else ui.usd
     if (showTopUp && summaryForTopUp != null) {
         EcocashTopUpSheet(
+            currency = summaryForTopUp.currency,
+            usdBalance = ui.usd?.balance ?: "0.00",
             balanceLabel = signedWalletLabel(summaryForTopUp.currency, summaryForTopUp.balance),
-            demoControls = ecocashDemoControlsEnabled(BuildConfig.DEBUG),
             onDismiss = { showTopUp = false },
+            onWalletChanged = { model.refresh() },
         )
     }
     RidersPullRefresh(
@@ -182,42 +187,27 @@ fun WalletScreen(
                     .padding(top = RidersSpacing.xl, bottom = RidersSpacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(RidersSpacing.lg),
             ) {
-                if (board.error != null) {
+                if (board.error != null && ui.tab == WalletHistoryTab.TRANSACTIONS) {
                     RidersTransientNotice(message = board.error, passive = true)
                 }
+                if (ui.attemptError != null && ui.tab == WalletHistoryTab.TOP_UPS) {
+                    RidersTransientNotice(message = ui.attemptError, passive = true)
+                }
                 HistoryHeading(
-                    canSeeAll = board.nextCursor != null,
+                    canSeeAll = if (ui.tab == WalletHistoryTab.TOP_UPS) ui.attemptCursor != null else board.nextCursor != null,
                     enabled = !ui.paging && !ui.refreshing,
                     onSeeAll = model::loadMore,
                 )
-                if (ui.paging && !ui.refreshing) RidersLoadingState("Loading transactions")
-                if (board.entries.isEmpty() && !ui.paging && !ui.refreshing) {
-                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        RidersEmptyState(
-                            title = "No wallet activity",
-                            body = "Platform fees and credits will appear here.",
-                            image = R.drawable.wallet_empty,
-                            imageSize = 48.dp,
-                        )
-                    }
+                HistoryTabs(selected = ui.tab, onSelect = model::selectHistory)
+                if (ui.tab == WalletHistoryTab.TRANSACTIONS) {
+                    TransactionHistory(ui = ui, onLoadMore = model::loadMore)
                 } else {
-                    Column(Modifier.fillMaxWidth()) {
-                        board.entries.forEachIndexed { index, entry ->
-                            EntryRow(entry)
-                            if (index < board.entries.lastIndex) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 34.dp)
-                                        .height(1.dp)
-                                        .background(RidersColors.border),
-                                )
-                            }
-                        }
-                    }
-                }
-                if (board.nextCursor != null && !ui.paging && !ui.refreshing) {
-                    androidx.compose.material3.TextButton(onClick = model::loadMore) { Text("Load more") }
+                    TopUpHistory(
+                        ui = ui,
+                        usdBalance = ui.usd?.balance ?: "0.00",
+                        onLoadMore = model::loadMore,
+                        onCheck = model::checkAttempt,
+                    )
                 }
             }
         }
@@ -397,6 +387,107 @@ private fun HistoryHeading(canSeeAll: Boolean, enabled: Boolean, onSeeAll: () ->
                     .background(RidersColors.primaryLight)
                     .clickable(enabled = enabled, role = Role.Button, onClick = onSeeAll)
                     .padding(horizontal = RidersSpacing.md, vertical = RidersSpacing.xs),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryTabs(selected: WalletHistoryTab, onSelect: (WalletHistoryTab) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RidersSpacing.sm)) {
+        listOf(WalletHistoryTab.TRANSACTIONS to "Transactions", WalletHistoryTab.TOP_UPS to "Top-ups").forEach { (tab, title) ->
+            val active = selected == tab
+            Text(
+                title,
+                style = RidersType.captionStrong,
+                color = if (active) RidersColors.primaryDark else RidersColors.textSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(RidersRadius.pill))
+                    .background(if (active) RidersColors.primaryLight else Color.Transparent)
+                    .clickable(role = Role.Button) { onSelect(tab) }
+                    .semantics { this.selected = active }
+                    .padding(horizontal = RidersSpacing.md, vertical = RidersSpacing.sm),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransactionHistory(ui: WalletUi, onLoadMore: () -> Unit) {
+    val board = ui.board
+    if (ui.paging && !ui.refreshing) RidersLoadingState("Loading transactions")
+    if (board.entries.isEmpty() && !ui.paging && !ui.refreshing) {
+        RidersEmptyState(
+            title = "No wallet activity",
+            body = "Platform fees and credits will appear here.",
+            image = R.drawable.wallet_empty,
+            imageSize = 48.dp,
+        )
+    } else {
+        Column(Modifier.fillMaxWidth()) {
+            board.entries.forEachIndexed { index, entry ->
+                EntryRow(entry)
+                if (index < board.entries.lastIndex) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 34.dp)
+                            .height(1.dp)
+                            .background(RidersColors.border),
+                    )
+                }
+            }
+        }
+    }
+    if (board.nextCursor != null && !ui.paging && !ui.refreshing) {
+        androidx.compose.material3.TextButton(onClick = onLoadMore) { Text("Load more") }
+    }
+}
+
+@Composable
+private fun TopUpHistory(
+    ui: WalletUi,
+    usdBalance: String,
+    onLoadMore: () -> Unit,
+    onCheck: (String) -> Unit,
+) {
+    if (!topUpsFollowCurrency(ui.currency)) {
+        Text(zigTopUpNotice(usdBalance), style = RidersType.body, color = RidersColors.textSecondary)
+        return
+    }
+    if (ui.paging && !ui.refreshing) RidersLoadingState("Loading top-ups")
+    if (ui.attempts.isEmpty() && !ui.paging && !ui.refreshing && ui.attemptError == null) {
+        RidersEmptyState(
+            title = "No EcoCash top-ups",
+            body = "Payment attempts will appear here. They are not part of the wallet balance.",
+            image = R.drawable.wallet_empty,
+            imageSize = 48.dp,
+        )
+    } else {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RidersSpacing.md)) {
+            ui.attempts.forEach { attempt -> AttemptRow(attempt, checking = ui.checkingPaymentId == attempt.paymentId, onCheck = onCheck) }
+        }
+    }
+    if (ui.attemptCursor != null && !ui.paging && !ui.refreshing) {
+        androidx.compose.material3.TextButton(onClick = onLoadMore) { Text("Load more") }
+    }
+}
+
+@Composable
+private fun AttemptRow(attempt: EcocashAttemptView, checking: Boolean, onCheck: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = RidersSpacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(ecocashAttemptTitle(attempt.state), style = RidersType.bodyStrong, color = RidersColors.text)
+            Text(walletMoneyLabel(attempt.currency, attempt.amount), style = RidersType.bodyStrong, color = RidersColors.text)
+        }
+        Text(walletActivityLabel(attempt.createdAt), style = RidersType.caption, color = RidersColors.textSecondary)
+        attempt.referenceCode?.let { Text(it, style = RidersType.caption, color = RidersColors.textSecondary) }
+        if (manualAttemptCheck(attempt.state)) {
+            Text(
+                if (checking) "Checking status" else "Check status",
+                style = RidersType.captionStrong,
+                color = RidersColors.primary,
+                modifier = Modifier.clickable(enabled = !checking, role = Role.Button) { onCheck(attempt.paymentId) },
             )
         }
     }

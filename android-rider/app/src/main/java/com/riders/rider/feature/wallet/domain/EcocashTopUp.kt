@@ -4,12 +4,8 @@ import com.riders.rider.core.money.moneyLabel
 import com.riders.rider.feature.auth.domain.normalizeRiderPhone
 
 /**
- * Local EcoCash top-up simulation.
- *
- * The backend accepts a USD amount matching `^\d{1,10}\.\d{2}$` and rejects zero.
- * Wallet configuration has no separate top-up minimum or maximum, so those storage
- * rules are the only limits applied here. A simulated payment never calls the
- * payment API and never changes a wallet balance.
+ * Amount and EcoCash number entry for a USD top-up.
+ * The backend accepts an amount matching `^\d{1,10}\.\d{2}$` and rejects zero.
  */
 const val ECOCASH_CURRENCY = "USD"
 const val ECOCASH_AMOUNT_WHOLE_DIGITS = 10
@@ -17,18 +13,11 @@ const val ECOCASH_MAX_CENTS = 999_999_999_999L
 const val ECOCASH_INITIATE_PATH = "riders/me/wallet/ecocash-top-ups"
 const val ECOCASH_LOOKUP_PATH = "riders/me/wallet/ecocash-top-ups/{paymentId}/lookup"
 
-const val ECOCASH_RELEASE_TITLE = "How to top up"
-const val ECOCASH_RELEASE_BODY = "Add funds through a Riders admin using cash or EcoCash."
-
 val ECOCASH_QUICK_AMOUNTS_CENTS: List<Long> = listOf(500L, 1_000L, 2_000L, 5_000L, 10_000L)
 
-enum class EcocashSimulationState {
+enum class EcocashFormPhase {
     IDLE,
-    VALIDATING,
-    PENDING,
-    SUCCESS,
-    FAILED,
-    CANCELLED,
+    REVIEW,
 }
 
 data class EcocashAmount(
@@ -37,7 +26,7 @@ data class EcocashAmount(
 )
 
 data class EcocashTopUpState(
-    val phase: EcocashSimulationState = EcocashSimulationState.IDLE,
+    val phase: EcocashFormPhase = EcocashFormPhase.IDLE,
     val observedBalance: String,
     val quickCents: Long? = null,
     val customSelected: Boolean = false,
@@ -49,50 +38,16 @@ data class EcocashTopUpState(
     val phoneError: String? = null,
     val amountTouched: Boolean = false,
     val phoneTouched: Boolean = false,
-    val credited: Boolean = false,
-    val ledgerEntriesCreated: Int = 0,
-    val paymentRecordsCreated: Int = 0,
 ) {
     override fun toString(): String {
-        return "EcocashTopUpState(phase=$phase, amountCents=$amountCents, phone=redacted, credited=$credited)"
+        return "EcocashTopUpState(phase=$phase, amountCents=$amountCents, phone=redacted)"
     }
 }
-
-/**
- * Replacement point for a future backend payment workflow.
- * The simulation records a local confirmation and does not request either payment path.
- */
-interface EcocashTopUpProvider {
-    val networkPaths: List<String>
-    val initiateCalls: Int
-    val lookupCalls: Int
-    val creditCalls: Int
-    fun onDemoConfirmed()
-}
-
-class SimulatedEcocashProvider : EcocashTopUpProvider {
-    private val requested = mutableListOf<String>()
-    override val networkPaths: List<String> = requested
-    override var initiateCalls: Int = 0
-        private set
-    override var lookupCalls: Int = 0
-        private set
-    override var creditCalls: Int = 0
-        private set
-    var demoConfirmations: Int = 0
-        private set
-
-    override fun onDemoConfirmed() {
-        demoConfirmations += 1
-    }
-}
-
-fun ecocashDemoControlsEnabled(debugBuild: Boolean): Boolean = debugBuild
 
 fun ecocashIdle(balance: String): EcocashTopUpState = EcocashTopUpState(observedBalance = balance)
 
 fun selectQuickAmount(state: EcocashTopUpState, cents: Long): EcocashTopUpState {
-    if (state.phase != EcocashSimulationState.IDLE || cents !in ECOCASH_QUICK_AMOUNTS_CENTS) {
+    if (state.phase != EcocashFormPhase.IDLE || cents !in ECOCASH_QUICK_AMOUNTS_CENTS) {
         return state
     }
     return state.copy(
@@ -105,7 +60,7 @@ fun selectQuickAmount(state: EcocashTopUpState, cents: Long): EcocashTopUpState 
 }
 
 fun selectCustomAmount(state: EcocashTopUpState): EcocashTopUpState {
-    if (state.phase != EcocashSimulationState.IDLE) {
+    if (state.phase != EcocashFormPhase.IDLE) {
         return state
     }
     val parsed = parseEcocashAmount(state.customText)
@@ -118,7 +73,7 @@ fun selectCustomAmount(state: EcocashTopUpState): EcocashTopUpState {
 }
 
 fun editCustomAmount(state: EcocashTopUpState, text: String): EcocashTopUpState {
-    if (state.phase != EcocashSimulationState.IDLE) {
+    if (state.phase != EcocashFormPhase.IDLE) {
         return state
     }
     val parsed = parseEcocashAmount(text)
@@ -133,7 +88,7 @@ fun editCustomAmount(state: EcocashTopUpState, text: String): EcocashTopUpState 
 }
 
 fun editEcocashPhone(state: EcocashTopUpState, text: String): EcocashTopUpState {
-    if (state.phase != EcocashSimulationState.IDLE) {
+    if (state.phase != EcocashFormPhase.IDLE) {
         return state
     }
     return state.copy(
@@ -144,104 +99,52 @@ fun editEcocashPhone(state: EcocashTopUpState, text: String): EcocashTopUpState 
 }
 
 fun canContinueEcocash(state: EcocashTopUpState): Boolean {
-    if (state.phase != EcocashSimulationState.IDLE) {
+    if (state.phase != EcocashFormPhase.IDLE) {
         return false
     }
     return selectedEcocashAmount(state).cents != null && ecocashPhoneError(state.phone) == null
 }
 
 fun continueEcocash(state: EcocashTopUpState): EcocashTopUpState {
-    if (state.phase != EcocashSimulationState.IDLE) {
+    if (state.phase != EcocashFormPhase.IDLE) {
         return state
     }
     val amount = selectedEcocashAmount(state)
     val msisdn = runCatching { normalizeEcocashMsisdn(state.phone) }.getOrNull()
     if (amount.cents == null || msisdn == null) {
         return state.copy(
-            phase = EcocashSimulationState.IDLE,
+            phase = EcocashFormPhase.IDLE,
             amountCents = amount.cents,
             msisdn = null,
             amountError = amount.error,
             phoneError = ecocashPhoneError(state.phone),
             amountTouched = true,
             phoneTouched = true,
-            credited = false,
         )
     }
     return state.copy(
-        phase = EcocashSimulationState.VALIDATING,
+        phase = EcocashFormPhase.REVIEW,
         amountCents = amount.cents,
         msisdn = msisdn,
         amountError = null,
         phoneError = null,
         amountTouched = true,
         phoneTouched = true,
-        credited = false,
-        ledgerEntriesCreated = 0,
-        paymentRecordsCreated = 0,
     )
-}
-
-fun confirmEcocashDemo(
-    state: EcocashTopUpState,
-    provider: EcocashTopUpProvider,
-    demoEnabled: Boolean,
-): EcocashTopUpState {
-    if (!demoEnabled || state.phase != EcocashSimulationState.VALIDATING || state.amountCents == null || state.msisdn == null) {
-        return state
-    }
-    provider.onDemoConfirmed()
-    return state.copy(
-        phase = EcocashSimulationState.PENDING,
-        credited = false,
-        ledgerEntriesCreated = 0,
-        paymentRecordsCreated = 0,
-    )
-}
-
-fun simulateEcocashSuccess(state: EcocashTopUpState, demoEnabled: Boolean): EcocashTopUpState {
-    if (!demoEnabled || state.phase != EcocashSimulationState.PENDING) {
-        return state
-    }
-    return state.copy(phase = EcocashSimulationState.SUCCESS, credited = false, ledgerEntriesCreated = 0, paymentRecordsCreated = 0)
-}
-
-fun simulateEcocashFailure(state: EcocashTopUpState, demoEnabled: Boolean): EcocashTopUpState {
-    if (!demoEnabled || state.phase != EcocashSimulationState.PENDING) {
-        return state
-    }
-    return state.copy(phase = EcocashSimulationState.FAILED, credited = false, ledgerEntriesCreated = 0, paymentRecordsCreated = 0)
-}
-
-fun cancelEcocash(state: EcocashTopUpState): EcocashTopUpState {
-    if (state.phase != EcocashSimulationState.PENDING) {
-        return state
-    }
-    return state.copy(phase = EcocashSimulationState.CANCELLED, credited = false, ledgerEntriesCreated = 0, paymentRecordsCreated = 0)
 }
 
 fun returnToEcocashForm(state: EcocashTopUpState): EcocashTopUpState {
-    if (
-        state.phase != EcocashSimulationState.VALIDATING &&
-        state.phase != EcocashSimulationState.FAILED &&
-        state.phase != EcocashSimulationState.CANCELLED
-    ) {
+    if (state.phase != EcocashFormPhase.REVIEW) {
         return state
     }
-    return state.copy(
-        phase = EcocashSimulationState.IDLE,
-        msisdn = null,
-        credited = false,
-        ledgerEntriesCreated = 0,
-        paymentRecordsCreated = 0,
-    )
+    return state.copy(phase = EcocashFormPhase.IDLE, msisdn = null)
 }
 
-fun walletBalanceAfterEcocashDemo(originalBalance: String, state: EcocashTopUpState): String {
-    check(!state.credited)
-    check(state.ledgerEntriesCreated == 0)
-    check(state.paymentRecordsCreated == 0)
-    return originalBalance
+fun ecocashDraft(state: EcocashTopUpState): EcocashDraft? {
+    val cents = state.amountCents ?: return null
+    val msisdn = state.msisdn ?: return null
+    if (state.phase != EcocashFormPhase.REVIEW) return null
+    return EcocashDraft(currency = ECOCASH_CURRENCY, amount = formatEcocashCents(cents), endUserId = msisdn)
 }
 
 fun ecocashAmountLabel(cents: Long): String = moneyLabel(ECOCASH_CURRENCY, formatEcocashCents(cents))

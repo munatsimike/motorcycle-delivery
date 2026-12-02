@@ -233,6 +233,21 @@ interface RiderService {
         @Query("cursor") cursor: String? = null,
         @Query("currency") currency: String? = null,
     ): WalletTransactionsResponse
+
+    @POST("riders/me/wallet/ecocash-top-ups")
+    suspend fun chargeEcocash(
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body body: EcocashChargeRequestBody,
+    ): EcocashChargeResponse
+
+    @POST("riders/me/wallet/ecocash-top-ups/{paymentId}/lookup")
+    suspend fun lookupEcocash(@Path("paymentId") paymentId: String): EcocashChargeResponse
+
+    @GET("riders/me/wallet/ecocash-top-ups")
+    suspend fun ecocashAttempts(
+        @Query("limit") limit: Int,
+        @Query("cursor") cursor: String? = null,
+    ): EcocashAttemptPageResponse
 }
 
 fun apiBaseUrl(configured: String): String {

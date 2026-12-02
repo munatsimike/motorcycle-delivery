@@ -1,9 +1,13 @@
 package com.riders.rider.feature.wallet.data
 
 import com.riders.rider.core.network.ApiResult
+import com.riders.rider.core.network.EcocashAttemptPageResponse
+import com.riders.rider.core.network.EcocashChargeRequestBody
+import com.riders.rider.core.network.EcocashChargeResponse
 import com.riders.rider.core.network.RiderService
 import com.riders.rider.core.network.WalletSummaryResponse
 import com.riders.rider.core.network.apiCall
+import com.riders.rider.feature.wallet.domain.EcocashAttemptView
 import com.riders.rider.feature.wallet.domain.WalletEntry
 import com.riders.rider.feature.wallet.domain.walletReceiptLabel
 import javax.inject.Inject
@@ -14,6 +18,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 
 data class WalletPage(
     val entries: List<WalletEntry>,
+    val nextCursor: String?,
+)
+
+data class EcocashAttemptPage(
+    val attempts: List<EcocashAttemptView>,
     val nextCursor: String?,
 )
 
@@ -60,7 +69,38 @@ class WalletRepository @Inject constructor(
         }
     }
 
+    suspend fun ecocashAttempts(cursor: String?): ApiResult<EcocashAttemptPage> {
+        return when (val result = apiCall { riders.ecocashAttempts(limit = PAGE_SIZE, cursor = cursor) }) {
+            is ApiResult.Ok -> ApiResult.Ok(result.value.toPage())
+            is ApiResult.Err -> result
+        }
+    }
+
+    suspend fun chargeEcocash(key: String, amount: String, endUserId: String): ApiResult<EcocashChargeResponse> {
+        return apiCall {
+            riders.chargeEcocash(key, EcocashChargeRequestBody(amount = amount, endUserId = endUserId, currency = "USD"))
+        }
+    }
+
+    suspend fun lookupEcocash(paymentId: String): ApiResult<EcocashChargeResponse> {
+        return apiCall { riders.lookupEcocash(paymentId) }
+    }
+
     private companion object {
         const val PAGE_SIZE = 20
     }
 }
+
+private fun EcocashAttemptPageResponse.toPage(): EcocashAttemptPage = EcocashAttemptPage(
+    attempts = attempts.map { row ->
+        EcocashAttemptView(
+            paymentId = row.paymentId,
+            state = row.state,
+            amount = row.amount,
+            currency = row.currency,
+            createdAt = row.createdAt,
+            referenceCode = row.referenceCode?.takeIf { it.isNotBlank() },
+        )
+    },
+    nextCursor = nextCursor?.takeIf { it.isNotBlank() },
+)

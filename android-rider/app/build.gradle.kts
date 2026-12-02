@@ -14,6 +14,13 @@ if (file("google-services.json").exists()) {
     pluginManager.apply(libs.plugins.crashlytics.get().pluginId)
 }
 
+val ecocashTopUpEnabled = providers.gradleProperty("ECOCASH_TOP_UP_ENABLED").orNull
+    ?: System.getenv("ECOCASH_TOP_UP_ENABLED")
+    ?: "false"
+if (ecocashTopUpEnabled != "true" && ecocashTopUpEnabled != "false") {
+    throw GradleException("ECOCASH_TOP_UP_ENABLED must be true or false.")
+}
+
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) {
@@ -97,6 +104,7 @@ android {
         versionName = "1.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl(false)}\"")
+        buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", ecocashTopUpEnabled)
         manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties.getProperty("GOOGLE_MAPS_API_KEY")?.trim().orEmpty()
             .ifEmpty { System.getenv("GOOGLE_MAPS_API_KEY")?.trim().orEmpty() }
     }

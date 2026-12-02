@@ -7,13 +7,18 @@ import com.riders.rider.core.network.WalletSummaryResponse
 import com.riders.rider.core.network.text
 import com.riders.rider.feature.wallet.data.WalletPage
 import com.riders.rider.feature.wallet.data.WalletRepository
+import com.riders.rider.feature.wallet.domain.EcocashAttemptView
 import com.riders.rider.feature.wallet.domain.WalletBoard
 import com.riders.rider.feature.wallet.domain.WalletRefresh
 import com.riders.rider.feature.wallet.domain.WalletSummary
 import com.riders.rider.feature.wallet.domain.walletAfterPage
 import com.riders.rider.feature.wallet.domain.walletAfterRefresh
 import com.riders.rider.core.refresh.listedRefresh
+import com.riders.rider.feature.wallet.domain.manualAttemptCheck
+import com.riders.rider.feature.wallet.domain.mergeAttempts
 import com.riders.rider.feature.wallet.domain.shouldLoadWalletPage
+import com.riders.rider.feature.wallet.domain.topUpsFollowCurrency
+import com.riders.rider.feature.wallet.domain.visibleAttempts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +28,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 
+enum class WalletHistoryTab { TRANSACTIONS, TOP_UPS }
+
 data class WalletUi(
     val loading: Boolean = true,
     val refreshing: Boolean = false,
@@ -31,6 +38,11 @@ data class WalletUi(
     val usd: WalletSummary? = null,
     val zig: WalletSummary? = null,
     val board: WalletBoard = WalletBoard(),
+    val tab: WalletHistoryTab = WalletHistoryTab.TRANSACTIONS,
+    val attempts: List<EcocashAttemptView> = emptyList(),
+    val attemptCursor: String? = null,
+    val attemptError: String? = null,
+    val checkingPaymentId: String? = null,
 )
 
 @HiltViewModel
@@ -65,9 +77,16 @@ class WalletViewModel @Inject constructor(
                         state.value.currency
                     }
                     val page = wallets.transactions(cursor = null, currency = selected)
+                    val attempts = if (topUpsFollowCurrency(selected)) wallets.ecocashAttempts(cursor = null) else null
                     if (token != generation) return@launch
                     state.update { current ->
                         val refreshed = walletRefresh(summary, page, selected)
+                        val attemptPage = attempts as? ApiResult.Ok
+                        val nextAttempts = when {
+                            attemptPage != null -> visibleAttempts(selected, attemptPage.value.attempts)
+                            !topUpsFollowCurrency(selected) -> emptyList()
+                            else -> current.attempts
+                        }
                         if (current.currency != selected && currencyChosen) {
                             current.copy(usd = refreshed.usd ?: current.usd, zig = refreshed.zig ?: current.zig)
                         } else {
@@ -76,6 +95,9 @@ class WalletViewModel @Inject constructor(
                                 usd = refreshed.usd ?: current.usd,
                                 zig = refreshed.zig ?: current.zig,
                                 board = walletAfterRefresh(current.board, refreshed.refresh),
+                                attempts = nextAttempts,
+                                attemptCursor = if (attemptPage != null) attemptPage.value.nextCursor else current.attemptCursor,
+                                attemptError = if (attempts is ApiResult.Err) attempts.error.text() else null,
                             )
                         }
                     }
@@ -85,7 +107,40 @@ class WalletViewModel @Inject constructor(
         }
     }
 
+    fun selectHistory(tab: WalletHistoryTab) {
+        state.update { it.copy(tab = tab) }
+    }
+
+    fun checkAttempt(paymentId: String) {
+        val attempt = state.value.attempts.firstOrNull { it.paymentId == paymentId } ?: return
+        if (!manualAttemptCheck(attempt.state) || state.value.checkingPaymentId != null) return
+        val token = ++generation
+        state.update { it.copy(checkingPaymentId = paymentId) }
+        viewModelScope.launch {
+            try {
+                wallets.lookupEcocash(paymentId)
+                val page = wallets.ecocashAttempts(cursor = null)
+                if (token != generation) return@launch
+                if (page is ApiResult.Ok) {
+                    val rows = visibleAttempts(state.value.currency, page.value.attempts)
+                    state.update { it.copy(attempts = rows, attemptCursor = page.value.nextCursor, attemptError = null, checkingPaymentId = null) }
+                    if (rows.any { it.paymentId == paymentId && it.state == "credited" }) {
+                        refresh()
+                    }
+                } else if (page is ApiResult.Err) {
+                    state.update { it.copy(attemptError = page.error.text()) }
+                }
+            } finally {
+                if (token == generation) state.update { it.copy(checkingPaymentId = null) }
+            }
+        }
+    }
+
     fun loadMore() {
+        if (state.value.tab == WalletHistoryTab.TOP_UPS) {
+            loadMoreAttempts()
+            return
+        }
         if (!shouldLoadWalletPage(state.value.board.nextCursor, state.value.loading || state.value.refreshing || state.value.paging || request?.isActive == true)) {
             return
         }
@@ -122,6 +177,34 @@ class WalletViewModel @Inject constructor(
                 } finally {
                     if (token == generation) state.update { it.copy(paging = false) }
                 }
+        }
+    }
+
+    private fun loadMoreAttempts() {
+        if (!topUpsFollowCurrency(state.value.currency)) return
+        if (!shouldLoadWalletPage(state.value.attemptCursor, state.value.loading || state.value.refreshing || state.value.paging || request?.isActive == true)) {
+            return
+        }
+        val cursor = state.value.attemptCursor ?: return
+        val token = ++generation
+        state.update { it.copy(paging = true) }
+        request = viewModelScope.launch {
+            try {
+                val page = wallets.ecocashAttempts(cursor)
+                if (token != generation || !topUpsFollowCurrency(state.value.currency)) return@launch
+                when (page) {
+                    is ApiResult.Ok -> state.update { current ->
+                        current.copy(
+                            attempts = mergeAttempts(current.attempts, visibleAttempts(current.currency, page.value.attempts)),
+                            attemptCursor = page.value.nextCursor?.takeUnless { it == cursor },
+                            attemptError = null,
+                        )
+                    }
+                    is ApiResult.Err -> state.update { it.copy(attemptError = page.error.text()) }
+                }
+            } finally {
+                if (token == generation) state.update { it.copy(paging = false) }
+            }
         }
     }
 
