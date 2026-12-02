@@ -2,7 +2,13 @@ export const OTP_COOLDOWN_MS = 60_000;
 export const OTP_PHONE_HOURLY_LIMIT = 5;
 export const OTP_IP_HOURLY_LIMIT = 20;
 export const OTP_MAX_CHECK_ATTEMPTS = 5;
-export const OTP_CHALLENGE_TTL_MS = 10 * 60_000;
+// Twilio Verify's default token lifetime, measured from generation. A later
+// start for the same number returns that same token and does not extend it.
+// The Service resource does not expose a custom lifetime, so this is the
+// documented period during which the provider may still accept the token.
+export const TWILIO_OTP_VALIDITY_MS = 10 * 60_000;
+export const OTP_CHALLENGE_TTL_MS = TWILIO_OTP_VALIDITY_MS;
+export const OTP_SCOPE_CHANGE_MESSAGE = 'A verification code is still valid for this phone number. Wait for it to expire before requesting another code.';
 export const INFOBIP_OTP_TTL_MS = 5 * 60_000;
 // Local mock OTP codes expire sooner than a WhatsApp challenge. The WhatsApp
 // provider does not use this value.

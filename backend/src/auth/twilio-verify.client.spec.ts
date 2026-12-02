@@ -1,12 +1,16 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooManyRequestsException } from './too-many-requests.exception.js';
-import { HttpTwilioVerifyClient } from './twilio-verify.client.js';
+import { HttpTwilioVerifyClient, type VerifyOptions } from './twilio-verify.client.js';
+import { TwilioWhatsAppVerificationProvider } from './phone-verification.provider.js';
+import { AmbiguousVerificationDispatch } from './verification-dispatch.js';
 
 const whatsapp = {
   channel: 'whatsapp' as const,
   serviceSid: `VA${'c'.repeat(32)}`,
 };
+const verificationSid = `VE${'e'.repeat(32)}`;
+const checkOptions = { ...whatsapp, verificationSid };
 
 describe('HttpTwilioVerifyClient', () => {
   const client = new HttpTwilioVerifyClient();
@@ -35,11 +39,11 @@ describe('HttpTwilioVerifyClient', () => {
   it('starts a WhatsApp verification on the configured service without logging the code or sender', async () => {
     process.env.WHATSAPP_VERIFICATION_SERVICE_SID = `VA${'c'.repeat(32)}`;
     process.env.WHATSAPP_VERIFICATION_SENDER = '+263771000000';
-    fetchMock.mockResolvedValue(jsonResponse(201, { sid: 'VE456', to: '+263771234567' }));
+    fetchMock.mockResolvedValue(jsonResponse(201, { sid: verificationSid, to: '+263771234567' }));
     await expect(client.startVerification('+263771234567', {
       channel: 'whatsapp',
       serviceSid: process.env.WHATSAPP_VERIFICATION_SERVICE_SID,
-    })).resolves.toEqual({ sid: 'VE456' });
+    })).resolves.toEqual({ sid: verificationSid });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(process.env.WHATSAPP_VERIFICATION_SERVICE_SID);
     expect(String(init.body)).toContain('Channel=whatsapp');
@@ -56,11 +60,15 @@ describe('HttpTwilioVerifyClient', () => {
 
   it('treats an approved check as success and any other code as failure', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { status: 'approved', valid: true }));
-    await expect(client.checkVerification('+263771234567', '123456', whatsapp)).resolves.toBe(true);
+    await expect(client.checkVerification('+263771234567', '123456', checkOptions)).resolves.toBe(true);
+    const checkBody = String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body);
+    expect(checkBody).toContain(`VerificationSid=${verificationSid}`);
+    expect(checkBody).not.toContain('To=');
+    expect(checkBody).not.toContain('263771234567');
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { status: 'pending', valid: false }));
-    await expect(client.checkVerification('+263771234567', '000000', whatsapp)).resolves.toBe(false);
+    await expect(client.checkVerification('+263771234567', '000000', checkOptions)).resolves.toBe(false);
     fetchMock.mockResolvedValueOnce(jsonResponse(404, { status: 404 }));
-    await expect(client.checkVerification('+263771234567', '000000', whatsapp)).resolves.toBe(false);
+    await expect(client.checkVerification('+263771234567', '000000', checkOptions)).resolves.toBe(false);
   });
 
   it('does not call Twilio when credentials are missing', async () => {
@@ -73,7 +81,7 @@ describe('HttpTwilioVerifyClient', () => {
 
   it('surfaces Twilio rate limits without the response body', async () => {
     fetchMock.mockResolvedValue(jsonResponse(429, { message: 'secret upstream detail' }));
-    await expect(client.checkVerification('+263771234567', '123456', whatsapp)).rejects.toBeInstanceOf(TooManyRequestsException);
+    await expect(client.checkVerification('+263771234567', '123456', checkOptions)).rejects.toBeInstanceOf(TooManyRequestsException);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -125,7 +133,7 @@ describe('HttpTwilioVerifyClient', () => {
       `connect failed https://verify.twilio.com/v2/Services/${serviceSid}/Verifications for +263771234567 Basic ${process.env.TWILIO_AUTH_TOKEN} Bearer ${process.env.JWT_ACCESS_SECRET}`,
     ));
 
-    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(AmbiguousVerificationDispatch);
 
     const logged = warn.mock.calls.map((call: unknown[]) => String(call[0])).join('\n');
     expect(logged).toContain('httpStatus=none');
@@ -141,6 +149,65 @@ describe('HttpTwilioVerifyClient', () => {
     expect(logged).not.toContain(serviceSid);
     expect(logged).not.toContain(process.env.TWILIO_AUTH_TOKEN);
     expect(logged).not.toContain(process.env.JWT_ACCESS_SECRET);
+  });
+
+  it('treats a provider timeout as an ambiguous dispatch and a rejection as unavailable', async () => {
+    const timeout = new Error('The operation was aborted due to timeout');
+    timeout.name = 'TimeoutError';
+    fetchMock.mockRejectedValueOnce(timeout);
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(AmbiguousVerificationDispatch);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(400, { code: 60200, message: 'Invalid parameter' }));
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(429, { message: 'Too many requests' }));
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(TooManyRequestsException);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(500, { message: 'internal' }));
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(AmbiguousVerificationDispatch);
+
+    fetchMock.mockResolvedValueOnce(new Response('not-json', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(AmbiguousVerificationDispatch);
+
+    const reset = new TypeError('fetch failed');
+    reset.cause = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    fetchMock.mockRejectedValueOnce(reset);
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(AmbiguousVerificationDispatch);
+
+    const refused = new TypeError('fetch failed');
+    refused.cause = Object.assign(new Error('connect refused'), { code: 'ECONNREFUSED' });
+    fetchMock.mockRejectedValueOnce(refused);
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    const fetchesBeforeUnboundCheck = fetchMock.mock.calls.length;
+    await expect(client.checkVerification('+263771234567', '123456', whatsapp)).resolves.toBe(false);
+    expect(fetchMock.mock.calls.length).toBe(fetchesBeforeUnboundCheck);
+  });
+
+  it('asks Twilio to check the stored verification sid', async () => {
+    process.env.WHATSAPP_VERIFICATION_ENABLED = 'true';
+    process.env.WHATSAPP_VERIFICATION_PROVIDER = 'twilio';
+    process.env.WHATSAPP_VERIFICATION_SERVICE_SID = whatsapp.serviceSid;
+    process.env.WHATSAPP_VERIFICATION_SENDER = '+263771000000';
+    const calls: VerifyOptions[] = [];
+    const provider = new TwilioWhatsAppVerificationProvider({
+      async startVerification() {
+        return { sid: verificationSid };
+      },
+      async checkVerification(_phone: string, _code: string, options: VerifyOptions = {}) {
+        calls.push(options);
+        return options.verificationSid === verificationSid;
+      },
+    });
+    const context = {
+      challengeId: 'challenge-1',
+      phone: '+263771234567',
+      purpose: 'LOGIN',
+      codeHash: null,
+    };
+    await expect(provider.check('+263771234567', '123456', context)).resolves.toBe(false);
+    await expect(provider.check('+263771234567', '123456', { ...context, verificationSid })).resolves.toBe(true);
+    expect(calls.map((call) => call.verificationSid)).toEqual([undefined, verificationSid]);
   });
 });
 

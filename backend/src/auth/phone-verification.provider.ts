@@ -7,6 +7,7 @@ export type PhoneVerificationContext = {
   phone: string;
   purpose: string;
   codeHash: string | null;
+  verificationSid?: string | null;
 };
 
 export type PhoneVerificationSendResult = {
@@ -32,8 +33,12 @@ export class TwilioWhatsAppVerificationProvider extends PhoneVerificationProvide
     return this.twilio.startVerification(phone, { channel: 'whatsapp', serviceSid: config.serviceSid });
   }
 
-  check(phone: string, code: string): Promise<boolean> {
+  check(phone: string, code: string, context?: PhoneVerificationContext): Promise<boolean> {
     const config = readWhatsAppVerificationConfig();
-    return this.twilio.checkVerification(phone, code, { channel: 'whatsapp', serviceSid: config.serviceSid });
+    return this.twilio.checkVerification(phone, code, {
+      channel: 'whatsapp',
+      serviceSid: config.serviceSid,
+      verificationSid: context?.verificationSid ?? undefined,
+    });
   }
 }

@@ -1,6 +1,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { afterEach, describe, expect, it } from 'vitest';
 import { InfobipWhatsAppClient, InfobipWhatsAppVerificationProvider, authenticationSendButtons, type InfobipTemplateRecord } from './infobip-whatsapp.js';
+import { AmbiguousVerificationDispatch } from './verification-dispatch.js';
 import { TooManyRequestsException } from './too-many-requests.exception.js';
 import { assertSelectedWhatsAppProvider, readInfobipWhatsAppConfig } from './whatsapp-verification.js';
 
@@ -142,9 +143,20 @@ describe('Infobip WhatsApp delivery', () => {
       return new Response(JSON.stringify({ requestError: { text: CODE } }), { status: 503 });
     };
     const failure = await expectFailure(client.submit(config(), '+263771234567', CODE, 'challenge-1'));
-    expect(failure).toBeInstanceOf(ServiceUnavailableException);
-    expect(failure.message).toBe('WhatsApp verification is unavailable');
+    expect(failure).toBeInstanceOf(AmbiguousVerificationDispatch);
     expect(failure.message).not.toContain(CODE);
+
+    const rejected = new InfobipWhatsAppClient();
+    rejected.fetchImpl = async (url) => {
+      if (url.endsWith('/templates')) {
+        return json({ templates: [APPROVED] });
+      }
+      return new Response(JSON.stringify({ requestError: { text: CODE } }), { status: 400 });
+    };
+    const confirmed = await expectFailure(rejected.submit(config(), '+263771234567', CODE, 'challenge-1'));
+    expect(confirmed).toBeInstanceOf(ServiceUnavailableException);
+    expect(confirmed.message).toBe('WhatsApp verification is unavailable');
+    expect(confirmed.message).not.toContain(CODE);
 
     const limited = new InfobipWhatsAppClient();
     limited.fetchImpl = async (url) => {
@@ -154,6 +166,99 @@ describe('Infobip WhatsApp delivery', () => {
       return new Response('', { status: 429 });
     };
     await expect(limited.submit(config(), '+263771234567', CODE, 'challenge-1')).rejects.toBeInstanceOf(TooManyRequestsException);
+  });
+
+  it('keeps the local code hash when message submission times out', async () => {
+    const timeout = new Error('The operation was aborted due to timeout');
+    timeout.name = 'TimeoutError';
+    const client = new InfobipWhatsAppClient();
+    client.fetchImpl = async (url) => {
+      if (url.endsWith('/templates')) {
+        return json({ templates: [APPROVED] });
+      }
+      throw timeout;
+    };
+    const provider = new InfobipWhatsAppVerificationProvider(client);
+    useInfobipEnv();
+    const failure = await expectFailure(provider.send('+263771234567', {
+      challengeId: 'challenge-1',
+      phone: '+263771234567',
+      purpose: 'LOGIN',
+      codeHash: null,
+    }));
+    expect(failure).toBeInstanceOf(AmbiguousVerificationDispatch);
+    expect((failure as AmbiguousVerificationDispatch).codeHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(failure.message).not.toMatch(/\d{6}/);
+  });
+
+  it('keeps the code hash only when message submission may have reached Infobip', async () => {
+    const serverError = new InfobipWhatsAppClient();
+    serverError.fetchImpl = async (url) => {
+      if (url.endsWith('/templates')) {
+        return json({ templates: [APPROVED] });
+      }
+      return new Response('upstream', { status: 503 });
+    };
+    useInfobipEnv();
+    const ambiguous = await expectFailure(new InfobipWhatsAppVerificationProvider(serverError).send('+263771234567', {
+      challengeId: 'challenge-1',
+      phone: '+263771234567',
+      purpose: 'LOGIN',
+      codeHash: null,
+    }));
+    expect(ambiguous).toBeInstanceOf(AmbiguousVerificationDispatch);
+    expect((ambiguous as AmbiguousVerificationDispatch).codeHash).toMatch(/^[a-f0-9]{64}$/);
+
+    const reset = new TypeError('fetch failed');
+    reset.cause = Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+    const dropped = new InfobipWhatsAppClient();
+    dropped.fetchImpl = async (url) => {
+      if (url.endsWith('/templates')) {
+        return json({ templates: [APPROVED] });
+      }
+      throw reset;
+    };
+    const droppedFailure = await expectFailure(new InfobipWhatsAppVerificationProvider(dropped).send('+263771234567', {
+      challengeId: 'challenge-1',
+      phone: '+263771234567',
+      purpose: 'LOGIN',
+      codeHash: null,
+    }));
+    expect(droppedFailure).toBeInstanceOf(AmbiguousVerificationDispatch);
+    expect((droppedFailure as AmbiguousVerificationDispatch).codeHash).toMatch(/^[a-f0-9]{64}$/);
+
+    const refused = new TypeError('fetch failed');
+    refused.cause = Object.assign(new Error('refused'), { code: 'ECONNREFUSED' });
+    const notSubmitted = new InfobipWhatsAppClient();
+    notSubmitted.fetchImpl = async (url) => {
+      if (url.endsWith('/templates')) {
+        return json({ templates: [APPROVED] });
+      }
+      throw refused;
+    };
+    const beforeSubmission = await expectFailure(new InfobipWhatsAppVerificationProvider(notSubmitted).send('+263771234567', {
+      challengeId: 'challenge-1',
+      phone: '+263771234567',
+      purpose: 'LOGIN',
+      codeHash: null,
+    }));
+    expect(beforeSubmission).toBeInstanceOf(ServiceUnavailableException);
+    expect(beforeSubmission).not.toBeInstanceOf(AmbiguousVerificationDispatch);
+
+    const lookupTimeout = new Error('The operation was aborted due to timeout');
+    lookupTimeout.name = 'TimeoutError';
+    const lookup = new InfobipWhatsAppClient();
+    lookup.fetchImpl = async () => {
+      throw lookupTimeout;
+    };
+    const lookupFailure = await expectFailure(new InfobipWhatsAppVerificationProvider(lookup).send('+263771234567', {
+      challengeId: 'challenge-1',
+      phone: '+263771234567',
+      purpose: 'LOGIN',
+      codeHash: null,
+    }));
+    expect(lookupFailure).toBeInstanceOf(ServiceUnavailableException);
+    expect(lookupFailure).not.toBeInstanceOf(AmbiguousVerificationDispatch);
   });
 
   it('requires Infobip configuration only when that provider is selected', () => {

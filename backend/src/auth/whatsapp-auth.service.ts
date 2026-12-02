@@ -29,6 +29,8 @@ import {
   OTP_LOCK_MS,
   OTP_MAX_CHECK_ATTEMPTS,
   OTP_PHONE_HOURLY_LIMIT,
+  OTP_SCOPE_CHANGE_MESSAGE,
+  TWILIO_OTP_VALIDITY_MS,
 } from './auth.constants.js';
 import { devOtpAllowed, devOtpMode } from './dev-otp.js';
 import {
@@ -45,6 +47,7 @@ import { PhoneVerificationProvider } from './phone-verification.provider.js';
 import { readAddress } from '../customer/customer-profile.js';
 import { SessionService, type AuthTokens } from './session.service.js';
 import { TooManyRequestsException } from './too-many-requests.exception.js';
+import { AmbiguousVerificationDispatch } from './verification-dispatch.js';
 import { readRegistrationProof, signRegistrationProof } from './registration-proof.js';
 import { hashSecret } from './token-hash.js';
 import { readInfobipWhatsAppConfig, readWhatsAppVerificationConfig } from './whatsapp-verification.js';
@@ -92,6 +95,10 @@ export class WhatsAppAuthService {
     const profile = readCustomerProfile(body);
     await this.assertProviderReady(phone, AuthPurpose.WHATSAPP_REGISTRATION);
     const now = this.clock.now();
+    const existing = await this.prisma.user.findUnique({ where: { phone }, include: accountInclude });
+    if (existing && !isPendingRegistration(existing, role)) {
+      throw new ConflictException(ALREADY_REGISTERED);
+    }
     await this.assertRegistrationSendAllowed(phone, role, hashSecret(remoteAddress), now);
     const user = await this.savePendingAccount(role, phone, profile, null, now);
     await this.sendChallenge({
@@ -148,9 +155,8 @@ export class WhatsAppAuthService {
     if (!challenge) {
       throw new UnauthorizedException('Verification code is invalid');
     }
-    const approved = await this.approveCode(phone, code, challenge);
+    const approved = await this.checkReservedCode(challenge, phone, code, now);
     if (!approved) {
-      await this.recordCheckFailure(challenge.id, challenge.checkAttempts, now);
       throw new UnauthorizedException('Verification code is invalid');
     }
     const user = await this.prisma.user.findUnique({ where: { phone }, include: accountInclude });
@@ -231,9 +237,8 @@ export class WhatsAppAuthService {
     if (!challenge) {
       throw new UnauthorizedException('Verification code is invalid');
     }
-    const approved = await this.approveCode(phone, code, challenge);
+    const approved = await this.checkReservedCode(challenge, phone, code, now);
     if (!approved) {
-      await this.recordCheckFailure(challenge.id, challenge.checkAttempts, now);
       throw new UnauthorizedException('Verification code is invalid');
     }
     return this.issueCustomerVerification(challenge, phone, now);
@@ -508,7 +513,7 @@ export class WhatsAppAuthService {
   ): Promise<RiderVerificationResult> {
     const outcome = await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.authChallenge.updateMany({
-        where: { id: challenge.id, status: AuthChallengeStatus.PENDING },
+        where: { id: challenge.id, status: AuthChallengeStatus.PENDING, expiresAt: { gt: now } },
         data: { status: AuthChallengeStatus.VERIFIED },
       });
       if (consumed.count !== 1) {
@@ -577,14 +582,13 @@ export class WhatsAppAuthService {
     if (!challenge) {
       throw new UnauthorizedException('Verification code is invalid');
     }
-    const approved = await this.approveCode(phone, code, challenge);
+    const approved = await this.checkReservedCode(challenge, phone, code, now);
     if (!approved) {
-      await this.recordCheckFailure(challenge.id, challenge.checkAttempts, now);
       throw new UnauthorizedException('Verification code is invalid');
     }
     const outcome = await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.authChallenge.updateMany({
-        where: { id: challenge.id, status: AuthChallengeStatus.PENDING },
+        where: { id: challenge.id, status: AuthChallengeStatus.PENDING, expiresAt: { gt: now } },
         data: { status: AuthChallengeStatus.VERIFIED },
       });
       if (consumed.count !== 1) {
@@ -738,12 +742,18 @@ export class WhatsAppAuthService {
   }
 
   private async assertRegistrationSendAllowed(phone: string, role: AuthSubjectRole, ipHash: string, now: Date): Promise<void> {
+    if (await this.providerOtpBlocksScope(phone, role, AuthPurpose.WHATSAPP_REGISTRATION, now, this.prisma)) {
+      throw new TooManyRequestsException(OTP_SCOPE_CHANGE_MESSAGE);
+    }
     if (await this.ipLimited(ipHash, now) || await this.phoneLimited(phone, role, now) || await this.coolingDown(phone, role, AuthPurpose.WHATSAPP_REGISTRATION, now) || await this.locked(phone, role, now)) {
       throw new TooManyRequestsException();
     }
   }
 
   private async loginSendBlocked(phone: string, role: AuthSubjectRole, ipHash: string, now: Date): Promise<boolean> {
+    if (await this.providerOtpBlocksScope(phone, role, AuthPurpose.LOGIN, now, this.prisma)) {
+      throw new TooManyRequestsException(OTP_SCOPE_CHANGE_MESSAGE);
+    }
     return await this.ipLimited(ipHash, now)
       || await this.phoneLimited(phone, role, now)
       || await this.coolingDown(phone, role, AuthPurpose.LOGIN, now)
@@ -837,7 +847,7 @@ export class WhatsAppAuthService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const consumed = await tx.authChallenge.updateMany({
-          where: { id: challengeId, status: AuthChallengeStatus.PENDING },
+          where: { id: challengeId, status: AuthChallengeStatus.PENDING, expiresAt: { gt: now } },
           data: { status: AuthChallengeStatus.VERIFIED },
         });
         if (consumed.count !== 1) {
@@ -878,70 +888,108 @@ export class WhatsAppAuthService {
     now: Date;
     concealFailure: boolean;
   }): Promise<void> {
-    const created = await this.prisma.authChallenge.create({
-      data: {
-        phone: input.phone,
-        subjectRole: input.role,
-        purpose: input.purpose,
-        channel: VerificationChannel.WHATSAPP,
-        status: AuthChallengeStatus.PENDING,
-        sendCount: 1,
-        expiresAt: new Date(input.now.getTime() + challengeTtlMs()),
-        ipHash: hashSecret(input.remoteAddress),
-        createdAt: input.now,
-      },
-    });
-    await this.prisma.authChallenge.updateMany({
-      where: {
-        phone: input.phone,
-        subjectRole: input.role,
-        purpose: input.purpose,
-        channel: VerificationChannel.WHATSAPP,
-        status: AuthChallengeStatus.PENDING,
-        id: { not: created.id },
-      },
-      data: { status: AuthChallengeStatus.SUPERSEDED },
-    });
+    const reserved = await this.reserveSend(input);
+    if (reserved.dispatched) {
+      return;
+    }
     try {
-      const account = await this.prisma.user.findUnique({
-        where: { phone: input.phone },
-        select: { privateTestAccount: true },
-      });
-      if (privateTestChallengeAllowed(input.purpose, account)) {
-        const stamped = stampPrivateTestChallenge({
-          challengeId: created.id,
-          phone: input.phone,
-          purpose: input.purpose,
-        });
-        await this.prisma.authChallenge.update({
-          where: { id: created.id },
-          data: { twilioSid: stamped.sid, codeHash: stamped.codeHash },
-        });
-        return;
-      }
       const verification = await this.verification.send(input.phone, {
-        challengeId: created.id,
+        challengeId: reserved.id,
         phone: input.phone,
         purpose: input.purpose,
         codeHash: null,
       });
-      await this.prisma.authChallenge.update({
-        where: { id: created.id },
-        data: {
-          twilioSid: verification.sid,
-          codeHash: verification.codeHash ?? null,
-        },
+      await this.recordPendingResult(reserved.id, {
+        twilioSid: verification.sid,
+        codeHash: verification.codeHash ?? null,
       });
     } catch (error) {
-      await this.prisma.authChallenge.update({
-        where: { id: created.id },
-        data: { status: AuthChallengeStatus.SUPERSEDED },
-      });
+      if (error instanceof AmbiguousVerificationDispatch) {
+        if (error.codeHash) {
+          await this.recordPendingResult(reserved.id, { codeHash: error.codeHash });
+        }
+        if (input.concealFailure) {
+          return;
+        }
+        throw new ServiceUnavailableException('WhatsApp verification is unavailable');
+      }
+      await this.recordPendingResult(reserved.id, { status: AuthChallengeStatus.SUPERSEDED });
       if (input.concealFailure) {
         return;
       }
       throw error;
     }
+  }
+
+  private async reserveSend(input: {
+    phone: string;
+    role: AuthSubjectRole;
+    purpose: AuthPurpose;
+    remoteAddress: string;
+    now: Date;
+  }): Promise<{ id: string; dispatched: boolean }> {
+    const ipHash = hashSecret(input.remoteAddress);
+    return this.prisma.$transaction(async (tx) => {
+      // IP first, then the phone. Twilio Verify has one pending verification
+      // per number on a service, so every role and purpose shares this lock.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(('x' || substr(md5(${`otp-ip:${ipHash}`}), 1, 16))::bit(64)::bigint)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(('x' || substr(md5(${`otp-phone:${input.phone}`}), 1, 16))::bit(64)::bigint)`;
+      if (await this.locked(input.phone, input.role, input.now, tx)) {
+        throw new TooManyRequestsException();
+      }
+      if (await this.providerOtpBlocksScope(input.phone, input.role, input.purpose, input.now, tx)) {
+        throw new TooManyRequestsException(OTP_SCOPE_CHANGE_MESSAGE);
+      }
+      if (
+        await this.coolingDown(input.phone, input.role, input.purpose, input.now, tx)
+        || await this.phoneLimited(input.phone, input.role, input.now, tx)
+        || await this.ipLimited(ipHash, input.now, tx)
+      ) {
+        throw new TooManyRequestsException();
+      }
+      const account = await tx.user.findUnique({
+        where: { phone: input.phone },
+        select: { privateTestAccount: true },
+      });
+      const created = await tx.authChallenge.create({
+        data: {
+          phone: input.phone,
+          subjectRole: input.role,
+          purpose: input.purpose,
+          channel: VerificationChannel.WHATSAPP,
+          status: AuthChallengeStatus.PENDING,
+          sendCount: 1,
+          expiresAt: new Date(input.now.getTime() + challengeTtlMs()),
+          ipHash,
+          createdAt: input.now,
+        },
+      });
+      await tx.authChallenge.updateMany({
+        where: {
+          phone: input.phone,
+          channel: VerificationChannel.WHATSAPP,
+          status: AuthChallengeStatus.PENDING,
+          id: { not: created.id },
+        },
+        data: { status: AuthChallengeStatus.SUPERSEDED },
+      });
+      if (!privateTestChallengeAllowed(input.purpose, account)) {
+        return { id: created.id, dispatched: false };
+      }
+      const stamped = stampPrivateTestChallenge({
+        challengeId: created.id,
+        phone: input.phone,
+        purpose: input.purpose,
+      });
+      const stampedChallenge = await tx.authChallenge.updateMany({
+        where: { id: created.id, status: AuthChallengeStatus.PENDING },
+        data: { twilioSid: stamped.sid, codeHash: stamped.codeHash },
+      });
+      if (stampedChallenge.count !== 1) {
+        throw new UnauthorizedException('Verification code is invalid');
+      }
+      return { id: created.id, dispatched: true };
+    });
   }
 
   private async approveCode(
@@ -965,6 +1013,17 @@ export class WhatsAppAuthService {
     return this.verification.check(phone, code, verificationContext(challenge));
   }
 
+  private async recordPendingResult(id: string, data: {
+    status?: AuthChallengeStatus;
+    twilioSid?: string;
+    codeHash?: string | null;
+  }): Promise<void> {
+    await this.prisma.authChallenge.updateMany({
+      where: { id, status: AuthChallengeStatus.PENDING },
+      data,
+    });
+  }
+
   private async pendingChallenge(phone: string, role: AuthSubjectRole, purpose: AuthPurpose, now: Date) {
     const challenge = await this.prisma.authChallenge.findFirst({
       where: {
@@ -980,8 +1039,8 @@ export class WhatsAppAuthService {
       return null;
     }
     if (challenge.expiresAt <= now) {
-      await this.prisma.authChallenge.update({
-        where: { id: challenge.id },
+      await this.prisma.authChallenge.updateMany({
+        where: { id: challenge.id, status: AuthChallengeStatus.PENDING },
         data: { status: AuthChallengeStatus.EXPIRED },
       });
       return null;
@@ -989,15 +1048,69 @@ export class WhatsAppAuthService {
     return challenge;
   }
 
-  private async recordCheckFailure(challengeId: string, previousAttempts: number, now: Date): Promise<void> {
-    const attempts = previousAttempts + 1;
-    const locked = attempts >= OTP_MAX_CHECK_ATTEMPTS;
-    await this.prisma.authChallenge.update({
+  private async checkReservedCode(
+    challenge: { id: string; phone: string; purpose: AuthPurpose; twilioSid: string | null; codeHash: string | null },
+    phone: string,
+    code: string,
+    now: Date,
+  ): Promise<boolean> {
+    const reservation = await this.reserveCheckAttempt(challenge.id);
+    if (reservation.state !== 'reserved') {
+      if (reservation.state === 'exhausted') {
+        throw new TooManyRequestsException();
+      }
+      return false;
+    }
+    try {
+      const approved = await this.approveCode(phone, code, challenge);
+      if (!approved && reservation.attempts >= OTP_MAX_CHECK_ATTEMPTS) {
+        await this.lockSpentChallenge(challenge.id, now);
+      }
+      return approved;
+    } catch (error) {
+      if (reservation.attempts >= OTP_MAX_CHECK_ATTEMPTS) {
+        await this.lockSpentChallenge(challenge.id, now);
+      }
+      throw error;
+    }
+  }
+
+  private async reserveCheckAttempt(challengeId: string): Promise<
+    { state: 'reserved'; attempts: number } | { state: 'exhausted' } | { state: 'closed' }
+  > {
+    const reserved = await this.prisma.$queryRaw<Array<{ check_attempts: number }>>`
+      UPDATE "auth_challenges"
+      SET "check_attempts" = "check_attempts" + 1
+      WHERE "id" = ${challengeId}::uuid
+        AND "status" = 'PENDING'::"auth_challenge_status"
+        AND "check_attempts" < ${OTP_MAX_CHECK_ATTEMPTS}
+      /* otp_reserve_check_attempt */
+      RETURNING "check_attempts"
+    `;
+    const attempts = reserved[0]?.check_attempts;
+    if (attempts !== undefined) {
+      return { state: 'reserved', attempts: Number(attempts) };
+    }
+    const current = await this.prisma.authChallenge.findFirst({
       where: { id: challengeId },
+      select: { status: true },
+    });
+    if (current?.status === AuthChallengeStatus.PENDING || current?.status === AuthChallengeStatus.LOCKED) {
+      return { state: 'exhausted' };
+    }
+    return { state: 'closed' };
+  }
+
+  private async lockSpentChallenge(challengeId: string, now: Date): Promise<void> {
+    await this.prisma.authChallenge.updateMany({
+      where: {
+        id: challengeId,
+        status: AuthChallengeStatus.PENDING,
+        checkAttempts: { gte: OTP_MAX_CHECK_ATTEMPTS },
+      },
       data: {
-        checkAttempts: attempts,
-        status: locked ? AuthChallengeStatus.LOCKED : AuthChallengeStatus.PENDING,
-        lockedUntil: locked ? new Date(now.getTime() + OTP_LOCK_MS) : null,
+        status: AuthChallengeStatus.LOCKED,
+        lockedUntil: new Date(now.getTime() + OTP_LOCK_MS),
       },
     });
   }
@@ -1018,31 +1131,29 @@ export class WhatsAppAuthService {
     });
   }
 
-  private async ipLimited(ipHash: string, now: Date): Promise<boolean> {
-    const attempts = await this.prisma.authChallenge.count({
+  private async ipLimited(ipHash: string, now: Date, db: ChallengeDb = this.prisma): Promise<boolean> {
+    const attempts = await db.authChallenge.count({
       where: { ipHash, createdAt: { gte: new Date(now.getTime() - HOUR_MS) } },
     });
     return attempts >= OTP_IP_HOURLY_LIMIT;
   }
 
-  private async phoneLimited(phone: string, role: AuthSubjectRole, now: Date): Promise<boolean> {
-    const sends = await this.prisma.authChallenge.count({
+  private async phoneLimited(phone: string, role: AuthSubjectRole, now: Date, db: ChallengeDb = this.prisma): Promise<boolean> {
+    const sends = await db.authChallenge.count({
       where: {
         phone,
         subjectRole: role,
-        twilioSid: { not: null },
+        sendCount: { gt: 0 },
         createdAt: { gte: new Date(now.getTime() - HOUR_MS) },
       },
     });
     return sends >= OTP_PHONE_HOURLY_LIMIT;
   }
 
-  private async coolingDown(phone: string, role: AuthSubjectRole, purpose: AuthPurpose, now: Date): Promise<boolean> {
-    const latest = await this.prisma.authChallenge.findFirst({
+  private async coolingDown(phone: string, _role: AuthSubjectRole, _purpose: AuthPurpose, now: Date, db: ChallengeDb = this.prisma): Promise<boolean> {
+    const latest = await db.authChallenge.findFirst({
       where: {
         phone,
-        subjectRole: role,
-        purpose,
         channel: VerificationChannel.WHATSAPP,
         sendCount: { gt: 0 },
       },
@@ -1051,8 +1162,34 @@ export class WhatsAppAuthService {
     return !!latest && now.getTime() - latest.createdAt.getTime() < OTP_COOLDOWN_MS;
   }
 
-  private async locked(phone: string, role: AuthSubjectRole, now: Date): Promise<boolean> {
-    const challenge = await this.prisma.authChallenge.findFirst({
+  private async providerOtpBlocksScope(
+    phone: string,
+    role: AuthSubjectRole,
+    purpose: AuthPurpose,
+    now: Date,
+    db: ChallengeDb,
+  ): Promise<boolean> {
+    if (!twilioVerifySelected()) {
+      return false;
+    }
+    const recent = await db.authChallenge.findMany({
+      where: {
+        phone,
+        channel: VerificationChannel.WHATSAPP,
+        sendCount: { gt: 0 },
+        createdAt: { gt: new Date(now.getTime() - TWILIO_OTP_VALIDITY_MS) },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const latest = recent[0];
+    if (!latest || (latest.subjectRole === role && latest.purpose === purpose)) {
+      return false;
+    }
+    return recent.some((challenge) => twilioOtpMayRemainValid(challenge, recent));
+  }
+
+  private async locked(phone: string, role: AuthSubjectRole, now: Date, db: ChallengeDb = this.prisma): Promise<boolean> {
+    const challenge = await db.authChallenge.findFirst({
       where: {
         phone,
         subjectRole: role,
@@ -1064,7 +1201,65 @@ export class WhatsAppAuthService {
   }
 }
 
+type ChallengeDb = Pick<PrismaService, 'authChallenge'>;
+
 type LoginStart = { status: 'pending' } | { status: 'unavailable' };
+
+const TWILIO_VERIFICATION_SID = /^VE[0-9a-f]{32}$/i;
+
+function twilioVerifySelected(): boolean {
+  return !devOtpAllowed() && process.env.WHATSAPP_VERIFICATION_PROVIDER !== 'infobip';
+}
+
+function twilioOtpMayRemainValid(
+  challenge: {
+    twilioSid: string | null;
+    codeHash: string | null;
+    status: AuthChallengeStatus;
+    createdAt: Date;
+    sendCount: number;
+  },
+  recent: Array<{ status: AuthChallengeStatus; twilioSid: string | null; createdAt: Date; sendCount: number }>,
+): boolean {
+  if (isPrivateTestChallenge(challenge.twilioSid)) {
+    return false;
+  }
+  if (challenge.codeHash && !TWILIO_VERIFICATION_SID.test(challenge.twilioSid ?? '')) {
+    return false;
+  }
+  if (challenge.status === AuthChallengeStatus.SUPERSEDED && !challenge.twilioSid && !challenge.codeHash) {
+    return false;
+  }
+  const consumedThrough = recent.reduce<Date | null>((latest, row) => {
+    if (!providerVerificationConsumed(row, recent) || (latest && row.createdAt <= latest)) {
+      return latest;
+    }
+    return row.createdAt;
+  }, null);
+  if (consumedThrough && challenge.createdAt <= consumedThrough) {
+    return false;
+  }
+  return challenge.status === AuthChallengeStatus.PENDING
+    || challenge.status === AuthChallengeStatus.EXPIRED
+    || challenge.status === AuthChallengeStatus.LOCKED
+    || challenge.status === AuthChallengeStatus.SUPERSEDED;
+}
+
+function providerVerificationConsumed(
+  challenge: { status: AuthChallengeStatus; twilioSid: string | null; createdAt: Date; sendCount: number },
+  recent: Array<{ createdAt: Date; sendCount: number }>,
+): boolean {
+  if (challenge.status === AuthChallengeStatus.VERIFIED) {
+    return true;
+  }
+  // Registration completion and an access denial supersede the challenge only
+  // after a successful provider check. A newer send is what supersedes a
+  // challenge that has not been checked.
+  return challenge.status === AuthChallengeStatus.SUPERSEDED
+    && Boolean(challenge.twilioSid)
+    && !isPrivateTestChallenge(challenge.twilioSid)
+    && !recent.some((row) => row.sendCount > 0 && row.createdAt > challenge.createdAt);
+}
 
 function challengeTtlMs(): number {
   if (devOtpAllowed()) {
@@ -1076,12 +1271,19 @@ function challengeTtlMs(): number {
   return OTP_CHALLENGE_TTL_MS;
 }
 
-function verificationContext(challenge: { id: string; phone: string; purpose: string; codeHash?: string | null }) {
+function verificationContext(challenge: {
+  id: string;
+  phone: string;
+  purpose: string;
+  codeHash?: string | null;
+  twilioSid?: string | null;
+}) {
   return {
     challengeId: challenge.id,
     phone: challenge.phone,
     purpose: challenge.purpose,
     codeHash: challenge.codeHash ?? null,
+    verificationSid: challenge.twilioSid ?? null,
   };
 }
 

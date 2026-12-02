@@ -1,8 +1,10 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { TooManyRequestsException } from './too-many-requests.exception.js';
+import { AmbiguousVerificationDispatch, providerAcceptanceAmbiguous } from './verification-dispatch.js';
 
 const ACCOUNT_SID = /^AC[0-9a-f]{32}$/i;
 const SERVICE_SID = /^VA[0-9a-f]{32}$/i;
+const VERIFICATION_SID = /^VE[0-9a-f]{32}$/i;
 const logger = new Logger('TwilioVerify');
 
 export type VerifyChannel = 'whatsapp';
@@ -10,6 +12,7 @@ export type VerifyChannel = 'whatsapp';
 export type VerifyOptions = {
   channel?: VerifyChannel;
   serviceSid?: string;
+  verificationSid?: string;
 };
 
 @Injectable()
@@ -26,21 +29,30 @@ export class HttpTwilioVerifyClient extends TwilioVerifyClient {
     if (response.status === 429) {
       throw new TooManyRequestsException('Too many verification attempts. Try again later.');
     }
+    if (response.status >= 500) {
+      await logHttpFailure('Verifications', response, phone, options);
+      throw new AmbiguousVerificationDispatch();
+    }
     if (!response.ok) {
       await logHttpFailure('Verifications', response, phone, options);
       throw new ServiceUnavailableException(unavailable());
     }
-    const body = await readJson(response);
-    if (typeof body.sid !== 'string' || body.sid.length === 0) {
+    const body = await readAcceptedJson(response);
+    const sid = typeof body.sid === 'string' ? body.sid : '';
+    if (!VERIFICATION_SID.test(sid)) {
       logTwilioFailure('Verifications', response.status, null, 'Verification response did not include a sid', phone, options);
-      throw new ServiceUnavailableException(unavailable());
+      throw new AmbiguousVerificationDispatch();
     }
-    return { sid: body.sid };
+    return { sid };
   }
 
   async checkVerification(phone: string, code: string, options: VerifyOptions = {}): Promise<boolean> {
     requireWhatsApp(options);
-    const response = await this.request('VerificationCheck', { To: phone, Code: code }, options);
+    const verificationSid = options.verificationSid ?? '';
+    if (!VERIFICATION_SID.test(verificationSid)) {
+      return false;
+    }
+    const response = await this.request('VerificationCheck', { VerificationSid: verificationSid, Code: code }, options);
     if (response.status === 429) {
       throw new TooManyRequestsException('Too many verification attempts. Try again later.');
     }
@@ -78,6 +90,9 @@ export class HttpTwilioVerifyClient extends TwilioVerifyClient {
       });
     } catch (error) {
       logTwilioFailure(action, null, null, networkFailureMessage(error), fields.To, options);
+      if (action === 'Verifications' && providerAcceptanceAmbiguous(error)) {
+        throw new AmbiguousVerificationDispatch();
+      }
       throw new ServiceUnavailableException(unavailable());
     }
   }
@@ -200,6 +215,18 @@ function redactKnownSecrets(value: string): string {
     process.env.DATABASE_URL,
   ].filter((item): item is string => typeof item === 'string' && item.length > 0);
   return secrets.reduce((redacted, secret) => redacted.split(secret).join('[redacted]'), value);
+}
+
+async function readAcceptedJson(response: Response): Promise<Record<string, unknown>> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body === 'object' && body !== null && !Array.isArray(body)) {
+      return body as Record<string, unknown>;
+    }
+  } catch {
+    return {};
+  }
+  return {};
 }
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {

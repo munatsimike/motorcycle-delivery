@@ -7,10 +7,11 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { Clock } from './clock.js';
 import type { PhoneVerificationProvider } from './phone-verification.provider.js';
 import type { SessionService } from './session.service.js';
-import { DEV_OTP_TTL_MS, INFOBIP_OTP_TTL_MS, OTP_CHALLENGE_TTL_MS, OTP_MAX_CHECK_ATTEMPTS } from './auth.constants.js';
+import { DEV_OTP_TTL_MS, INFOBIP_OTP_TTL_MS, OTP_CHALLENGE_TTL_MS, OTP_MAX_CHECK_ATTEMPTS, OTP_PHONE_HOURLY_LIMIT, OTP_SCOPE_CHANGE_MESSAGE, TWILIO_OTP_VALIDITY_MS } from './auth.constants.js';
 import { DevOtpVerificationProvider, selectPhoneVerificationProvider } from './dev-otp.js';
 import { hashInfobipOtp, verifyInfobipOtp } from './infobip-otp.js';
 import { TooManyRequestsException } from './too-many-requests.exception.js';
+import { AmbiguousVerificationDispatch } from './verification-dispatch.js';
 import { WhatsAppAuthService, type RiderVerificationResult } from './whatsapp-auth.service.js';
 import type { AuthTokens } from './session.service.js';
 
@@ -255,7 +256,7 @@ describe('WhatsApp verification', () => {
       expect(ctx.users[0]?.phoneVerifiedAt).toEqual(ctx.now);
       expect(ctx.users[0]?.accountStatus).toBe(AccountStatus.ACTIVE);
 
-      ctx.now.setTime(NOW.getTime() + 61_000);
+      ctx.now.setTime(ctx.now.getTime() + 61_000);
       const login = await ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.52');
       expect(login).toEqual({ status: 'pending' });
       const signedIn = asSession(await ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: ctx.plainCode }));
@@ -1239,6 +1240,682 @@ describe('WhatsApp verification', () => {
     expect(ctx.checks).toEqual([]);
   });
 
+  it('sends one WhatsApp challenge when two requests race', async () => {
+    const ctx = harness();
+    const results = await Promise.allSettled([
+      ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.130'),
+      ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.130'),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected' && result.reason instanceof TooManyRequestsException)).toHaveLength(1);
+    expect(ctx.sent).toEqual([PHONE]);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.PENDING)).toHaveLength(1);
+  });
+
+  it('keeps the resend cooldown when two requests race', async () => {
+    const ctx = harness();
+    await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.131');
+    const results = await Promise.allSettled([
+      ctx.service.resendRegistration(AuthSubjectRole.RIDER, { phone: PHONE }, '203.0.113.131'),
+      ctx.service.resendRegistration(AuthSubjectRole.RIDER, { phone: PHONE }, '203.0.113.131'),
+    ]);
+    expect(results.every((result) => result.status === 'rejected' && result.reason instanceof TooManyRequestsException)).toBe(true);
+    expect(ctx.sent).toEqual([PHONE]);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.PENDING)).toHaveLength(1);
+  });
+
+  it('lets only one racing request take the last hourly send', async () => {
+    const ctx = harness();
+    for (let index = 0; index < OTP_PHONE_HOURLY_LIMIT - 1; index += 1) {
+      await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.132');
+      ctx.now.setTime(ctx.now.getTime() + 61_000);
+    }
+    const results = await Promise.allSettled([
+      ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.132'),
+      ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.132'),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected' && result.reason instanceof TooManyRequestsException)).toHaveLength(1);
+    expect(ctx.sent).toHaveLength(OTP_PHONE_HOURLY_LIMIT);
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.132'))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+    expect(ctx.sent).toHaveLength(OTP_PHONE_HOURLY_LIMIT);
+  });
+
+  it('keeps one active challenge per phone across customer and rider scopes', async () => {
+    const customerSid = `VE${'a'.repeat(32)}`;
+    const riderSid = `VE${'b'.repeat(32)}`;
+    const loginSid = `VE${'c'.repeat(32)}`;
+    const checked: string[] = [];
+    let sends = 0;
+    const ctx = harness({
+      async send() {
+        sends += 1;
+        const sid = [customerSid, riderSid, loginSid][sends - 1] ?? loginSid;
+        return { sid };
+      },
+      async check(_phone: string, code: string, context?: { purpose?: string; verificationSid?: string | null }) {
+        checked.push(`${context?.purpose ?? ''}:${context?.verificationSid ?? ''}`);
+        return code === CODE && context?.verificationSid === riderSid && context.purpose === AuthPurpose.WHATSAPP_REGISTRATION
+          || code === CODE && context?.verificationSid === loginSid && context?.purpose === AuthPurpose.LOGIN;
+      },
+    });
+    const raced = await Promise.allSettled([
+      ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.133'),
+      ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.134'),
+    ]);
+    expect(raced.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.PENDING)).toHaveLength(1);
+    expect(sends).toBe(1);
+
+    const original = ctx.challenges.find((challenge) => challenge.status === AuthChallengeStatus.PENDING);
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    const changed = original?.subjectRole === AuthSubjectRole.RIDER
+      ? ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.134')
+      : ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.134');
+    await expect(changed).rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+    expect(sends).toBe(1);
+    expect(ctx.challenges).toHaveLength(1);
+    expect(original?.status).toBe(AuthChallengeStatus.PENDING);
+
+    ctx.now.setTime(original!.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS);
+    await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.134');
+    expect(original?.status).toBe(AuthChallengeStatus.SUPERSEDED);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    const riderProof = await ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE });
+    expect(riderProof).toMatchObject({ status: 'verified' });
+    expect(checked).toEqual([`${AuthPurpose.WHATSAPP_REGISTRATION}:${riderSid}`]);
+
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await ctx.service.startLogin(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.134');
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    const loginProof = await ctx.service.verifyLogin(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE });
+    expect(loginProof).toMatchObject({ status: 'verified' });
+    expect(checked).toEqual([
+      `${AuthPurpose.WHATSAPP_REGISTRATION}:${riderSid}`,
+      `${AuthPurpose.LOGIN}:${loginSid}`,
+    ]);
+  });
+
+  it('supersedes a challenge when the provider rejects it and does not send again inside the cooldown', async () => {
+    const sends: string[] = [];
+    const ctx = harness({
+      async send(phone: string) {
+        sends.push(phone);
+        throw new ServiceUnavailableException('WhatsApp verification is unavailable');
+      },
+      async check() {
+        return false;
+      },
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.135'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.SUPERSEDED);
+    expect(ctx.challenges[0]?.twilioSid).toBeNull();
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.135'))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+    expect(sends).toEqual([PHONE]);
+  });
+
+  it('supersedes a challenge when the provider rate limit rejects the send', async () => {
+    const sends: string[] = [];
+    const ctx = harness({
+      async send(phone: string) {
+        sends.push(phone);
+        throw new TooManyRequestsException('Too many verification attempts. Try again later.');
+      },
+      async check() {
+        return false;
+      },
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.140'))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.SUPERSEDED);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.140'))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+    expect(sends).toEqual([PHONE]);
+  });
+
+  it('leaves an ambiguous provider timeout pending and does not send a replacement', async () => {
+    const codeHash = 'ab'.repeat(32);
+    const checks: string[] = [];
+    const sends: string[] = [];
+    const ctx = harness({
+      async send(phone: string) {
+        sends.push(phone);
+        throw new AmbiguousVerificationDispatch(codeHash);
+      },
+      async check(_phone: string, code: string, context?: { verificationSid?: string | null }) {
+        checks.push(code);
+        return code === CODE && /^VE[0-9a-f]{32}$/i.test(context?.verificationSid ?? '');
+      },
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.136'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(sends).toEqual([PHONE]);
+    expect(ctx.challenges[0]).toMatchObject({
+      status: AuthChallengeStatus.PENDING,
+      twilioSid: null,
+      codeHash,
+    });
+    await expect(ctx.service.resendRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE }, '203.0.113.136'))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+    expect(sends).toEqual([PHONE]);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.PENDING);
+    expect(ctx.challenges[0]?.checkAttempts).toBe(1);
+    expect(ctx.users[0]?.phoneVerifiedAt).toBeNull();
+    expect(sends).toEqual([PHONE]);
+  });
+
+  it('recovers an ambiguous Infobip code only for the challenge bound to its hash', async () => {
+    const plainCode = '654321';
+    const ctx = harness({
+      async send(_phone: string, context?: { challengeId: string; phone: string; purpose: string }) {
+        if (!context) {
+          throw new ServiceUnavailableException('WhatsApp verification is unavailable');
+        }
+        throw new AmbiguousVerificationDispatch(hashInfobipOtp(INFOBIP_SECRET, {
+          challengeId: context.challengeId,
+          phone: context.phone,
+          purpose: context.purpose,
+          code: plainCode,
+        }));
+      },
+      async check(phone: string, code: string, context?: { challengeId: string; purpose: string; codeHash: string | null }) {
+        if (!context?.codeHash) {
+          return false;
+        }
+        return verifyInfobipOtp(INFOBIP_SECRET, {
+          challengeId: context.challengeId,
+          phone,
+          purpose: context.purpose,
+          code,
+        }, context.codeHash);
+      },
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.141'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.PENDING)).toHaveLength(1);
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: plainCode });
+    expect(proof).toMatchObject({ status: 'verified' });
+    await expect(ctx.service.verifyLogin(AuthSubjectRole.RIDER, { phone: PHONE, code: plainCode }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: plainCode }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('ignores a provider result that arrives after the challenge is no longer pending', async () => {
+    let releaseFirst: ((outcome: { sid: string } | Error) => void) | undefined;
+    let calls = 0;
+    const staleSid = `VE${'d'.repeat(32)}`;
+    const currentSid = `VE${'e'.repeat(32)}`;
+    const ctx = harness({
+      async send() {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise<{ sid: string }>((resolve, reject) => {
+            releaseFirst = (outcome) => {
+              if (outcome instanceof Error) {
+                reject(outcome);
+              } else {
+                resolve(outcome);
+              }
+            };
+          });
+        }
+        return { sid: currentSid };
+      },
+      async check() {
+        return false;
+      },
+    });
+    const first = ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.142');
+    await waitFor(() => calls === 1);
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.142');
+    const superseded = ctx.challenges.find((challenge) => challenge.status === AuthChallengeStatus.SUPERSEDED);
+    const pending = ctx.challenges.find((challenge) => challenge.status === AuthChallengeStatus.PENDING);
+    expect(pending?.twilioSid).toBe(currentSid);
+    releaseFirst?.({ sid: staleSid });
+    await expect(first).resolves.toEqual({ status: 'pending' });
+    expect(superseded?.status).toBe(AuthChallengeStatus.SUPERSEDED);
+    expect(superseded?.twilioSid).toBeNull();
+    expect(superseded?.checkAttempts).toBe(0);
+    expect(pending?.twilioSid).toBe(currentSid);
+    expect(pending?.status).toBe(AuthChallengeStatus.PENDING);
+
+    let releaseLateFailure: ((outcome: { sid: string } | Error) => void) | undefined;
+    calls = 0;
+    const failureCtx = harness({
+      async send() {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise<{ sid: string }>((resolve, reject) => {
+            releaseLateFailure = (outcome) => {
+              if (outcome instanceof Error) {
+                reject(outcome);
+              } else {
+                resolve(outcome);
+              }
+            };
+          });
+        }
+        return { sid: currentSid };
+      },
+      async check() {
+        return false;
+      },
+    });
+    const late = failureCtx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.143');
+    await waitFor(() => calls === 1);
+    failureCtx.now.setTime(failureCtx.now.getTime() + 61_000);
+    await failureCtx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.143');
+    const expired = failureCtx.challenges.find((challenge) => challenge.status === AuthChallengeStatus.SUPERSEDED);
+    if (expired) {
+      expired.status = AuthChallengeStatus.EXPIRED;
+    }
+    releaseLateFailure?.(new ServiceUnavailableException('WhatsApp verification is unavailable'));
+    await expect(late).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(expired?.status).toBe(AuthChallengeStatus.EXPIRED);
+    expect(expired?.twilioSid).toBeNull();
+    expect(expired?.checkAttempts).toBe(0);
+    expect(failureCtx.challenges.find((challenge) => challenge.twilioSid === currentSid)?.status).toBe(AuthChallengeStatus.PENDING);
+  });
+
+  it('expires an ambiguous challenge without sending another code', async () => {
+    const sends: string[] = [];
+    const ctx = harness({
+      async send(phone: string) {
+        sends.push(phone);
+        throw new AmbiguousVerificationDispatch();
+      },
+      async check() {
+        return true;
+      },
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.137'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    ctx.now.setTime(ctx.challenges[0]!.expiresAt.getTime());
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.EXPIRED);
+    expect(ctx.users).toHaveLength(0);
+    expect(sends).toEqual([PHONE]);
+  });
+
+  it('supersedes an abandoned reservation after the cooldown and counts it toward the hourly limit', async () => {
+    const ctx = harness();
+    ctx.challenges.push({
+      id: randomUUID(),
+      phone: PHONE,
+      subjectRole: AuthSubjectRole.RIDER,
+      purpose: AuthPurpose.WHATSAPP_REGISTRATION,
+      channel: VerificationChannel.WHATSAPP,
+      status: AuthChallengeStatus.PENDING,
+      sendCount: 1,
+      checkAttempts: 0,
+      lockedUntil: null,
+      expiresAt: new Date(NOW.getTime() + OTP_CHALLENGE_TTL_MS),
+      ipHash: 'abandoned',
+      twilioSid: null,
+      codeHash: null,
+      createdAt: new Date(NOW),
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.138'))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+    expect(ctx.sent).toEqual([]);
+    ctx.now.setTime(NOW.getTime() + 61_000);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.138'))
+      .resolves.toEqual({ status: 'pending' });
+    expect(ctx.sent).toEqual([PHONE]);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.PENDING)).toHaveLength(1);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.SUPERSEDED && challenge.twilioSid === null)).toHaveLength(1);
+  });
+
+  it('lets only one of two simultaneous verifications succeed', async () => {
+    const ctx = harness();
+    await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.139');
+    const results = await Promise.allSettled([
+      ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }),
+      ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(ctx.issued).toHaveLength(1);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.VERIFIED)).toHaveLength(1);
+  });
+
+  it('does not let a reused Twilio verification revive a superseded scope', async () => {
+    const sid = `VE${'f'.repeat(32)}`;
+    const cases = [
+      {
+        name: 'customer registration to rider login',
+        prepare: async (ctx: ReturnType<typeof harness>) => {
+          await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.160');
+        },
+        failOriginal: (ctx: ReturnType<typeof harness>) => ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' }),
+        startOther: (ctx: ReturnType<typeof harness>) => ctx.service.startLogin(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.161'),
+        approveOriginal: (ctx: ReturnType<typeof harness>) => ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }),
+        approveOther: (ctx: ReturnType<typeof harness>) => ctx.service.verifyLogin(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }),
+      },
+      {
+        name: 'customer login to rider registration',
+        prepare: async (ctx: ReturnType<typeof harness>) => {
+          ctx.users.push(user({
+            role: UserRole.CUSTOMER,
+            accountStatus: AccountStatus.ACTIVE,
+            phoneVerifiedAt: NOW,
+            whatsappConsentAt: NOW,
+            customerAccount: { id: 'customer-reuse' },
+            riderProfile: null,
+          }));
+          await ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.162');
+        },
+        failOriginal: (ctx: ReturnType<typeof harness>) => ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' }),
+        startOther: (ctx: ReturnType<typeof harness>) => ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.163'),
+        approveOriginal: (ctx: ReturnType<typeof harness>) => ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }),
+        approveOther: (ctx: ReturnType<typeof harness>) => ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }),
+      },
+      {
+        name: 'rider registration to customer registration',
+        prepare: async (ctx: ReturnType<typeof harness>) => {
+          await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.164');
+        },
+        failOriginal: (ctx: ReturnType<typeof harness>) => ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' }),
+        startOther: (ctx: ReturnType<typeof harness>) => ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.165'),
+        approveOriginal: (ctx: ReturnType<typeof harness>) => ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }),
+        approveOther: (ctx: ReturnType<typeof harness>) => ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }),
+      },
+      {
+        name: 'rider login to customer login',
+        prepare: async (ctx: ReturnType<typeof harness>) => {
+          ctx.users.push(user({
+            role: UserRole.CUSTOMER,
+            accountStatus: AccountStatus.ACTIVE,
+            phoneVerifiedAt: NOW,
+            whatsappConsentAt: NOW,
+            customerAccount: { id: 'customer-login-reuse' },
+            riderProfile: null,
+          }));
+          await ctx.service.startLogin(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.166');
+        },
+        failOriginal: (ctx: ReturnType<typeof harness>) => ctx.service.verifyLogin(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' }),
+        startOther: (ctx: ReturnType<typeof harness>) => ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.167'),
+        approveOriginal: (ctx: ReturnType<typeof harness>) => ctx.service.verifyLogin(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }),
+        approveOther: (ctx: ReturnType<typeof harness>) => ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }),
+      },
+    ];
+    for (const item of cases) {
+      let releaseCheck: (() => void) | undefined;
+      let checks = 0;
+      const ctx = harness({
+        async send() {
+          return { sid };
+        },
+        async check() {
+          checks += 1;
+          if (checks === 1) {
+            await new Promise<void>((resolve) => {
+              releaseCheck = resolve;
+            });
+            return false;
+          }
+          return true;
+        },
+      });
+      await item.prepare(ctx);
+      const failed = item.failOriginal(ctx);
+      await waitFor(() => checks === 1);
+      const original = ctx.challenges.find((challenge) => challenge.status === AuthChallengeStatus.PENDING);
+      ctx.now.setTime(ctx.now.getTime() + 61_000);
+      await expect(item.startOther(ctx), item.name).rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+      expect(original?.status, item.name).toBe(AuthChallengeStatus.PENDING);
+      expect(ctx.challenges, item.name).toHaveLength(1);
+      expect(checks, item.name).toBe(1);
+      releaseCheck?.();
+      await expect(failed, item.name).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(original?.status, item.name).toBe(AuthChallengeStatus.PENDING);
+      await expect(item.approveOriginal(ctx), item.name).resolves.toBeTruthy();
+      await expect(item.approveOther(ctx), item.name).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+  });
+
+  it('keeps a terminal challenge terminal when a failed check finishes late', async () => {
+    const terminal = [
+      AuthChallengeStatus.VERIFIED,
+      AuthChallengeStatus.EXPIRED,
+      AuthChallengeStatus.LOCKED,
+      AuthChallengeStatus.SUPERSEDED,
+    ];
+    for (const status of terminal) {
+      let releaseCheck: (() => void) | undefined;
+      const ctx = harness({
+        async send() {
+          return { sid: `VE${'a'.repeat(32)}` };
+        },
+        async check() {
+          await new Promise<void>((resolve) => {
+            releaseCheck = resolve;
+          });
+          return false;
+        },
+      });
+      await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.170');
+      const failed = ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' });
+      await waitFor(() => releaseCheck !== undefined);
+      const challenge = ctx.challenges[0];
+      challenge!.status = status;
+      const lockedUntil = new Date(ctx.now.getTime() + 60_000);
+      if (status === AuthChallengeStatus.LOCKED) {
+        challenge!.lockedUntil = lockedUntil;
+      }
+      releaseCheck?.();
+      await expect(failed).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(challenge?.status).toBe(status);
+      expect(challenge?.checkAttempts).toBe(1);
+      if (status === AuthChallengeStatus.LOCKED) {
+        expect(challenge?.lockedUntil).toEqual(lockedUntil);
+      }
+    }
+  });
+
+  it('reserves each failed attempt once and locks at the attempt limit', async () => {
+    let checks = 0;
+    let releaseChecks: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      releaseChecks = resolve;
+    });
+    const ctx = harness({
+      async send() {
+        return { sid: `VE${'b'.repeat(32)}` };
+      },
+      async check() {
+        checks += 1;
+        await gate;
+        return false;
+      },
+    });
+    await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.171');
+    const attempts = Array.from({ length: OTP_MAX_CHECK_ATTEMPTS + 1 }, () => (
+      ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' })
+    ));
+    const resultsPromise = Promise.allSettled(attempts);
+    await waitFor(() => checks === OTP_MAX_CHECK_ATTEMPTS);
+    expect(ctx.challenges[0]?.checkAttempts).toBe(OTP_MAX_CHECK_ATTEMPTS);
+    releaseChecks?.();
+    const results = await resultsPromise;
+    expect(results.filter((result) => result.status === 'rejected' && result.reason instanceof UnauthorizedException)).toHaveLength(OTP_MAX_CHECK_ATTEMPTS);
+    expect(results.filter((result) => result.status === 'rejected' && result.reason instanceof TooManyRequestsException)).toHaveLength(1);
+    expect(checks).toBe(OTP_MAX_CHECK_ATTEMPTS);
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.LOCKED);
+    expect(ctx.challenges[0]?.checkAttempts).toBe(OTP_MAX_CHECK_ATTEMPTS);
+  });
+
+  it('does not verify an expired or superseded challenge', async () => {
+    const expired = harness();
+    await expired.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.172');
+    expired.now.setTime(expired.challenges[0]!.expiresAt.getTime());
+    await expect(expired.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(expired.challenges[0]?.status).toBe(AuthChallengeStatus.EXPIRED);
+    expect(expired.issued).toEqual([]);
+
+    const verified = harness();
+    await verified.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.173');
+    await verified.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE });
+    verified.now.setTime(verified.challenges[0]!.expiresAt.getTime());
+    await expect(verified.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(verified.challenges[0]?.status).toBe(AuthChallengeStatus.VERIFIED);
+  });
+
+  it('rejects a different role or purpose while a Twilio OTP may still be valid', async () => {
+    let sends = 0;
+    let releaseSend: ((sid: string) => void) | undefined;
+    const ctx = harness({
+      async send() {
+        sends += 1;
+        if (sends === 1) {
+          return new Promise<{ sid: string }>((resolve) => {
+            releaseSend = (sid) => resolve({ sid });
+          });
+        }
+        return { sid: `VE${'d'.repeat(32)}` };
+      },
+      async check() {
+        return true;
+      },
+    });
+    const started = ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.180');
+    await waitFor(() => releaseSend !== undefined);
+    const concurrent = await Promise.allSettled([
+      ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.181'),
+      ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.182'),
+    ]);
+    expect(concurrent.every((result) => result.status === 'rejected' && result.reason instanceof TooManyRequestsException && result.reason.message === OTP_SCOPE_CHANGE_MESSAGE)).toBe(true);
+    expect(sends).toBe(1);
+    expect(ctx.challenges).toHaveLength(1);
+    releaseSend?.(`VE${'c'.repeat(32)}`);
+    await expect(started).resolves.toEqual({ status: 'pending' });
+    expect(ctx.challenges[0]?.twilioSid).toBe(`VE${'c'.repeat(32)}`);
+
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await expect(ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.183'))
+      .rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+    await expect(ctx.service.resendRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE }, '203.0.113.184'))
+      .resolves.toEqual({ status: 'pending' });
+    expect(sends).toBe(2);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.PENDING)).toHaveLength(1);
+
+    const pending = ctx.challenges.find((challenge) => challenge.status === AuthChallengeStatus.PENDING);
+    pending!.expiresAt = new Date(ctx.now.getTime() - 1_000);
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.185'))
+      .rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+    expect(sends).toBe(2);
+    expect(ctx.challenges).toHaveLength(2);
+
+    ctx.now.setTime(pending!.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.186'))
+      .resolves.toEqual({ status: 'pending' });
+    expect(sends).toBe(3);
+  });
+
+  it('treats an ambiguous Twilio send as a live OTP until the provider window ends', async () => {
+    let sends = 0;
+    const ctx = harness({
+      async send() {
+        sends += 1;
+        throw new AmbiguousVerificationDispatch();
+      },
+      async check() {
+        return false;
+      },
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.187'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(ctx.challenges[0]?.twilioSid).toBeNull();
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.PENDING);
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await expect(ctx.service.startLogin(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.188'))
+      .rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+    expect(sends).toBe(1);
+    expect(ctx.challenges).toHaveLength(1);
+    ctx.now.setTime(ctx.challenges[0]!.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS);
+    await expect(ctx.service.startLogin(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.189'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(sends).toBe(2);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.PENDING)).toHaveLength(1);
+    expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.SUPERSEDED)).toHaveLength(1);
+  });
+
+  it('locks the challenge when the fifth provider check throws and still accepts a successful fifth check', async () => {
+    let providerChecks = 0;
+    const failing = harness({
+      async send() {
+        return { sid: `VE${'a'.repeat(32)}` };
+      },
+      async check() {
+        providerChecks += 1;
+        throw new ServiceUnavailableException('WhatsApp verification is unavailable');
+      },
+    });
+    await failing.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.190');
+    for (let attempt = 1; attempt < OTP_MAX_CHECK_ATTEMPTS; attempt += 1) {
+      await expect(failing.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' }))
+        .rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(failing.challenges[0]?.status).toBe(AuthChallengeStatus.PENDING);
+      expect(failing.challenges[0]?.checkAttempts).toBe(attempt);
+    }
+    await expect(failing.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(failing.challenges[0]?.status).toBe(AuthChallengeStatus.LOCKED);
+    expect(failing.challenges[0]?.checkAttempts).toBe(OTP_MAX_CHECK_ATTEMPTS);
+    expect(providerChecks).toBe(OTP_MAX_CHECK_ATTEMPTS);
+    await expect(failing.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+    expect(providerChecks).toBe(OTP_MAX_CHECK_ATTEMPTS);
+
+    let checks = 0;
+    let releaseEarlier: (() => void) | undefined;
+    const earlier = new Promise<void>((resolve) => {
+      releaseEarlier = resolve;
+    });
+    const succeeding = harness({
+      async send() {
+        return { sid: `VE${'b'.repeat(32)}` };
+      },
+      async check(_phone: string, code: string) {
+        checks += 1;
+        if (checks <= OTP_MAX_CHECK_ATTEMPTS - 1) {
+          await earlier;
+          return false;
+        }
+        return code === CODE;
+      },
+    });
+    await succeeding.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.191');
+    const wrong = Array.from({ length: OTP_MAX_CHECK_ATTEMPTS - 1 }, () => (
+      succeeding.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' })
+    ));
+    const wrongResults = Promise.allSettled(wrong);
+    await waitFor(() => checks === OTP_MAX_CHECK_ATTEMPTS - 1);
+    const verified = await succeeding.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE });
+    expect(verified).toMatchObject({ accessToken: 'access' });
+    expect(succeeding.challenges[0]?.status).toBe(AuthChallengeStatus.VERIFIED);
+    releaseEarlier?.();
+    await wrongResults;
+    expect(succeeding.challenges[0]?.status).toBe(AuthChallengeStatus.VERIFIED);
+    expect(succeeding.challenges[0]?.checkAttempts).toBe(OTP_MAX_CHECK_ATTEMPTS);
+    expect(checks).toBe(OTP_MAX_CHECK_ATTEMPTS);
+  });
+
   it('leaves the one-accepted rider index and historical checksums untouched', () => {
     const sql = readFileSync('prisma/migrations/20261023200000_whatsapp_verification/migration.sql', 'utf8');
     expect(sql).toContain('WHATSAPP_REGISTRATION');
@@ -1610,9 +2287,9 @@ function memory(
         Object.assign(found, data);
         return found;
       },
-      async updateMany({ where, data }: { where: Record<string, unknown>; data: Partial<ChallengeRow> }) {
+      async updateMany({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) {
         const matches = challenges.filter((row) => matchesWhere(row, where));
-        matches.forEach((row) => Object.assign(row, data));
+        matches.forEach((row) => applyChallengeUpdate(row, data));
         return { count: matches.length };
       },
       async findFirst({ where, orderBy }: { where: Record<string, unknown>; orderBy?: { createdAt: 'desc' } }) {
@@ -1625,9 +2302,19 @@ function memory(
       async count({ where }: { where: Record<string, unknown> }) {
         return challenges.filter((row) => matchesWhere(row, where)).length;
       },
+      async findMany({ where, orderBy }: { where: Record<string, unknown>; orderBy?: { createdAt: 'desc' } }) {
+        const matches = challenges.filter((row) => matchesWhere(row, where));
+        if (orderBy?.createdAt === 'desc') {
+          matches.sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+        }
+        return matches;
+      },
     },
-    async $queryRaw() {
-      return [];
+    async $queryRaw(query?: unknown, ...values: unknown[]) {
+      return reservedCheckAttempt(query, challenges, values) ?? [];
+    },
+    async $executeRaw() {
+      return 0;
     },
     refreshSession: {
       async updateMany({ where, data }: { where: Record<string, unknown>; data: Partial<SessionRow> }) {
@@ -1637,33 +2324,132 @@ function memory(
       },
     },
     async $transaction<T>(callback: (writer: object) => Promise<T>) {
-      const userSnapshot = users.map((row) => ({
+      let userSnapshot = users.map((row) => ({
         ...row,
         riderProfile: row.riderProfile ? { ...row.riderProfile } : null,
         customerAccount: row.customerAccount ? { ...row.customerAccount } : null,
       }));
-      const challengeSnapshot = challenges.map((row) => ({ ...row }));
-      const walletSnapshot = [...wallets];
+      let challengeSnapshot = challenges.map((row) => ({ ...row }));
+      let walletSnapshot = [...wallets];
+      const releases: Array<() => void> = [];
+      const remember = () => {
+        userSnapshot = users.map((row) => ({
+          ...row,
+          riderProfile: row.riderProfile ? { ...row.riderProfile } : null,
+          customerAccount: row.customerAccount ? { ...row.customerAccount } : null,
+        }));
+        challengeSnapshot = challenges.map((row) => ({ ...row }));
+        walletSnapshot = [...wallets];
+      };
+      const tx = {
+        ...db,
+        async $executeRaw(query: unknown, ...values: unknown[]) {
+          const key = advisoryLockKey(query, values);
+          if (key) {
+            releases.push(await acquireAdvisoryLock(key, lockQueues));
+            remember();
+          }
+          return 0;
+        },
+        async $queryRaw(query?: unknown, ...values: unknown[]) {
+          const reserved = reservedCheckAttempt(query, challenges, values);
+          if (reserved) {
+            return reserved;
+          }
+          const key = advisoryLockKey(query, values);
+          if (key) {
+            releases.push(await acquireAdvisoryLock(key, lockQueues));
+            remember();
+            return [];
+          }
+          return [];
+        },
+      };
       try {
-        return await callback(db);
+        return await callback(tx);
       } catch (error) {
         users.splice(0, users.length, ...userSnapshot);
         challenges.splice(0, challenges.length, ...challengeSnapshot);
         wallets.splice(0, wallets.length, ...walletSnapshot);
         throw error;
+      } finally {
+        while (releases.length > 0) {
+          releases.pop()?.();
+        }
       }
     },
   };
+  const lockQueues = new Map<string, Promise<void>>();
   return db;
+}
+
+function reservedCheckAttempt(
+  query: unknown,
+  challenges: ChallengeRow[],
+  values: unknown[],
+): Array<{ check_attempts: number }> | null {
+  const sql = query as { strings?: string[]; values?: unknown[] };
+  const strings = Array.isArray(query) ? query : sql.strings;
+  const text = Array.isArray(strings) ? strings.join(' ') : '';
+  if (!text.includes('otp_reserve_check_attempt')) {
+    return null;
+  }
+  const bound = Array.isArray(query) ? values : sql.values ?? [];
+  const id = String(bound[0] ?? '');
+  const row = challenges.find((challenge) => challenge.id === id);
+  if (!row || row.status !== AuthChallengeStatus.PENDING || row.checkAttempts >= OTP_MAX_CHECK_ATTEMPTS) {
+    return [];
+  }
+  row.checkAttempts += 1;
+  return [{ check_attempts: row.checkAttempts }];
+}
+
+function advisoryLockKey(query: unknown, values: unknown[]): string | null {
+  const text = describeSql(query, values);
+  return text.includes('pg_advisory_xact_lock') ? text : null;
+}
+
+function describeSql(query: unknown, values: unknown[]): string {
+  if (Array.isArray(query)) {
+    return `${query.join('\u0000')}\u0000${JSON.stringify(values)}`;
+  }
+  if (query && typeof query === 'object' && Array.isArray((query as { strings?: unknown }).strings)) {
+    const sql = query as { strings: string[]; values?: unknown[] };
+    return `${sql.strings.join('\u0000')}\u0000${JSON.stringify(sql.values ?? [])}`;
+  }
+  return `${String(query)}${JSON.stringify(values)}`;
+}
+
+function acquireAdvisoryLock(key: string, queues: Map<string, Promise<void>>): Promise<() => void> {
+  const previous = queues.get(key) ?? Promise.resolve();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  queues.set(key, previous.then(() => gate));
+  return previous.then(() => release);
+}
+
+function applyChallengeUpdate(row: ChallengeRow, data: Record<string, unknown>): void {
+  const next = { ...data };
+  const attempts = next.checkAttempts;
+  if (attempts && typeof attempts === 'object' && 'increment' in attempts) {
+    row.checkAttempts += Number((attempts as { increment: number }).increment);
+    delete next.checkAttempts;
+  }
+  Object.assign(row, next);
 }
 
 function matchesWhere(row: object, where: Record<string, unknown>): boolean {
   return Object.entries(where).every(([key, expected]) => {
     const actual = (row as Record<string, unknown>)[key];
     if (expected && typeof expected === 'object' && !(expected instanceof Date)) {
-      const filter = expected as { gte?: Date; gt?: Date | number; not?: unknown };
+      const filter = expected as { gte?: Date | number; gt?: Date | number; lt?: number; not?: unknown };
       if (filter.gte instanceof Date) {
         return actual instanceof Date && actual.getTime() >= filter.gte.getTime();
+      }
+      if (typeof filter.gte === 'number') {
+        return typeof actual === 'number' && actual >= filter.gte;
       }
       if (filter.gt instanceof Date) {
         return actual instanceof Date && actual.getTime() > filter.gt.getTime();
@@ -1671,12 +2457,25 @@ function matchesWhere(row: object, where: Record<string, unknown>): boolean {
       if (typeof filter.gt === 'number') {
         return typeof actual === 'number' && actual > filter.gt;
       }
+      if (typeof filter.lt === 'number') {
+        return typeof actual === 'number' && actual < filter.lt;
+      }
       if ('not' in filter) {
         return actual !== filter.not;
       }
     }
     return actual === expected;
   });
+}
+
+async function waitFor(ready: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    if (ready()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error('timed out waiting for the provider call');
 }
 
 async function expectFailure(promise: Promise<unknown>): Promise<Error> {

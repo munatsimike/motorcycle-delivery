@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { TooManyRequestsException } from './too-many-requests.exception.js';
+import { AmbiguousVerificationDispatch, providerAcceptanceAmbiguous } from './verification-dispatch.js';
 import { generateInfobipOtp, hashInfobipOtp, verifyInfobipOtp } from './infobip-otp.js';
 import {
   PhoneVerificationContext,
@@ -71,13 +72,17 @@ export class InfobipWhatsAppClient {
     if (response.status === 429) {
       throw new TooManyRequestsException('Too many verification attempts. Try again later.');
     }
+    if (response.status >= 500) {
+      this.warn(`Infobip template submit failed httpStatus=${response.status}`);
+      throw new AmbiguousVerificationDispatch();
+    }
     if (!response.ok) {
       this.warn(`Infobip template submit failed httpStatus=${response.status}`);
       throw new ServiceUnavailableException(response.status === 401 || response.status === 403
         ? 'WhatsApp verification is not configured'
         : 'WhatsApp verification is unavailable');
     }
-    const body = await readJson(response);
+    const body = await readSubmittedJson(response);
     const message = Array.isArray(body.messages) ? body.messages[0] : null;
     const status = message && typeof message === 'object' ? message.status : null;
     const groupName = status && typeof status === 'object' && typeof status.groupName === 'string' ? status.groupName : '';
@@ -95,7 +100,7 @@ export class InfobipWhatsAppClient {
       authenticationSendButtons(this.template, '000000');
       return this.template;
     }
-    const response = await this.request(config, `/whatsapp/2/senders/${config.sender}/templates`);
+    const response = await this.lookup(config, `/whatsapp/2/senders/${config.sender}/templates`);
     if (!response.ok) {
       this.warn(`Infobip template lookup failed httpStatus=${response.status}`);
       throw new ServiceUnavailableException('WhatsApp verification is not configured');
@@ -123,9 +128,23 @@ export class InfobipWhatsAppClient {
         body: payload ? JSON.stringify(payload) : undefined,
         signal: AbortSignal.timeout(10_000),
       });
-    } catch {
+    } catch (error) {
       this.warn('Infobip request failed');
+      if (providerAcceptanceAmbiguous(error)) {
+        throw new AmbiguousVerificationDispatch();
+      }
       throw new ServiceUnavailableException('WhatsApp verification is unavailable');
+    }
+  }
+
+  private async lookup(config: InfobipWhatsAppConfig, path: string): Promise<Response> {
+    try {
+      return await this.request(config, path);
+    } catch (error) {
+      if (error instanceof AmbiguousVerificationDispatch) {
+        throw new ServiceUnavailableException('WhatsApp verification is unavailable');
+      }
+      throw error;
     }
   }
 }
@@ -148,8 +167,15 @@ export class InfobipWhatsAppVerificationProvider extends PhoneVerificationProvid
       purpose: context.purpose,
       code,
     });
-    const sid = await this.infobip.submit(config, context.phone, code, context.challengeId);
-    return { sid, codeHash };
+    try {
+      const sid = await this.infobip.submit(config, context.phone, code, context.challengeId);
+      return { sid, codeHash };
+    } catch (error) {
+      if (error instanceof AmbiguousVerificationDispatch) {
+        throw new AmbiguousVerificationDispatch(codeHash);
+      }
+      throw error;
+    }
   }
 
   async check(phone: string, code: string, context?: PhoneVerificationContext): Promise<boolean> {
@@ -178,6 +204,18 @@ function deliveryMessage(groupName: string, statusName: string): string {
     return 'WhatsApp could not deliver the verification code to this number.';
   }
   return 'WhatsApp verification is unavailable';
+}
+
+async function readSubmittedJson(response: Response): Promise<Record<string, unknown>> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body === 'object' && body !== null) {
+      return body as Record<string, unknown>;
+    }
+  } catch {
+    throw new AmbiguousVerificationDispatch();
+  }
+  throw new AmbiguousVerificationDispatch();
 }
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
