@@ -228,8 +228,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .tone-cancel { --tone: #e0605c; }
 .tone-fail { --tone: #a53d47; }
 .overview-reviews { display: grid; gap: 8px; }
-.overview-reviews a { min-width: 0; background: var(--bg); display: flex; align-items: center; gap: 10px; padding: 11px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; }
-.overview-reviews a.review-attention { background: var(--warn-bg); border-color: #f2dfb6; }
+.overview-reviews a { min-width: 0; background: var(--bg); display: flex; align-items: center; gap: 10px; padding: 11px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; transition: background-color 150ms ease; }
+.overview-reviews a.review-attention { background: #E8F5ED; border-color: #f2dfb6; }
+.overview-reviews a:active,
+.overview-reviews a.review-attention:active { background: #C3E4CF; }
 .overview-reviews a > .overview-icon { color: var(--muted); }
 .overview-review-icon .overview-icon { width: 20px; height: 20px; }
 .overview-reviews a > .overview-icon:last-child { width: 15px; height: 15px; }
@@ -412,14 +414,16 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background: rgba(23, 33, 29, .065);
+    background: transparent;
     border-radius: inherit;
     transform: scaleX(0);
     transform-origin: left center;
   }
-  .overview-reviews a.review-attention::before { background: rgba(181, 107, 17, .09); }
-  .overview-reviews a:hover { border-color: #9dc8b0; }
-  .overview-reviews a.review-attention:hover { border-color: #d7ad64; }
+  .overview-reviews a.review-attention::before { background: transparent; }
+  .overview-reviews a:hover { background: #E8F5ED; border-color: #9dc8b0; }
+  .overview-reviews a.review-attention:hover { background: #D4ECDD; border-color: #d7ad64; }
+  .overview-reviews a:active,
+  .overview-reviews a.review-attention:active { background: #C3E4CF; }
   .overview-reviews a:hover::before { transform: scaleX(1); }
   .overview-status-link:hover { background: var(--surface); }
   .overview-text-link:hover { text-decoration: underline; }
@@ -442,7 +446,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   }
   .overview-metrics a.kpi:hover { transform: translateY(-2px); }
   .overview-reviews a {
-    transition: background-color 160ms ease, border-color 160ms ease;
+    transition: background-color 150ms ease, border-color 160ms ease;
   }
   .overview-reviews a::before { transition: transform 260ms ease-in-out; }
   .overview-reviews a > .overview-icon:last-child {
