@@ -11,6 +11,7 @@ const LINKS = [
   ['/riders', 'Riders', 'rider'],
   ['/motorcycles', 'Motorcycles', 'motorcycle'],
   ['/deliveries', 'Deliveries', 'parcel'],
+  ['/wallet/ecocash-payments', 'Wallet', 'wallet'],
   ['/notifications', 'Notifications', 'bell'],
   ['/settings', 'Settings', 'settings'],
 ] as const;

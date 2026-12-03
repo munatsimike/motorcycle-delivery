@@ -8,6 +8,44 @@ export type Page<T> = {
   };
 };
 
+export type EcocashPaymentSummary = {
+  total: number;
+  credited: number;
+  pendingUnresolved: number;
+  verifiedUncredited: number;
+};
+
+export type EcocashPayment = {
+  paymentId: string;
+  reference: string | null;
+  referenceCode: string | null;
+  clientCorrelator: string | null;
+  providerTransactionId: string | null;
+  ecocashReference: string | null;
+  riderProfileId: string;
+  riderName: string;
+  riderPhone: string;
+  payerMsisdn: string | null;
+  amount: string;
+  currency: string;
+  status: string;
+  creditStatus: 'credited' | 'verified_uncredited' | 'not_credited' | 'credited_conflict';
+  providerVerified: boolean;
+  walletCredited: boolean;
+  createdAt: string;
+  chargeAttemptedAt: string | null;
+  verifiedAt: string | null;
+  lastLookupAt: string | null;
+  nextScheduledLookup: string | null;
+  lookupParked: boolean;
+  lastProviderResponseCode: string | null;
+  exception: { code: string; reason: string; usdBalance: string | null; createdAt: string | null } | null;
+  ledger: { transactionId: string; reference: string; amount: string; currency: string; creditedAt: string } | null;
+  reconciliation: { events: Array<{ label: string; at: string }>; nextScheduledLookup: string | null };
+};
+
+export type EcocashPaymentPage = Page<EcocashPayment> & { summary: EcocashPaymentSummary };
+
 export type DashboardSummary = {
   deliveries: {
     total: number;

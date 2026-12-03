@@ -4,6 +4,8 @@ import { CustomerPage } from './pages/CustomerPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { DeliveryPage } from './pages/DeliveryPage';
+import { EcocashPaymentPage } from './pages/EcocashPaymentPage';
+import { EcocashPaymentsPage } from './pages/EcocashPaymentsPage';
 import { DeliveriesPage } from './pages/DeliveriesPage';
 import { MotorcyclesPage } from './pages/MotorcyclesPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -33,6 +35,8 @@ export function App() {
         <Route path="motorcycles" element={<MotorcyclesPage />} />
         <Route path="deliveries" element={<DeliveriesPage />} />
         <Route path="deliveries/:deliveryId" element={<DeliveryPage />} />
+        <Route path="wallet/ecocash-payments" element={<EcocashPaymentsPage />} />
+        <Route path="wallet/ecocash-payments/:paymentId" element={<EcocashPaymentPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
