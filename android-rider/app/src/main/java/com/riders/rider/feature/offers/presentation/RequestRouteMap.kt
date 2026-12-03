@@ -1,6 +1,5 @@
 package com.riders.rider.feature.offers.presentation
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -108,6 +107,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import androidx.core.graphics.withTranslation
 
 // Reusable Google Maps route view for bids and other rider screens.
 // Pin shapes use the same drawable assets as the delivery cards.
@@ -610,7 +610,7 @@ private fun deliveredConfirmationIcon(
     val pinTop = kotlin.math.ceil(boxHeight + pointerHeight + 3f * density).toInt()
     val width = maxOf(boxWidth, pinWidth)
     val height = pinTop + pinHeight + 1
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height)
     val canvas = Canvas(bitmap)
     val boxLeft = (width - boxWidth) / 2f
     val primaryGreen = RidersColors.primary.toArgb()
@@ -667,18 +667,16 @@ private fun deliveredConfirmationIcon(
     var cursor = padV + rowHeight
     if (nameLayout != null) {
         cursor += gap
-        canvas.save()
-        canvas.translate(contentLeft, cursor)
-        nameLayout.draw(canvas)
-        canvas.restore()
+        canvas.withTranslation(contentLeft, cursor) {
+            nameLayout.draw(this)
+        }
         cursor += nameLayout.height
     }
     if (placeLayout != null) {
         cursor += gap
-        canvas.save()
-        canvas.translate(contentLeft, cursor)
-        placeLayout.draw(canvas)
-        canvas.restore()
+        canvas.withTranslation(contentLeft, cursor) {
+            placeLayout.draw(this)
+        }
         cursor += placeLayout.height
     }
     if (time.isNotEmpty()) {
