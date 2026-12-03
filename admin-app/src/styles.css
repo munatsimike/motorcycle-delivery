@@ -237,7 +237,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .overview-reviews a > .overview-icon:last-child { width: 15px; height: 15px; }
 .review-copy { flex: 1; min-width: 0; color: var(--muted); font-weight: 500; font-size: .86rem; overflow-wrap: anywhere; }
 .review-count { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
-.review-attention .review-count { color: var(--warn); }
+.review-attention .review-count { color: #000; }
 .overview-text-link { color: var(--green-dark); font-size: .8rem; font-weight: 650; text-decoration: none; }
 .overview-indicators { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .overview-indicators li { border-radius: 9px; padding: 10px 8px; display: grid; gap: 3px; min-width: 0; }
