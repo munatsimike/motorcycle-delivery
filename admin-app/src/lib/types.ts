@@ -410,14 +410,6 @@ export type ClassTariff = {
   windows: PricingWindow[];
 };
 
-export type PricingAudit = {
-  id: string;
-  actorId: string;
-  previousVersion: number | null;
-  nextVersion: number | null;
-  createdAt: string;
-};
-
 export type V2CommissionRate =
   | { configured: false }
   | {

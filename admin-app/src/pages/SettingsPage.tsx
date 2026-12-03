@@ -10,7 +10,6 @@ import type {
   ExchangeRate,
   ExchangeRateAudit,
   Page,
-  PricingAudit,
   RiderRow,
   V2CommissionAudit,
   V2CommissionRate,
@@ -192,7 +191,6 @@ function PricingSettings() {
           <ClassPricingPanel serviceClass="FLEXIBLE" />
         </div>
       </section>
-      <PricingHistory />
     </div>
   );
 }
@@ -425,52 +423,6 @@ function RiderNameSelect({ onSelect }: { onSelect: (riderProfileId: string) => v
         </ul>
       ) : null}
     </div>
-  );
-}
-
-function PricingHistory() {
-  const [page, setPage] = useState(1);
-  const audits = useQuery({
-    queryKey: ['pricing-audits', page],
-    queryFn: () => adminApi.request<Page<PricingAudit>>(`/admin/delivery-pricing/audits?page=${page}&limit=20`),
-  });
-  return (
-    <section className="panel">
-      <h2>Pricing history</h2>
-      <p className="muted">Each row shows the actor, the previous version, the next version, and the time. The audit does not name a service class.</p>
-      {audits.isLoading ? <Loading label="Loading pricing history" /> : null}
-      {audits.error ? (
-        <div className="stack">
-          <ErrorNote>{textOf(audits.error)}</ErrorNote>
-          <button className="button-secondary" type="button" onClick={() => { void audits.refetch(); }}>Try again</button>
-        </div>
-      ) : null}
-      {audits.data && audits.data.data.length === 0 ? <Empty>No pricing changes have been published.</Empty> : null}
-      {audits.data && audits.data.data.length > 0 ? (
-        <>
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
-            <table>
-              <thead>
-                <tr><th>When</th><th>Actor</th><th>Previous version</th><th>Next version</th></tr>
-              </thead>
-              <tbody>
-                {audits.data.data.map((audit) => (
-                  <tr key={audit.id}>
-                    <td>{when(audit.createdAt)}</td>
-                    <td>{audit.actorId}</td>
-                    <td>{audit.previousVersion ?? 'None'}</td>
-                    <td>{audit.nextVersion ?? 'None'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {audits.data.pagination.totalPages > 1 ? (
-            <Pager page={audits.data.pagination.page} totalPages={audits.data.pagination.totalPages} onPage={setPage} />
-          ) : null}
-        </>
-      ) : null}
-    </section>
   );
 }
 

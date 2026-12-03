@@ -74,7 +74,6 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
       setConfirm(null);
       setSuccess(`Published ${name} version ${next.pricingVersion}.`);
       await queryClient.invalidateQueries({ queryKey: ['class-pricing', serviceClass] });
-      await queryClient.invalidateQueries({ queryKey: ['pricing-audits'] });
     },
   });
   const toggleWindow = useMutation({
@@ -87,7 +86,6 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
       setToggle(null);
       setSuccess(`Published ${name} version ${next.pricingVersion}.`);
       await queryClient.invalidateQueries({ queryKey: ['class-pricing', serviceClass] });
-      await queryClient.invalidateQueries({ queryKey: ['pricing-audits'] });
     },
   });
 

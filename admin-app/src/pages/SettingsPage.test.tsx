@@ -3,8 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/client';
-import { when } from '../lib/labels';
-import type { BorrowingLimitAudit, ClassTariff, ExchangeRate, ExchangeRateAudit, Page, PricingAudit, RiderRow, V2CommissionAudit, V2CommissionRate, WalletConfigAudit } from '../lib/types';
+import type { BorrowingLimitAudit, ClassTariff, ExchangeRate, ExchangeRateAudit, Page, RiderRow, V2CommissionAudit, V2CommissionRate, WalletConfigAudit } from '../lib/types';
 import { SettingsPage } from './SettingsPage';
 
 const request = vi.hoisted(() => vi.fn());
@@ -17,7 +16,6 @@ vi.mock('../lib/client', async () => {
 type Call = { path: string; body?: unknown };
 
 const wallet = { configVersion: 1, currency: 'USD', welcomeBonus: '0.00', defaultBorrowingLimit: '0.00', platformFee: '0.00' };
-const emptyAudits: Page<PricingAudit> = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
 const emptyV2Audits: Page<V2CommissionAudit> = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
 const openingRate: ExchangeRate = { rateVersion: 1, zigPerUsd: '33.0000', usd: '1.00', createdById: null, createdAt: '2026-11-16T22:00:00.000Z' };
 const emptyRateAudits: Page<ExchangeRateAudit> = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
@@ -26,15 +24,12 @@ const world = {
   express: null as ClassTariff | null,
   flexible: null as ClassTariff | null,
   expressError: null as Error | null,
-  auditError: null as Error | null,
   failPublish: null as string | null,
   publishGate: null as Promise<void> | null,
   posts: [] as Call[],
   puts: [] as unknown[],
   walletPuts: [] as unknown[],
   v2Posts: [] as unknown[],
-  audits: emptyAudits,
-  pageTwo: emptyAudits,
   v2Rate: { configured: false } as V2CommissionRate,
   v2Audits: emptyV2Audits,
   walletAudits: { data: [] as WalletConfigAudit[], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } },
@@ -46,15 +41,12 @@ beforeEach(() => {
   world.express = null;
   world.flexible = null;
   world.expressError = null;
-  world.auditError = null;
   world.failPublish = null;
   world.publishGate = null;
   world.posts = [];
   world.puts = [];
   world.walletPuts = [];
   world.v2Posts = [];
-  world.audits = emptyAudits;
-  world.pageTwo = emptyAudits;
   world.v2Rate = { configured: false };
   world.v2Audits = emptyV2Audits;
   world.walletAudits = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
@@ -116,11 +108,6 @@ beforeEach(() => {
     }
     if (path === '/admin/exchange-rate') return openingRate;
     if (path.startsWith('/admin/exchange-rate/audits')) return emptyRateAudits;
-    if (path.startsWith('/admin/delivery-pricing/audits')) {
-      if (world.auditError) throw world.auditError;
-      const page = new URL(path, 'http://local').searchParams.get('page');
-      return page === '2' ? world.pageTwo : world.audits;
-    }
     if (path === '/admin/delivery-pricing/classes/EXPRESS') {
       if (world.expressError) throw world.expressError;
       return world.express;
@@ -274,6 +261,8 @@ describe('admin pricing settings', () => {
     expect(screen.queryByRole('heading', { name: 'Commission policy' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Express' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Flexible' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Pricing history' })).toBeNull();
+    expect(request.mock.calls.some(([path]) => String(path).includes('/admin/delivery-pricing/audits'))).toBe(false);
     expect(screen.queryByRole('heading', { name: 'V2 commission percentage' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
     expect(await screen.findByRole('heading', { name: 'V2 commission percentage' })).toBeTruthy();
@@ -541,36 +530,10 @@ describe('admin pricing settings', () => {
     expect(world.posts[1]?.body).toEqual({ enabled: true });
   });
 
-  it('pages pricing audits without assigning a service class', async () => {
-    const createdAt = '2026-01-05T10:00:00.000Z';
-    world.audits = {
-      data: [{ id: 'audit-1', actorId: 'admin-1', previousVersion: null, nextVersion: 1, createdAt }],
-      pagination: { page: 1, limit: 20, total: 21, totalPages: 2 },
-    };
-    world.pageTwo = {
-      data: [{ id: 'audit-2', actorId: 'admin-2', previousVersion: 1, nextVersion: 2, createdAt }],
-      pagination: { page: 2, limit: 20, total: 21, totalPages: 2 },
-    };
-    await renderReady('pricing');
-    expect(screen.getByText('admin-1')).toBeTruthy();
-    expect(screen.getByText('None')).toBeTruthy();
-    expect(screen.getByText(when(createdAt))).toBeTruthy();
-    expect(screen.getByText(/does not name a service class/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('admin-2')).toBeTruthy();
-    expect(request).toHaveBeenCalledWith('/admin/delivery-pricing/audits?page=2&limit=20');
-  });
-
   it('shows authorization and API errors with retry', async () => {
     world.expressError = new ApiError('Admin access is required', 403);
-    world.auditError = new ApiError('The request could not be completed.', 500);
     await renderReady('pricing');
-    expect(screen.getByText('The request could not be completed.')).toBeTruthy();
-    world.auditError = null;
-    fireEvent.click(within(screen.getByRole('heading', { name: 'Pricing history' }).closest('section') as HTMLElement).getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('No pricing changes have been published.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Express' }));
-    expect(await screen.findByText('Admin access is required')).toBeTruthy();
+    expect(screen.getByText('Admin access is required')).toBeTruthy();
     world.expressError = null;
     fireEvent.click(within(screen.getByRole('tabpanel', { name: 'Express' })).getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/Express pricing has not been published/)).toBeTruthy();
@@ -678,7 +641,7 @@ async function renderReady(tab: 'wallet' | 'pricing' | 'commission' | 'exchange'
   }
   if (tab === 'pricing') {
     await screen.findByRole('tab', { name: 'Express' });
-    await waitFor(() => expect(screen.queryByText('Loading pricing history')).toBeNull());
+    await screen.findByRole('heading', { name: 'Delivery pricing' });
   }
   if (tab === 'commission') {
     await screen.findByLabelText('Percentage');
