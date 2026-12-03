@@ -34,6 +34,8 @@ import { RiderOnboardingController } from './rider-onboarding.controller.js';
 import { RiderPushDeviceController } from './rider-push-device.controller.js';
 import { RiderPushDeviceService } from './rider-push-device.service.js';
 import { RiderOnboardingService } from './rider-onboarding.service.js';
+import { EcocashAdminController } from './ecocash-admin.controller.js';
+import { EcocashAdminService } from './ecocash-admin.service.js';
 import { EcocashAttemptHistoryController } from './ecocash-attempt-history.controller.js';
 import { EcocashAttemptHistoryService } from './ecocash-attempt-history.service.js';
 import { EcocashReconciliationWorker } from './ecocash-reconciliation.worker.js';
@@ -67,6 +69,7 @@ import { createS3Client, S3_CLIENT_FACTORY, S3ObjectStorage } from './s3-object-
     RiderOnboardingController,
     RiderPushDeviceController,
     RiderWalletController,
+    EcocashAdminController,
     EcocashAttemptHistoryController,
     EcocashTopUpController,
     V2CommissionRateController,
@@ -98,6 +101,7 @@ import { createS3Client, S3_CLIENT_FACTORY, S3ObjectStorage } from './s3-object-
     WalletConfigService,
     WalletService,
     { provide: S3_CLIENT_FACTORY, useValue: createS3Client },
+    EcocashAdminService,
     EcocashTopUpService,
     EcocashReconciliationWorker,
     EcocashAttemptHistoryService,
