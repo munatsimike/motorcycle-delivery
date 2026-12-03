@@ -352,29 +352,16 @@ private fun StatusLine(
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
             Text(label, style = RidersType.caption, color = RidersColors.textSecondary)
-            Text(value, style = RidersType.bodyStrong, color = RidersColors.text)
+            Text(value, style = RidersType.bodyStrong, color = applicationStatusColor(check))
         }
-        Icon(
-            painter = painterResource(applicationCheckIcon(check)),
-            contentDescription = value,
-            tint = applicationCheckTint(check),
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 
-private fun applicationCheckIcon(check: ApplicationCheck): Int = when (check) {
-    ApplicationCheck.Approved -> R.drawable.ic_check
-    ApplicationCheck.Rejected, ApplicationCheck.Suspended, ApplicationCheck.Revoked -> R.drawable.ic_close
-    ApplicationCheck.NotSubmitted -> R.drawable.ic_info
-    ApplicationCheck.PendingReview -> R.drawable.ic_clock
-}
-
-private fun applicationCheckTint(check: ApplicationCheck): Color = when (check) {
+private fun applicationStatusColor(check: ApplicationCheck): Color = when (check) {
     ApplicationCheck.Approved -> RidersColors.primary
-    ApplicationCheck.Rejected, ApplicationCheck.Suspended, ApplicationCheck.Revoked -> RidersColors.error
-    ApplicationCheck.NotSubmitted -> RidersColors.textSecondary
-    ApplicationCheck.PendingReview -> Color(0xFFB86E00)
+    ApplicationCheck.Rejected -> RidersColors.error
+    ApplicationCheck.PendingReview -> Color(0xFF94652F)
+    else -> RidersColors.text
 }
 
 @Composable
@@ -1022,7 +1009,7 @@ private fun StatusStep(ui: OnboardingUi, onHome: () -> Unit) {
         title = "Approval status",
         subtitle = "Track the progress of your application.",
     )
-    RidersCard(prominent = true) {
+    RidersCard(prominent = true, itemSpacing = RidersSpacing.xl) {
         StatusLine(
             icon = R.drawable.ic_nav_profile,
             label = "Account",
