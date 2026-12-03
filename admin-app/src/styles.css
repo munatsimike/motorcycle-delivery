@@ -414,7 +414,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background: #D4ECDD;
+    background: var(--summary-hover);
     border-radius: inherit;
     transform: scaleX(0);
     transform-origin: left center;
