@@ -17,6 +17,10 @@ import { recordRiderApproved } from '../delivery/v2-outbox.js';
 
 export type ApprovalDecision = 'APPROVE' | 'SUSPEND';
 
+// Approval also posts the welcome bonus. Production round-trips exceed Prisma's
+// default 5 second interactive transaction, which was rolling the decision back.
+const APPROVAL_TX = { maxWait: 10_000, timeout: 20_000 } as const;
+
 export type RiderApprovalResponse = {
   riderProfileId: string;
   approvalStatus: RiderApprovalStatus;
@@ -34,7 +38,10 @@ export class RiderApprovalService {
     decision: ApprovalDecision,
     now = new Date(),
   ): Promise<RiderApprovalResponse> {
-    return this.prisma.$transaction((tx) => applyDecision(tx, admin, riderProfileId, decision, now));
+    return this.prisma.$transaction(
+      (tx) => applyDecision(tx, admin, riderProfileId, decision, now),
+      APPROVAL_TX,
+    );
   }
 
   async listAudits(riderProfileId: string, query: Record<string, unknown>) {

@@ -31,6 +31,7 @@ describe('rider approval', () => {
       verificationStatus: RiderVerificationStatus.VERIFIED,
     });
     expect(ctx.profile.availability).toBe(RiderAvailability.OFFLINE);
+    expect(ctx.transactionOptions).toEqual([{ maxWait: 10_000, timeout: 20_000 }]);
     expect(ctx.motorcycles.find((row) => row.id === 'bike-1')?.isActive).toBe(true);
     expect(ctx.approvalAudits).toEqual([
       expect.objectContaining({
@@ -456,9 +457,11 @@ function context() {
       return undefined;
     },
   };
+  const transactionOptions: unknown[] = [];
   const db = {
     ...models,
-    async $transaction<T>(callback: (tx: object) => Promise<T>) {
+    async $transaction<T>(callback: (tx: object) => Promise<T>, options?: unknown) {
+      transactionOptions.push(options);
       const txId = ++txSerial;
       const releases: Array<() => void> = [];
       const captured: {
@@ -545,6 +548,7 @@ function context() {
     promotionalEntries,
     approvalAudits,
     locks,
+    transactionOptions,
     get profile() {
       return profiles[0];
     },
