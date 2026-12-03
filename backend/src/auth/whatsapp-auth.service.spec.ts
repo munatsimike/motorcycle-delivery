@@ -7,7 +7,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { Clock } from './clock.js';
 import type { PhoneVerificationProvider } from './phone-verification.provider.js';
 import type { SessionService } from './session.service.js';
-import { DEV_OTP_TTL_MS, INFOBIP_OTP_TTL_MS, OTP_CHALLENGE_TTL_MS, OTP_MAX_CHECK_ATTEMPTS, OTP_PHONE_HOURLY_LIMIT, OTP_SCOPE_CHANGE_MESSAGE, TWILIO_OTP_VALIDITY_MS } from './auth.constants.js';
+import { DEV_OTP_TTL_MS, INFOBIP_OTP_TTL_MS, OTP_AMBIGUOUS_ACCEPTANCE_HOLD_MS, OTP_CHALLENGE_TTL_MS, OTP_MAX_CHECK_ATTEMPTS, OTP_PHONE_HOURLY_LIMIT, OTP_SCOPE_CHANGE_MESSAGE, TWILIO_OTP_VALIDITY_MS } from './auth.constants.js';
 import { DevOtpVerificationProvider, selectPhoneVerificationProvider } from './dev-otp.js';
 import { hashInfobipOtp, verifyInfobipOtp } from './infobip-otp.js';
 import { TooManyRequestsException } from './too-many-requests.exception.js';
@@ -1849,6 +1849,10 @@ describe('WhatsApp verification', () => {
     expect(ctx.challenges).toHaveLength(1);
     ctx.now.setTime(ctx.challenges[0]!.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS);
     await expect(ctx.service.startLogin(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.189'))
+      .rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+    expect(sends).toBe(1);
+    ctx.now.setTime(ctx.challenges[0]!.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS + OTP_AMBIGUOUS_ACCEPTANCE_HOLD_MS);
+    await expect(ctx.service.startLogin(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.189'))
       .rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(sends).toBe(2);
     expect(ctx.challenges.filter((challenge) => challenge.status === AuthChallengeStatus.PENDING)).toHaveLength(1);
@@ -1923,6 +1927,293 @@ describe('WhatsApp verification', () => {
     expect(sql).toContain('whatsapp_consent_at');
     expect(sql).not.toMatch(/DROP\s+(INDEX|CONSTRAINT)/);
     expect(sql).not.toContain('delivery_assignments_one_accepted_per_rider_idx');
+  });
+
+  it('keeps cross-role and cross-purpose protection until ten minutes after a delayed Twilio acceptance', async () => {
+    let releaseSend: ((value: { sid: string; generatedAt: Date }) => void) | undefined;
+    let held = true;
+    const ctx = harness({
+      async send() {
+        if (held) {
+          held = false;
+          return new Promise((resolve) => {
+            releaseSend = resolve;
+          });
+        }
+        return { sid: `VE${'d'.repeat(32)}` };
+      },
+      async check() {
+        return true;
+      },
+    });
+    const started = ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.200');
+    await waitFor(() => releaseSend !== undefined);
+    const acceptedAt = new Date(ctx.now.getTime() + 45_000);
+    ctx.now.setTime(acceptedAt.getTime());
+    releaseSend?.({ sid: `VE${'e'.repeat(32)}`, generatedAt: acceptedAt });
+    await expect(started).resolves.toEqual({ status: 'pending' });
+    const reserved = ctx.challenges[0]!;
+    expect(reserved.providerAcceptedAt?.toISOString()).toBe(acceptedAt.toISOString());
+    expect(reserved.expiresAt.getTime()).toBe(reserved.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS);
+
+    ctx.now.setTime(reserved.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.201'))
+      .rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+    await expect(ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.202'))
+      .rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+
+    ctx.now.setTime(acceptedAt.getTime() + TWILIO_OTP_VALIDITY_MS - 1);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.203'))
+      .rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+
+    ctx.now.setTime(acceptedAt.getTime() + TWILIO_OTP_VALIDITY_MS);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.204'))
+      .resolves.toEqual({ status: 'pending' });
+  });
+
+  it('holds another role through the ambiguous window and releases it when that window ends', async () => {
+    const ctx = harness({
+      async send() {
+        throw new AmbiguousVerificationDispatch();
+      },
+      async check() {
+        return false;
+      },
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.280'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(ctx.challenges[0]?.providerAcceptanceUnresolved).toBe(true);
+    expect(ctx.challenges[0]?.twilioSid).toBeNull();
+    ctx.now.setTime(ctx.challenges[0]!.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.281'))
+      .rejects.toThrow(OTP_SCOPE_CHANGE_MESSAGE);
+    ctx.now.setTime(ctx.challenges[0]!.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS + OTP_AMBIGUOUS_ACCEPTANCE_HOLD_MS);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.282'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('does not protect the phone after Twilio definitively rejects the send', async () => {
+    let sends = 0;
+    const ctx = harness({
+      async send() {
+        sends += 1;
+        if (sends === 1) {
+          throw new ServiceUnavailableException('WhatsApp verification is unavailable');
+        }
+        return { sid: `VE${'f'.repeat(32)}` };
+      },
+      async check() {
+        return false;
+      },
+    });
+    await expect(ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.210'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.SUPERSEDED);
+    expect(ctx.challenges[0]?.twilioSid).toBeNull();
+    expect(ctx.challenges[0]?.providerAcceptanceUnresolved).toBe(false);
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.211'))
+      .resolves.toEqual({ status: 'pending' });
+    expect(sends).toBe(2);
+  });
+
+  it('allows another role after the code is consumed and does not accept that code again', async () => {
+    const ctx = harness({
+      async send() {
+        return { sid: `VE${'a'.repeat(32)}` };
+      },
+      async check() {
+        return true;
+      },
+    });
+    await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.220');
+    await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE });
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.VERIFIED);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.221'))
+      .resolves.toEqual({ status: 'pending' });
+  });
+
+  it('does not extend OTP validity when Twilio returns the same verification on resend', async () => {
+    const generatedAt = new Date(NOW);
+    const ctx = harness({
+      async send() {
+        return { sid: `VE${'c'.repeat(32)}`, generatedAt };
+      },
+      async check() {
+        return true;
+      },
+    });
+    await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.230');
+    const originalExpiry = ctx.challenges[0]!.expiresAt.getTime();
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await ctx.service.resendRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE }, '203.0.113.231');
+    const pending = ctx.challenges.find((row) => row.status === AuthChallengeStatus.PENDING);
+    expect(pending?.expiresAt.getTime()).toBe(originalExpiry);
+    expect(pending?.providerAcceptedAt?.toISOString()).toBe(generatedAt.toISOString());
+    ctx.now.setTime(originalExpiry);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(ctx.checks).toEqual([]);
+    expect(ctx.challenges.find((row) => row.status === AuthChallengeStatus.PENDING)).toBeUndefined();
+  });
+
+  it('rejects the sixth send when customer and rider share one five-send hourly budget', async () => {
+    const ctx = harness({
+      async send() {
+        return { sid: `VE${'d'.repeat(32)}` };
+      },
+      async check() {
+        return false;
+      },
+    });
+    for (let index = 0; index < 3; index += 1) {
+      await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.240');
+      ctx.now.setTime(ctx.now.getTime() + 61_000);
+    }
+    const latestCustomer = ctx.challenges[ctx.challenges.length - 1]!;
+    ctx.now.setTime(latestCustomer.providerAcceptedAt!.getTime() + TWILIO_OTP_VALIDITY_MS);
+    await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.241');
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.242');
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    const denied = await expectFailure(ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.243'));
+    expect(denied).toBeInstanceOf(TooManyRequestsException);
+    expect(denied.message).toBe('Too many verification attempts. Try again later.');
+    expect(ctx.challenges.filter((row) => row.sendCount > 0)).toHaveLength(OTP_PHONE_HOURLY_LIMIT);
+  });
+
+  it('lets only one concurrent customer or rider request take the last shared send', async () => {
+    const ctx = harness({
+      async send() {
+        return { sid: `VE${'b'.repeat(32)}` };
+      },
+      async check() {
+        return false;
+      },
+    });
+    for (let index = 0; index < OTP_PHONE_HOURLY_LIMIT - 1; index += 1) {
+      await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.250');
+      ctx.now.setTime(ctx.now.getTime() + 61_000);
+    }
+    const latest = ctx.challenges[ctx.challenges.length - 1]!;
+    ctx.now.setTime(latest.providerAcceptedAt!.getTime() + TWILIO_OTP_VALIDITY_MS);
+    const results = await Promise.allSettled([
+      ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.251'),
+      ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.252'),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected' && result.reason instanceof TooManyRequestsException)).toHaveLength(1);
+    expect(ctx.challenges.filter((row) => row.sendCount > 0)).toHaveLength(OTP_PHONE_HOURLY_LIMIT);
+    const winner = ctx.challenges[ctx.challenges.length - 1]!;
+    ctx.now.setTime(ctx.now.getTime() + 61_000);
+    const again = winner.subjectRole === AuthSubjectRole.RIDER
+      ? ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.253')
+      : ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.253');
+    const denied = await expectFailure(again);
+    expect(denied).toBeInstanceOf(TooManyRequestsException);
+    expect(denied.message).toBe('Too many verification attempts. Try again later.');
+  });
+
+  it('charges equivalent Zimbabwe and Netherlands numbers to the same hourly budget', async () => {
+    const zimbabwe = harness({
+      async send() {
+        return { sid: `VE${'a'.repeat(32)}` };
+      },
+      async check() {
+        return false;
+      },
+    });
+    for (const phone of ['0771234567', '+263771234567', '263771234567']) {
+      await zimbabwe.service.startRegistration(AuthSubjectRole.CUSTOMER, { ...customerBody(), phone }, '203.0.113.260');
+      zimbabwe.now.setTime(zimbabwe.now.getTime() + 61_000);
+    }
+    const latestZimbabwe = zimbabwe.challenges[zimbabwe.challenges.length - 1]!;
+    zimbabwe.now.setTime(latestZimbabwe.providerAcceptedAt!.getTime() + TWILIO_OTP_VALIDITY_MS);
+    await zimbabwe.service.startRegistration(AuthSubjectRole.RIDER, { ...riderBody(), phone: '0771234567' }, '203.0.113.261');
+    zimbabwe.now.setTime(zimbabwe.now.getTime() + 61_000);
+    await zimbabwe.service.startRegistration(AuthSubjectRole.RIDER, { ...riderBody(), phone: '+263771234567' }, '203.0.113.262');
+    zimbabwe.now.setTime(zimbabwe.now.getTime() + 61_000);
+    const deniedZimbabwe = await expectFailure(
+      zimbabwe.service.startRegistration(AuthSubjectRole.RIDER, { ...riderBody(), phone: '263771234567' }, '203.0.113.263'),
+    );
+    expect(deniedZimbabwe.message).toBe('Too many verification attempts. Try again later.');
+    expect(zimbabwe.challenges.filter((row) => row.phone === PHONE && row.sendCount > 0)).toHaveLength(5);
+
+    const dutch = harness({
+      async send() {
+        return { sid: `VE${'9'.repeat(32)}` };
+      },
+      async check() {
+        return false;
+      },
+    });
+    const dutchPhone = '+31612345678';
+    await dutch.service.startRegistration(AuthSubjectRole.CUSTOMER, { ...customerBody(), phone: '0612345678' }, '203.0.113.270');
+    dutch.now.setTime(dutch.challenges[0]!.providerAcceptedAt!.getTime() + TWILIO_OTP_VALIDITY_MS);
+    for (let index = 0; index < 3; index += 1) {
+      await dutch.service.startRegistration(AuthSubjectRole.RIDER, { ...riderBody(), phone: '+31612345678' }, '203.0.113.271');
+      dutch.now.setTime(dutch.now.getTime() + 61_000);
+    }
+    await dutch.service.startRegistration(AuthSubjectRole.RIDER, { ...riderBody(), phone: '0612345678' }, '203.0.113.272');
+    dutch.now.setTime(dutch.now.getTime() + 61_000);
+    const deniedDutch = await expectFailure(
+      dutch.service.startRegistration(AuthSubjectRole.RIDER, { ...riderBody(), phone: '+31612345678' }, '203.0.113.273'),
+    );
+    expect(deniedDutch.message).toBe('Too many verification attempts. Try again later.');
+    expect(dutch.challenges.every((row) => row.phone === dutchPhone)).toBe(true);
+    expect(dutch.challenges.filter((row) => row.sendCount > 0)).toHaveLength(5);
+  });
+
+  it('still rejects expired, locked, cooling-down and reused codes', async () => {
+    const ctx = harness({
+      async send() {
+        return { sid: `VE${'7'.repeat(32)}` };
+      },
+      async check(_phone: string, code: string) {
+        return code === CODE;
+      },
+    });
+    await ctx.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.290');
+    await expect(ctx.service.resendRegistration(AuthSubjectRole.RIDER, { phone: PHONE }, '203.0.113.290'))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+    ctx.now.setTime(ctx.challenges[0]!.expiresAt.getTime());
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(ctx.challenges[0]?.status).toBe(AuthChallengeStatus.EXPIRED);
+
+    const locked = harness({
+      async send() {
+        return { sid: `VE${'8'.repeat(32)}` };
+      },
+      async check() {
+        return false;
+      },
+    });
+    await locked.service.startRegistration(AuthSubjectRole.RIDER, riderBody(), '203.0.113.291');
+    for (let attempt = 0; attempt < OTP_MAX_CHECK_ATTEMPTS; attempt += 1) {
+      await expect(locked.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' }))
+        .rejects.toBeInstanceOf(UnauthorizedException);
+    }
+    expect(locked.challenges[0]?.status).toBe(AuthChallengeStatus.LOCKED);
+    await expect(locked.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(TooManyRequestsException);
+
+    const used = harness({
+      async send() {
+        return { sid: `VE${'6'.repeat(32)}` };
+      },
+      async check(_phone: string, code: string) {
+        return code === CODE;
+      },
+    });
+    await used.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.292');
+    await used.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE });
+    await expect(used.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(used.challenges[0]?.status).toBe(AuthChallengeStatus.VERIFIED);
   });
 });
 
@@ -2164,6 +2455,8 @@ type ChallengeRow = {
   twilioSid: string | null;
   codeHash: string | null;
   createdAt: Date;
+  providerAcceptedAt: Date | null;
+  providerAcceptanceUnresolved: boolean;
 };
 
 type SessionRow = { userId: string; revokedAt: Date | null };
@@ -2275,6 +2568,8 @@ function memory(
           twilioSid: data.twilioSid ?? null,
           codeHash: data.codeHash ?? null,
           createdAt: data.createdAt ?? NOW,
+          providerAcceptedAt: data.providerAcceptedAt ?? null,
+          providerAcceptanceUnresolved: data.providerAcceptanceUnresolved ?? false,
         };
         challenges.push(created);
         return created;

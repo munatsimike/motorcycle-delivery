@@ -23,6 +23,7 @@ import { createEmptyWallet } from '../rider/wallet-ledger.js';
 import {
   DEV_OTP_TTL_MS,
   INFOBIP_OTP_TTL_MS,
+  OTP_AMBIGUOUS_ACCEPTANCE_HOLD_MS,
   OTP_CHALLENGE_TTL_MS,
   OTP_COOLDOWN_MS,
   OTP_IP_HOURLY_LIMIT,
@@ -33,6 +34,7 @@ import {
   TWILIO_OTP_VALIDITY_MS,
 } from './auth.constants.js';
 import { devOtpAllowed, devOtpMode } from './dev-otp.js';
+import { trustworthyAcceptance } from './twilio-verify.client.js';
 import {
   isPrivateTestChallenge,
   privateTestAuthEnabled,
@@ -745,7 +747,7 @@ export class WhatsAppAuthService {
     if (await this.providerOtpBlocksScope(phone, role, AuthPurpose.WHATSAPP_REGISTRATION, now, this.prisma)) {
       throw new TooManyRequestsException(OTP_SCOPE_CHANGE_MESSAGE);
     }
-    if (await this.ipLimited(ipHash, now) || await this.phoneLimited(phone, role, now) || await this.coolingDown(phone, role, AuthPurpose.WHATSAPP_REGISTRATION, now) || await this.locked(phone, role, now)) {
+    if (await this.ipLimited(ipHash, now) || await this.phoneLimited(phone, now) || await this.coolingDown(phone, role, AuthPurpose.WHATSAPP_REGISTRATION, now) || await this.locked(phone, role, now)) {
       throw new TooManyRequestsException();
     }
   }
@@ -755,7 +757,7 @@ export class WhatsAppAuthService {
       throw new TooManyRequestsException(OTP_SCOPE_CHANGE_MESSAGE);
     }
     return await this.ipLimited(ipHash, now)
-      || await this.phoneLimited(phone, role, now)
+      || await this.phoneLimited(phone, now)
       || await this.coolingDown(phone, role, AuthPurpose.LOGIN, now)
       || await this.locked(phone, role, now);
   }
@@ -899,15 +901,21 @@ export class WhatsAppAuthService {
         purpose: input.purpose,
         codeHash: null,
       });
-      await this.recordPendingResult(reserved.id, {
-        twilioSid: verification.sid,
-        codeHash: verification.codeHash ?? null,
-      });
+      if (TWILIO_VERIFICATION_SID.test(verification.sid)) {
+        await this.recordTwilioAcceptance(reserved.id, input.phone, {
+          twilioSid: verification.sid,
+          codeHash: verification.codeHash ?? null,
+          generatedAt: verification.generatedAt ?? null,
+        });
+      } else {
+        await this.recordPendingResult(reserved.id, {
+          twilioSid: verification.sid,
+          codeHash: verification.codeHash ?? null,
+        });
+      }
     } catch (error) {
       if (error instanceof AmbiguousVerificationDispatch) {
-        if (error.codeHash) {
-          await this.recordPendingResult(reserved.id, { codeHash: error.codeHash });
-        }
+        await this.recordAmbiguousAcceptance(reserved.id, error.codeHash);
         if (input.concealFailure) {
           return;
         }
@@ -942,7 +950,7 @@ export class WhatsAppAuthService {
       }
       if (
         await this.coolingDown(input.phone, input.role, input.purpose, input.now, tx)
-        || await this.phoneLimited(input.phone, input.role, input.now, tx)
+        || await this.phoneLimited(input.phone, input.now, tx)
         || await this.ipLimited(ipHash, input.now, tx)
       ) {
         throw new TooManyRequestsException();
@@ -1011,6 +1019,71 @@ export class WhatsAppAuthService {
       return challenge.purpose === AuthPurpose.WHATSAPP_REGISTRATION;
     }
     return this.verification.check(phone, code, verificationContext(challenge));
+  }
+
+  private async recordTwilioAcceptance(id: string, phone: string, result: {
+    twilioSid: string;
+    codeHash: string | null;
+    generatedAt: Date | null;
+  }): Promise<void> {
+    const responseAt = this.clock.now();
+    const acceptedAt = trustworthyAcceptance(result.generatedAt, responseAt);
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.authChallenge.findFirst({ where: { id } });
+      if (!current || current.status !== AuthChallengeStatus.PENDING) {
+        return;
+      }
+      const previous = await tx.authChallenge.findFirst({
+        where: {
+          phone,
+          channel: VerificationChannel.WHATSAPP,
+          sendCount: { gt: 0 },
+          id: { not: id },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      let expiresAt = current.expiresAt;
+      const tokenEnd = new Date(acceptedAt.getTime() + TWILIO_OTP_VALIDITY_MS);
+      if (tokenEnd.getTime() < expiresAt.getTime()) {
+        expiresAt = tokenEnd;
+      }
+      if (
+        previous
+        && previousLiveTwilioToken(previous)
+        && previous.expiresAt.getTime() > responseAt.getTime()
+        && previous.expiresAt.getTime() < expiresAt.getTime()
+      ) {
+        expiresAt = previous.expiresAt;
+      }
+      await tx.authChallenge.updateMany({
+        where: { id, status: AuthChallengeStatus.PENDING },
+        data: {
+          twilioSid: result.twilioSid,
+          codeHash: result.codeHash,
+          providerAcceptedAt: acceptedAt,
+          providerAcceptanceUnresolved: false,
+          expiresAt,
+        },
+      });
+      await tx.authChallenge.updateMany({
+        where: {
+          phone,
+          providerAcceptanceUnresolved: true,
+          id: { not: id },
+        },
+        data: { providerAcceptanceUnresolved: false },
+      });
+    });
+  }
+
+  private async recordAmbiguousAcceptance(id: string, codeHash?: string | null): Promise<void> {
+    await this.prisma.authChallenge.updateMany({
+      where: { id },
+      data: {
+        providerAcceptanceUnresolved: true,
+        ...(codeHash ? { codeHash } : {}),
+      },
+    });
   }
 
   private async recordPendingResult(id: string, data: {
@@ -1138,11 +1211,10 @@ export class WhatsAppAuthService {
     return attempts >= OTP_IP_HOURLY_LIMIT;
   }
 
-  private async phoneLimited(phone: string, role: AuthSubjectRole, now: Date, db: ChallengeDb = this.prisma): Promise<boolean> {
+  private async phoneLimited(phone: string, now: Date, db: ChallengeDb = this.prisma): Promise<boolean> {
     const sends = await db.authChallenge.count({
       where: {
         phone,
-        subjectRole: role,
         sendCount: { gt: 0 },
         createdAt: { gte: new Date(now.getTime() - HOUR_MS) },
       },
@@ -1177,7 +1249,7 @@ export class WhatsAppAuthService {
         phone,
         channel: VerificationChannel.WHATSAPP,
         sendCount: { gt: 0 },
-        createdAt: { gt: new Date(now.getTime() - TWILIO_OTP_VALIDITY_MS) },
+        createdAt: { gt: new Date(now.getTime() - PROVIDER_CHALLENGE_LOOKUP_MS) },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -1185,7 +1257,7 @@ export class WhatsAppAuthService {
     if (!latest || (latest.subjectRole === role && latest.purpose === purpose)) {
       return false;
     }
-    return recent.some((challenge) => twilioOtpMayRemainValid(challenge, recent));
+    return recent.some((challenge) => twilioOtpMayRemainValid(challenge, recent, now));
   }
 
   private async locked(phone: string, role: AuthSubjectRole, now: Date, db: ChallengeDb = this.prisma): Promise<boolean> {
@@ -1206,6 +1278,9 @@ type ChallengeDb = Pick<PrismaService, 'authChallenge'>;
 type LoginStart = { status: 'pending' } | { status: 'unavailable' };
 
 const TWILIO_VERIFICATION_SID = /^VE[0-9a-f]{32}$/i;
+// Lookup horizon only. Protection itself ends at acceptance plus ten minutes,
+// or at the ambiguous hold, whichever applies to that row.
+const PROVIDER_CHALLENGE_LOOKUP_MS = 24 * 60 * 60 * 1000;
 
 function twilioVerifySelected(): boolean {
   return !devOtpAllowed() && process.env.WHATSAPP_VERIFICATION_PROVIDER !== 'infobip';
@@ -1218,8 +1293,11 @@ function twilioOtpMayRemainValid(
     status: AuthChallengeStatus;
     createdAt: Date;
     sendCount: number;
+    providerAcceptedAt: Date | null;
+    providerAcceptanceUnresolved: boolean;
   },
   recent: Array<{ status: AuthChallengeStatus; twilioSid: string | null; createdAt: Date; sendCount: number }>,
+  now: Date,
 ): boolean {
   if (isPrivateTestChallenge(challenge.twilioSid)) {
     return false;
@@ -1227,7 +1305,12 @@ function twilioOtpMayRemainValid(
   if (challenge.codeHash && !TWILIO_VERIFICATION_SID.test(challenge.twilioSid ?? '')) {
     return false;
   }
-  if (challenge.status === AuthChallengeStatus.SUPERSEDED && !challenge.twilioSid && !challenge.codeHash) {
+  if (
+    challenge.status === AuthChallengeStatus.SUPERSEDED
+    && !challenge.twilioSid
+    && !challenge.codeHash
+    && !challenge.providerAcceptanceUnresolved
+  ) {
     return false;
   }
   const consumedThrough = recent.reduce<Date | null>((latest, row) => {
@@ -1239,10 +1322,41 @@ function twilioOtpMayRemainValid(
   if (consumedThrough && challenge.createdAt <= consumedThrough) {
     return false;
   }
-  return challenge.status === AuthChallengeStatus.PENDING
+  const stillOpen = challenge.status === AuthChallengeStatus.PENDING
     || challenge.status === AuthChallengeStatus.EXPIRED
     || challenge.status === AuthChallengeStatus.LOCKED
     || challenge.status === AuthChallengeStatus.SUPERSEDED;
+  if (!stillOpen) {
+    return false;
+  }
+  if (challenge.providerAcceptedAt) {
+    return now.getTime() < challenge.providerAcceptedAt.getTime() + TWILIO_OTP_VALIDITY_MS;
+  }
+  if (challenge.providerAcceptanceUnresolved || (challenge.status === AuthChallengeStatus.PENDING && !challenge.twilioSid)) {
+    return now.getTime() < challenge.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS + OTP_AMBIGUOUS_ACCEPTANCE_HOLD_MS;
+  }
+  return now.getTime() < challenge.createdAt.getTime() + TWILIO_OTP_VALIDITY_MS;
+}
+
+function previousLiveTwilioToken(challenge: {
+  status: AuthChallengeStatus;
+  twilioSid: string | null;
+  codeHash: string | null;
+  providerAcceptanceUnresolved: boolean;
+}): boolean {
+  if (challenge.providerAcceptanceUnresolved) {
+    return true;
+  }
+  if (isPrivateTestChallenge(challenge.twilioSid)) {
+    return false;
+  }
+  if (challenge.codeHash && !TWILIO_VERIFICATION_SID.test(challenge.twilioSid ?? '')) {
+    return false;
+  }
+  if (challenge.status === AuthChallengeStatus.SUPERSEDED && !challenge.twilioSid && !challenge.codeHash) {
+    return false;
+  }
+  return Boolean(challenge.twilioSid) || challenge.status === AuthChallengeStatus.PENDING;
 }
 
 function providerVerificationConsumed(

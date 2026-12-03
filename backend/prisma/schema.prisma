@@ -913,6 +913,11 @@ model AuthChallenge {
   expiresAt     DateTime            @map("expires_at") @db.Timestamptz(6)
   ipHash        String?             @map("ip_hash") @db.Char(64)
   createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  // When Twilio accepted this send. Cross-role protection runs from here, not
+  // from the local row. Null until a response arrives.
+  providerAcceptedAt DateTime?      @map("provider_accepted_at") @db.Timestamptz(6)
+  // The HTTP call ended without a SID. Twilio may still accept that request.
+  providerAcceptanceUnresolved Boolean @default(false) @map("provider_acceptance_unresolved")
 
   @@index([phone, subjectRole, purpose, createdAt])
   @@index([ipHash, createdAt])

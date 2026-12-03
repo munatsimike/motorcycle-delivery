@@ -13,6 +13,8 @@ export type PhoneVerificationContext = {
 export type PhoneVerificationSendResult = {
   sid: string;
   codeHash?: string;
+  /** Provider date_created. Absent when the response did not include one. */
+  generatedAt?: Date | null;
 };
 
 export abstract class PhoneVerificationProvider {
@@ -28,9 +30,10 @@ export class TwilioWhatsAppVerificationProvider extends PhoneVerificationProvide
     super();
   }
 
-  send(phone: string): Promise<{ sid: string }> {
+  async send(phone: string): Promise<PhoneVerificationSendResult> {
     const config = readWhatsAppVerificationConfig();
-    return this.twilio.startVerification(phone, { channel: 'whatsapp', serviceSid: config.serviceSid });
+    const started = await this.twilio.startVerification(phone, { channel: 'whatsapp', serviceSid: config.serviceSid });
+    return { sid: started.sid, generatedAt: started.generatedAt };
   }
 
   check(phone: string, code: string, context?: PhoneVerificationContext): Promise<boolean> {

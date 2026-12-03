@@ -15,15 +15,23 @@ export type VerifyOptions = {
   verificationSid?: string;
 };
 
+export type TwilioVerificationStart = {
+  sid: string;
+  /** Twilio date_created when the response includes a parseable one. */
+  generatedAt: Date | null;
+  /** date_created when it is trustworthy, otherwise the local response time. */
+  acceptedAt: Date;
+};
+
 @Injectable()
 export abstract class TwilioVerifyClient {
-  abstract startVerification(phone: string, options?: VerifyOptions): Promise<{ sid: string }>;
+  abstract startVerification(phone: string, options?: VerifyOptions): Promise<TwilioVerificationStart>;
   abstract checkVerification(phone: string, code: string, options?: VerifyOptions): Promise<boolean>;
 }
 
 @Injectable()
 export class HttpTwilioVerifyClient extends TwilioVerifyClient {
-  async startVerification(phone: string, options: VerifyOptions = {}): Promise<{ sid: string }> {
+  async startVerification(phone: string, options: VerifyOptions = {}): Promise<TwilioVerificationStart> {
     const channel = requireWhatsApp(options);
     const response = await this.request('Verifications', { To: phone, Channel: channel }, options);
     if (response.status === 429) {
@@ -43,7 +51,13 @@ export class HttpTwilioVerifyClient extends TwilioVerifyClient {
       logTwilioFailure('Verifications', response.status, null, 'Verification response did not include a sid', phone, options);
       throw new AmbiguousVerificationDispatch();
     }
-    return { sid };
+    const generatedAt = twilioTimestamp(body.date_created);
+    const respondedAt = new Date();
+    return {
+      sid,
+      generatedAt,
+      acceptedAt: trustworthyAcceptance(generatedAt, respondedAt),
+    };
   }
 
   async checkVerification(phone: string, code: string, options: VerifyOptions = {}): Promise<boolean> {
@@ -117,6 +131,25 @@ function credentials(serviceSidOverride: string | undefined): { accountSid: stri
     throw new ServiceUnavailableException('WhatsApp verification is not configured');
   }
   return { accountSid, authToken, serviceSid };
+}
+
+export function trustworthyAcceptance(generatedAt: Date | null, responseAt: Date): Date {
+  if (!generatedAt || Number.isNaN(generatedAt.getTime())) {
+    return responseAt;
+  }
+  // A timestamp more than two minutes past the response is not usable.
+  if (generatedAt.getTime() > responseAt.getTime() + 2 * 60_000) {
+    return responseAt;
+  }
+  return generatedAt;
+}
+
+function twilioTimestamp(value: unknown): Date | null {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    return null;
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function isToken(value: string): boolean {

@@ -8,6 +8,13 @@ export const OTP_MAX_CHECK_ATTEMPTS = 5;
 // documented period during which the provider may still accept the token.
 export const TWILIO_OTP_VALIDITY_MS = 10 * 60_000;
 export const OTP_CHALLENGE_TTL_MS = TWILIO_OTP_VALIDITY_MS;
+// A Verify request that times out has no SID. Twilio can still accept it after
+// the HTTP client has stopped waiting, so the 10-second client timeout is not
+// an acceptance bound. Hold a different role or purpose for one extra validity
+// period from the local row. The next successful create replaces this hold
+// with date_created. Acceptance more than ten minutes after the local row can
+// still outlive the hold: Verify has no SID-less read to close that gap.
+export const OTP_AMBIGUOUS_ACCEPTANCE_HOLD_MS = TWILIO_OTP_VALIDITY_MS;
 export const OTP_SCOPE_CHANGE_MESSAGE = 'A verification code is still valid for this phone number. Wait for it to expire before requesting another code.';
 export const INFOBIP_OTP_TTL_MS = 5 * 60_000;
 // Local mock OTP codes expire sooner than a WhatsApp challenge. The WhatsApp

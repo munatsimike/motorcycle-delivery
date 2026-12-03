@@ -40,15 +40,29 @@ describe('HttpTwilioVerifyClient', () => {
     process.env.WHATSAPP_VERIFICATION_SERVICE_SID = `VA${'c'.repeat(32)}`;
     process.env.WHATSAPP_VERIFICATION_SENDER = '+263771000000';
     fetchMock.mockResolvedValue(jsonResponse(201, { sid: verificationSid, to: '+263771234567' }));
-    await expect(client.startVerification('+263771234567', {
+    const started = await client.startVerification('+263771234567', {
       channel: 'whatsapp',
       serviceSid: process.env.WHATSAPP_VERIFICATION_SERVICE_SID,
-    })).resolves.toEqual({ sid: verificationSid });
+    });
+    expect(started.sid).toBe(verificationSid);
+    expect(started.generatedAt).toBeNull();
+    expect(started.acceptedAt).toBeInstanceOf(Date);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(process.env.WHATSAPP_VERIFICATION_SERVICE_SID);
     expect(String(init.body)).toContain('Channel=whatsapp');
     expect(String(init.body)).not.toContain(process.env.WHATSAPP_VERIFICATION_SENDER);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('uses Twilio date_created as the acceptance time', async () => {
+    const generated = new Date('2026-10-23T11:59:30.000Z');
+    fetchMock.mockResolvedValue(jsonResponse(201, {
+      sid: verificationSid,
+      date_created: 'Thu, 23 Oct 2026 11:59:30 +0000',
+    }));
+    const started = await client.startVerification('+263771234567', whatsapp);
+    expect(started.generatedAt?.toISOString()).toBe(generated.toISOString());
+    expect(started.acceptedAt.toISOString()).toBe(generated.toISOString());
   });
 
   it('does not send SMS when the WhatsApp channel is omitted', async () => {
@@ -192,7 +206,7 @@ describe('HttpTwilioVerifyClient', () => {
     const calls: VerifyOptions[] = [];
     const provider = new TwilioWhatsAppVerificationProvider({
       async startVerification() {
-        return { sid: verificationSid };
+        return { sid: verificationSid, generatedAt: null, acceptedAt: new Date() };
       },
       async checkVerification(_phone: string, _code: string, options: VerifyOptions = {}) {
         calls.push(options);
