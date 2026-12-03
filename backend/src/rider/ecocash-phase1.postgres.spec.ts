@@ -15,7 +15,8 @@ import { RiderAccessService } from '../auth/rider-access.service.js';
 import { PrismaClient, WalletPaymentStatus } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EcocashPaymentProvider, type EcocashChargeRequest, type EcocashProviderResult, type EcocashTransaction } from './ecocash-client.js';
-import { reconcileEcocashTopUps, lookupEcocashTopUp, type PrismaClientLike } from './ecocash-top-up.js';
+import { EcocashReconciliationWorker } from './ecocash-reconciliation.worker.js';
+import { LOOKUP_AGE_EXCEEDED, LOOKUP_AGE_PARKED_AT, reconcileEcocashTopUps, lookupEcocashTopUp, type PrismaClientLike } from './ecocash-top-up.js';
 import { postEcocashCredit, reconcileUncreditedEcocashCredits, type EcocashCreditClient } from './ecocash-credit.js';
 import { signedCentsFromDecimal } from './wallet-money.js';
 import { EcocashAttemptHistoryController } from './ecocash-attempt-history.controller.js';
@@ -101,6 +102,8 @@ beforeAll(async () => {
     if (key.startsWith('RAILWAY_')) delete process.env[key];
   }
   delete process.env.TRUST_RAILWAY_EDGE_CLIENT_IP;
+  delete process.env.ECOCASH_RECONCILIATION_ENABLED;
+  delete process.env.ECOCASH_RECONCILE_MAX_AGE_MS;
   await applyMigrations(observer);
   prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DISPOSABLE_URL }) });
   await prisma.$connect();
@@ -498,6 +501,173 @@ it('reconciles a claimed payment by lookup and does not send another charge', as
   expect(await financialSnapshot()).toBe(before);
 });
 
+it('does not look up a due payment while scheduled reconciliation is disabled', async () => {
+  await releaseWallet(PROFILE_A);
+  await parkDuePayments();
+  delete process.env.ECOCASH_RECONCILIATION_ENABLED;
+  provider.reset({ kind: 'uncertain', reason: 'timeout' });
+  const started = await postTopUp(USER_A, SESSION_A, 'RIDER', 'schedule-off', { amount: '1.05', endUserId: '0771234567' });
+  await prisma.walletPayment.update({
+    where: { id: started.body.paymentId },
+    data: { nextLookupAt: new Date(Date.now() - 1000) },
+  });
+  provider.reset({ kind: 'uncertain', reason: 'timeout' });
+  const worker = reconciliationWorker();
+  expect(await worker.run()).toBe(0);
+  expect(provider.lookups).toBe(0);
+  expect(provider.charges).toBe(0);
+  expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: started.body.paymentId } })).toBe(0);
+});
+
+it('reconciles pending and unresolved payments after restart without charging or crediting', async () => {
+  await releaseWallet(PROFILE_A);
+  await parkDuePayments();
+  const before = await financialSnapshot();
+  process.env.ECOCASH_TOP_UP_ENABLED = 'false';
+  process.env.ECOCASH_RECONCILIATION_ENABLED = 'true';
+  process.env.ECOCASH_AUTO_CREDIT_ENABLED = 'false';
+  try {
+    provider.reset({ kind: 'uncertain', reason: 'timeout' });
+    process.env.ECOCASH_TOP_UP_ENABLED = 'true';
+    const started = await postTopUp(USER_A, SESSION_A, 'RIDER', 'schedule-pending', { amount: '1.15', endUserId: '0771234567' });
+    process.env.ECOCASH_TOP_UP_ENABLED = 'false';
+    await prisma.walletPayment.update({
+      where: { id: started.body.paymentId },
+      data: { nextLookupAt: new Date(Date.now() - 1000) },
+    });
+    provider.reset({ kind: 'pending', httpStatus: 200, transaction: {
+      clientCorrelator: started.body.clientCorrelator,
+      referenceCode: started.body.referenceCode,
+      endUserId: '771234567',
+      ecocashReference: null,
+      serverReferenceCode: null,
+      transactionOperationStatus: 'PENDING SUBSCRIBER VALIDATION',
+      responseCode: null,
+      requestedAmountCents: 115,
+      chargedAmountCents: 0,
+      currency: 'USD',
+    } });
+    const first = reconciliationWorker();
+    expect(await first.run()).toBe(1);
+    expect(provider.charges).toBe(0);
+    const pending = await prisma.walletPayment.findUniqueOrThrow({ where: { id: started.body.paymentId } });
+    expect(pending.status).toBe(WalletPaymentStatus.PENDING);
+    expect(pending.nextLookupAt && pending.nextLookupAt.getTime()).toBeGreaterThan(Date.now());
+    provider.throwOnLookup = true;
+    await prisma.walletPayment.update({
+      where: { id: started.body.paymentId },
+      data: { nextLookupAt: new Date(Date.now() - 1000), status: WalletPaymentStatus.UNRESOLVED },
+    });
+    const restarted = reconciliationWorker();
+    await expect(restarted.run()).resolves.toBe(1);
+    const unresolved = await prisma.walletPayment.findUniqueOrThrow({ where: { id: started.body.paymentId } });
+    expect(unresolved.status).toBe(WalletPaymentStatus.UNRESOLVED);
+    provider.reset(charged(unresolved.clientCorrelator ?? '', unresolved.referenceCode ?? '', 'MP-DELAYED', 115, 'USD'));
+    await prisma.walletPayment.update({
+      where: { id: started.body.paymentId },
+      data: { nextLookupAt: new Date(Date.now() - 1000) },
+    });
+    expect(await reconciliationWorker().run()).toBe(1);
+    const verified = await prisma.walletPayment.findUniqueOrThrow({ where: { id: started.body.paymentId } });
+    expect(verified.status).toBe(WalletPaymentStatus.VERIFIED);
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: verified.id } })).toBe(0);
+    expect(provider.charges).toBe(0);
+    expect(await financialSnapshot()).toBe(before);
+  } finally {
+    process.env.ECOCASH_TOP_UP_ENABLED = 'true';
+    delete process.env.ECOCASH_RECONCILIATION_ENABLED;
+    process.env.ECOCASH_AUTO_CREDIT_ENABLED = 'false';
+  }
+});
+
+it('lets one scheduler claim a payment while another instance and the rider also look it up', async () => {
+  await releaseWallet(PROFILE_A);
+  await parkDuePayments();
+  const before = await financialSnapshot();
+  process.env.ECOCASH_RECONCILIATION_ENABLED = 'true';
+  try {
+    provider.reset({ kind: 'uncertain', reason: 'timeout' });
+    const started = await postTopUp(USER_A, SESSION_A, 'RIDER', 'schedule-race', { amount: '1.25', endUserId: '0771234567' });
+    const stored = await prisma.walletPayment.findUniqueOrThrow({ where: { id: started.body.paymentId } });
+    await prisma.walletPayment.update({
+      where: { id: stored.id },
+      data: { nextLookupAt: new Date(Date.now() - 1000) },
+    });
+    provider.reset(charged(stored.clientCorrelator ?? '', stored.referenceCode ?? '', 'MP-RACE', 125, 'USD'));
+    provider.blockLookups = true;
+    const first = reconciliationWorker().run();
+    const second = reconciliationWorker().run();
+    const rider = request(app.getHttpServer())
+      .post(`/riders/me/wallet/ecocash-top-ups/${stored.id}/lookup`)
+      .set('authorization', await token(USER_A, 'RIDER', SESSION_A));
+    const deadline = Date.now() + 5000;
+    while (provider.blocks.length < 1 && Date.now() < deadline) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 20));
+    }
+    expect(provider.charges).toBe(0);
+    const proof = charged(stored.clientCorrelator ?? '', stored.referenceCode ?? '', 'MP-RACE', 125, 'USD');
+    for (const resume of [...provider.blocks]) resume(proof);
+    provider.blockLookups = false;
+    await Promise.all([first, second, rider]);
+    const verified = await prisma.walletPayment.findUniqueOrThrow({ where: { id: stored.id } });
+    expect(verified.status).toBe(WalletPaymentStatus.VERIFIED);
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: stored.id } })).toBe(0);
+    expect(provider.charges).toBe(0);
+    expect(await financialSnapshot()).toBe(before);
+  } finally {
+    provider.blockLookups = false;
+    for (const resume of provider.blocks) resume({ kind: 'uncertain', reason: 'timeout' });
+    delete process.env.ECOCASH_RECONCILIATION_ENABLED;
+  }
+});
+
+it('limits a pass to the requested batch and parks an aged payment for later investigation', async () => {
+  await releaseWallet(PROFILE_A);
+  await releaseWallet(PROFILE_B);
+  await parkDuePayments();
+  const before = await financialSnapshot();
+  process.env.ECOCASH_RECONCILIATION_ENABLED = 'true';
+  process.env.ECOCASH_RECONCILE_MAX_AGE_MS = String(15 * 60 * 1000);
+  try {
+    provider.reset({ kind: 'uncertain', reason: 'timeout' });
+    const first = await postTopUp(USER_A, SESSION_A, 'RIDER', 'schedule-batch-a', { amount: '1.30', endUserId: '0771234567' });
+    const second = await postTopUp(USER_B, SESSION_B, 'RIDER', 'schedule-batch-b', { amount: '1.35', endUserId: '0771234567' });
+    const now = Date.now();
+    await prisma.walletPayment.update({
+      where: { id: first.body.paymentId },
+      data: { nextLookupAt: new Date(now - 1000) },
+    });
+    await prisma.walletPayment.update({
+      where: { id: second.body.paymentId },
+      data: { nextLookupAt: new Date(now - 5000), chargeAttemptedAt: new Date(now - 16 * 60 * 1000), status: WalletPaymentStatus.UNRESOLVED },
+    });
+    provider.reset({ kind: 'not_found' });
+    expect(await reconcileEcocashTopUps(prisma as unknown as PrismaClientLike, provider, new Date(), 1)).toBe(1);
+    expect(provider.lookups).toBe(0);
+    const aged = await prisma.walletPayment.findUniqueOrThrow({ where: { id: second.body.paymentId } });
+    expect(aged.status).toBe(WalletPaymentStatus.UNRESOLVED);
+    expect(aged.nextLookupAt?.toISOString()).toBe(LOOKUP_AGE_PARKED_AT.toISOString());
+    expect(await prisma.walletPaymentException.findUnique({ where: { walletPaymentId: aged.id } })).toMatchObject({ code: LOOKUP_AGE_EXCEEDED });
+    const waiting = await prisma.walletPayment.findUniqueOrThrow({ where: { id: first.body.paymentId } });
+    expect(waiting.status).toBe(WalletPaymentStatus.PENDING);
+    expect(waiting.nextLookupAt && waiting.nextLookupAt.getTime()).toBeLessThan(now);
+    provider.reset(charged(waiting.clientCorrelator ?? '', waiting.referenceCode ?? '', 'MP-BATCH', 130, 'USD'));
+    expect(await reconciliationWorker().run()).toBe(1);
+    expect(provider.lookups).toBe(1);
+    expect(provider.charges).toBe(0);
+    provider.lookupQueue.push(charged(aged.clientCorrelator ?? '', aged.referenceCode ?? '', 'MP-AGED', 135, 'USD'));
+    const investigated = await request(app.getHttpServer())
+      .post(`/riders/me/wallet/ecocash-top-ups/${aged.id}/lookup`)
+      .set('authorization', await token(USER_B, 'RIDER', SESSION_B));
+    expect(investigated.body).toMatchObject({ status: 'VERIFIED', credited: false });
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: { in: [first.body.paymentId, second.body.paymentId] } } })).toBe(0);
+    expect(await financialSnapshot()).toBe(before);
+  } finally {
+    delete process.env.ECOCASH_RECONCILIATION_ENABLED;
+    delete process.env.ECOCASH_RECONCILE_MAX_AGE_MS;
+  }
+});
+
 it('ignores a client attempt to set status, provider reference, or credited', async () => {
   await releaseWallet(PROFILE_A);
   provider.reset(charged());
@@ -747,6 +917,110 @@ it('uses the credit switch only after provider amount and currency evidence', as
   } finally {
     process.env.ECOCASH_AUTO_CREDIT_ENABLED = 'false';
   }
+});
+
+it('credits one verified payment from the scheduler and keeps sandbox evidence out of production', async () => {
+  await releaseWallet(PROFILE_A);
+  await parkDuePayments();
+  const nodeEnv = process.env.NODE_ENV;
+  process.env.ECOCASH_RECONCILIATION_ENABLED = 'false';
+  process.env.ECOCASH_AUTO_CREDIT_ENABLED = 'false';
+  provider.reset(charged());
+  const started = await postTopUp(USER_A, SESSION_A, 'RIDER', 'schedule-credit', { amount: '1.45', endUserId: '0771234567' });
+  const pending = await prisma.walletPayment.findUniqueOrThrow({ where: { id: started.body.paymentId } });
+  const before = await prisma.riderWallet.findUniqueOrThrow({ where: { riderProfileId_currency: { riderProfileId: PROFILE_A, currency: 'USD' } } });
+  provider.lookupQueue.push(charged(pending.clientCorrelator ?? '', pending.referenceCode ?? '', null, 145, 'USD'));
+  const verified = await request(app.getHttpServer())
+    .post(`/riders/me/wallet/ecocash-top-ups/${pending.id}/lookup`)
+    .set('authorization', await token(USER_A, 'RIDER', SESSION_A));
+  expect(verified.body).toMatchObject({ status: 'VERIFIED', credited: false });
+  const charges = provider.charges;
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.ECOCASH_AUTO_CREDIT_ENABLED = 'true';
+    process.env.ECOCASH_TOP_UP_ENABLED = 'false';
+    expect(await reconciliationWorker().run()).toBe(0);
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: pending.id } })).toBe(0);
+
+    process.env.NODE_ENV = 'development';
+    provider.lookupQueue.push(charged(pending.clientCorrelator ?? '', pending.referenceCode ?? '', null, 146, 'USD'));
+    expect(await reconciliationWorker().run()).toBe(0);
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: pending.id } })).toBe(0);
+    await prisma.riderWallet.update({ where: { id: before.id }, data: { balance: '0.01' } });
+    await prisma.walletPayment.update({ where: { id: pending.id }, data: { nextLookupAt: new Date(Date.now() - 1000) } });
+    provider.lookupQueue.push(charged(pending.clientCorrelator ?? '', pending.referenceCode ?? '', null, 145, 'USD'));
+    expect(await reconciliationWorker().run()).toBe(0);
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: pending.id } })).toBe(0);
+    expect((await prisma.riderWallet.findUniqueOrThrow({ where: { id: before.id } })).balance.toFixed(2)).toBe('0.01');
+    await prisma.riderWallet.update({ where: { id: before.id }, data: { balance: before.balance } });
+
+    await prisma.walletPayment.update({ where: { id: pending.id }, data: { nextLookupAt: new Date(Date.now() - 1000) } });
+    provider.reset(charged(pending.clientCorrelator ?? '', pending.referenceCode ?? '', pending.providerTransactionId, 145, 'USD'));
+    const raced = await Promise.all([reconciliationWorker().run(), reconciliationWorker().run()]);
+    expect(raced.reduce((sum, count) => sum + count, 0)).toBe(1);
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: pending.id } })).toBe(1);
+    const after = await prisma.riderWallet.findUniqueOrThrow({ where: { id: before.id } });
+    expect(signedDifference(before.balance, after.balance)).toBe(145);
+    expect(await ledgerMatchesBalance(after.id)).toBe(true);
+    expect(provider.charges).toBe(0);
+    expect(await reconciliationWorker().run()).toBe(0);
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: pending.id } })).toBe(1);
+  } finally {
+    process.env.NODE_ENV = nodeEnv;
+    process.env.ECOCASH_TOP_UP_ENABLED = 'true';
+    process.env.ECOCASH_AUTO_CREDIT_ENABLED = 'false';
+    delete process.env.ECOCASH_RECONCILIATION_ENABLED;
+    const credited = await prisma.riderWalletEntry.count({ where: { walletPaymentId: pending.id } });
+    if (credited === 0) {
+      await prisma.riderWallet.update({ where: { id: before.id }, data: { balance: before.balance } }).catch(() => undefined);
+    }
+  }
+  expect(charges).toBe(1);
+});
+
+it('lets a rider lookup and the scheduler credit the same verified payment once', async () => {
+  await releaseWallet(PROFILE_A);
+  await parkDuePayments();
+  provider.reset(charged());
+  const started = await postTopUp(USER_A, SESSION_A, 'RIDER', 'schedule-rider-credit', { amount: '1.55', endUserId: '0771234567' });
+  const pending = await prisma.walletPayment.findUniqueOrThrow({ where: { id: started.body.paymentId } });
+  provider.lookupQueue.push(charged(pending.clientCorrelator ?? '', pending.referenceCode ?? '', null, 155, 'USD'));
+  const verified = await request(app.getHttpServer())
+    .post(`/riders/me/wallet/ecocash-top-ups/${pending.id}/lookup`)
+    .set('authorization', await token(USER_A, 'RIDER', SESSION_A));
+  expect(verified.body).toMatchObject({ status: 'VERIFIED', credited: false });
+  const stored = await prisma.walletPayment.findUniqueOrThrow({ where: { id: pending.id } });
+  const charges = provider.charges;
+  process.env.ECOCASH_TOP_UP_ENABLED = 'false';
+  process.env.ECOCASH_RECONCILIATION_ENABLED = 'false';
+  process.env.ECOCASH_AUTO_CREDIT_ENABLED = 'true';
+  try {
+    provider.reset(charged(stored.clientCorrelator ?? '', stored.referenceCode ?? '', stored.providerTransactionId, 155, 'USD'));
+    provider.blockLookups = true;
+    const scheduled = reconciliationWorker().run();
+    const rider = request(app.getHttpServer())
+      .post(`/riders/me/wallet/ecocash-top-ups/${stored.id}/lookup`)
+      .set('authorization', await token(USER_A, 'RIDER', SESSION_A));
+    const deadline = Date.now() + 5000;
+    while (provider.lookups < 2 && Date.now() < deadline) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 20));
+    }
+    const proof = charged(stored.clientCorrelator ?? '', stored.referenceCode ?? '', stored.providerTransactionId, 155, 'USD');
+    for (const resume of [...provider.blocks]) resume(proof);
+    provider.blockLookups = false;
+    await Promise.all([scheduled, rider]);
+    expect(await prisma.riderWalletEntry.count({ where: { walletPaymentId: stored.id } })).toBe(1);
+    const wallet = await prisma.riderWallet.findUniqueOrThrow({ where: { riderProfileId_currency: { riderProfileId: PROFILE_A, currency: 'USD' } } });
+    expect(await ledgerMatchesBalance(wallet.id)).toBe(true);
+    expect(provider.charges).toBe(0);
+  } finally {
+    provider.blockLookups = false;
+    for (const resume of provider.blocks) resume({ kind: 'uncertain', reason: 'timeout' });
+    process.env.ECOCASH_TOP_UP_ENABLED = 'true';
+    process.env.ECOCASH_AUTO_CREDIT_ENABLED = 'false';
+    delete process.env.ECOCASH_RECONCILIATION_ENABLED;
+  }
+  expect(charges).toBe(1);
 });
 
 it('keeps sandbox pending and failed results uncredited, then protects a verified payment', async () => {
@@ -1129,6 +1403,23 @@ function signedDifference(
   return signedCentsFromDecimal(after) - signedCentsFromDecimal(before);
 }
 
+function reconciliationWorker(): EcocashReconciliationWorker {
+  return new EcocashReconciliationWorker(prisma as never, provider, {
+    addInterval() {},
+    deleteInterval() {},
+    doesExist() {
+      return false;
+    },
+  } as never);
+}
+
+async function parkDuePayments(): Promise<void> {
+  await prisma.walletPayment.updateMany({
+    where: { method: 'GATEWAY', status: { in: ['PENDING', 'UNRESOLVED', 'EXPIRED'] } },
+    data: { nextLookupAt: new Date('2099-01-01T00:00:00.000Z') },
+  });
+}
+
 async function releaseWallet(riderProfileId: string): Promise<void> {
   await prisma.walletPayment.updateMany({
     where: { riderWallet: { riderProfileId }, status: { in: ['PENDING', 'UNRESOLVED'] } },
@@ -1159,6 +1450,7 @@ class ScriptedProvider extends EcocashPaymentProvider {
   lookupQueue: Array<EcocashProviderResult | Promise<EcocashProviderResult>> = [];
   onCharge: (() => Promise<void>) | null = null;
   throwOnCharge = false;
+  throwOnLookup = false;
   blockLookups = false;
   blocks: Array<(result: EcocashProviderResult) => void> = [];
   references = new Map<string, string>();
@@ -1171,6 +1463,7 @@ class ScriptedProvider extends EcocashPaymentProvider {
     this.lookupQueue = [];
     this.onCharge = null;
     this.throwOnCharge = false;
+    this.throwOnLookup = false;
     this.blockLookups = false;
     this.blocks = [];
   }
@@ -1197,6 +1490,10 @@ class ScriptedProvider extends EcocashPaymentProvider {
 
   async lookup(request: { clientCorrelator: string; endUserId: string }): Promise<EcocashProviderResult> {
     this.lookups += 1;
+    if (this.throwOnLookup) {
+      this.throwOnLookup = false;
+      throw new Error('timeout');
+    }
     const next = this.blockLookups
       ? await new Promise<EcocashProviderResult>((resolveLookup) => {
         this.blocks.push(resolveLookup);
@@ -1553,7 +1850,7 @@ async function checksum(databaseUrl: string): Promise<string> {
 }
 
 function rememberEnv(): void {
-  for (const key of ['DATABASE_URL', 'DATABASE_SSL_CA', 'NODE_ENV', 'JWT_ACCESS_SECRET', 'ECOCASH_ENABLED', 'ECOCASH_TOP_UP_ENABLED', 'ECOCASH_ENVIRONMENT', 'ECOCASH_SANDBOX_BASE_URL', 'ECOCASH_USERNAME', 'ECOCASH_PASSWORD', 'ECOCASH_MERCHANT_CODE', 'ECOCASH_MERCHANT_NUMBER', 'ECOCASH_MERCHANT_PIN', 'ECOCASH_TERMINAL_ID', 'ECOCASH_LOCATION', 'ECOCASH_SUPER_MERCHANT_NAME', 'ECOCASH_MERCHANT_NAME', 'ECOCASH_PURCHASE_CATEGORY', 'ECOCASH_CHARGE_DESCRIPTION', 'TRUST_RAILWAY_EDGE_CLIENT_IP']) {
+  for (const key of ['DATABASE_URL', 'DATABASE_SSL_CA', 'NODE_ENV', 'JWT_ACCESS_SECRET', 'ECOCASH_ENABLED', 'ECOCASH_TOP_UP_ENABLED', 'ECOCASH_ENVIRONMENT', 'ECOCASH_SANDBOX_BASE_URL', 'ECOCASH_USERNAME', 'ECOCASH_PASSWORD', 'ECOCASH_MERCHANT_CODE', 'ECOCASH_MERCHANT_NUMBER', 'ECOCASH_MERCHANT_PIN', 'ECOCASH_TERMINAL_ID', 'ECOCASH_LOCATION', 'ECOCASH_SUPER_MERCHANT_NAME', 'ECOCASH_MERCHANT_NAME', 'ECOCASH_PURCHASE_CATEGORY', 'ECOCASH_CHARGE_DESCRIPTION', 'ECOCASH_RECONCILIATION_ENABLED', 'ECOCASH_RECONCILE_MAX_AGE_MS', 'ECOCASH_AUTO_CREDIT_ENABLED', 'TRUST_RAILWAY_EDGE_CLIENT_IP']) {
     if (!savedEnv.has(key)) savedEnv.set(key, process.env[key]);
   }
 }

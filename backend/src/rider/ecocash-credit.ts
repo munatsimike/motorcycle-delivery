@@ -7,8 +7,8 @@ import {
   WalletPaymentMethod,
   WalletPaymentStatus,
 } from '../generated/prisma/client.js';
-import type { EcocashTransaction } from './ecocash-client.js';
-import { ECOCASH_PROVIDER, ecocashAutoCreditEnabled } from './ecocash-config.js';
+import type { EcocashProviderResult, EcocashTransaction } from './ecocash-client.js';
+import { ECOCASH_PROVIDER, ecocashAutoCreditEnabled, ecocashCreditProvider } from './ecocash-config.js';
 import { creditWallet, isUniqueViolation, usdWalletWhere } from './wallet-ledger.js';
 import { formatSignedCents, signedCentsFromDecimal } from './wallet-money.js';
 
@@ -149,12 +149,12 @@ export async function postEcocashCredit(
 
 export async function reconcileUncreditedEcocashCredits(
   prisma: EcocashCreditClient,
-  provider: { lookup(request: { clientCorrelator: string; endUserId: string }): Promise<{ kind: string; transaction?: EcocashTransaction }> },
+  provider: { lookup(request: { clientCorrelator: string; endUserId: string }): Promise<EcocashProviderResult> },
   now = new Date(),
   limit = CREDIT_BATCH,
   enabled = ecocashAutoCreditEnabled(),
 ): Promise<number> {
-  if (enabled !== true) return 0;
+  if (enabled !== true || ecocashCreditProvider() === null) return 0;
   const due = await prisma.walletPayment.findMany({
     where: {
       provider: ECOCASH_PROVIDER,

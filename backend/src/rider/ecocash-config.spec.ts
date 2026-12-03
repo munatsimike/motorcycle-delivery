@@ -2,7 +2,12 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   assertEcocashConfiguration,
+  ECOCASH_RECONCILE_DEFAULT_MAX_AGE_MS,
+  ECOCASH_RECONCILE_INTERVAL_MS,
   ecocashAutoCreditEnabled,
+  ecocashCreditProvider,
+  ecocashReconcileMaxAgeMs,
+  ecocashReconciliationEnabled,
   ecocashTopUpInitiationEnabled,
   EcocashConfigurationError,
   readEcocashSandboxConfig,
@@ -80,18 +85,51 @@ describe('EcoCash sandbox configuration', () => {
     expect(ecocashTopUpInitiationEnabled({ ECOCASH_TOP_UP_ENABLED: 'true' })).toBe(true);
   });
 
-  it('keeps automatic crediting disabled unless its own switch is exactly true', () => {
+  it('keeps automatic crediting disabled unless its switch and provider configuration agree', () => {
     expect(ecocashAutoCreditEnabled({})).toBe(false);
     expect(ecocashAutoCreditEnabled({ ...ENABLED })).toBe(false);
     expect(ecocashAutoCreditEnabled({ ...ENABLED, ECOCASH_AUTO_CREDIT_ENABLED: 'false' })).toBe(false);
     expect(ecocashAutoCreditEnabled({ ...ENABLED, ECOCASH_AUTO_CREDIT: 'true' })).toBe(false);
-    expect(ecocashAutoCreditEnabled({ NODE_ENV: 'development', ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBe(true);
+    expect(ecocashAutoCreditEnabled({ NODE_ENV: 'development', ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBe(false);
+    expect(ecocashAutoCreditEnabled({ ...ENABLED, ECOCASH_AUTO_CREDIT_ENABLED: 'true', ECOCASH_PASSWORD: '' })).toBe(false);
+    expect(ecocashCreditProvider({ ...ENABLED, ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBe('sandbox');
+    expect(ecocashAutoCreditEnabled({ ...ENABLED, ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBe(true);
     expect(ecocashAutoCreditEnabled({ ...ENABLED, NODE_ENV: 'production', ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBe(false);
+    expect(ecocashCreditProvider({ ...ENABLED, NODE_ENV: 'production', ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBeNull();
     expect(ecocashAutoCreditEnabled({
-      NODE_ENV: 'development',
+      ...ENABLED,
+      ECOCASH_ENVIRONMENT: 'production',
+      NODE_ENV: 'production',
+      ECOCASH_AUTO_CREDIT_ENABLED: 'true',
+    })).toBe(false);
+    expect(ecocashCreditProvider({
+      ...ENABLED,
+      ECOCASH_ENVIRONMENT: 'production',
+      NODE_ENV: 'production',
+      ECOCASH_AUTO_CREDIT_ENABLED: 'true',
+    })).toBeNull();
+    expect(ecocashAutoCreditEnabled({
+      ...ENABLED,
       ECOCASH_AUTO_CREDIT_ENABLED: 'true',
       RAILWAY_ENVIRONMENT: 'production',
     })).toBe(false);
+  });
+
+  it('keeps scheduled reconciliation disabled unless its own switch is exactly true', () => {
+    expect(ecocashReconciliationEnabled({})).toBe(false);
+    expect(ecocashReconciliationEnabled({ ECOCASH_RECONCILIATION_ENABLED: 'TRUE' })).toBe(false);
+    expect(ecocashReconciliationEnabled({ ECOCASH_RECONCILIATION_ENABLED: 'false' })).toBe(false);
+    expect(ecocashReconciliationEnabled({ ECOCASH_TOP_UP_ENABLED: 'true', ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBe(false);
+    expect(ecocashReconciliationEnabled({ ECOCASH_RECONCILIATION_ENABLED: 'true', ECOCASH_TOP_UP_ENABLED: 'false' })).toBe(true);
+    expect(ECOCASH_RECONCILE_INTERVAL_MS).toBe(15_000);
+  });
+
+  it('uses a 24 hour lookup age and clamps a configured age to the supported range', () => {
+    expect(ecocashReconcileMaxAgeMs({})).toBe(ECOCASH_RECONCILE_DEFAULT_MAX_AGE_MS);
+    expect(ecocashReconcileMaxAgeMs({ ECOCASH_RECONCILE_MAX_AGE_MS: 'soon' })).toBe(ECOCASH_RECONCILE_DEFAULT_MAX_AGE_MS);
+    expect(ecocashReconcileMaxAgeMs({ ECOCASH_RECONCILE_MAX_AGE_MS: '1000' })).toBe(15 * 60 * 1000);
+    expect(ecocashReconcileMaxAgeMs({ ECOCASH_RECONCILE_MAX_AGE_MS: String(48 * 60 * 60 * 1000) })).toBe(48 * 60 * 60 * 1000);
+    expect(ecocashReconcileMaxAgeMs({ ECOCASH_RECONCILE_MAX_AGE_MS: String(30 * 24 * 60 * 60 * 1000) })).toBe(7 * 24 * 60 * 60 * 1000);
   });
 });
 

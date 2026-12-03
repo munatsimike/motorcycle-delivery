@@ -54,15 +54,58 @@ export function ecocashTopUpInitiationEnabled(env: NodeJS.ProcessEnv = process.e
   return env.ECOCASH_TOP_UP_ENABLED === 'true';
 }
 
-// Automatic crediting is a separate switch from ECOCASH_ENABLED. It stays off
-// unless ECOCASH_AUTO_CREDIT_ENABLED is exactly true. Production, staging, and
-// hosted environments ignore that value. The switch does not replace provider
-// amount and currency evidence.
+// Scheduled lookup is independent of charge initiation and automatic crediting.
+// A missing value stays off. Enabling it does not permit a new charge or a credit.
+export const ECOCASH_RECONCILE_INTERVAL_MS = 15_000;
+export const ECOCASH_RECONCILE_DEFAULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const ECOCASH_RECONCILE_MIN_MAX_AGE_MS = 15 * 60 * 1000;
+const ECOCASH_RECONCILE_MAX_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function ecocashReconciliationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.ECOCASH_RECONCILIATION_ENABLED === 'true';
+}
+
+// The 15-second scheduler matches the first lookup spacing. The default age is
+// 24 hours, long enough for a delayed approval and a restart. A configured age
+// cannot be shorter than the 15-minute pending window or longer than 7 days.
+export function ecocashReconcileMaxAgeMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.ECOCASH_RECONCILE_MAX_AGE_MS?.trim() ?? '';
+  if (!/^[0-9]+$/.test(raw)) {
+    return ECOCASH_RECONCILE_DEFAULT_MAX_AGE_MS;
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value)) {
+    return ECOCASH_RECONCILE_DEFAULT_MAX_AGE_MS;
+  }
+  return Math.min(ECOCASH_RECONCILE_MAX_MAX_AGE_MS, Math.max(ECOCASH_RECONCILE_MIN_MAX_AGE_MS, value));
+}
+
+// Automatic crediting is independent of charge initiation and lookup
+// reconciliation. It stays off unless ECOCASH_AUTO_CREDIT_ENABLED is exactly
+// true and the provider configuration is valid for that same environment.
+// Sandbox configuration is never valid for a production or hosted process.
+// A production provider is not available until that configuration exists.
+export function ecocashCreditProvider(env: NodeJS.ProcessEnv = process.env): 'sandbox' | 'production' | null {
+  if (env.ECOCASH_ENVIRONMENT === 'production') {
+    return null;
+  }
+  if (env.ECOCASH_ENVIRONMENT !== 'sandbox') {
+    return null;
+  }
+  try {
+    readEcocashSandboxConfig(env);
+    return 'sandbox';
+  } catch {
+    return null;
+  }
+}
+
 export function ecocashAutoCreditEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.ECOCASH_AUTO_CREDIT_ENABLED !== 'true') {
     return false;
   }
-  return hostedProblems(env).length === 0;
+  const provider = ecocashCreditProvider(env);
+  return provider === 'sandbox' || provider === 'production';
 }
 
 export function assertEcocashConfiguration(env: NodeJS.ProcessEnv = process.env): void {
