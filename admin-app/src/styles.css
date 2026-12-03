@@ -414,16 +414,18 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background: transparent;
+    background: #E8F5ED;
     border-radius: inherit;
     transform: scaleX(0);
     transform-origin: left center;
   }
-  .overview-reviews a.review-attention::before { background: transparent; }
-  .overview-reviews a:hover { background: #E8F5ED; border-color: #9dc8b0; }
-  .overview-reviews a.review-attention:hover { background: #D4ECDD; border-color: #d7ad64; }
+  .overview-reviews a.review-attention::before { background: #D4ECDD; }
+  .overview-reviews a:hover { border-color: #9dc8b0; }
+  .overview-reviews a.review-attention:hover { border-color: #d7ad64; }
   .overview-reviews a:active,
   .overview-reviews a.review-attention:active { background: #C3E4CF; }
+  .overview-reviews a:active::before,
+  .overview-reviews a.review-attention:active::before { background: #C3E4CF; }
   .overview-reviews a:hover::before { transform: scaleX(1); }
   .overview-status-link:hover { background: var(--surface); }
   .overview-text-link:hover { text-decoration: underline; }
