@@ -98,6 +98,7 @@ describe('WalletConfigService', () => {
       data: [expect.objectContaining({
         configVersion: 1,
         actorId: 'admin-1',
+        actorName: 'Ada Admin',
         previousWelcomeBonus: null,
         newWelcomeBonus: '1.00',
         newDefaultBorrowingLimit: '1.00',
@@ -105,7 +106,22 @@ describe('WalletConfigService', () => {
       })],
       pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
     });
-    expect(ctx.audits).toHaveLength(1);
+    ctx.audits.push({
+      id: 'audit-system',
+      configVersion: 2,
+      actorType: 'SYSTEM',
+      actorId: null,
+      previousWelcomeBonus: '1.00',
+      previousDefaultBorrowingLimit: '1.00',
+      previousPlatformFee: '0.30',
+      newWelcomeBonus: '1.00',
+      newDefaultBorrowingLimit: '1.00',
+      newPlatformFee: '0.30',
+      createdAt: NOW,
+    });
+    const listed = await ctx.service.audits({ page: '1', limit: '20' });
+    expect(listed.data[0]).toMatchObject({ actorType: 'SYSTEM', actorId: null, actorName: null });
+    expect(ctx.audits).toHaveLength(2);
   });
 });
 
@@ -148,7 +164,10 @@ function context() {
         return audits.length;
       },
       async findMany({ skip = 0, take = 20 }: { skip?: number; take?: number }) {
-        return [...audits].reverse().slice(skip, skip + take);
+        return [...audits].reverse().slice(skip, skip + take).map((row) => ({
+          ...row,
+          actor: typeof row.actorId === 'string' ? { fullName: 'Ada Admin' } : null,
+        }));
       },
       async update() {
         throw new Error('wallet configuration audit was changed');

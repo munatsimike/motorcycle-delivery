@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/client';
 import { when } from '../lib/labels';
-import type { ClassTariff, ExchangeRate, ExchangeRateAudit, Page, PricingAudit, V2CommissionAudit, V2CommissionRate } from '../lib/types';
+import type { BorrowingLimitAudit, ClassTariff, ExchangeRate, ExchangeRateAudit, Page, PricingAudit, RiderRow, V2CommissionAudit, V2CommissionRate, WalletConfigAudit } from '../lib/types';
 import { SettingsPage } from './SettingsPage';
 
 const request = vi.hoisted(() => vi.fn());
@@ -37,6 +37,9 @@ const world = {
   pageTwo: emptyAudits,
   v2Rate: { configured: false } as V2CommissionRate,
   v2Audits: emptyV2Audits,
+  walletAudits: { data: [] as WalletConfigAudit[], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } },
+  limitAudits: { data: [] as BorrowingLimitAudit[], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } },
+  riders: { data: [] as RiderRow[], pagination: { page: 1, limit: 8, total: 0, totalPages: 0 } },
 };
 
 beforeEach(() => {
@@ -54,6 +57,9 @@ beforeEach(() => {
   world.pageTwo = emptyAudits;
   world.v2Rate = { configured: false };
   world.v2Audits = emptyV2Audits;
+  world.walletAudits = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+  world.limitAudits = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+  world.riders = { data: [], pagination: { page: 1, limit: 8, total: 0, totalPages: 0 } };
   request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
     if (method === 'PUT' && path === '/admin/delivery-pricing') {
@@ -92,9 +98,13 @@ beforeEach(() => {
         createdAt: '2026-10-24T07:00:00.000Z',
       };
     }
-    if (path.startsWith('/admin/wallet-config/audits') || path.startsWith('/admin/wallet-borrowing-limit-audits')) {
-      return { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+    if (path.startsWith('/admin/wallet-config/audits')) return world.walletAudits;
+    if (path.startsWith('/admin/wallet-borrowing-limit-audits')) {
+      const selected = new URL(path, 'http://local').searchParams.get('riderProfileId');
+      const rows = selected ? world.limitAudits.data.filter((row) => row.riderProfileId === selected) : world.limitAudits.data;
+      return { data: rows, pagination: { page: 1, limit: 20, total: rows.length, totalPages: rows.length === 0 ? 0 : 1 } };
     }
+    if (path.startsWith('/admin/riders?')) return world.riders;
     if (path === '/admin/wallet-config') {
       if (method === 'PUT') world.walletPuts.push(options?.body);
       return wallet;
@@ -125,6 +135,87 @@ afterEach(() => {
 });
 
 describe('admin wallet settings', () => {
+  it('shows administrator and rider names without raw identifiers', async () => {
+    const riderId = '018f3b2e-6c2a-7c1a-8f0a-8b6e4d2c9a22';
+    const adminId = '018f3b2e-6c2a-7c1a-8f0a-8b6e4d2c9a33';
+    world.walletAudits = {
+      data: [
+        { id: 'audit-admin', configVersion: 2, actorType: 'ADMIN', actorId: adminId, actorName: 'Ada Admin', previousWelcomeBonus: '0.00', previousDefaultBorrowingLimit: '0.00', previousPlatformFee: '0.00', newWelcomeBonus: '1.00', newDefaultBorrowingLimit: '1.00', newPlatformFee: '0.30', createdAt: '2026-12-01T08:00:00.000Z' },
+        { id: 'audit-system', configVersion: 1, actorType: 'SYSTEM', actorId: null, actorName: null, previousWelcomeBonus: null, previousDefaultBorrowingLimit: null, previousPlatformFee: null, newWelcomeBonus: '0.00', newDefaultBorrowingLimit: '0.00', newPlatformFee: '0.00', createdAt: '2026-11-01T08:00:00.000Z' },
+      ],
+      pagination: { page: 1, limit: 20, total: 2, totalPages: 1 },
+    };
+    world.limitAudits = {
+      data: [{ id: 'limit-1', riderWalletId: 'wallet-1', riderProfileId: riderId, riderName: 'Tendai Moyo', actorId: adminId, actorName: null, previousOverride: null, newOverride: '5.00', createdAt: '2026-12-02T08:00:00.000Z' }],
+      pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    };
+    world.riders = {
+      data: [{ riderProfileId: riderId, fullName: 'Tendai Moyo', phone: '+263771000001', accountStatus: 'ACTIVE', verificationStatus: 'VERIFIED', approvalStatus: 'APPROVED', availability: 'OFFLINE', createdAt: '2026-11-01T08:00:00.000Z' }],
+      pagination: { page: 1, limit: 8, total: 1, totalPages: 1 },
+    };
+    await renderReady();
+    expect(screen.getByText('Ada Admin')).toBeTruthy();
+    expect(screen.getByText('System')).toBeTruthy();
+    const rider = screen.getByRole('link', { name: 'Tendai Moyo' });
+    expect(rider.getAttribute('href')).toBe(`/riders/${riderId}`);
+    expect(screen.getAllByText('Unavailable')).toHaveLength(1);
+    expect(screen.queryByText(adminId)).toBeNull();
+    expect(screen.queryByText(riderId)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Rider'), { target: { value: 'Tendai' } });
+    await waitFor(() => expect(request.mock.calls.some((call) => String(call[0]).includes('name=Tendai'))).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: /Tendai Moyo/ }));
+    await waitFor(() => expect(request.mock.calls.some((call) => String(call[0]).includes(`riderProfileId=${riderId}`))).toBe(true));
+    expect(screen.queryByText(riderId)).toBeNull();
+  });
+
+  it('restores the full history when cleared and keeps riders who share a name distinct', async () => {
+    const firstId = '018f3b2e-6c2a-7c1a-8f0a-8b6e4d2c9a22';
+    const secondId = '018f3b2e-6c2a-7c1a-8f0a-8b6e4d2c9a44';
+    const adminId = '018f3b2e-6c2a-7c1a-8f0a-8b6e4d2c9a33';
+    world.limitAudits = {
+      data: [
+        { id: 'limit-1', riderWalletId: 'wallet-1', riderProfileId: firstId, riderName: 'Tendai Moyo', actorId: adminId, actorName: 'Ada Admin', previousOverride: null, newOverride: '5.00', createdAt: '2026-12-02T08:00:00.000Z' },
+        { id: 'limit-2', riderWalletId: 'wallet-2', riderProfileId: secondId, riderName: 'Tendai Moyo', actorId: adminId, actorName: 'Ada Admin', previousOverride: null, newOverride: '9.00', createdAt: '2026-12-03T08:00:00.000Z' },
+      ],
+      pagination: { page: 1, limit: 20, total: 2, totalPages: 1 },
+    };
+    world.riders = {
+      data: [
+        { riderProfileId: firstId, fullName: 'Tendai Moyo', phone: '+263771000001', accountStatus: 'ACTIVE', verificationStatus: 'VERIFIED', approvalStatus: 'APPROVED', availability: 'OFFLINE', createdAt: '2026-11-01T08:00:00.000Z' },
+        { riderProfileId: secondId, fullName: 'Tendai Moyo', phone: '+263771000002', accountStatus: 'ACTIVE', verificationStatus: 'VERIFIED', approvalStatus: 'APPROVED', availability: 'OFFLINE', createdAt: '2026-11-02T08:00:00.000Z' },
+      ],
+      pagination: { page: 1, limit: 8, total: 2, totalPages: 1 },
+    };
+    await renderReady();
+    expect(screen.getByText('5.00')).toBeTruthy();
+    expect(screen.getByText('9.00')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Rider'), { target: { value: 'Tendai' } });
+    const choices = await screen.findAllByRole('button', { name: /Tendai Moyo/ });
+    const firstChoice = choices.find((button) => button.textContent?.includes('771000001'));
+    const secondChoice = choices.find((button) => button.textContent?.includes('771000002'));
+    if (!firstChoice || !secondChoice) throw new Error('Both riders should be offered');
+    fireEvent.click(firstChoice);
+    await waitFor(() => expect(screen.getByText('5.00')).toBeTruthy());
+    expect(screen.queryByText('9.00')).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Tendai Moyo' })[0]?.getAttribute('href')).toBe(`/riders/${firstId}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => {
+      expect(screen.getByText('5.00')).toBeTruthy();
+      expect(screen.getByText('9.00')).toBeTruthy();
+    });
+    expect(request.mock.calls.filter((call) => String(call[0]).startsWith('/admin/wallet-borrowing-limit-audits')).at(-1)?.[0]).not.toContain('riderProfileId=');
+    fireEvent.change(screen.getByLabelText('Rider'), { target: { value: 'Tendai' } });
+    const again = await screen.findAllByRole('button', { name: /Tendai Moyo/ });
+    const other = again.find((button) => button.textContent?.includes('771000002'));
+    if (!other) throw new Error('The second rider should be offered');
+    fireEvent.click(other);
+    await waitFor(() => expect(screen.getByText('9.00')).toBeTruthy());
+    expect(screen.queryByText('5.00')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Tendai Moyo' }).getAttribute('href')).toBe(`/riders/${secondId}`);
+    expect(screen.queryByText(firstId)).toBeNull();
+    expect(screen.queryByText(secondId)).toBeNull();
+  });
+
   it('keeps the welcome bonus and platform fee when reviewing the default negative wallet limit', async () => {
     await renderReady();
     expect(screen.getByRole('tab', { name: 'Wallet' }).getAttribute('aria-selected')).toBe('true');

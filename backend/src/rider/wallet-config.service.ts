@@ -89,6 +89,7 @@ export class WalletConfigService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
+        include: { actor: { select: { fullName: true } } },
       }),
     ]);
     return {
@@ -97,6 +98,7 @@ export class WalletConfigService {
         configVersion: row.configVersion,
         actorType: row.actorType,
         actorId: row.actorId,
+        actorName: row.actorType === 'SYSTEM' || row.actorId === null ? null : row.actor?.fullName ?? null,
         previousWelcomeBonus: moneyOrNull(row.previousWelcomeBonus),
         previousDefaultBorrowingLimit: moneyOrNull(row.previousDefaultBorrowingLimit),
         previousPlatformFee: moneyOrNull(row.previousPlatformFee),

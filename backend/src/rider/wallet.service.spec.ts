@@ -98,7 +98,9 @@ describe('WalletService', () => {
     await expect(ctx.service.borrowingLimitAudits({ page: '1', limit: '20' })).resolves.toMatchObject({
       data: [expect.objectContaining({
         riderProfileId: 'profile-1',
+        riderName: 'Tendai Moyo',
         actorId: 'admin-1',
+        actorName: 'Ada Admin',
         previousOverride: null,
         newOverride: '0.00',
       })],
@@ -589,7 +591,11 @@ function context(options: { pauseFirstLock?: boolean; loseCreateRace?: boolean }
     },
     walletBorrowingLimitAudit: {
       async create({ data }: { data: Record<string, unknown> }) {
-        limitAudits.push({ ...data, riderWallet: { riderProfileId: 'profile-1' } });
+        limitAudits.push({
+          ...data,
+          actor: { fullName: 'Ada Admin' },
+          riderWallet: { riderProfileId: 'profile-1', riderProfile: { user: { fullName: 'Tendai Moyo' } } },
+        });
         return data;
       },
       async count({ where }: { where?: { actorId?: string; riderWallet?: { riderProfileId?: string } } } = {}) {
@@ -604,7 +610,11 @@ function context(options: { pauseFirstLock?: boolean; loseCreateRace?: boolean }
         skip?: number;
         take?: number;
       }) {
-        return filterLimitAudits(limitAudits, where).slice(skip, skip + take);
+        return filterLimitAudits(limitAudits, where).slice(skip, skip + take).map((row) => ({
+          ...row,
+          actor: row.actor ?? null,
+          riderWallet: row.riderWallet ?? { riderProfileId: 'profile-1', riderProfile: null },
+        }));
       },
       async update() {
         throw new Error('borrowing limit audit was changed');

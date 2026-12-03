@@ -152,8 +152,12 @@ export class WalletService {
           previousOverride: true,
           newOverride: true,
           createdAt: true,
+          actor: { select: { fullName: true } },
           riderWallet: {
-            select: { riderProfileId: true },
+            select: {
+              riderProfileId: true,
+              riderProfile: { select: { user: { select: { fullName: true } } } },
+            },
           },
         },
       }),
@@ -163,7 +167,9 @@ export class WalletService {
         id: row.id,
         riderWalletId: row.riderWalletId,
         riderProfileId: row.riderWallet.riderProfileId,
+        riderName: row.riderWallet.riderProfile?.user?.fullName ?? null,
         actorId: row.actorId,
+        actorName: row.actor?.fullName ?? null,
         previousOverride: row.previousOverride === null ? null : formatSignedCents(signedCentsFromDecimal(row.previousOverride)),
         newOverride: row.newOverride === null ? null : formatSignedCents(signedCentsFromDecimal(row.newOverride)),
         createdAt: row.createdAt,

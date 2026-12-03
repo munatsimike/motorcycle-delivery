@@ -341,6 +341,7 @@ export type WalletConfigAudit = {
   configVersion: number;
   actorType: string;
   actorId: string | null;
+  actorName: string | null;
   previousWelcomeBonus: string | null;
   previousDefaultBorrowingLimit: string | null;
   previousPlatformFee: string | null;
@@ -354,7 +355,9 @@ export type BorrowingLimitAudit = {
   id: string;
   riderWalletId: string;
   riderProfileId: string;
+  riderName: string | null;
   actorId: string;
+  actorName: string | null;
   previousOverride: string | null;
   newOverride: string | null;
   createdAt: string;

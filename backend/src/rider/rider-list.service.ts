@@ -174,6 +174,10 @@ export class RiderListService {
     ) {
       throw new BadRequestException('Invalid phone number');
     }
+    const name = typeof query.name === 'string' ? query.name.trim() : '';
+    if (query.name !== undefined && query.name !== '' && (typeof query.name !== 'string' || name.length === 0 || name.length > 80)) {
+      throw new BadRequestException('Invalid rider name');
+    }
 
     const where = {
       ...(approvalStatus
@@ -181,7 +185,15 @@ export class RiderListService {
         : {}),
       ...(verificationStatus
         ? { verificationStatus: verificationStatus as RiderVerificationStatus }
-        : {}),      ...(phone ? { user: { phone } } : {}),
+        : {}),
+      ...(phone || name
+        ? {
+          user: {
+            ...(phone ? { phone } : {}),
+            ...(name ? { fullName: { contains: name, mode: 'insensitive' as const } } : {}),
+          },
+        }
+        : {}),
     };
 
     const [total, riders] = await this.prisma.$transaction([

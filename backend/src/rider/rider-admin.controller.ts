@@ -45,6 +45,7 @@ export class RiderAdminController {
   @ApiQuery({ name: 'approvalStatus', required: false, schema: { type: 'string', enum: ['PENDING', 'APPROVED', 'SUSPENDED', 'REJECTED'] } })
   @ApiQuery({ name: 'verificationStatus', required: false, schema: { type: 'string', enum: ['PENDING', 'VERIFIED', 'REJECTED'] } })
   @ApiQuery({ name: 'phone', required: false, schema: { type: 'string' } })
+  @ApiQuery({ name: 'name', required: false, schema: { type: 'string' } })
   @ApiOkResponse({ description: 'A page of rider profiles.' })
   listRiders(@Query() query: Record<string, unknown>) {
     return this.riderList.list(query);

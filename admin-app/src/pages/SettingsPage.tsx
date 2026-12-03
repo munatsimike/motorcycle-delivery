@@ -1,6 +1,6 @@
 import { DetailField, DetailFields } from '../DetailFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../lib/client';
 import { when } from '../lib/labels';
@@ -11,6 +11,7 @@ import type {
   ExchangeRateAudit,
   Page,
   PricingAudit,
+  RiderRow,
   V2CommissionAudit,
   V2CommissionRate,
   WalletConfig,
@@ -298,7 +299,7 @@ function WalletConfigHistory() {
                 {audits.data.data.map((audit) => (
                   <tr key={audit.id}>
                     <td>{when(audit.createdAt)}</td>
-                    <td>{audit.actorId ?? 'System'}</td>
+                    <td>{audit.actorType === 'SYSTEM' || !audit.actorId ? 'System' : audit.actorName ?? 'Unavailable'}</td>
                     <td>{audit.previousWelcomeBonus ?? 'None'} → {audit.newWelcomeBonus}</td>
                     <td>{audit.previousDefaultBorrowingLimit ?? 'None'} → {audit.newDefaultBorrowingLimit}</td>
                     <td>{audit.previousPlatformFee ?? 'None'} → {audit.newPlatformFee}</td>
@@ -329,17 +330,10 @@ function BorrowingLimitHistory() {
     <section className="panel">
       <h2>Negative wallet limit history</h2>
       <p className="muted">Read-only changes to rider-specific negative wallet limits. Saving a limit still happens on the rider page.</p>
-      <form className="filters" onSubmit={(event) => {
-        event.preventDefault();
-        const value = String(new FormData(event.currentTarget).get('riderProfileId') ?? '').trim();
+      <RiderNameSelect onSelect={(riderProfileId) => {
         setPage(1);
-        setRiderProfileId(value);
-      }}>
-        <label>Rider profile ID
-          <input name="riderProfileId" defaultValue={riderProfileId} placeholder="Optional UUID" />
-        </label>
-        <button className="button" type="submit">Filter</button>
-      </form>
+        setRiderProfileId(riderProfileId);
+      }} />
       {audits.isLoading ? <Loading label="Loading negative wallet limit history" /> : null}
       {audits.error ? <ErrorNote>{textOf(audits.error)}</ErrorNote> : null}
       {audits.data && audits.data.data.length === 0 ? <Empty>No negative wallet limit changes are recorded.</Empty> : null}
@@ -354,8 +348,8 @@ function BorrowingLimitHistory() {
                 {audits.data.data.map((audit) => (
                   <ClickableTableRow key={audit.id} to={`/riders/${audit.riderProfileId}`}>
                     <td>{when(audit.createdAt)}</td>
-                    <td><Link to={`/riders/${audit.riderProfileId}`}>{audit.riderProfileId}</Link></td>
-                    <td>{audit.actorId}</td>
+                    <td><Link to={`/riders/${audit.riderProfileId}`}>{audit.riderName ?? 'Unavailable'}</Link></td>
+                    <td>{audit.actorName ?? 'Unavailable'}</td>
                     <td>{audit.previousOverride ?? 'Default'}</td>
                     <td>{audit.newOverride ?? 'Default'}</td>
                   </ClickableTableRow>
@@ -369,6 +363,68 @@ function BorrowingLimitHistory() {
         </>
       ) : null}
     </section>
+  );
+}
+
+function RiderNameSelect({ onSelect }: { onSelect: (riderProfileId: string) => void }) {
+  const [text, setText] = useState('');
+  const [chosen, setChosen] = useState('');
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(text.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  const searching = query.length >= 2 && query !== chosen;
+  const riders = useQuery({
+    queryKey: ['settings-rider-names', query],
+    queryFn: () => adminApi.request<Page<RiderRow>>(`/admin/riders?${new URLSearchParams({ name: query, page: '1', limit: '8' })}`),
+    enabled: searching,
+  });
+  const matches = riders.data?.data ?? [];
+
+  function choose(rider: RiderRow) {
+    setText(rider.fullName);
+    setChosen(rider.fullName);
+    setQuery(rider.fullName);
+    onSelect(rider.riderProfileId);
+  }
+
+  function clear() {
+    setText('');
+    setChosen('');
+    setQuery('');
+    onSelect('');
+  }
+
+  return (
+    <div className="filters">
+      <label>Rider
+        <input
+          value={text}
+          placeholder="Search by rider name"
+          aria-autocomplete="list"
+          aria-expanded={searching}
+          onChange={(event) => {
+            const next = event.target.value;
+            setText(next);
+            if (next.trim() !== chosen) onSelect('');
+          }}
+        />
+      </label>
+      {chosen ? <button className="button-secondary" type="button" onClick={clear}>Clear</button> : null}
+      {searching && riders.isLoading ? <p className="muted">Searching riders</p> : null}
+      {searching && riders.error ? <ErrorNote>{textOf(riders.error)}</ErrorNote> : null}
+      {searching && riders.data && matches.length === 0 ? <p className="muted">No riders match this name.</p> : null}
+      {searching && matches.length > 0 ? (
+        <ul role="listbox" aria-label="Matching riders">
+          {matches.map((rider) => (
+            <li key={rider.riderProfileId}>
+              <button type="button" onClick={() => choose(rider)}>{rider.fullName}{rider.phone ? <span className="muted"> · {rider.phone}</span> : null}</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 
