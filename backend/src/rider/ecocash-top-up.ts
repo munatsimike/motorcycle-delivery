@@ -10,7 +10,7 @@ import type { RiderContext } from '../auth/rider-access.service.js';
 import { normalizeZimbabweMobile } from '../auth/phone-number.js';
 import { readMoneyCents } from '../delivery/money.js';
 import { ecocashAttemptAmount, ecocashAttemptState, type EcocashAttemptView } from './ecocash-attempt-history.js';
-import { EcocashConfigurationError, ecocashTopUpInitiationEnabled, ECOCASH_PROVIDER, readEcocashSandboxConfig } from './ecocash-config.js';
+import { EcocashConfigurationError, ecocashReconcileMaxAgeMs, ecocashTopUpInitiationEnabled, ECOCASH_PROVIDER, readEcocashSandboxConfig } from './ecocash-config.js';
 import type { EcocashFailedTransaction, EcocashPaymentProvider, EcocashProviderResult, EcocashTransaction } from './ecocash-client.js';
 import { postEcocashCredit, type EcocashCreditClient } from './ecocash-credit.js';
 import { assertNoUsdCashDebt, ensureRiderWallet, usdWalletWhere } from './wallet-ledger.js';
@@ -18,7 +18,16 @@ import { formatSignedCents, signedCentsFromDecimal } from './wallet-money.js';
 
 const PENDING_TTL_MS = 15 * 60 * 1000;
 const LOOKUP_DELAY_MS = 15 * 1000;
-const RECONCILE_BATCH = 20;
+const PROVIDER_TIMEOUT_MS = 20 * 1000;
+// The claim must outlast a provider request. The scheduler runs every 15 seconds
+// and the provider aborts at 20 seconds, so a 15-second hold would become due
+// again while the first lookup is still open.
+const LOOKUP_CLAIM_MS = PROVIDER_TIMEOUT_MS + LOOKUP_DELAY_MS;
+export const RECONCILE_BATCH = 20;
+export const LOOKUP_AGE_EXCEEDED = 'LOOKUP_AGE_EXCEEDED';
+// The payment shape requires next_lookup_at. A parked payment stays unresolved
+// and is no longer due, so automatic lookup stops without a failed status.
+export const LOOKUP_AGE_PARKED_AT = new Date('9999-12-31T00:00:00.000Z');
 // The published sandbox charge and lookup bodies do not include amount or currency:
 //   POST /sandbox/payment/v1/transactions/amount/
 //   GET  /sandbox/payment/v1/{endUserId}/transactions/amount/{clientCorrelator}
@@ -210,6 +219,7 @@ export async function reconcileEcocashTopUps(
   limit = RECONCILE_BATCH,
 ): Promise<number> {
   requireEcocashSandbox();
+  const maxAgeMs = ecocashReconcileMaxAgeMs();
   const due = await prisma.walletPayment.findMany({
     where: {
       provider: ECOCASH_PROVIDER,
@@ -223,9 +233,19 @@ export async function reconcileEcocashTopUps(
   });
   let processed = 0;
   for (const payment of due) {
+    if (lookupAgeExceeded(payment, now, maxAgeMs)) {
+      const parked = await prisma.walletPayment.updateMany({
+        where: { id: payment.id, status: payment.status, nextLookupAt: payment.nextLookupAt },
+        data: { nextLookupAt: LOOKUP_AGE_PARKED_AT },
+      });
+      if (parked.count !== 1) continue;
+      processed += 1;
+      await recordLookupAgeException(prisma, payment);
+      continue;
+    }
     const claimed = await prisma.walletPayment.updateMany({
       where: { id: payment.id, status: payment.status, nextLookupAt: payment.nextLookupAt },
-      data: { nextLookupAt: new Date(now.getTime() + LOOKUP_DELAY_MS) },
+      data: { nextLookupAt: new Date(now.getTime() + LOOKUP_CLAIM_MS) },
     });
     if (claimed.count !== 1) continue;
     processed += 1;
@@ -419,7 +439,14 @@ export type PrismaClientLike = {
   $transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout?: number; maxWait?: number }): Promise<T>;
   walletPayment: Prisma.TransactionClient['walletPayment'];
   riderWallet: {
-    findUnique(args: { where: ReturnType<typeof usdWalletWhere> }): Promise<{ id: string } | null>;
+    findUnique(args: { where: { id: string } | ReturnType<typeof usdWalletWhere> }): Promise<{
+      id: string;
+      balance?: string | { toFixed(digits: number): string } | null;
+    } | null>;
+  };
+  walletPaymentException: {
+    findUnique(args: { where: { walletPaymentId: string } }): Promise<{ id?: string; code?: string } | null>;
+    create(args: { data: { walletPaymentId: string; code: string; usdBalance: string } }): Promise<unknown>;
   };
 };
 
@@ -623,6 +650,31 @@ function authoritativeAmount(payment: PaymentRow, transaction: EcocashTransactio
   if (transaction.amountCents === null || transaction.currency === null) return 'missing';
   if (transaction.amountCents !== signedCentsFromDecimal(payment.amount) || transaction.currency !== payment.currency) return 'mismatch';
   return 'match';
+}
+
+function lookupAgeExceeded(payment: PaymentRow, now: Date, maxAgeMs: number): boolean {
+  if (!payment.chargeAttemptedAt) return false;
+  return now.getTime() - payment.chargeAttemptedAt.getTime() > maxAgeMs;
+}
+
+async function recordLookupAgeException(prisma: PrismaClientLike, payment: PaymentRow): Promise<void> {
+  try {
+    const existing = await prisma.walletPaymentException.findUnique({ where: { walletPaymentId: payment.id } });
+    if (existing) return;
+    const wallet = await prisma.riderWallet.findUnique({ where: { id: payment.riderWalletId } });
+    await prisma.walletPaymentException.create({
+      data: {
+        walletPaymentId: payment.id,
+        code: LOOKUP_AGE_EXCEEDED,
+        usdBalance: formatSignedCents(signedCentsFromDecimal(wallet?.balance)),
+      },
+    });
+  } catch (error) {
+    if (isPaymentUniqueViolation(error) || (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002')) {
+      return;
+    }
+    paymentLogger.warn(paymentFailureLog(payment.id, error));
+  }
 }
 
 function backoff(now: Date, payment: PaymentRow): Date {

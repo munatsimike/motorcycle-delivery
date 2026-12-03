@@ -2,7 +2,8 @@ import { ConflictException, NotFoundException, ServiceUnavailableException } fro
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Currency, WalletPaymentMethod, WalletPaymentStatus } from '../generated/prisma/client.js';
 import type { EcocashPaymentProvider, EcocashProviderResult } from './ecocash-client.js';
-import { initiateEcocashTopUp, lookupEcocashTopUp, normalizeEcocashMsisdn, recoverEcocashTopUp, reconcileEcocashTopUps } from './ecocash-top-up.js';
+import { EcocashReconciliationWorker } from './ecocash-reconciliation.worker.js';
+import { LOOKUP_AGE_EXCEEDED, LOOKUP_AGE_PARKED_AT, RECONCILE_BATCH, initiateEcocashTopUp, lookupEcocashTopUp, normalizeEcocashMsisdn, recoverEcocashTopUp, reconcileEcocashTopUps } from './ecocash-top-up.js';
 import type { PrismaClientLike } from './ecocash-top-up.js';
 
 const NOW = new Date('2026-11-06T12:00:00.000Z');
@@ -276,6 +277,224 @@ describe('EcoCash top-up initiation and lookup', () => {
     expect(ctx.charges).toBe(1);
     expect(ctx.payments).toHaveLength(1);
     expect(ctx.ledgerWrites).toBe(0);
+    ctx.payments[0]!.nextLookupAt = new Date(NOW.getTime() - 1000);
+    const reconciled = await reconcileEcocashTopUps(ctx.db, ctx.provider([{ kind: 'not_found' }]), NOW);
+    expect(reconciled).toBe(1);
+    expect(ctx.charges).toBe(1);
+    expect(ctx.payments).toHaveLength(1);
+    expect(ctx.ledgerWrites).toBe(0);
+  });
+
+  it('waits for the saved lookup time and keeps a provider failure unresolved', async () => {
+    enable(previous);
+    const ctx = context();
+    const started = await initiateEcocashTopUp(ctx.db, ctx.provider([{ kind: 'uncertain', reason: 'timeout' }]), RIDER, body(), 'top-up-1', NOW);
+    ctx.payments[0]!.nextLookupAt = new Date(NOW.getTime() + 60_000);
+    const waiting = ctx.provider([{
+      kind: 'pending',
+      httpStatus: 200,
+      transaction: {
+        clientCorrelator: started.clientCorrelator,
+        referenceCode: started.referenceCode,
+        endUserId: '771234567',
+        ecocashReference: null,
+        serverReferenceCode: null,
+        transactionOperationStatus: 'PENDING SUBSCRIBER VALIDATION',
+        responseCode: null,
+        requestedAmountCents: 250,
+        chargedAmountCents: 0,
+        currency: 'USD',
+      },
+    }]);
+    expect(await reconcileEcocashTopUps(ctx.db, waiting, NOW)).toBe(0);
+    expect(ctx.events.filter((event) => event === 'lookup')).toHaveLength(0);
+    ctx.payments[0]!.nextLookupAt = new Date(NOW.getTime() - 1000);
+    const failed = {
+      async charge() {
+        throw new Error('charge');
+      },
+      async lookup() {
+        ctx.events.push('lookup');
+        throw new Error('timeout');
+      },
+    };
+    await expect(reconcileEcocashTopUps(ctx.db, failed, NOW)).resolves.toBe(1);
+    expect(ctx.payments[0]?.status).toBe(WalletPaymentStatus.PENDING);
+    ctx.payments[0]!.nextLookupAt = new Date(NOW.getTime() - 1000);
+    const delayed = await reconcileEcocashTopUps(ctx.db, ctx.provider([charged(started.clientCorrelator, started.referenceCode)]), new Date(NOW.getTime() + 60_000));
+    expect(delayed).toBe(1);
+    expect(ctx.payments[0]?.status).toBe(WalletPaymentStatus.VERIFIED);
+    expect(ctx.charges).toBe(1);
+    expect(ctx.ledgerWrites).toBe(0);
+    expect(ctx.balanceWrites).toBe(0);
+  });
+
+  it('processes at most one batch of due payments', async () => {
+    enable(previous);
+    const ctx = context();
+    for (let index = 0; index < RECONCILE_BATCH + 1; index += 1) {
+      ctx.payments.push({
+        id: `batch-${index}`,
+        riderWalletId: 'wallet-1',
+        method: WalletPaymentMethod.GATEWAY,
+        status: WalletPaymentStatus.PENDING,
+        provider: 'ECOCASH',
+        amount: '1.00',
+        currency: Currency.USD,
+        chargeAttemptedAt: NOW,
+        nextLookupAt: new Date(NOW.getTime() - (RECONCILE_BATCH + 1 - index) * 1000),
+        expiresAt: new Date(NOW.getTime() + 15 * 60 * 1000),
+        payerMsisdn: '771234567',
+        clientCorrelator: `corr${index}`,
+        referenceCode: `RDR${index}`,
+        providerTransactionId: null,
+        ecocashReference: null,
+      });
+    }
+    const processed = await reconcileEcocashTopUps(ctx.db, ctx.provider([]), NOW);
+    expect(processed).toBe(RECONCILE_BATCH);
+    expect(ctx.events.filter((event) => event === 'lookup')).toHaveLength(RECONCILE_BATCH);
+    expect(ctx.payments.find((payment) => payment.id === `batch-${RECONCILE_BATCH}`)?.nextLookupAt).toEqual(new Date(NOW.getTime() - 1000));
+    expect(ctx.charges).toBe(0);
+    expect(ctx.ledgerWrites).toBe(0);
+    expect(ctx.balanceWrites).toBe(0);
+  });
+
+  it('parks a payment older than the lookup age without failing it or crediting the wallet', async () => {
+    enable(previous);
+    remember(previous, { ECOCASH_RECONCILE_MAX_AGE_MS: String(15 * 60 * 1000) });
+    const ctx = context();
+    ctx.payments.push({
+      id: PAYMENT_ID,
+      riderWalletId: 'wallet-1',
+      ownerProfileId: 'profile-1',
+      method: WalletPaymentMethod.GATEWAY,
+      status: WalletPaymentStatus.UNRESOLVED,
+      provider: 'ECOCASH',
+      amount: '2.50',
+      currency: Currency.USD,
+      chargeAttemptedAt: new Date(NOW.getTime() - 16 * 60 * 1000),
+      nextLookupAt: new Date(NOW.getTime() - 1000),
+      expiresAt: new Date(NOW.getTime() + 15 * 60 * 1000),
+      payerMsisdn: '771234567',
+      clientCorrelator: '1234567890123456',
+      referenceCode: 'RDR1234567890123456',
+      providerTransactionId: null,
+      ecocashReference: null,
+      verifiedAt: null,
+    });
+    const proof = () => charged('1234567890123456', 'RDR1234567890123456');
+    expect(await reconcileEcocashTopUps(ctx.db, ctx.provider([proof()]), NOW)).toBe(1);
+    expect(ctx.events.filter((event) => event === 'lookup')).toHaveLength(0);
+    expect(ctx.payments[0]).toMatchObject({ status: WalletPaymentStatus.UNRESOLVED, nextLookupAt: LOOKUP_AGE_PARKED_AT });
+    expect(ctx.exceptions).toEqual([expect.objectContaining({ walletPaymentId: PAYMENT_ID, code: LOOKUP_AGE_EXCEEDED, usdBalance: '0.00' })]);
+    expect(await reconcileEcocashTopUps(ctx.db, ctx.provider([proof()]), NOW)).toBe(0);
+    const investigated = await lookupEcocashTopUp(ctx.db, ctx.provider([proof()]), RIDER, PAYMENT_ID, NOW);
+    expect(investigated).toMatchObject({ status: WalletPaymentStatus.VERIFIED, credited: false });
+    expect(ctx.charges).toBe(0);
+    expect(ctx.ledgerWrites).toBe(0);
+    expect(ctx.balanceWrites).toBe(0);
+  });
+
+  it('does not start another lookup while a provider request is still open past the lookup interval', async () => {
+    enable(previous);
+    const ctx = context();
+    ctx.payments.push({
+      id: PAYMENT_ID,
+      riderWalletId: 'wallet-1',
+      ownerProfileId: 'profile-1',
+      method: WalletPaymentMethod.GATEWAY,
+      status: WalletPaymentStatus.PENDING,
+      provider: 'ECOCASH',
+      amount: '2.50',
+      currency: Currency.USD,
+      chargeAttemptedAt: NOW,
+      nextLookupAt: new Date(NOW.getTime() - 1000),
+      expiresAt: new Date(NOW.getTime() + 15 * 60 * 1000),
+      payerMsisdn: '771234567',
+      clientCorrelator: '1234567890123456',
+      referenceCode: 'RDR1234567890123456',
+      providerTransactionId: null,
+    });
+    let release = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let lookups = 0;
+    const provider: EcocashPaymentProvider = {
+      async charge() {
+        throw new Error('charge');
+      },
+      async lookup() {
+        lookups += 1;
+        await gate;
+        return { kind: 'uncertain', reason: 'timeout' };
+      },
+    };
+    const first = reconcileEcocashTopUps(ctx.db, provider, NOW);
+    await vi.waitUntil(() => lookups === 1);
+    const pastInterval = new Date(NOW.getTime() + 15_000);
+    const pastTimeout = new Date(NOW.getTime() + 20_000);
+    expect(await reconcileEcocashTopUps(ctx.db, provider, pastInterval)).toBe(0);
+    expect(await reconcileEcocashTopUps(ctx.db, provider, pastTimeout)).toBe(0);
+    expect(lookups).toBe(1);
+    release();
+    await first;
+    expect(lookups).toBe(1);
+    expect(ctx.payments[0]?.status).toBe(WalletPaymentStatus.PENDING);
+    expect(ctx.charges).toBe(0);
+    expect(ctx.ledgerWrites).toBe(0);
+  });
+
+  it('does not start a second scheduler pass while the first lookup is open', async () => {
+    enable(previous);
+    remember(previous, { ECOCASH_RECONCILIATION_ENABLED: 'true', ECOCASH_TOP_UP_ENABLED: 'false', ECOCASH_AUTO_CREDIT_ENABLED: 'false' });
+    const ctx = context();
+    ctx.payments.push({
+      id: PAYMENT_ID,
+      riderWalletId: 'wallet-1',
+      ownerProfileId: 'profile-1',
+      method: WalletPaymentMethod.GATEWAY,
+      status: WalletPaymentStatus.UNRESOLVED,
+      provider: 'ECOCASH',
+      amount: '2.50',
+      currency: Currency.USD,
+      chargeAttemptedAt: NOW,
+      nextLookupAt: new Date(NOW.getTime() - 1000),
+      expiresAt: new Date(NOW.getTime() + 15 * 60 * 1000),
+      payerMsisdn: '771234567',
+      clientCorrelator: '1234567890123456',
+      referenceCode: 'RDR1234567890123456',
+      providerTransactionId: null,
+    });
+    let release = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let lookups = 0;
+    const provider: EcocashPaymentProvider = {
+      async charge() {
+        throw new Error('charge');
+      },
+      async lookup() {
+        lookups += 1;
+        await gate;
+        return { kind: 'uncertain', reason: 'timeout' };
+      },
+    };
+    const worker = new EcocashReconciliationWorker(ctx.db as never, provider, idleScheduler());
+    const restarted = new EcocashReconciliationWorker(ctx.db as never, provider, idleScheduler());
+    const first = worker.run(NOW);
+    await vi.waitUntil(() => lookups === 1);
+    expect(await worker.run(NOW)).toBe(0);
+    expect(lookups).toBe(1);
+    release();
+    await first;
+    ctx.payments[0]!.nextLookupAt = new Date(NOW.getTime() - 1000);
+    expect(await restarted.run(new Date(NOW.getTime() + 60_000))).toBe(1);
+    expect(lookups).toBe(2);
+    expect(ctx.payments[0]?.status).toBe(WalletPaymentStatus.UNRESOLVED);
+    expect(ctx.ledgerWrites).toBe(0);
   });
 
   it('does not create a payment when sandbox configuration is disabled', async () => {
@@ -287,6 +506,16 @@ describe('EcoCash top-up initiation and lookup', () => {
     expect(ctx.charges).toBe(0);
   });
 });
+
+function idleScheduler() {
+  return {
+    addInterval() {},
+    deleteInterval() {},
+    doesExist() {
+      return false;
+    },
+  } as never;
+}
 
 function body(amount = '2.50') {
   return { amount, currency: Currency.USD, endUserId: '0771234567' };
@@ -344,6 +573,7 @@ function remember(saved: Map<string, string | undefined>, env: Record<string, st
 
 function context() {
   const payments: Array<Record<string, unknown>> = [];
+  const exceptions: Array<Record<string, unknown>> = [];
   const events: string[] = [];
   let charges = 0;
   let balanceWrites = 0;
@@ -381,12 +611,25 @@ function context() {
       async findFirst({ where }: { where: { riderWalletId: string; status: { in: string[] } } }) {
         return payments.find((payment) => payment.riderWalletId === where.riderWalletId && where.status.in.includes(String(payment.status))) ?? null;
       },
-      async findMany({ where }: { where?: { status?: { in?: string[] }; chargeAttemptedAt?: { not: null } } }) {
-        return payments.filter((payment) => {
+      async findMany({ where, take }: { where?: { status?: { in?: string[] }; chargeAttemptedAt?: { not: null }; nextLookupAt?: { lte?: Date }; provider?: string; method?: string }; take?: number }) {
+        const dueAt = where?.nextLookupAt?.lte?.getTime();
+        const rows = payments.filter((payment) => {
           if (where?.status?.in && !where.status.in.includes(String(payment.status))) return false;
           if (where?.chargeAttemptedAt && payment.chargeAttemptedAt == null) return false;
+          if (where?.provider && payment.provider !== where.provider) return false;
+          if (where?.method && payment.method !== where.method) return false;
+          if (dueAt !== undefined) {
+            const at = payment.nextLookupAt instanceof Date ? payment.nextLookupAt.getTime() : null;
+            if (at === null || at > dueAt) return false;
+          }
           return true;
         });
+        rows.sort((left, right) => {
+          const leftAt = left.nextLookupAt instanceof Date ? left.nextLookupAt.getTime() : 0;
+          const rightAt = right.nextLookupAt instanceof Date ? right.nextLookupAt.getTime() : 0;
+          return leftAt - rightAt;
+        });
+        return take === undefined ? rows : rows.slice(0, take);
       },
       async create({ data }: { data: Record<string, unknown> }) {
         const row = { id: nextId === 1 ? PAYMENT_ID : `payment-${nextId}`, ...data };
@@ -414,6 +657,18 @@ function context() {
         return { count: 1 };
       },
     },
+    walletPaymentException: {
+      async findUnique({ where }: { where: { walletPaymentId: string } }) {
+        return exceptions.find((row) => row.walletPaymentId === where.walletPaymentId) ?? null;
+      },
+      async create({ data }: { data: Record<string, unknown> }) {
+        if (exceptions.some((row) => row.walletPaymentId === data.walletPaymentId)) {
+          throw Object.assign(new Error('unique'), { code: 'P2002' });
+        }
+        exceptions.push({ ...data });
+        return data;
+      },
+    },
     async $queryRaw() {
       return [];
     },
@@ -430,6 +685,7 @@ function context() {
   return {
     db: db as unknown as PrismaClientLike,
     payments,
+    exceptions,
     events,
     get charges() {
       return charges;
