@@ -414,12 +414,14 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background: var(--summary-hover);
+    background: #D4ECDD;
     border-radius: inherit;
     transform: scaleX(0);
     transform-origin: left center;
   }
   .overview-reviews a > * { position: relative; z-index: 1; }
+  .overview-reviews a:hover,
+  .overview-reviews a.review-attention:hover { border-color: var(--summary-selected-border); }
   .overview-reviews a:active,
   .overview-reviews a.review-attention:active { background: #C3E4CF; }
   .overview-reviews a:active::before,
