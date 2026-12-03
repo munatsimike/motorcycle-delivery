@@ -229,7 +229,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .tone-fail { --tone: #a53d47; }
 .overview-reviews { display: grid; gap: 8px; }
 .overview-reviews a { min-width: 0; background: var(--bg); display: flex; align-items: center; gap: 10px; padding: 11px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; transition: background-color 150ms ease; }
-.overview-reviews a.review-attention { background: #E8F5ED; border-color: #f2dfb6; }
+.overview-reviews a.review-attention { background: #E8F5ED; }
 .overview-reviews a:active,
 .overview-reviews a.review-attention:active { background: #C3E4CF; }
 .overview-reviews a > .overview-icon { color: var(--muted); }
@@ -420,8 +420,6 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
     transform-origin: left center;
   }
   .overview-reviews a > * { position: relative; z-index: 1; }
-  .overview-reviews a:hover,
-  .overview-reviews a.review-attention:hover { border-color: #d7ad64; }
   .overview-reviews a:active,
   .overview-reviews a.review-attention:active { background: #C3E4CF; }
   .overview-reviews a:active::before,
