@@ -132,6 +132,113 @@ fun approvalStatusTitle(status: String): String = when (status) {
     else -> "Pending review"
 }
 
+enum class ApplicationCheck {
+    PendingReview,
+    Approved,
+    Rejected,
+    NotSubmitted,
+    Suspended,
+    Revoked,
+}
+
+fun applicationCheckLabel(check: ApplicationCheck): String = when (check) {
+    ApplicationCheck.PendingReview -> "Pending review"
+    ApplicationCheck.Approved -> "Approved"
+    ApplicationCheck.Rejected -> "Rejected"
+    ApplicationCheck.NotSubmitted -> "Not submitted"
+    ApplicationCheck.Suspended -> "Suspended"
+    ApplicationCheck.Revoked -> "Revoked"
+}
+
+fun accountApplicationCheck(approvalStatus: String): ApplicationCheck = when (approvalStatus) {
+    "APPROVED" -> ApplicationCheck.Approved
+    "REJECTED" -> ApplicationCheck.Rejected
+    "SUSPENDED" -> ApplicationCheck.Suspended
+    else -> ApplicationCheck.PendingReview
+}
+
+fun licenceApplicationCheck(verificationStatus: String, reviewStatus: String?, submitted: Boolean): ApplicationCheck {
+    if (verificationStatus == "VERIFIED" || reviewStatus == "VERIFIED") {
+        return ApplicationCheck.Approved
+    }
+    if (verificationStatus == "REJECTED" || reviewStatus == "REJECTED") {
+        return ApplicationCheck.Rejected
+    }
+    if (submitted || reviewStatus == "PENDING") {
+        return ApplicationCheck.PendingReview
+    }
+    return ApplicationCheck.NotSubmitted
+}
+
+fun motorbikeApplicationCheck(
+    verificationStatuses: List<String>,
+    verifiedCount: Int = 0,
+    activeVerified: Boolean = false,
+): ApplicationCheck {
+    if (verificationStatuses.isEmpty()) {
+        return if (verifiedCount > 0 || activeVerified) ApplicationCheck.Approved else ApplicationCheck.NotSubmitted
+    }
+    if (verificationStatuses.any { it == "VERIFIED" }) {
+        return ApplicationCheck.Approved
+    }
+    if (verificationStatuses.any { it == "PENDING" }) {
+        return ApplicationCheck.PendingReview
+    }
+    if (verificationStatuses.any { it == "REJECTED" }) {
+        return ApplicationCheck.Rejected
+    }
+    if (verificationStatuses.any { it == "REVOKED" }) {
+        return ApplicationCheck.Revoked
+    }
+    return ApplicationCheck.PendingReview
+}
+
+const val APPLICATION_REVIEW_MESSAGE =
+    "Our team will review your application. Once your account, driving licence and motorbike are approved, other delivery requirements still apply before you can accept deliveries."
+
+private const val APPLICATION_REMAINING_REQUIREMENTS =
+    "Once your account, driving licence and motorbike are approved, other delivery requirements still apply before you can accept deliveries."
+
+fun applicationProgressMessage(
+    account: ApplicationCheck,
+    licence: ApplicationCheck,
+    motorbike: ApplicationCheck,
+    activeVerifiedMotorcycle: Boolean = false,
+): String {
+    val outstanding = mutableListOf<String>()
+    if (account == ApplicationCheck.Rejected) {
+        outstanding += "Your account was not approved."
+    }
+    if (account == ApplicationCheck.Suspended) {
+        outstanding += "Your account is suspended."
+    }
+    if (licence == ApplicationCheck.NotSubmitted) {
+        outstanding += "Upload your driving licence."
+    }
+    if (licence == ApplicationCheck.Rejected) {
+        outstanding += "Your driving licence was not approved."
+    }
+    if (motorbike == ApplicationCheck.NotSubmitted) {
+        outstanding += "Add your motorbike."
+    }
+    if (motorbike == ApplicationCheck.Rejected) {
+        outstanding += "Your motorbike was not approved."
+    }
+    if (motorbike == ApplicationCheck.Revoked) {
+        outstanding += "Your motorbike approval was revoked."
+    }
+    if (outstanding.isNotEmpty()) {
+        return "${outstanding.joinToString(" ")} $APPLICATION_REMAINING_REQUIREMENTS"
+    }
+    if (account == ApplicationCheck.Approved && licence == ApplicationCheck.Approved && motorbike == ApplicationCheck.Approved) {
+        if (!activeVerifiedMotorcycle) {
+            return "Your account, driving licence and motorbike are approved. You need an active verified motorcycle before you can accept deliveries."
+        }
+        return "Your account, driving licence and motorbike are approved. Other delivery requirements still apply before you can accept deliveries."
+    }
+    return APPLICATION_REVIEW_MESSAGE
+}
+
 fun motorcycleStatusTitle(status: String): String = when (status) {
     "VERIFIED" -> "Verified"
     "REJECTED" -> "Rejected"

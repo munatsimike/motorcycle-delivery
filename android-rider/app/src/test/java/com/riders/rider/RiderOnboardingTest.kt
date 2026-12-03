@@ -23,6 +23,13 @@ import com.riders.rider.feature.onboarding.domain.MOTORBIKE_REMOVED_TOAST
 import com.riders.rider.feature.onboarding.domain.MOTORBIKE_SAVED_TOAST
 import com.riders.rider.feature.onboarding.domain.MOTORBIKE_TOAST_DISMISS_MS
 import com.riders.rider.feature.onboarding.domain.motorbikeRemovalMessage
+import com.riders.rider.feature.onboarding.domain.ApplicationCheck
+import com.riders.rider.feature.onboarding.domain.APPLICATION_REVIEW_MESSAGE
+import com.riders.rider.feature.onboarding.domain.accountApplicationCheck
+import com.riders.rider.feature.onboarding.domain.applicationCheckLabel
+import com.riders.rider.feature.onboarding.domain.applicationProgressMessage
+import com.riders.rider.feature.onboarding.domain.licenceApplicationCheck
+import com.riders.rider.feature.onboarding.domain.motorbikeApplicationCheck
 import com.riders.rider.feature.onboarding.domain.removingLastApprovedMotorbike
 import com.riders.rider.feature.onboarding.domain.motorcycleIssue
 import com.riders.rider.feature.onboarding.domain.needsOnboarding
@@ -133,6 +140,68 @@ class RiderOnboardingTest {
         val busy = riderReadiness(approved().copy(availability = "BUSY"))
         assertFalse(busy.canGoOnline)
         assertTrue(busy.canAcceptDeliveries)
+    }
+
+    @Test
+    fun applicationStatusFollowsTheSubmittedAccountLicenceAndMotorbike() {
+        assertEquals(ApplicationCheck.PendingReview, accountApplicationCheck("PENDING"))
+        assertEquals(ApplicationCheck.Approved, accountApplicationCheck("APPROVED"))
+        assertEquals(ApplicationCheck.Rejected, accountApplicationCheck("REJECTED"))
+        assertEquals(ApplicationCheck.Suspended, accountApplicationCheck("SUSPENDED"))
+        assertEquals("Pending review", applicationCheckLabel(ApplicationCheck.PendingReview))
+        assertEquals("Approved", applicationCheckLabel(ApplicationCheck.Approved))
+        assertEquals("Rejected", applicationCheckLabel(ApplicationCheck.Rejected))
+        assertEquals("Not submitted", applicationCheckLabel(ApplicationCheck.NotSubmitted))
+
+        assertEquals(ApplicationCheck.NotSubmitted, licenceApplicationCheck("PENDING", reviewStatus = null, submitted = false))
+        assertEquals(ApplicationCheck.PendingReview, licenceApplicationCheck("PENDING", reviewStatus = "PENDING", submitted = true))
+        assertEquals(ApplicationCheck.Approved, licenceApplicationCheck("VERIFIED", reviewStatus = null, submitted = false))
+        assertEquals(ApplicationCheck.Rejected, licenceApplicationCheck("PENDING", reviewStatus = "REJECTED", submitted = true))
+
+        assertEquals(ApplicationCheck.NotSubmitted, motorbikeApplicationCheck(emptyList()))
+        assertEquals(ApplicationCheck.PendingReview, motorbikeApplicationCheck(listOf("PENDING")))
+        assertEquals(ApplicationCheck.Approved, motorbikeApplicationCheck(listOf("VERIFIED", "PENDING")))
+        assertEquals(ApplicationCheck.Rejected, motorbikeApplicationCheck(listOf("REJECTED")))
+        assertEquals(ApplicationCheck.Revoked, motorbikeApplicationCheck(listOf("REVOKED")))
+        assertEquals(ApplicationCheck.Approved, motorbikeApplicationCheck(emptyList(), verifiedCount = 1))
+
+        val waiting = applicationProgressMessage(
+            ApplicationCheck.PendingReview,
+            ApplicationCheck.PendingReview,
+            ApplicationCheck.PendingReview,
+        )
+        assertEquals(APPLICATION_REVIEW_MESSAGE, waiting)
+        assertTrue(waiting.contains("other delivery requirements still apply"))
+        assertFalse(waiting.contains("you can start accepting deliveries"))
+
+        val missing = applicationProgressMessage(
+            ApplicationCheck.PendingReview,
+            ApplicationCheck.NotSubmitted,
+            ApplicationCheck.Rejected,
+        )
+        assertTrue(missing.contains("Upload your driving licence."))
+        assertTrue(missing.contains("Your motorbike was not approved."))
+        assertFalse(missing.contains("you can start accepting deliveries"))
+        val approvedWithoutActiveMotorcycle = applicationProgressMessage(
+            ApplicationCheck.Approved,
+            ApplicationCheck.Approved,
+            ApplicationCheck.Approved,
+        )
+        assertTrue(approvedWithoutActiveMotorcycle.contains("active verified motorcycle"))
+        assertFalse(approvedWithoutActiveMotorcycle.contains("you can start accepting deliveries"))
+        val approvedWithActiveMotorcycle = applicationProgressMessage(
+            ApplicationCheck.Approved,
+            ApplicationCheck.Approved,
+            ApplicationCheck.Approved,
+            activeVerifiedMotorcycle = true,
+        )
+        assertTrue(approvedWithActiveMotorcycle.contains("Other delivery requirements still apply"))
+        assertFalse(approvedWithActiveMotorcycle.contains("you can start accepting deliveries"))
+        assertTrue(applicationProgressMessage(
+            ApplicationCheck.Suspended,
+            ApplicationCheck.Approved,
+            ApplicationCheck.Revoked,
+        ).contains("Your account is suspended."))
     }
 
     @Test

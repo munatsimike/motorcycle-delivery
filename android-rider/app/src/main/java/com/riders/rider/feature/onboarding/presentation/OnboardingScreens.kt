@@ -85,18 +85,22 @@ import com.riders.rider.core.design.RidersSecondaryButton
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersTextField
 import com.riders.rider.core.design.RidersType
+import com.riders.rider.feature.onboarding.domain.ApplicationCheck
 import com.riders.rider.feature.onboarding.domain.LICENCE_IMAGE_MAX_BYTES
 import com.riders.rider.feature.onboarding.domain.MotorcycleDetails
 import com.riders.rider.feature.onboarding.domain.OnboardingStep
-import com.riders.rider.feature.onboarding.domain.approvalStatusTitle
+import com.riders.rider.feature.onboarding.domain.accountApplicationCheck
+import com.riders.rider.feature.onboarding.domain.applicationCheckLabel
+import com.riders.rider.feature.onboarding.domain.applicationProgressMessage
 import com.riders.rider.feature.onboarding.domain.canEditMotorcycle
 import com.riders.rider.feature.onboarding.domain.canReplaceLicence
 import com.riders.rider.feature.onboarding.domain.canSelectMotorcycle
+import com.riders.rider.feature.onboarding.domain.licenceApplicationCheck
+import com.riders.rider.feature.onboarding.domain.motorbikeApplicationCheck
 import com.riders.rider.feature.onboarding.domain.motorbikeRemovalMessage
 import com.riders.rider.feature.onboarding.domain.removingLastApprovedMotorbike
 import com.riders.rider.feature.onboarding.domain.motorcycleStatusTitle
 import com.riders.rider.feature.onboarding.domain.previousOnboardingStep
-import com.riders.rider.feature.onboarding.domain.riderReadiness
 import com.riders.rider.core.io.readAtMost
 import java.io.InputStream
 
@@ -156,8 +160,13 @@ fun OnboardingScreen(
         if (showBackHeader) {
             val leave = focused || ui.step == OnboardingStep.Profile
             val profileMotorbike = focused && ui.step == OnboardingStep.Motorcycle
+            val headerLabel = when {
+                profileMotorbike -> ""
+                !focused && ui.step == OnboardingStep.Status -> "Application status"
+                else -> backStepLabel(ui.step, focused)
+            }
             OnboardingBackHeader(
-                label = if (profileMotorbike) "" else backStepLabel(ui.step, focused),
+                label = headerLabel,
                 showDivider = !profileMotorbike,
                 onClick = if (leave) onFinished else model::back,
             )
@@ -328,6 +337,7 @@ private fun StatusLine(
     icon: Int,
     label: String,
     value: String,
+    check: ApplicationCheck,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -344,7 +354,27 @@ private fun StatusLine(
             Text(label, style = RidersType.caption, color = RidersColors.textSecondary)
             Text(value, style = RidersType.bodyStrong, color = RidersColors.text)
         }
+        Icon(
+            painter = painterResource(applicationCheckIcon(check)),
+            contentDescription = value,
+            tint = applicationCheckTint(check),
+            modifier = Modifier.size(18.dp),
+        )
     }
+}
+
+private fun applicationCheckIcon(check: ApplicationCheck): Int = when (check) {
+    ApplicationCheck.Approved -> R.drawable.ic_check
+    ApplicationCheck.Rejected, ApplicationCheck.Suspended, ApplicationCheck.Revoked -> R.drawable.ic_close
+    ApplicationCheck.NotSubmitted -> R.drawable.ic_info
+    ApplicationCheck.PendingReview -> R.drawable.ic_clock
+}
+
+private fun applicationCheckTint(check: ApplicationCheck): Color = when (check) {
+    ApplicationCheck.Approved -> RidersColors.primary
+    ApplicationCheck.Rejected, ApplicationCheck.Suspended, ApplicationCheck.Revoked -> RidersColors.error
+    ApplicationCheck.NotSubmitted -> RidersColors.textSecondary
+    ApplicationCheck.PendingReview -> Color(0xFFB86E00)
 }
 
 @Composable
@@ -977,35 +1007,51 @@ private fun motorcycleFieldError(message: String?, expected: String): String? {
 @Composable
 private fun StatusStep(ui: OnboardingUi, onHome: () -> Unit) {
     val onboarding = ui.onboarding ?: return
-    val readiness = riderReadiness(onboarding)
+    val account = accountApplicationCheck(onboarding.approvalStatus)
+    val licence = licenceApplicationCheck(
+        verificationStatus = onboarding.licenceVerificationStatus,
+        reviewStatus = ui.licence?.reviewStatus,
+        submitted = ui.licence != null,
+    )
+    val motorbike = motorbikeApplicationCheck(
+        verificationStatuses = ui.motorcycles.map { it.verificationStatus },
+        verifiedCount = onboarding.verifiedMotorcycleCount,
+        activeVerified = onboarding.activeVerifiedMotorcycle,
+    )
     StepHeading(
         title = "Approval status",
-        subtitle = "This is where your account stands.",
+        subtitle = "Track the progress of your application.",
     )
     RidersCard(prominent = true) {
         StatusLine(
             icon = R.drawable.ic_nav_profile,
             label = "Account",
-            value = approvalStatusTitle(onboarding.approvalStatus),
+            value = applicationCheckLabel(account),
+            check = account,
         )
         StatusLine(
             icon = R.drawable.ic_card,
             label = "Driving licence",
-            value = readiness.licenceLabel,
+            value = applicationCheckLabel(licence),
+            check = licence,
         )
         StatusLine(
             icon = R.drawable.ic_motorbike,
             label = "Motorbike",
-            value = if (onboarding.activeVerifiedMotorcycle) {
-                "Verified and active"
-            } else if (onboarding.verifiedMotorcycleCount > 0) {
-                "Verified, not active"
-            } else {
-                "Not verified"
-            },
+            value = applicationCheckLabel(motorbike),
+            check = motorbike,
         )
     }
-    Text(readiness.message, style = RidersType.body, color = RidersColors.text)
+    Text(
+        applicationProgressMessage(
+            account,
+            licence,
+            motorbike,
+            activeVerifiedMotorcycle = onboarding.activeVerifiedMotorcycle,
+        ),
+        style = RidersType.body,
+        color = RidersColors.text,
+    )
     RidersPrimaryButton(label = "Done", onClick = onHome, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(RidersSpacing.sm))
 }

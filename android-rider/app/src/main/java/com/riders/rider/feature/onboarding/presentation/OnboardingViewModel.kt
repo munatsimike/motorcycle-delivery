@@ -162,7 +162,6 @@ class OnboardingViewModel @Inject constructor(
                         error = null,
                         notice = null,
                     )
-                    toasts.tryEmit(ridersSuccessToast("Your licence has been saved."))
                 }
                 is ApiResult.Err -> state.value = state.value.copy(
                     uploading = false,
