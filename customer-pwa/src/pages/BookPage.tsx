@@ -967,11 +967,7 @@ function StopForm({
       />
       <label className="field">
         Landmark (optional)
-        <input value={stop.landmark} maxLength={200} autoComplete="off" placeholder="Gate, shop, or building" onChange={(event) => onChange({ landmark: event.target.value })} />
-      </label>
-      <label className="field">
-        Additional directions (optional)
-        <textarea value={stop.instructions} maxLength={500} placeholder="How should the rider find you?" onChange={(event) => onChange({ instructions: event.target.value })} />
+        <input value={stop.landmark} maxLength={200} autoComplete="off" placeholder="Nearby shop, building or gate" onChange={(event) => onChange({ landmark: event.target.value })} />
       </label>
     </div>
   );
