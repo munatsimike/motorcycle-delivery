@@ -22,8 +22,8 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { ZimbabwePhoneField } from '../components/ZimbabwePhoneField';
 import { Loading } from '../components/Loading';
 import { AddressField } from '../booking/AddressField';
-import { AddressPinDialog } from '../booking/AddressPinDialog';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
+import { ADDRESS_NOT_LOCATED } from '../booking/places';
 import { abandonBookingAttempt, bookingAttemptStatus, createDelivery, quoteDelivery, resolvePlace, reverseGeocodePlace, searchPlaces } from '../booking/api';
 import {
   requestBookingCurrency,
@@ -35,6 +35,7 @@ import {
   describeParcel,
   displayPhone,
   bookingDraftFromLocation,
+  applyGpsLocation,
   applyManualPoint,
   hasSelectedCoordinates,
   parcelError,
@@ -169,7 +170,6 @@ export function BookPage() {
   const [inlineSaveChoice, setInlineSaveChoice] = useState({ pickup: emptySaveChoice(), dropoff: emptySaveChoice() });
   const [inlineSaveError, setInlineSaveError] = useState<string | null>(null);
   const [inlineSaveOpen, setInlineSaveOpen] = useState<'pickup' | 'dropoff' | null>(null);
-  const [pinRequest, setPinRequest] = useState<{ side: 'pickup' | 'dropoff'; purpose: 'continue' | 'save' } | null>(null);
   const saveDialog = usePresence(inlineSaveOpen !== null, 150);
   const saveStopRef = useRef<'pickup' | 'dropoff' | null>(null);
   if (inlineSaveOpen) saveStopRef.current = inlineSaveOpen;
@@ -406,28 +406,18 @@ export function BookPage() {
         return;
       }
       const decision = decideAddressAutofill(manual ? false : addressEdited.current, found.ok ? found.address : null);
-      if (!found.ok || decision.status !== 'apply') {
-        note(found.ok ? 'geocode-empty' : `${found.reason}:${found.status}`);
-        setLocateError(LOCATION_UNAVAILABLE);
-        return;
-      }
-      note('applied');
+      const resolvedAddress = decision.status === 'apply' ? decision : null;
+      note(resolvedAddress ? 'applied' : found.ok ? 'geocode-empty' : `${found.reason}:${found.status}`);
       setDraft((current) => {
         if (!manual && !automaticGpsMayApply({ addressEdited: addressEdited.current, pickup: current.pickup })) return current;
         if (manual) addressEdited.current = true;
         return {
           ...current,
-          pickup: {
-            ...current.pickup,
-            address: decision.display,
-            resolvedAddress: decision.fullAddress,
-            latitude: String(located.latitude),
-            longitude: String(located.longitude),
-            approximate: false,
-            precision: 'exact',
-            placeId: null,
-            coordinateSource: 'DEVICE_GEOCODER',
-          },
+          pickup: applyGpsLocation(
+            current.pickup,
+            { latitude: String(located.latitude), longitude: String(located.longitude) },
+            resolvedAddress,
+          ),
         };
       });
     } catch (caught) {
@@ -696,7 +686,8 @@ export function BookPage() {
     try {
       const point = await geocodeManualAddress(stop.address);
       if (!point) {
-        setPinRequest({ side, purpose });
+        if (purpose === 'save') setInlineSaveError(ADDRESS_NOT_LOCATED);
+        else setError(ADDRESS_NOT_LOCATED);
         return null;
       }
       const next = applyManualPoint(stop, point);
@@ -705,25 +696,6 @@ export function BookPage() {
     } finally {
       setBusy(null);
     }
-  }
-
-  function confirmPin(point: { latitude: string; longitude: string }) {
-    const request = pinRequest;
-    setPinRequest(null);
-    if (!request) return;
-    const next = applyManualPoint(draftRef.current[request.side], point);
-    updateStop(request.side, next);
-    if (request.purpose === 'continue') {
-      const label = request.side === 'pickup' ? 'pickup' : 'drop-off';
-      const details = stopEntryError(next, label);
-      if (details) {
-        setError(details);
-        return;
-      }
-      setStep(request.side === 'pickup' ? 'destination' : 'parcel');
-      return;
-    }
-    void saveDraftStop(request.side, next);
   }
 
   async function saveDraftStop(side: 'pickup' | 'dropoff', provided?: StopDraft) {
@@ -741,7 +713,7 @@ export function BookPage() {
       const resolvedLatitude = Number(currentStop.latitude);
       const resolvedLongitude = Number(currentStop.longitude);
       if (!currentStop.address.trim() || !Number.isFinite(resolvedLatitude) || !Number.isFinite(resolvedLongitude) || Math.abs(resolvedLatitude) > 90 || Math.abs(resolvedLongitude) > 180) {
-        setInlineSaveError('Confirm the address on the map before saving.');
+        setInlineSaveError(ADDRESS_NOT_LOCATED);
         return;
       }
       if (!stop.contactName.trim() || !stop.contactPhone.trim()) {
@@ -900,7 +872,6 @@ export function BookPage() {
           </div>
         </div>
       ) : null}
-      {pinRequest ? <AddressPinDialog address={draft[pinRequest.side].address} onCancel={() => setPinRequest(null)} onConfirm={confirmPin} /> : null}
       {saveDialog.mounted && inlineSaveOpen && saveStop && inlineSaveChoice[saveStop].status !== 'saving' ? (
         <div className={motionClass('confirm-dialog-backdrop book-save-dialog-backdrop', 'dialog', saveDialog.visible)} onClick={() => { if (savingStopRef.current) return; setInlineSaveOpen(null); setInlineSaveError(null); }}>
           <div className="confirm-dialog book-save-dialog" role="dialog" aria-modal="true" aria-labelledby="book-save-dialog-title" onClick={(event) => event.stopPropagation()}>
@@ -994,6 +965,14 @@ function StopForm({
         autoComplete="off"
         onChange={(local) => onChange({ contactPhone: bookingPhoneStored(local) })}
       />
+      <label className="field">
+        Landmark (optional)
+        <input value={stop.landmark} maxLength={200} autoComplete="off" placeholder="Gate, shop, or building" onChange={(event) => onChange({ landmark: event.target.value })} />
+      </label>
+      <label className="field">
+        Additional directions (optional)
+        <textarea value={stop.instructions} maxLength={500} placeholder="How should the rider find you?" onChange={(event) => onChange({ instructions: event.target.value })} />
+      </label>
     </div>
   );
 }
@@ -1155,6 +1134,8 @@ function StopSummary({ stop, dropoff }: { stop: StopDraft; dropoff: boolean }) {
       </span>
       <div className="book-stop-copy">
         <p>{deliveryCardAddress(stop.address.trim())}</p>
+        {stop.landmark.trim() ? <p className="book-stop-contact">{stop.landmark.trim()}</p> : null}
+        {stop.instructions.trim() ? <p className="book-stop-contact">{stop.instructions.trim()}</p> : null}
         {stop.contactName.trim() ? <p className="book-stop-contact">{stop.contactName.trim()}</p> : null}
         {phone ? <p>{deliveryContactPhone(stop.contactPhone) ? phone : stop.contactPhone.trim()}</p> : null}
       </div>

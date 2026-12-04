@@ -3,8 +3,10 @@ import test from 'node:test';
 import { keyboardViewportInset } from './keyboardInset.ts';
 import { customerOfferForBooking, offerFieldText } from '../deliveries/tracking.ts';
 import {
+  applyGpsLocation,
   applyManualPoint,
   applyResolvedStop,
+  CURRENT_LOCATION_LABEL,
   deliveryContactPhone,
   hasSelectedCoordinates,
   bookingPhoneDisplay,
@@ -51,7 +53,7 @@ import {
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
-import { acceptSearchResult, canRetryLocation, decideAddressAutofill, geolocationFailure, manualGeocodeAccepts, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, suggestionAddress } from './places.ts';
+import { ADDRESS_NOT_LOCATED, acceptSearchResult, canRetryLocation, decideAddressAutofill, geolocationFailure, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, selectManualGeocode, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
@@ -123,8 +125,6 @@ test('address resolution keeps exact places and ignores a stale search', () => {
   }], null);
   assert.equal(areas.status, 'choose-area');
   assert.equal(resolveManualAddress('Nowhere', [], null).status, 'unresolved');
-  assert.equal(manualGeocodeAccepts('12 Samora Machel, Harare', '12 Samora Machel Avenue, Harare, Zimbabwe'), true);
-  assert.equal(manualGeocodeAccepts('the blue gate behind the shop', 'Harare, Zimbabwe'), false);
   const typed = { ...emptyStop(), address: '12 Samora Machel', contactName: 'Tariro Moyo', contactPhone: '771234567' };
   const manual = applyManualPoint(typed, { latitude: '-17.8292000', longitude: '31.0522000' });
   assert.equal(manual.address, '12 Samora Machel');
@@ -133,9 +133,71 @@ test('address resolution keeps exact places and ignores a stale search', () => {
   assert.equal(hasSelectedCoordinates(manual), true);
   const unpinned = prepareBooking({ ...emptyBookingDraft(), pickup: typed, dropoff: manual });
   assert.equal(unpinned.ok, false);
-  if (!unpinned.ok) assert.equal(unpinned.error, 'Confirm the pickup address on the map');
+  if (!unpinned.ok) assert.equal(unpinned.error, ADDRESS_NOT_LOCATED);
   assert.equal(acceptSearchResult(1, 2, ['stale']), null);
   assert.deepEqual(acceptSearchResult(2, 2, ['current']), ['current']);
+});
+
+test('manual geocoding accepts one precise Zimbabwe result and rejects the rest', () => {
+  const reliable = selectManualGeocode([rooftop(-17.8292, 31.0522)]);
+  assert.deepEqual(reliable, { latitude: '-17.8292000', longitude: '31.0522000' });
+  assert.equal(selectManualGeocode([interpolated(-17.8292, 31.0522)])?.latitude, '-17.8292000');
+  const informal = selectManualGeocode([geometricCenter(-17.8292, 31.0522, 0.002)]);
+  assert.equal(informal?.latitude, '-17.8292000');
+  assert.equal(selectManualGeocode([geometricCenter(-17.8292, 31.0522, 0.08)]), null);
+  assert.equal(selectManualGeocode([{ latitude: -17.8292, longitude: 31.0522, locationType: 'APPROXIMATE' }]), null);
+  assert.equal(selectManualGeocode([rooftop(-17.8292, 31.0522), rooftop(-17.8301, 31.0522)]), null);
+  assert.equal(selectManualGeocode([rooftop(52.3731, 4.8922)]), null);
+  assert.equal(selectManualGeocode([rooftop(-17.8292, 31.0522), rooftop(52.3731, 4.8922)])?.latitude, '-17.8292000');
+  assert.equal(selectManualGeocode([{ ...rooftop(-17.8292, 31.0522), partialMatch: true }]), null);
+  assert.equal(selectManualGeocode([{ ...interpolated(-17.8292, 31.0522), partialMatch: true }]), null);
+});
+
+test('a failed reverse geocode keeps the GPS point and editing clears it', () => {
+  const located = applyGpsLocation({ ...emptyStop(), landmark: 'Blue gate' }, { latitude: '-17.8292000', longitude: '31.0522000' }, null);
+  assert.equal(located.address, CURRENT_LOCATION_LABEL);
+  assert.equal(located.latitude, '-17.8292000');
+  assert.equal(located.longitude, '31.0522000');
+  assert.equal(located.landmark, 'Blue gate');
+  assert.equal(located.placeId, null);
+  assert.equal(hasSelectedCoordinates(located), true);
+  const named = applyGpsLocation(emptyStop(), { latitude: '-17.8292000', longitude: '31.0522000' }, { display: '12 Samora Machel', fullAddress: '12 Samora Machel, Harare' });
+  assert.equal(named.address, '12 Samora Machel');
+  assert.equal(named.resolvedAddress, '12 Samora Machel, Harare');
+  const cleared = clearStopLocation('Jason Moyo');
+  assert.equal(cleared.address, 'Jason Moyo');
+  assert.equal(cleared.latitude, '');
+  assert.equal(cleared.longitude, '');
+  assert.equal(cleared.placeId, null);
+  assert.equal(cleared.coordinateSource, null);
+  assert.equal(placeSelectionStillCurrent(1, 1, '12 Samora', '12 Samora'), true);
+  assert.equal(placeSelectionStillCurrent(1, 2, '12 Samora', '12 Samora'), false);
+  assert.equal(placeSelectionStillCurrent(1, 1, '12 Samora', 'Jason Moyo'), false);
+});
+
+test('landmark and directions stay on the booked stops', () => {
+  const stop = {
+    ...emptyStop(),
+    address: '12 Samora Machel',
+    latitude: '-17.8292000',
+    longitude: '31.0522000',
+    coordinateSource: 'DEVICE_GEOCODER' as const,
+    contactName: 'Tariro Moyo',
+    contactPhone: '771234567',
+    landmark: 'Blue gate',
+    instructions: 'Call at the gate',
+  };
+  const prepared = prepareBooking({ ...emptyBookingDraft(), pickup: stop, dropoff: { ...stop, latitude: '-17.8310000', longitude: '31.0450000' } });
+  assert.equal(prepared.ok, true);
+  if (!prepared.ok) return;
+  assert.equal(prepared.booking.pickup.landmark, 'Blue gate');
+  assert.equal(prepared.booking.pickup.instructions, 'Call at the gate');
+  assert.equal(prepared.booking.dropoff.landmark, 'Blue gate');
+  const body = v2CreateBody(prepared.booking, '4.50');
+  assert.equal(body.pickup.landmark, 'Blue gate');
+  assert.equal(body.pickup.instructions, 'Call at the gate');
+  assert.equal(body.dropoff.landmark, 'Blue gate');
+  assert.equal(body.dropoff.instructions, 'Call at the gate');
 });
 
 test('parcel selection stays small and offer validation uses the booking limits', () => {
@@ -988,6 +1050,26 @@ function serialLock(): BookingLock {
       chain = result.then(() => undefined, () => undefined);
       return result;
     },
+  };
+}
+
+function rooftop(latitude: number, longitude: number) {
+  return { latitude, longitude, locationType: 'ROOFTOP' };
+}
+
+function interpolated(latitude: number, longitude: number) {
+  return { latitude, longitude, locationType: 'RANGE_INTERPOLATED' };
+}
+
+function geometricCenter(latitude: number, longitude: number, span: number) {
+  return {
+    latitude,
+    longitude,
+    locationType: 'GEOMETRIC_CENTER',
+    north: latitude + span,
+    south: latitude - span,
+    east: longitude + span,
+    west: longitude - span,
   };
 }
 

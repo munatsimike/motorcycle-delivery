@@ -3116,9 +3116,6 @@ button.home-status:disabled {
   stroke-width: 2;
   stroke-linecap: round;
 }
-.address-pin-map { height: 240px; border-radius: 12px; overflow: hidden; }
-.address-pin-dialog { width: min(520px, 100%); }
-
 .book-route,
 .book-price {
   padding: var(--space-md) var(--space-lg);

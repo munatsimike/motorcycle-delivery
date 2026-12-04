@@ -14,6 +14,7 @@ import {
   acceptSearchResult,
   confirmMapPin,
   createPlaceSessionToken,
+  placeSelectionStillCurrent,
   selectedAddressLabel,
   type PlaceSuggestion,
 } from './places';
@@ -66,6 +67,9 @@ export function AddressField({
   const historyPushed = useRef(false);
   const sessionToken = useRef(createPlaceSessionToken());
   const requestId = useRef(0);
+  const selectionId = useRef(0);
+  const addressNow = useRef(stop.address);
+  addressNow.current = stop.address;
   const lifetime = useRef(new AbortController());
   const searchRef = useRef(searchPlaces);
   const resolveRef = useRef(resolvePlace);
@@ -172,6 +176,9 @@ export function AddressField({
   }
 
   async function selectSuggestion(suggestion: PlaceSuggestion) {
+    const started = selectionId.current + 1;
+    selectionId.current = started;
+    const addressAtSelection = addressNow.current;
     setSearching(true);
     setSearchError(null);
     try {
@@ -185,6 +192,7 @@ export function AddressField({
           longitude: resolved.longitude,
         };
       }
+      if (!placeSelectionStillCurrent(started, selectionId.current, addressAtSelection, addressNow.current)) return;
       if (!chosen.latitude.trim() || !chosen.longitude.trim()) {
         throw new Error('Address suggestions are unavailable. You can type the address.');
       }
@@ -194,7 +202,7 @@ export function AddressField({
       setSearched(false);
       onChange({
         address: location.label,
-        landmark: location.precision === 'exact' ? stop.landmark : stop.address.trim().slice(0, 200),
+        landmark: stop.landmark,
         latitude: location.latitude,
         longitude: location.longitude,
         approximate: location.precision !== 'exact',
@@ -207,7 +215,7 @@ export function AddressField({
       if (isDiscardedRequest(caught)) return;
       setSearchError(deliveryErrorMessage(caught, 'Address suggestions are unavailable. You can type the address.'));
     } finally {
-      setSearching(false);
+      if (started === selectionId.current) setSearching(false);
     }
   }
 
@@ -232,6 +240,7 @@ export function AddressField({
             onChange={(event) => {
               if (event.target.value === stop.address) return;
               typed.current = true;
+              selectionId.current += 1;
               if (event.target.value.trim()) onManualInput();
               onChange(clearStopLocation(event.target.value));
             }}

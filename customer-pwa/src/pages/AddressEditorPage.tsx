@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AddressField } from '../booking/AddressField';
-import { AddressPinDialog } from '../booking/AddressPinDialog';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
+import { ADDRESS_NOT_LOCATED } from '../booking/places';
 import { createSavedAddress, updateSavedAddress } from '../booking/addressApi';
 import { loadSessionAddresses } from '../account/sessionDataCache';
 import { resolvePlace, searchPlaces } from '../booking/api';
@@ -36,7 +36,6 @@ export function AddressEditorPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
-  const [pinOpen, setPinOpen] = useState(false);
   const edited = useRef(false);
 
   useEffect(() => {
@@ -120,8 +119,8 @@ export function AddressEditorPage() {
     };
   }, [accessToken, id, navigate, signOut]);
 
-  async function save(confirmed?: StopDraft) {
-    let next = confirmed ?? stop;
+  async function save() {
+    let next = stop;
     if (!label) {
       setError('Choose Home or Work');
       return;
@@ -136,7 +135,7 @@ export function AddressEditorPage() {
       try {
         const point = await geocodeManualAddress(next.address);
         if (!point) {
-          setPinOpen(true);
+          setError(ADDRESS_NOT_LOCATED);
           return;
         }
         next = applyManualPoint(next, point);
@@ -226,19 +225,6 @@ export function AddressEditorPage() {
                 onChange={(local) => { edited.current = true; setStop((current) => ({ ...current, contactPhone: bookingPhoneStored(local) })); }}
               />
               {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-              {pinOpen ? (
-                <AddressPinDialog
-                  address={stop.address}
-                  onCancel={() => setPinOpen(false)}
-                  onConfirm={(point) => {
-                    edited.current = true;
-                    const next = applyManualPoint(stop, point);
-                    setStop(next);
-                    setPinOpen(false);
-                    void save(next);
-                  }}
-                />
-              ) : null}
               <Button type="button" disabled={saving} onClick={() => { void save(); }}>{saving ? <><ButtonSpinner />{pageActionFeedback('save', true)?.label}</> : 'Save address'}</Button>
             </>
           )}
@@ -251,7 +237,7 @@ export function AddressEditorPage() {
 function formIssue(label: SavedAddressLabel | null, stop: StopDraft): string | null {
   if (label !== 'HOME' && label !== 'WORK') return 'Choose Home or Work';
   if (!stop.address.trim()) return 'Enter the address';
-  if (!hasSelectedCoordinates(stop)) return 'Confirm the address on the map';
+  if (!hasSelectedCoordinates(stop)) return ADDRESS_NOT_LOCATED;
   if (!stop.contactName.trim()) return 'Enter the contact name';
   if (!hasGivenNameAndSurname(stop.contactName)) return 'Enter your first name and surname.';
   const phoneError = contactPhoneError(stop.contactPhone, 'Enter the contact phone');

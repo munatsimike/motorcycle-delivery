@@ -1,3 +1,5 @@
+import { ADDRESS_NOT_LOCATED } from './places.ts';
+
 export const SERVICE_CLASSES = ['EXPRESS', 'FLEXIBLE'] as const;
 export type ServiceClass = (typeof SERVICE_CLASSES)[number];
 export type ParcelSize = 'SMALL' | 'MEDIUM' | 'LARGE';
@@ -331,6 +333,26 @@ export function v2CreateBody(booking: PreparedBooking, offeredPrice: string) {
   return { ...body, paymentMethod: booking.paymentMethod };
 }
 
+export const CURRENT_LOCATION_LABEL = 'Current location';
+
+export function applyGpsLocation(
+  stop: StopDraft,
+  point: { latitude: string; longitude: string },
+  address: { display: string; fullAddress: string } | null,
+): StopDraft {
+  return {
+    ...stop,
+    address: address?.display || CURRENT_LOCATION_LABEL,
+    resolvedAddress: address?.fullAddress ?? '',
+    latitude: point.latitude,
+    longitude: point.longitude,
+    approximate: false,
+    precision: 'exact',
+    placeId: null,
+    coordinateSource: 'DEVICE_GEOCODER',
+  };
+}
+
 export function applyManualPoint(stop: StopDraft, point: { latitude: string; longitude: string }): StopDraft {
   return {
     ...stop,
@@ -378,7 +400,7 @@ export function applyResolvedStop(stop: StopDraft, location: {
   return {
     ...stop,
     address: location.label,
-    landmark: location.precision === 'exact' ? stop.landmark : typedHouseNumber(stop.address, location.precision),
+    landmark: stop.landmark,
     latitude: location.latitude,
     longitude: location.longitude,
     approximate: location.precision !== 'exact',
@@ -386,11 +408,6 @@ export function applyResolvedStop(stop: StopDraft, location: {
     placeId: location.placeId,
     coordinateSource: location.provider === 'google_places' ? 'GOOGLE_PLACES' : 'DEVICE_GEOCODER',
   };
-}
-
-export function typedHouseNumber(typedAddress: string, precision: 'exact' | 'area' | 'unverified'): string {
-  if (precision === 'exact') return '';
-  return typedAddress.trim().replace(/\s+/g, ' ').slice(0, 200);
 }
 
 export function paymentMethodLabel(method: PaymentMethod): string {
@@ -411,7 +428,7 @@ function prepareStop(stop: StopDraft, label: 'pickup' | 'drop-off'): { ok: true;
   const details = readStopText(stop, label);
   if (!details.ok) return details;
   if (stop.coordinateSource !== 'GOOGLE_PLACES' && stop.coordinateSource !== 'DEVICE_GEOCODER') {
-    return { ok: false, error: `Confirm the ${label} address on the map` };
+    return { ok: false, error: ADDRESS_NOT_LOCATED };
   }
   if (stop.coordinateSource === 'GOOGLE_PLACES' && !stop.placeId) return { ok: false, error: `Choose the ${label} address` };
   if (stop.coordinateSource === 'DEVICE_GEOCODER' && stop.placeId) return { ok: false, error: `Choose the ${label} address` };

@@ -124,11 +124,64 @@ export function resolveManualAddress(
   return { status: 'unresolved' };
 }
 
-export function manualGeocodeAccepts(typedAddress: string, formattedAddress: string): boolean {
-  const tokens = typedAddress.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((token) => token.length >= 3);
-  if (tokens.length === 0) return false;
-  const formatted = formattedAddress.toLowerCase();
-  return tokens.every((token) => formatted.includes(token));
+export const ADDRESS_NOT_LOCATED = "We couldn't locate this address. Try a nearby street, business or landmark.";
+
+/** A geometric centre is a street, business, or local landmark only inside this span. */
+export const GEOMETRIC_CENTER_MAX_SPAN_METRES = 1000;
+
+export type ManualGeocodeCandidate = {
+  latitude: number;
+  longitude: number;
+  locationType: string;
+  /** Google sets this when the result is not the requested address. */
+  partialMatch?: boolean;
+  north?: number;
+  east?: number;
+  south?: number;
+  west?: number;
+};
+
+export function coordinateInZimbabwe(latitude: number, longitude: number): boolean {
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return false;
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return false;
+  return pointInRing(longitude, latitude, ZIMBABWE_EXTENT);
+}
+
+export function selectManualGeocode(
+  candidates: readonly ManualGeocodeCandidate[],
+): { latitude: string; longitude: string } | null {
+  const reliable = candidates.filter(isReliableManualGeocode);
+  if (reliable.length !== 1) return null;
+  const chosen = reliable[0];
+  if (!chosen) return null;
+  return { latitude: chosen.latitude.toFixed(7), longitude: chosen.longitude.toFixed(7) };
+}
+
+function isReliableManualGeocode(candidate: ManualGeocodeCandidate): boolean {
+  if (candidate.partialMatch) return false;
+  if (!coordinateInZimbabwe(candidate.latitude, candidate.longitude)) return false;
+  if (candidate.locationType === 'ROOFTOP' || candidate.locationType === 'RANGE_INTERPOLATED') return true;
+  if (candidate.locationType !== 'GEOMETRIC_CENTER') return false;
+  const span = viewportSpanMetres(candidate);
+  return span !== null && span <= GEOMETRIC_CENTER_MAX_SPAN_METRES;
+}
+
+function viewportSpanMetres(candidate: ManualGeocodeCandidate): number | null {
+  const { north, east, south, west } = candidate;
+  if (north === undefined || east === undefined || south === undefined || west === undefined) return null;
+  if (![north, east, south, west].every(Number.isFinite)) return null;
+  if (north < south || east < west) return null;
+  return Math.max(distanceMetres(north, west, north, east), distanceMetres(north, east, south, east));
+}
+
+function distanceMetres(fromLatitude: number, fromLongitude: number, toLatitude: number, toLongitude: number): number {
+  const earthMetres = 6_371_000;
+  const fromLat = fromLatitude * Math.PI / 180;
+  const toLat = toLatitude * Math.PI / 180;
+  const deltaLat = (toLatitude - fromLatitude) * Math.PI / 180;
+  const deltaLng = (toLongitude - fromLongitude) * Math.PI / 180;
+  const haversine = Math.sin(deltaLat / 2) ** 2 + Math.cos(fromLat) * Math.cos(toLat) * Math.sin(deltaLng / 2) ** 2;
+  return 2 * earthMetres * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
 }
 
 export function confirmMapPin(area: PlaceSuggestion): ResolvedLocation {
@@ -144,6 +197,15 @@ export function confirmMapPin(area: PlaceSuggestion): ResolvedLocation {
 
 export function acceptSearchResult<T>(started: number, current: number, value: T): T | null {
   return started === current ? value : null;
+}
+
+export function placeSelectionStillCurrent(
+  started: number,
+  current: number,
+  addressAtSelection: string,
+  addressNow: string,
+): boolean {
+  return started === current && addressAtSelection === addressNow;
 }
 
 const ZIMBABWE_EXTENT: ReadonlyArray<readonly [number, number]> = [

@@ -1,15 +1,21 @@
 import { mapsBrowserKey } from '../config/env';
 import { loadGoogleMaps } from '../home/googleMap';
-import { manualGeocodeAccepts } from './places';
+import { selectManualGeocode, type ManualGeocodeCandidate } from './places';
+
+type LatLng = { lat: () => number; lng: () => number };
 
 type ForwardResult = {
-  formatted_address?: string;
-  geometry?: { location?: { lat: () => number; lng: () => number } };
+  partial_match?: boolean;
+  geometry?: {
+    location?: LatLng;
+    location_type?: string;
+    viewport?: { getNorthEast: () => LatLng; getSouthWest: () => LatLng };
+  };
 };
 
 type ForwardGeocoder = {
   geocode: (
-    request: { address: string },
+    request: { address: string; componentRestrictions: { country: string } },
     callback: (results: ForwardResult[] | null, status: string) => void,
   ) => void;
 };
@@ -17,24 +23,38 @@ type ForwardGeocoder = {
 export async function geocodeManualAddress(address: string): Promise<{ latitude: string; longitude: string } | null> {
   const text = address.trim();
   if (text.length < 3) return null;
-  let found: ForwardResult | null = null;
+  let results: ForwardResult[] | null = null;
   try {
     await loadGoogleMaps(mapsBrowserKey());
     const Geocoder = (window as Window & { google?: { maps?: { Geocoder?: new () => ForwardGeocoder } } }).google?.maps?.Geocoder;
     if (!Geocoder) return null;
-    found = await new Promise<ForwardResult | null>((resolve) => {
-      new Geocoder().geocode({ address: text }, (results, status) => {
-        resolve(status === 'OK' ? results?.[0] ?? null : null);
+    results = await new Promise<ForwardResult[] | null>((resolve) => {
+      new Geocoder().geocode({ address: text, componentRestrictions: { country: 'zw' } }, (found, status) => {
+        resolve(status === 'OK' ? found ?? [] : null);
       });
     });
   } catch {
     return null;
   }
-  const formatted = found?.formatted_address?.trim() ?? '';
-  const latitude = found?.geometry?.location?.lat();
-  const longitude = found?.geometry?.location?.lng();
-  if (!formatted || !manualGeocodeAccepts(text, formatted)) return null;
-  if (latitude === undefined || longitude === undefined || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
-  return { latitude: latitude.toFixed(7), longitude: longitude.toFixed(7) };
+  if (!results) return null;
+  return selectManualGeocode(results.flatMap(manualGeocodeCandidate));
+}
+
+function manualGeocodeCandidate(result: ForwardResult): ManualGeocodeCandidate[] {
+  const location = result.geometry?.location;
+  const latitude = location?.lat();
+  const longitude = location?.lng();
+  if (latitude === undefined || longitude === undefined || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
+  const northEast = result.geometry?.viewport?.getNorthEast();
+  const southWest = result.geometry?.viewport?.getSouthWest();
+  return [{
+    latitude,
+    longitude,
+    locationType: result.geometry?.location_type ?? '',
+    partialMatch: result.partial_match === true,
+    north: northEast?.lat(),
+    east: northEast?.lng(),
+    south: southWest?.lat(),
+    west: southWest?.lng(),
+  }];
 }
