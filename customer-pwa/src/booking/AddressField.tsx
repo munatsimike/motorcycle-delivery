@@ -187,7 +187,7 @@ export function AddressField({
         const resolved = await resolveRef.current(suggestion.placeId, suggestion.sessionToken || sessionToken.current, lifetime.current.signal);
         chosen = {
           ...suggestion,
-          label: selectedAddressLabel(suggestion.label, resolved),
+          label: selectedAddressLabel(suggestion.label, resolved, suggestion.named === true),
           latitude: resolved.latitude,
           longitude: resolved.longitude,
         };

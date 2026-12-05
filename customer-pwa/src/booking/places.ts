@@ -3,6 +3,8 @@ export type PlaceSuggestion = {
   latitude: string;
   longitude: string;
   exact: boolean;
+  /** A specific establishment or landmark, distinct from a street address. */
+  named?: boolean;
   placeId?: string;
   sessionToken?: string;
 };
@@ -53,6 +55,7 @@ export function readPlaceSuggestions(value: unknown): PlaceSuggestion[] {
       latitude: latitude === null ? '' : latitude.toFixed(7),
       longitude: longitude === null ? '' : longitude.toFixed(7),
       exact: item.exact,
+      named: item.named === true,
       placeId,
     });
     if (suggestions.length === 10) break;
@@ -78,7 +81,12 @@ export function readResolvedPlace(value: unknown): ResolvedPlace {
   };
 }
 
-export function selectedAddressLabel(suggestionLabel: string, place: { label?: string; suburb?: string; locality?: string }): string {
+export function selectedAddressLabel(
+  suggestionLabel: string,
+  place: { label?: string; suburb?: string; locality?: string },
+  named = false,
+): string {
+  if (named) return suggestionAddress(suggestionLabel) || suggestionAddress(place.label?.trim() || '');
   const formatted = suggestionAddress(place.label?.trim() || suggestionLabel);
   const suburb = place.suburb?.trim() ?? '';
   const parts = addressParts(formatted);
@@ -149,21 +157,28 @@ export function coordinateInZimbabwe(latitude: number, longitude: number): boole
 
 export function selectAutomaticPlace(
   suggestions: readonly PlaceSuggestion[],
+  typedAddress?: string,
 ): { status: 'resolve'; suggestion: PlaceSuggestion & { placeId: string } } | { status: 'ambiguous' } | { status: 'unresolved' } {
-  const exact = suggestions.filter((suggestion): suggestion is PlaceSuggestion & { placeId: string } => (
-    suggestion.exact && typeof suggestion.placeId === 'string' && suggestion.placeId.length > 0
-  ));
-  if (exact.length > 1) return { status: 'ambiguous' };
-  const only = exact[0];
+  const located = suggestions.filter((suggestion): suggestion is PlaceSuggestion & { placeId: string } => {
+    if (typeof suggestion.placeId !== 'string' || suggestion.placeId.length === 0) return false;
+    if (!suggestion.latitude || !suggestion.longitude) return true;
+    const latitude = Number(suggestion.latitude);
+    const longitude = Number(suggestion.longitude);
+    return !Number.isFinite(latitude) || !Number.isFinite(longitude) || coordinateInZimbabwe(latitude, longitude);
+  });
+  const candidates = typedAddress === undefined
+    ? located.filter((suggestion) => suggestion.exact)
+    : located.filter((suggestion) => candidateAgrees(typedAddress, suggestion));
+  if (candidates.length > 1) return { status: 'ambiguous' };
+  const only = candidates[0];
   if (!only) return { status: 'unresolved' };
-  if (only.latitude && only.longitude) {
-    const latitude = Number(only.latitude);
-    const longitude = Number(only.longitude);
-    if (Number.isFinite(latitude) && Number.isFinite(longitude) && !coordinateInZimbabwe(latitude, longitude)) {
-      return { status: 'unresolved' };
-    }
-  }
   return { status: 'resolve', suggestion: only };
+}
+
+function candidateAgrees(typedAddress: string, suggestion: PlaceSuggestion): boolean {
+  if (suggestion.named) return namedDestinationAgrees(typedAddress, suggestion.label);
+  if (suggestion.exact) return typedAddressAgrees(typedAddress, suggestion.label);
+  return false;
 }
 
 export function resolvedAutomaticPlace(
@@ -174,6 +189,49 @@ export function resolvedAutomaticPlace(
   const longitude = Number(place.longitude);
   if (!coordinateInZimbabwe(latitude, longitude)) return false;
   return typedAddressAgrees(typedAddress, place.label);
+}
+
+export function namedDestinationAgrees(typedAddress: string, placeLabel: string): boolean {
+  const typed = significantPlaceTokens(typedAddress);
+  const primary = significantPlaceTokens(placeLabel.split(',')[0] ?? '');
+  const label = significantPlaceTokens(placeLabel);
+  if (typed.length === 0 || primary.length === 0 || label.length === 0) return false;
+  const typedCompact = compactPlaceTokens(typedAddress);
+  const primaryCompact = compactPlaceTokens(placeLabel.split(',')[0] ?? '');
+  if (primaryCompact.length < 3 || !typedCompact.includes(primaryCompact)) return false;
+  return typed.every((token) => placeTokenCovered(label, token));
+}
+
+function significantPlaceTokens(value: string): string[] {
+  return normalizePlaceText(value).split(' ').filter((token) => token.length >= 3 || /\d/.test(token));
+}
+
+function compactPlaceTokens(value: string): string {
+  return normalizePlaceText(value).replace(/ /g, '');
+}
+
+function normalizePlaceText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\bcentres\b/g, 'centers')
+    .replace(/\bcentre\b/g, 'center')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function placeTokenCovered(haystack: readonly string[], needle: string): boolean {
+  if (haystack.includes(needle)) return true;
+  for (let start = 0; start < haystack.length; start += 1) {
+    let joined = '';
+    for (let index = start; index < haystack.length; index += 1) {
+      joined += haystack[index];
+      if (joined === needle) return true;
+      if (joined.length > needle.length) break;
+    }
+  }
+  return false;
 }
 
 export function typedAddressAgrees(typedAddress: string, resolvedLabel: string): boolean {

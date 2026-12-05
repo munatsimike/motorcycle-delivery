@@ -2,9 +2,12 @@ import { applyManualPoint, applyResolvedStop, hasSelectedCoordinates, type StopD
 import {
   createPlaceSessionToken,
   placeSelectionStillCurrent,
+  coordinateInZimbabwe,
+  namedDestinationAgrees,
   resolvedAutomaticPlace,
   selectAutomaticPlace,
   selectedAddressLabel,
+  suggestionAddress,
   typedAddressAgrees,
   type PlaceSuggestion,
   type ResolvedPlace,
@@ -46,17 +49,21 @@ export async function resolveTypedAddress(input: ResolveTypedAddressInput): Prom
   try {
     const suggestions = await input.search(typed.trim(), sessionToken);
     if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
-    const choice = selectAutomaticPlace(suggestions);
+    const choice = selectAutomaticPlace(suggestions, typed);
     if (choice.status === 'ambiguous') return { status: 'failed' };
     if (choice.status === 'resolve') {
       const place = await input.resolve(choice.suggestion.placeId, sessionToken);
       if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
-      if (resolvedAutomaticPlace(typed, place)) {
-        const formatted = selectedAddressLabel(choice.suggestion.label, place);
+      const namedLabel = suggestionAddress(choice.suggestion.label);
+      const named = choice.suggestion.named === true
+        && namedDestinationAgrees(typed, namedLabel)
+        && coordinateInZimbabwe(Number(place.latitude), Number(place.longitude));
+      if (named || resolvedAutomaticPlace(typed, place)) {
+        const formatted = selectedAddressLabel(choice.suggestion.label, place, choice.suggestion.named === true);
         return {
           status: 'ready',
           stop: applyResolvedStop(input.stop, {
-            label: typedAddressAgrees(typed, formatted) ? formatted : place.label,
+            label: named ? namedLabel : typedAddressAgrees(typed, formatted) ? formatted : place.label,
             latitude: place.latitude,
             longitude: place.longitude,
             provider: 'google_places',

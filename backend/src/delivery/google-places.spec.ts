@@ -5,6 +5,7 @@ import {
   GooglePlacesClient,
   isPlaceId,
   isSessionToken,
+  classifyPlaceTypes,
   readAutocompleteSuggestions,
   readGeocodeBody,
   readPlaceLocation,
@@ -75,12 +76,44 @@ describe('Google Places autocomplete', () => {
       ],
     });
     expect(suggestions).toEqual([
-      { label: 'Samora Machel Avenue, Harare', placeId: 'ChIJstreet0001', exact: true },
-      { label: 'Mufakose, Harare', placeId: 'ChIJsuburb0001', exact: false },
-      { label: '66 Mungongoma Road, Mufakose', placeId: 'ChIJhouse00001', exact: true },
-      { label: 'Damrak 1, Amsterdam', placeId: 'ChIJdamrak0001', exact: true },
+      { label: 'Samora Machel Avenue, Harare', placeId: 'ChIJstreet0001', exact: true, named: false },
+      { label: 'Mufakose, Harare', placeId: 'ChIJsuburb0001', exact: false, named: false },
+      { label: '66 Mungongoma Road, Mufakose', placeId: 'ChIJhouse00001', exact: true, named: false },
+      { label: 'Damrak 1, Amsterdam', placeId: 'ChIJdamrak0001', exact: true, named: false },
     ]);
     expect(suggestionAddress('12 Samora Machel Avenue, Harare, Zimbabwe')).toBe('12 Samora Machel Avenue, Harare');
+  });
+
+  it('classifies named destinations without treating areas or generic places as exact', () => {
+    expect(classifyPlaceTypes(['school', 'secondary_school', 'point_of_interest', 'establishment'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['shopping_mall', 'point_of_interest', 'establishment'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['store', 'point_of_interest', 'establishment'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['restaurant', 'food', 'point_of_interest', 'establishment'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['church', 'place_of_worship', 'point_of_interest', 'establishment'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['hospital', 'health', 'point_of_interest', 'establishment'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['gas_station', 'point_of_interest', 'establishment'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['bus_station', 'transit_station', 'point_of_interest', 'establishment'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['school', 'premise'])).toEqual({ exact: false, named: true });
+    expect(classifyPlaceTypes(['street_address'])).toEqual({ exact: true, named: false });
+    expect(classifyPlaceTypes(['premise'])).toEqual({ exact: true, named: false });
+    expect(classifyPlaceTypes(['point_of_interest', 'establishment'])).toEqual({ exact: false, named: false });
+    expect(classifyPlaceTypes(['locality', 'political'])).toEqual({ exact: false, named: false });
+    expect(classifyPlaceTypes(['sublocality', 'political'])).toEqual({ exact: false, named: false });
+    expect(classifyPlaceTypes(['country', 'political'])).toEqual({ exact: false, named: false });
+    expect(classifyPlaceTypes(['administrative_area_level_1', 'political'])).toEqual({ exact: false, named: false });
+  });
+
+  it('restricts delivery autocomplete to Zimbabwe without removing a proximity bias', async () => {
+    let body = '';
+    const client = new GooglePlacesClient('test-maps-key', async (_url, init) => {
+      body = String(init?.body);
+      return new Response(JSON.stringify({ suggestions: [] }));
+    });
+    await client.autocomplete('Mufakose High', TOKEN, { latitude: -17.88, longitude: 30.93 }, 'zimbabwe');
+    expect(JSON.parse(body).includedRegionCodes).toEqual(['zw']);
+    expect(JSON.parse(body).locationBias.circle.center).toEqual({ latitude: -17.88, longitude: 30.93 });
+    await client.autocomplete('Amsterdam', TOKEN, null, 'service-area');
+    expect(JSON.parse(body).includedRegionCodes).toBeUndefined();
   });
 
   it('reads coordinates only from place details', () => {

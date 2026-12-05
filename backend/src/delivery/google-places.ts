@@ -13,18 +13,44 @@ const AUTOCOMPLETE_FIELDS = [
   'suggestions.placePrediction.structuredFormat.secondaryText.text',
   'suggestions.placePrediction.types',
 ].join(',');
+// displayName is Place Details Pro and would raise every details call above
+// Essentials. Autocomplete already returns the establishment name.
 const DETAILS_FIELDS = 'id,formattedAddress,location,addressComponents';
 const LOCATION_FIELDS = 'location';
 const BIAS_RADIUS_METRES = 50_000;
 const SESSION_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PLACE_ID = /^[A-Za-z0-9_-]{8,255}$/;
 const EXACT_TYPES = new Set(['street_address', 'premise', 'subpremise', 'route', 'street_number']);
+const NAMED_DESTINATION_TYPES = new Set([
+  'school', 'primary_school', 'secondary_school', 'university', 'preschool',
+  'shopping_mall', 'department_store', 'supermarket', 'grocery_store', 'convenience_store', 'store',
+  'clothing_store', 'shoe_store', 'electronics_store', 'home_goods_store', 'hardware_store', 'book_store',
+  'furniture_store', 'jewelry_store', 'pet_store', 'liquor_store',
+  'hospital', 'doctor', 'dentist', 'pharmacy', 'physiotherapist',
+  'church', 'hindu_temple', 'mosque', 'synagogue', 'place_of_worship',
+  'gas_station', 'electric_vehicle_charging_station',
+  'restaurant', 'cafe', 'bar', 'bakery', 'meal_takeaway',
+  'bus_station', 'transit_station', 'train_station', 'subway_station', 'light_rail_station', 'airport',
+  'tourist_attraction', 'museum', 'library', 'stadium', 'park',
+  'city_hall', 'courthouse', 'bank', 'post_office', 'police', 'fire_station',
+  'local_government_office', 'embassy',
+]);
 
 export type PlaceSuggestion = {
   label: string;
   placeId: string;
   exact: boolean;
+  /** A specific establishment or landmark, distinct from a street address. */
+  named: boolean;
 };
+
+export function classifyPlaceTypes(types: readonly string[]): { exact: boolean; named: boolean } {
+  const named = types.some((type) => NAMED_DESTINATION_TYPES.has(type));
+  return {
+    exact: !named && types.some((type) => EXACT_TYPES.has(type)),
+    named,
+  };
+}
 
 export type ResolvedPlace = {
   label: string;
@@ -100,10 +126,12 @@ export function readAutocompleteSuggestions(body: unknown): PlaceSuggestion[] {
     const types = Array.isArray(prediction.types)
       ? prediction.types.filter((type): type is string => typeof type === 'string')
       : [];
+    const classification = classifyPlaceTypes(types);
     suggestions.push({
       label,
       placeId,
-      exact: types.some((type) => EXACT_TYPES.has(type)),
+      exact: classification.exact,
+      named: classification.named,
     });
   }
   return suggestions;
@@ -196,7 +224,9 @@ export class GooglePlacesClient {
     text: string,
     sessionToken: string,
     bias?: { latitude: number; longitude: number } | null,
+    coverage: 'zimbabwe' | 'service-area' = 'service-area',
   ): Promise<PlaceSuggestion[]> {
+    const regionCodes = coverage === 'zimbabwe' || serviceAreaMode() !== 'worldwide' ? ['zw'] : null;
     const response = await this.request(AUTOCOMPLETE_URL, {
       method: 'POST',
       headers: {
@@ -208,7 +238,7 @@ export class GooglePlacesClient {
         text,
         sessionToken,
         bias,
-        serviceAreaMode() === 'worldwide' ? null : ['zw'],
+        regionCodes,
       )),
     });
     const suggestions = readAutocompleteSuggestions(await response.json());

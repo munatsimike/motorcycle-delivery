@@ -38,6 +38,7 @@ export class PlacesController {
       typeof text === 'string' ? text : '',
       readSearchBias(latitude, longitude),
       typeof sessionToken === 'string' ? sessionToken : '',
+      'zimbabwe',
     );
   }
 

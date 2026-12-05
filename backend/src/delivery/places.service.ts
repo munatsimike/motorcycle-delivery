@@ -19,6 +19,7 @@ export class PlacesService {
     text: string,
     bias?: { latitude: number; longitude: number } | null,
     sessionToken?: string,
+    coverage: 'zimbabwe' | 'service-area' = 'service-area',
   ): Promise<{ suggestions: PlaceSuggestion[] }> {
     const query = text.trim();
     if (query.length < 3 || query.length > 120) {
@@ -28,7 +29,7 @@ export class PlacesService {
       throw new BadRequestException('Enter a valid address search.');
     }
     try {
-      return { suggestions: await this.googlePlaces.autocomplete(query, sessionToken, bias) };
+      return { suggestions: await this.googlePlaces.autocomplete(query, sessionToken, bias, coverage) };
     } catch (error) {
       throw placesFailure(error);
     }

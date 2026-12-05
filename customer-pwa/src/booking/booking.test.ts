@@ -55,7 +55,7 @@ import {
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
-import { ADDRESS_NOT_LOCATED, acceptSearchResult, canRetryLocation, decideAddressAutofill, geolocationFailure, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, suggestionAddress } from './places.ts';
+import { ADDRESS_NOT_LOCATED, acceptSearchResult, canRetryLocation, decideAddressAutofill, geolocationFailure, namedDestinationAgrees, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
@@ -293,6 +293,148 @@ test('a typed address uses one exact Zimbabwe place and otherwise keeps the manu
   assert.equal(prepared.booking.pinKey, `${prepared.booking.pickup.latitude},${prepared.booking.pickup.longitude}|${prepared.booking.dropoff.latitude},${prepared.booking.dropoff.longitude}`);
   assert.deepEqual(quoteBody(prepared.booking).pickup, { latitude: prepared.booking.pickup.latitude, longitude: prepared.booking.pickup.longitude });
   assert.equal(JSON.stringify(quoteBody(prepared.booking)).includes('Samora'), false);
+});
+
+test('a typed named destination resolves one Zimbabwe place and keeps the establishment name', async () => {
+  const school = { label: 'Mufakose High 1 School, Mufakose', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-school' };
+  const shops = { label: 'Mhishi Shops, Mufakose', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-shops' };
+  const kwamazai = { label: 'Kwa Mazai, Mufakose', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-kwamazai' };
+  const numbered = { label: 'Mufakose High 2 School, Mufakose', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-school-2' };
+  const otherSuburb = { label: 'Mufakose High 1 School, Budiriro', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-school-budiriro' };
+  const mall = { label: 'Westgate Shopping Centre, Harare', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-mall' };
+  const house = { label: '12 Samora Machel Avenue, Harare', latitude: '', longitude: '', exact: true, named: false, placeId: 'place-house' };
+  const unrelated = { label: 'Some Other Place, Harare', latitude: '', longitude: '', exact: false, named: false, placeId: 'place-poi' };
+  const city = { label: 'Harare', latitude: '', longitude: '', exact: false, named: false, placeId: 'place-city' };
+  const suburb = { label: 'Mufakose, Harare', latitude: '', longitude: '', exact: false, named: false, placeId: 'place-suburb' };
+  const street = { label: 'Highfield Road, Mufakose', latitude: '', longitude: '', exact: true, named: false, placeId: 'place-street' };
+  const point = { label: 'Mufakose', latitude: '-17.9100000', longitude: '30.9600000' };
+
+  assert.equal(namedDestinationAgrees('Mufakose High 1 School', school.label), true);
+  assert.equal(namedDestinationAgrees('mufakose high 1 school', school.label), true);
+  assert.equal(namedDestinationAgrees('Mufakose High School', school.label), false);
+  assert.equal(namedDestinationAgrees('KwaMazai Mufakose', kwamazai.label), true);
+  assert.equal(namedDestinationAgrees('Westgate Shopping Center', mall.label), true);
+  assert.equal(namedDestinationAgrees('Mufakose', school.label), false);
+  assert.equal(namedDestinationAgrees('High', school.label), false);
+
+  const located = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [school, street, city, suburb, unrelated],
+    resolve: async () => point,
+    geocode: async () => { throw new Error('geocoder should not run'); },
+  });
+  assert.equal(located.status, 'ready');
+  if (located.status !== 'ready') return;
+  assert.equal(located.stop.address, 'Mufakose High 1 School, Mufakose');
+  assert.equal(located.stop.placeId, 'place-school');
+  assert.equal(located.stop.coordinateSource, 'GOOGLE_PLACES');
+  assert.equal(located.stop.latitude, '-17.9100000');
+  assert.equal(selectedAddressLabel(school.label, point, true), 'Mufakose High 1 School, Mufakose');
+
+  const spaced = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'KwaMazai Mufakose' },
+    addressNow: () => 'KwaMazai Mufakose',
+    search: async () => [kwamazai, suburb],
+    resolve: async () => point,
+    geocode: async () => null,
+  });
+  assert.equal(spaced.status, 'ready');
+  if (spaced.status !== 'ready') return;
+  assert.equal(spaced.stop.address, 'Kwa Mazai, Mufakose');
+
+  const shop = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mhishi Shops Mufakose' },
+    addressNow: () => 'Mhishi Shops Mufakose',
+    search: async () => [shops, unrelated],
+    resolve: async () => point,
+    geocode: async () => null,
+  });
+  assert.equal(shop.status, 'ready');
+  if (shop.status !== 'ready') return;
+  assert.equal(shop.stop.placeId, 'place-shops');
+
+  let similarGeocodes = 0;
+  const similar = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [school, otherSuburb],
+    resolve: async () => { throw new Error('details should not run'); },
+    geocode: async () => { similarGeocodes += 1; return point; },
+  });
+  assert.equal(similar.status, 'failed');
+  assert.equal(similarGeocodes, 0);
+
+  const otherNumber = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High 2 School' },
+    addressNow: () => 'Mufakose High 2 School',
+    search: async () => [school, numbered, street],
+    resolve: async (placeId) => ({ ...point, label: placeId }),
+    geocode: async () => null,
+  });
+  assert.equal(otherNumber.status, 'ready');
+  if (otherNumber.status !== 'ready') return;
+  assert.equal(otherNumber.stop.placeId, 'place-school-2');
+
+  const residential = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: '12 Samora Machel' },
+    addressNow: () => '12 Samora Machel',
+    search: async () => [house, school],
+    resolve: async () => ({ label: '12 Samora Machel Avenue, Harare', latitude: '-17.8292000', longitude: '31.0522000' }),
+    geocode: async () => null,
+  });
+  assert.equal(residential.status, 'ready');
+  if (residential.status !== 'ready') return;
+  assert.equal(residential.stop.placeId, 'place-house');
+  assert.equal(residential.stop.address.includes('12'), true);
+
+  const area = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose' },
+    addressNow: () => 'Mufakose',
+    search: async () => [city, suburb, school],
+    resolve: async () => point,
+    geocode: async () => null,
+  });
+  assert.equal(area.status, 'failed');
+
+  const abroad = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [school],
+    resolve: async () => ({ label: 'Mufakose High 1 School, Amsterdam', latitude: '52.3731000', longitude: '4.8922000' }),
+    geocode: async () => null,
+  });
+  assert.equal(abroad.status, 'failed');
+
+  const kept = { ...located.stop, address: 'Mufakose High 1 School, Mufakose' };
+  let repeated = 0;
+  const saved = await resolveTypedAddress({
+    stop: kept,
+    addressNow: () => kept.address,
+    search: async () => { repeated += 1; return []; },
+    resolve: async () => point,
+    geocode: async () => null,
+  });
+  assert.equal(saved.status, 'ready');
+  assert.equal(repeated, 0);
+  const prepared = prepareBooking({
+    ...emptyBookingDraft(),
+    pickup: { ...kept, contactName: 'Tariro Moyo', contactPhone: '771234567' },
+    dropoff: { ...residential.stop, contactName: 'Tariro Moyo', contactPhone: '771234567' },
+  });
+  assert.equal(prepared.ok, true);
+  if (!prepared.ok) return;
+  assert.equal(JSON.stringify(quoteBody(prepared.booking)).includes('Mufakose'), false);
+
+  let edited = 'Mufakose High 1 School';
+  const stale = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: edited },
+    addressNow: () => edited,
+    search: async () => { edited = 'KwaMazai'; return [school]; },
+    resolve: async () => point,
+    geocode: async () => null,
+  });
+  assert.equal(stale.status, 'stale');
 });
 
 test('a failed reverse geocode keeps the GPS point and editing clears it', () => {
