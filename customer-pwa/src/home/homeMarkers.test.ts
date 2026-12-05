@@ -58,5 +58,5 @@ test('display cap and group count do not reduce the Home availability count', ()
   const groups = groupHomeMarkers(shown.map((point, index) => ({ point, x: index, y: 0 })), now);
   assert.equal(groups.length, 1);
   assert.equal(groups[0]?.members.length, 30);
-  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: points.length }), '40 available');
+  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: points.length }), '40 riders available');
 });

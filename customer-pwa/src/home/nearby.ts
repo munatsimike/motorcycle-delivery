@@ -63,7 +63,9 @@ export function nearbyHomeCountLabel(state: NearbyAvailability): string {
   if (state.status === 'permission-denied') return 'Location needed';
   if (state.status === 'position-unavailable') return 'Location unavailable';
   if (state.status === 'check-failed') return 'Unable to check';
-  return `${state.count} available`;
+  if (state.count === 0) return 'No riders available';
+  if (state.count === 1) return '1 rider available';
+  return `${state.count} riders available`;
 }
 
 /** Closest riders for the home map. Coordinates are copied from the source points. */

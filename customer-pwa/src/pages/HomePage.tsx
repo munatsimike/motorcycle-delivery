@@ -20,7 +20,8 @@ export function HomePage() {
   const loading = home.availability.status === 'loading';
   const actionable = !loading && home.availability.status !== 'ready';
   const label = nearbyHomeCountLabel(home.availability);
-  const dot = home.availability.status === 'ready' && home.availability.count > 0 ? '#23A35D' : '#C9A76A';
+  const ridersAvailable = home.availability.status === 'ready' && home.availability.count > 0;
+  const dot = ridersAvailable ? '#23A35D' : '#C9A76A';
 
   return (
     <main id="main" className="home">
@@ -56,17 +57,17 @@ export function HomePage() {
             ) : (
               <button
                 type="button"
-                className="home-status"
+                className={ridersAvailable || home.availability.status !== 'ready' ? 'home-status' : 'home-status is-empty'}
                 role="status"
                 disabled={!actionable}
                 aria-label={label}
                 onClick={actionable ? home.retry : undefined}
               >
                 <span className="home-dot" style={{ backgroundColor: dot }} />
-                {label}
+                <span>{label}</span>
               </button>
             )}
-            <p className="home-helper">Find a motorcycle courier for your parcel</p>
+            <p className="home-helper">Find a rider for your parcel.</p>
           </div>
           <img className="home-rider" src={riderCutout} alt="" />
         </div>

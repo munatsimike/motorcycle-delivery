@@ -704,6 +704,15 @@ body:has(.auth-screen),
   font-weight: 600;
   line-height: 1.2;
   text-align: left;
+  max-width: 100%;
+}
+
+.home-status > span:last-child {
+  min-width: 0;
+}
+
+.home-status.is-empty {
+  color: var(--text-secondary);
 }
 
 button.home-status {
@@ -735,7 +744,7 @@ button.home-status:disabled {
   color: var(--text-secondary);
   font-size: var(--caption);
   line-height: 1.35;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .home-rider {

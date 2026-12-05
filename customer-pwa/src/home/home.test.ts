@@ -74,8 +74,8 @@ test('the home map shows the thirty closest riders and keeps their coordinates',
   assert.deepEqual(shown.map((point) => point.latitude), points.slice(0, 30).map((point) => point.latitude));
   assert.equal(shown[0]?.longitude, points[0]?.longitude);
   assert.equal(points.length, 35);
-  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: points.length }), '35 available');
-  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 10 }), '10 available');
+  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: points.length }), '35 riders available');
+  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 10 }), '10 riders available');
 });
 
 test('nearby responses keep only unexpired approximate points', () => {
@@ -160,9 +160,9 @@ test('location and rider status labels match the customer app', () => {
   assert.equal(nearbyHomeCountLabel({ status: 'permission-denied', canAskAgain: false }), 'Location needed');
   assert.equal(nearbyHomeCountLabel({ status: 'position-unavailable' }), 'Location unavailable');
   assert.equal(nearbyHomeCountLabel({ status: 'check-failed', message: 'offline' }), 'Unable to check');
-  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 0 }), '0 available');
-  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 1 }), '1 available');
-  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 2 }), '2 available');
+  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 0 }), 'No riders available');
+  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 1 }), '1 rider available');
+  assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 2 }), '2 riders available');
   assert.equal(locationFromGeolocationError({ code: 1 }).status, 'permission-denied');
   assert.equal(locationFromGeolocationError({ code: 2, message: 'Location services are disabled' }).status, 'services-off');
   assert.equal(locationFromGeolocationError({ code: 3 }).status, 'position-unavailable');
