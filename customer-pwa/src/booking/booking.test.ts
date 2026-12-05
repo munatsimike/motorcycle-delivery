@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolveTypedAddress, resolveTypedAddressOnce } from './resolveTypedAddress.ts';
 import { keyboardViewportInset } from './keyboardInset.ts';
 import { customerOfferForBooking, offerFieldText } from '../deliveries/tracking.ts';
 import {
@@ -18,6 +19,7 @@ import {
   emptyStop,
   parcelError,
   prepareBooking,
+  quoteBody,
   quoteIdentity,
   replaceBookingStop,
   selectParcelContent,
@@ -53,7 +55,7 @@ import {
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
-import { ADDRESS_NOT_LOCATED, acceptSearchResult, canRetryLocation, decideAddressAutofill, geolocationFailure, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, selectManualGeocode, suggestionAddress } from './places.ts';
+import { ADDRESS_NOT_LOCATED, acceptSearchResult, canRetryLocation, decideAddressAutofill, geolocationFailure, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
@@ -151,6 +153,146 @@ test('manual geocoding accepts one precise Zimbabwe result and rejects the rest'
   assert.equal(selectManualGeocode([rooftop(-17.8292, 31.0522), rooftop(52.3731, 4.8922)])?.latitude, '-17.8292000');
   assert.equal(selectManualGeocode([{ ...rooftop(-17.8292, 31.0522), partialMatch: true }]), null);
   assert.equal(selectManualGeocode([{ ...interpolated(-17.8292, 31.0522), partialMatch: true }]), null);
+});
+
+test('a typed address uses one exact Zimbabwe place and otherwise keeps the manual geocoder rules', async () => {
+  const typed = { ...emptyStop(), address: '12 Samora Machel', landmark: 'Blue gate', contactName: 'Tariro Moyo', contactPhone: '771234567' };
+  const harare = { label: '12 Samora Machel Avenue, Harare', latitude: '-17.8292000', longitude: '31.0522000' };
+  const exact = { label: '12 Samora Machel Avenue', latitude: '', longitude: '', exact: true, placeId: 'place-samora' };
+  let searches = 0;
+  let details = 0;
+  let geocodes = 0;
+  const located = await resolveTypedAddress({
+    stop: typed,
+    addressNow: () => typed.address,
+    search: async () => { searches += 1; return [exact, { label: 'Harare', latitude: '', longitude: '', exact: false, placeId: 'place-city' }]; },
+    resolve: async () => { details += 1; return harare; },
+    geocode: async () => { geocodes += 1; return null; },
+  });
+  assert.equal(located.status, 'ready');
+  if (located.status !== 'ready') return;
+  assert.equal(searches, 1);
+  assert.equal(details, 1);
+  assert.equal(geocodes, 0);
+  assert.equal(located.stop.coordinateSource, 'GOOGLE_PLACES');
+  assert.equal(located.stop.placeId, 'place-samora');
+  assert.equal(located.stop.latitude, '-17.8292000');
+  assert.equal(located.stop.landmark, 'Blue gate');
+  assert.equal(hasSelectedCoordinates(located.stop), true);
+
+  const selected = { ...located.stop };
+  let repeatedSearch = 0;
+  const kept = await resolveTypedAddress({
+    stop: selected,
+    addressNow: () => selected.address,
+    search: async () => { repeatedSearch += 1; return []; },
+    resolve: async () => harare,
+    geocode: async () => null,
+  });
+  assert.equal(kept.status, 'ready');
+  assert.equal(repeatedSearch, 0);
+
+  assert.equal(selectAutomaticPlace([exact, { ...exact, placeId: 'place-other' }]).status, 'ambiguous');
+  let ambiguousGeocodes = 0;
+  const ambiguous = await resolveTypedAddress({
+    stop: typed,
+    addressNow: () => typed.address,
+    search: async () => [exact, { ...exact, placeId: 'place-other', label: '12 Samora Machel Road' }],
+    resolve: async () => { throw new Error('details should not run'); },
+    geocode: async () => { ambiguousGeocodes += 1; return { latitude: '-17.8292000', longitude: '31.0522000' }; },
+  });
+  assert.equal(ambiguous.status, 'failed');
+  assert.equal(ambiguousGeocodes, 0);
+
+  const street = await resolveTypedAddress({
+    stop: typed,
+    addressNow: () => typed.address,
+    search: async () => [{ ...exact, label: 'Samora Machel Avenue' }],
+    resolve: async () => ({ label: 'Samora Machel Avenue, Harare', latitude: '-17.8292000', longitude: '31.0522000' }),
+    geocode: async () => ({ latitude: '-17.8300000', longitude: '31.0500000' }),
+  });
+  assert.equal(street.status, 'ready');
+  if (street.status !== 'ready') return;
+  assert.equal(street.stop.coordinateSource, 'DEVICE_GEOCODER');
+  assert.equal(street.stop.latitude, '-17.8300000');
+  assert.equal(resolvedAutomaticPlace('12 Samora Machel', { label: 'Samora Machel Avenue, Harare', latitude: '-17.8292000', longitude: '31.0522000' }), false);
+
+  const foreign = await resolveTypedAddress({
+    stop: typed,
+    addressNow: () => typed.address,
+    search: async () => [exact],
+    resolve: async () => ({ label: '12 Samora Machel, Amsterdam', latitude: '52.3731000', longitude: '4.8922000' }),
+    geocode: async () => null,
+  });
+  assert.equal(foreign.status, 'failed');
+  assert.equal(resolvedAutomaticPlace('12 Samora Machel', { label: '12 Samora Machel, Amsterdam', latitude: '52.3731000', longitude: '4.8922000' }), false);
+
+  let address = typed.address;
+  const edited = await resolveTypedAddress({
+    stop: typed,
+    addressNow: () => address,
+    search: async () => { address = 'Jason Moyo'; return [exact]; },
+    resolve: async () => harare,
+    geocode: async () => ({ latitude: '-17.8292000', longitude: '31.0522000' }),
+  });
+  assert.equal(edited.status, 'stale');
+  let duringGeocode = typed.address;
+  const staleGeocode = await resolveTypedAddress({
+    stop: typed,
+    addressNow: () => duringGeocode,
+    search: async () => [],
+    resolve: async () => harare,
+    geocode: async () => {
+      duringGeocode = 'Jason Moyo';
+      return { latitude: '-17.1000000', longitude: '31.0000000' };
+    },
+  });
+  assert.equal(staleGeocode.status, 'stale');
+
+  const gate = { current: null };
+  let releaseSearch: () => void = () => undefined;
+  const pendingSearch = new Promise<void>((resolve) => { releaseSearch = resolve; });
+  let overlapped = 0;
+  const first = resolveTypedAddressOnce(gate, {
+    stop: typed,
+    addressNow: () => typed.address,
+    search: () => { overlapped += 1; return pendingSearch.then(() => [exact]); },
+    resolve: async () => harare,
+    geocode: async () => null,
+  });
+  const second = resolveTypedAddressOnce(gate, {
+    stop: typed,
+    addressNow: () => typed.address,
+    search: async () => { overlapped += 1; return []; },
+    resolve: async () => harare,
+    geocode: async () => null,
+  });
+  assert.equal(first, second);
+  releaseSearch();
+  await first;
+  assert.equal(overlapped, 1);
+
+  const dropoff = await resolveTypedAddress({
+    stop: { ...typed, address: '12 Samora Machel' },
+    addressNow: () => '12 Samora Machel',
+    search: async () => [exact],
+    resolve: async () => harare,
+    geocode: async () => null,
+  });
+  assert.equal(dropoff.status, 'ready');
+  if (dropoff.status !== 'ready') return;
+  assert.equal(dropoff.stop.placeId, located.stop.placeId);
+  assert.equal(dropoff.stop.coordinateSource, 'GOOGLE_PLACES');
+  const prepared = prepareBooking({
+    ...emptyBookingDraft(),
+    pickup: { ...located.stop, contactName: 'Tariro Moyo', contactPhone: '771234567' },
+    dropoff: { ...dropoff.stop, latitude: '-17.8310000', longitude: '31.0450000', contactName: 'Tariro Moyo', contactPhone: '771234567' },
+  });
+  assert.equal(prepared.ok, true);
+  if (!prepared.ok) return;
+  assert.equal(prepared.booking.pinKey, `${prepared.booking.pickup.latitude},${prepared.booking.pickup.longitude}|${prepared.booking.dropoff.latitude},${prepared.booking.dropoff.longitude}`);
+  assert.deepEqual(quoteBody(prepared.booking).pickup, { latitude: prepared.booking.pickup.latitude, longitude: prepared.booking.pickup.longitude });
+  assert.equal(JSON.stringify(quoteBody(prepared.booking)).includes('Samora'), false);
 });
 
 test('a failed reverse geocode keeps the GPS point and editing clears it', () => {

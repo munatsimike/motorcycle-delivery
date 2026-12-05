@@ -147,6 +147,55 @@ export function coordinateInZimbabwe(latitude: number, longitude: number): boole
   return pointInRing(longitude, latitude, ZIMBABWE_EXTENT);
 }
 
+export function selectAutomaticPlace(
+  suggestions: readonly PlaceSuggestion[],
+): { status: 'resolve'; suggestion: PlaceSuggestion & { placeId: string } } | { status: 'ambiguous' } | { status: 'unresolved' } {
+  const exact = suggestions.filter((suggestion): suggestion is PlaceSuggestion & { placeId: string } => (
+    suggestion.exact && typeof suggestion.placeId === 'string' && suggestion.placeId.length > 0
+  ));
+  if (exact.length > 1) return { status: 'ambiguous' };
+  const only = exact[0];
+  if (!only) return { status: 'unresolved' };
+  if (only.latitude && only.longitude) {
+    const latitude = Number(only.latitude);
+    const longitude = Number(only.longitude);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude) && !coordinateInZimbabwe(latitude, longitude)) {
+      return { status: 'unresolved' };
+    }
+  }
+  return { status: 'resolve', suggestion: only };
+}
+
+export function resolvedAutomaticPlace(
+  typedAddress: string,
+  place: { label: string; latitude: string; longitude: string },
+): boolean {
+  const latitude = Number(place.latitude);
+  const longitude = Number(place.longitude);
+  if (!coordinateInZimbabwe(latitude, longitude)) return false;
+  return typedAddressAgrees(typedAddress, place.label);
+}
+
+export function typedAddressAgrees(typedAddress: string, resolvedLabel: string): boolean {
+  const typed = addressTokens(typedAddress);
+  const resolved = addressTokens(resolvedLabel);
+  if (typed.length === 0 || resolved.length === 0) return false;
+  const houses = typed.filter(isHouseNumber);
+  if (houses.some((house) => !resolved.includes(house))) return false;
+  const words = typed.filter((token) => token.length >= 3 && !isHouseNumber(token));
+  if (words.length === 0 && houses.length === 0) return false;
+  const resolvedText = resolved.join(' ');
+  return words.every((token) => resolvedText.includes(token));
+}
+
+function addressTokens(value: string): string[] {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((token) => token.length > 0);
+}
+
+function isHouseNumber(token: string): boolean {
+  return /^\d+[a-z]?$/.test(token);
+}
+
 export function selectManualGeocode(
   candidates: readonly ManualGeocodeCandidate[],
 ): { latitude: string; longitude: string } | null {

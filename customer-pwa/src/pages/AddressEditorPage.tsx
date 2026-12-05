@@ -3,10 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AddressField } from '../booking/AddressField';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
 import { ADDRESS_NOT_LOCATED } from '../booking/places';
+import { resolveTypedAddressOnce, type AddressResolutionGate } from '../booking/resolveTypedAddress';
 import { createSavedAddress, updateSavedAddress } from '../booking/addressApi';
 import { loadSessionAddresses } from '../account/sessionDataCache';
 import { resolvePlace, searchPlaces } from '../booking/api';
-import { applyManualPoint, bookingPhoneDisplay, bookingPhoneStored, contactPhoneError, emptyStop, hasSelectedCoordinates, zimbabweMobileE164, type StopDraft } from '../booking/draft';
+import { bookingPhoneDisplay, bookingPhoneStored, contactPhoneError, emptyStop, hasSelectedCoordinates, zimbabweMobileE164, type StopDraft } from '../booking/draft';
 import { readSavedAddress, type SavedAddressLabel } from '../booking/savedAddress';
 import { isDiscardedRequest } from '../api/client';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
@@ -37,6 +38,9 @@ export function AddressEditorPage() {
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const edited = useRef(false);
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+  const addressResolution = useRef<AddressResolutionGate>({ current: null });
 
   useEffect(() => {
     if (!id) return undefined;
@@ -129,20 +133,25 @@ export function AddressEditorPage() {
       setError('Enter the address');
       return;
     }
-    if (!hasSelectedCoordinates(next)) {
-      setSaving(true);
-      setError(null);
-      try {
-        const point = await geocodeManualAddress(next.address);
-        if (!point) {
-          setError(ADDRESS_NOT_LOCATED);
-          return;
-        }
-        next = applyManualPoint(next, point);
-        setStop(next);
-      } finally {
-        setSaving(false);
+    setSaving(true);
+    setError(null);
+    try {
+      const outcome = await resolveTypedAddressOnce(addressResolution.current, {
+        stop: next,
+        addressNow: () => stopRef.current.address,
+        search: (text, sessionToken) => searchWithToken(accessToken, text, sessionToken),
+        resolve: (placeId, sessionToken) => resolveWithToken(accessToken, placeId, sessionToken),
+        geocode: geocodeManualAddress,
+      });
+      if (outcome.status === 'stale') return;
+      if (outcome.status === 'failed') {
+        setError(ADDRESS_NOT_LOCATED);
+        return;
       }
+      next = outcome.stop;
+      setStop(next);
+    } finally {
+      setSaving(false);
     }
     const issue = formIssue(label, next);
     if (issue) {

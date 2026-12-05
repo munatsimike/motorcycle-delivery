@@ -24,6 +24,7 @@ import { Loading } from '../components/Loading';
 import { AddressField } from '../booking/AddressField';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
 import { ADDRESS_NOT_LOCATED } from '../booking/places';
+import { resolveTypedAddressOnce, type AddressResolutionGate } from '../booking/resolveTypedAddress';
 import { abandonBookingAttempt, bookingAttemptStatus, createDelivery, quoteDelivery, resolvePlace, reverseGeocodePlace, searchPlaces } from '../booking/api';
 import {
   requestBookingCurrency,
@@ -36,7 +37,6 @@ import {
   displayPhone,
   bookingDraftFromLocation,
   applyGpsLocation,
-  applyManualPoint,
   hasSelectedCoordinates,
   parcelError,
   paymentMethodLabel,
@@ -155,6 +155,7 @@ export function BookPage() {
   const [retrying, setRetrying] = useState(false);
   const retryingRef = useRef(false);
   const savingStopRef = useRef(false);
+  const addressResolution = useRef<AddressResolutionGate>({ current: null });
   useEffect(() => { setRouteDeadline(null); setExistingRequest(null); }, [draft.pickup.latitude, draft.pickup.longitude, draft.dropoff.latitude, draft.dropoff.longitude]);
   const [routeNow, setRouteNow] = useState(Date.now);
   const routeSeconds = routeDeadline === null ? 0 : Math.max(0, Math.ceil((routeDeadline-routeNow)/1000));
@@ -684,15 +685,26 @@ export function BookPage() {
     setError(null);
     setInlineSaveError(null);
     try {
-      const point = await geocodeManualAddress(stop.address);
-      if (!point) {
+      const outcome = await resolveTypedAddressOnce(addressResolution.current, {
+        stop,
+        addressNow: () => draftRef.current[side].address,
+        search: (text, sessionToken) => searchWithToken(
+          accessToken,
+          text,
+          side === 'dropoff' ? placeBias(draftRef.current.pickup.latitude, draftRef.current.pickup.longitude) : null,
+          sessionToken,
+        ),
+        resolve: (placeId, sessionToken) => resolveWithToken(accessToken, placeId, sessionToken),
+        geocode: geocodeManualAddress,
+      });
+      if (outcome.status === 'stale') return null;
+      if (outcome.status === 'failed') {
         if (purpose === 'save') setInlineSaveError(ADDRESS_NOT_LOCATED);
         else setError(ADDRESS_NOT_LOCATED);
         return null;
       }
-      const next = applyManualPoint(stop, point);
-      updateStop(side, next);
-      return next;
+      updateStop(side, outcome.stop);
+      return outcome.stop;
     } finally {
       setBusy(null);
     }
