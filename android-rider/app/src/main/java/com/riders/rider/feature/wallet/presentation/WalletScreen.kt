@@ -237,6 +237,19 @@ private fun WalletTitle(onBack: () -> Unit) {
 
 @Composable
 private fun WalletPicker(selected: String, onSelect: (String) -> Unit) {
+    SegmentedControl(
+        options = listOf("USD" to "USD Wallet", "ZWG" to "ZiG Wallet"),
+        selected = selected,
+        onSelect = onSelect,
+    )
+}
+
+@Composable
+private fun <T> SegmentedControl(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -245,15 +258,15 @@ private fun WalletPicker(selected: String, onSelect: (String) -> Unit) {
             .padding(RidersSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
     ) {
-        listOf("USD" to "USD Wallet", "ZWG" to "ZiG Wallet").forEach { (currency, title) ->
-            val active = selected == currency
+        options.forEach { (value, title) ->
+            val active = selected == value
             Box(
                 Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 40.dp)
                     .clip(RoundedCornerShape(RidersRadius.pill))
                     .background(if (active) RidersColors.background else Color.Transparent)
-                    .clickable(role = Role.Button) { onSelect(currency) }
+                    .clickable(role = Role.Button) { onSelect(value) }
                     .semantics { this.selected = active }
                     .padding(horizontal = RidersSpacing.xs, vertical = RidersSpacing.sm),
                 contentAlignment = Alignment.Center,
@@ -394,22 +407,11 @@ private fun HistoryHeading(canSeeAll: Boolean, enabled: Boolean, onSeeAll: () ->
 
 @Composable
 private fun HistoryTabs(selected: WalletHistoryTab, onSelect: (WalletHistoryTab) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RidersSpacing.sm)) {
-        listOf(WalletHistoryTab.TRANSACTIONS to "Transactions", WalletHistoryTab.TOP_UPS to "Top-ups").forEach { (tab, title) ->
-            val active = selected == tab
-            Text(
-                title,
-                style = RidersType.captionStrong,
-                color = if (active) RidersColors.primaryDark else RidersColors.textSecondary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(RidersRadius.pill))
-                    .background(if (active) RidersColors.primaryLight else Color.Transparent)
-                    .clickable(role = Role.Button) { onSelect(tab) }
-                    .semantics { this.selected = active }
-                    .padding(horizontal = RidersSpacing.md, vertical = RidersSpacing.sm),
-            )
-        }
-    }
+    SegmentedControl(
+        options = listOf(WalletHistoryTab.TRANSACTIONS to "Transactions", WalletHistoryTab.TOP_UPS to "Top-ups"),
+        selected = selected,
+        onSelect = onSelect,
+    )
 }
 
 @Composable
