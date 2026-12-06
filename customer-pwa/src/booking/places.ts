@@ -5,6 +5,7 @@ export type PlaceSuggestion = {
   exact: boolean;
   /** A specific establishment or landmark, distinct from a street address. */
   named?: boolean;
+  types?: string[];
   placeId?: string;
   sessionToken?: string;
 };
@@ -56,11 +57,42 @@ export function readPlaceSuggestions(value: unknown): PlaceSuggestion[] {
       longitude: longitude === null ? '' : longitude.toFixed(7),
       exact: item.exact,
       named: item.named === true,
+      types: Array.isArray(item.types) ? item.types.filter((type): type is string => typeof type === 'string') : [],
       placeId,
     });
     if (suggestions.length === 10) break;
   }
   return suggestions;
+}
+
+export type TextSearchPage = {
+  places: Array<PlaceSuggestion & { latitude: string; longitude: string }>;
+  /** False when Google returned another page. One match on this page is then not unique. */
+  complete: boolean;
+};
+
+export function readTextSearchPlaces(value: unknown): TextSearchPage {
+  if (!isRecord(value) || !Array.isArray(value.places)) return { places: [], complete: false };
+  const places: Array<PlaceSuggestion & { latitude: string; longitude: string }> = [];
+  const seen = new Set<string>();
+  for (const item of value.places) {
+    if (!isRecord(item) || typeof item.label !== 'string' || !item.label.trim() || typeof item.placeId !== 'string') continue;
+    const placeId = item.placeId.trim();
+    const latitude = coordinate(item.latitude, 90);
+    const longitude = coordinate(item.longitude, 180);
+    if (!placeId || seen.has(placeId) || latitude === null || longitude === null) continue;
+    seen.add(placeId);
+    places.push({
+      label: suggestionAddress(item.label.trim()),
+      latitude: latitude.toFixed(7),
+      longitude: longitude.toFixed(7),
+      exact: item.exact === true,
+      named: item.named === true,
+      types: Array.isArray(item.types) ? item.types.filter((type): type is string => typeof type === 'string') : [],
+      placeId,
+    });
+  }
+  return { places, complete: value.complete === true };
 }
 
 export function readResolvedPlace(value: unknown): ResolvedPlace {
@@ -143,6 +175,8 @@ export type ManualGeocodeCandidate = {
   locationType: string;
   /** Google sets this when the result is not the requested address. */
   partialMatch?: boolean;
+  formattedAddress?: string;
+  types?: string[];
   north?: number;
   east?: number;
   south?: number;
@@ -166,6 +200,9 @@ export function selectAutomaticPlace(
     const longitude = Number(suggestion.longitude);
     return !Number.isFinite(latitude) || !Number.isFinite(longitude) || coordinateInZimbabwe(latitude, longitude);
   });
+  if (typedAddress !== undefined && conflictingNamedDestinations(located, typedAddress)) {
+    return { status: 'ambiguous' };
+  }
   const candidates = typedAddress === undefined
     ? located.filter((suggestion) => suggestion.exact)
     : located.filter((suggestion) => candidateAgrees(typedAddress, suggestion));
@@ -176,7 +213,7 @@ export function selectAutomaticPlace(
 }
 
 function candidateAgrees(typedAddress: string, suggestion: PlaceSuggestion): boolean {
-  if (suggestion.named) return namedDestinationAgrees(typedAddress, suggestion.label);
+  if (suggestion.named) return namedDestinationAgrees(typedAddress, suggestion.label, suggestion.types ?? []);
   if (suggestion.exact) return typedAddressAgrees(typedAddress, suggestion.label);
   return false;
 }
@@ -191,47 +228,203 @@ export function resolvedAutomaticPlace(
   return typedAddressAgrees(typedAddress, place.label);
 }
 
-export function namedDestinationAgrees(typedAddress: string, placeLabel: string): boolean {
-  const typed = significantPlaceTokens(typedAddress);
-  const primary = significantPlaceTokens(placeLabel.split(',')[0] ?? '');
-  const label = significantPlaceTokens(placeLabel);
-  if (typed.length === 0 || primary.length === 0 || label.length === 0) return false;
-  const typedCompact = compactPlaceTokens(typedAddress);
-  const primaryCompact = compactPlaceTokens(placeLabel.split(',')[0] ?? '');
-  if (primaryCompact.length < 3 || !typedCompact.includes(primaryCompact)) return false;
-  return typed.every((token) => placeTokenCovered(label, token));
+const NAME_CONNECTORS = new Set(['of', 'the', 'and', 'at', 'no', 'group']);
+const GENERIC_PLACE_WORDS: ReadonlyArray<{ types: readonly string[]; words: readonly string[] }> = [
+  { types: ['school', 'primary_school', 'secondary_school', 'university', 'preschool', 'educational_institution'], words: ['high', 'higher', 'secondary', 'primary', 'school', 'college', 'university', 'institution', 'academy'] },
+  { types: ['hospital', 'doctor', 'dentist', 'pharmacy', 'physiotherapist', 'health', 'medical_center'], words: ['hospital', 'clinic', 'medical', 'health', 'centre', 'center'] },
+  { types: ['shopping_mall', 'department_store', 'supermarket', 'grocery_store', 'convenience_store', 'store', 'clothing_store', 'shoe_store', 'electronics_store', 'home_goods_store', 'hardware_store', 'book_store', 'furniture_store', 'jewelry_store', 'pet_store', 'liquor_store'], words: ['shop', 'shopping', 'mall', 'centre', 'center', 'complex', 'market', 'store'] },
+  { types: ['church', 'hindu_temple', 'mosque', 'synagogue', 'place_of_worship'], words: ['church', 'chapel', 'mosque', 'temple'] },
+  { types: ['restaurant', 'cafe', 'bar', 'bakery', 'meal_takeaway'], words: ['restaurant', 'cafe', 'bar', 'food'] },
+  { types: ['gas_station', 'electric_vehicle_charging_station'], words: ['station', 'service', 'petrol', 'fuel', 'filling'] },
+  { types: ['bus_station', 'transit_station', 'train_station', 'subway_station', 'light_rail_station'], words: ['station', 'stop', 'bus', 'terminus'] },
+];
+const BROAD_AREA_TYPES = new Set(['locality', 'sublocality', 'sublocality_level_1', 'sublocality_level_2', 'neighborhood', 'colloquial_area', 'administrative_area_level_1', 'administrative_area_level_2', 'country', 'political', 'postal_code']);
+const STREET_TYPES = new Set(['street_address', 'premise', 'subpremise', 'route', 'street_number']);
+
+export type NamedMatch = 'strict' | 'plausible' | 'none';
+
+export function namedDestinationMatch(
+  typedAddress: string,
+  placeLabel: string,
+  types: readonly string[] = [],
+): NamedMatch {
+  const typed = placeNameTokens(typedAddress);
+  const primary = placeNameTokens(placeLabel.split(',')[0] ?? '');
+  const locality = placeNameTokens(placeLabel.split(',').slice(1).join(' '));
+  if (typed.length === 0 || primary.length === 0) return 'none';
+  if (typed.some((token) => genericPlaceWord(token) && !genericWordMatches(token, types))) return 'none';
+  const officialWords = significantWords(primary);
+  const queryWords = withoutCoveredTokens(significantWords(typed), significantWords(locality), officialWords);
+  if (queryWords.length === 0 || officialWords.length === 0) return 'none';
+  if (!sameSignificantWords(queryWords, officialWords)) return 'none';
+  const queryNumbers = numberTokens(typed);
+  const officialNumbers = numberTokens(primary);
+  if (queryNumbers.some((number) => !officialNumbers.includes(number))) return 'none';
+  if (officialNumbers.some((number) => !queryNumbers.includes(number))) return 'plausible';
+  return 'strict';
 }
 
-function significantPlaceTokens(value: string): string[] {
-  return normalizePlaceText(value).split(' ').filter((token) => token.length >= 3 || /\d/.test(token));
+export function namedDestinationAgrees(
+  typedAddress: string,
+  placeLabel: string,
+  types: readonly string[] = [],
+): boolean {
+  return namedDestinationMatch(typedAddress, placeLabel, types) === 'strict';
 }
 
-function compactPlaceTokens(value: string): string {
-  return normalizePlaceText(value).replace(/ /g, '');
+export function chooseNamedDestinations<T extends { label: string; types?: string[]; placeId?: string; latitude?: string; longitude?: string }>(
+  places: readonly T[],
+  typedAddress: string,
+  options?: { complete?: boolean },
+): { status: 'resolve'; place: T } | { status: 'ambiguous' } | { status: 'none' } {
+  const unique: T[] = [];
+  const seen = new Set<string>();
+  for (const place of places) {
+    const key = place.placeId || place.label;
+    if (seen.has(key)) continue;
+    if (place.latitude && place.longitude) {
+      const latitude = Number(place.latitude);
+      const longitude = Number(place.longitude);
+      if (Number.isFinite(latitude) && Number.isFinite(longitude) && !coordinateInZimbabwe(latitude, longitude)) continue;
+    }
+    seen.add(key);
+    unique.push(place);
+  }
+  const judged = unique.map((place) => ({ place, match: namedDestinationMatch(typedAddress, place.label, place.types ?? []) }));
+  const strict = judged.filter((item) => item.match === 'strict');
+  const plausible = judged.filter((item) => item.match === 'plausible');
+  const complete = options?.complete !== false;
+  if (!complete && (strict.length > 0 || plausible.length > 0)) return { status: 'ambiguous' };
+  if (strict.length > 1 || (strict.length === 0 && plausible.length > 1)) return { status: 'ambiguous' };
+  const only = strict[0];
+  if (strict.length === 1 && only && coordinateInZimbabwe(Number(only.place.latitude), Number(only.place.longitude))) {
+    return { status: 'resolve', place: only.place };
+  }
+  return { status: 'none' };
 }
 
-function normalizePlaceText(value: string): string {
+function placeNameTokens(value: string): string[] {
   return value
     .toLowerCase()
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\bcentres\b/g, 'centers')
-    .replace(/\bcentre\b/g, 'center')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0)
+    .map(canonicalPlaceToken);
 }
 
-function placeTokenCovered(haystack: readonly string[], needle: string): boolean {
-  if (haystack.includes(needle)) return true;
-  for (let start = 0; start < haystack.length; start += 1) {
-    let joined = '';
-    for (let index = start; index < haystack.length; index += 1) {
-      joined += haystack[index];
-      if (joined === needle) return true;
-      if (joined.length > needle.length) break;
-    }
+const PLACE_WORD_FORMS: Readonly<Record<string, string>> = {
+  centre: 'center',
+  centres: 'center',
+  center: 'center',
+  centers: 'center',
+  hospital: 'hospital',
+  hospitals: 'hospital',
+  shop: 'shop',
+  shops: 'shop',
+  school: 'school',
+  schools: 'school',
+  church: 'church',
+  churches: 'church',
+  mall: 'mall',
+  malls: 'mall',
+  clinic: 'clinic',
+  clinics: 'clinic',
+  store: 'store',
+  stores: 'store',
+  market: 'market',
+  markets: 'market',
+  university: 'university',
+  universities: 'university',
+  complex: 'complex',
+  complexes: 'complex',
+  chapel: 'chapel',
+  chapels: 'chapel',
+  mosque: 'mosque',
+  mosques: 'mosque',
+  temple: 'temple',
+  temples: 'temple',
+  restaurant: 'restaurant',
+  restaurants: 'restaurant',
+  cafe: 'cafe',
+  cafes: 'cafe',
+  station: 'station',
+  stations: 'station',
+};
+
+function canonicalPlaceToken(token: string): string {
+  return PLACE_WORD_FORMS[token] ?? token;
+}
+
+function genericPlaceWord(token: string): boolean {
+  return GENERIC_PLACE_WORDS.some((group) => group.words.map(canonicalPlaceToken).includes(token));
+}
+
+function genericWordMatches(token: string, types: readonly string[]): boolean {
+  return GENERIC_PLACE_WORDS.some((group) => (
+    group.words.map(canonicalPlaceToken).includes(token) && group.types.some((type) => types.includes(type))
+  ));
+}
+
+function significantWords(tokens: readonly string[]): string[] {
+  return tokens.filter((token) => !genericPlaceWord(token) && !NAME_CONNECTORS.has(token) && !/^\d/.test(token) && token.length >= 3);
+}
+
+function numberTokens(tokens: readonly string[]): string[] {
+  return tokens.filter((token) => /^\d+[a-z]?$/.test(token));
+}
+
+function conflictingNamedDestinations(suggestions: readonly PlaceSuggestion[], typedAddress: string): boolean {
+  let strict = 0;
+  let plausible = 0;
+  for (const suggestion of suggestions) {
+    if (suggestion.named !== true) continue;
+    const match = namedDestinationMatch(typedAddress, suggestion.label, suggestion.types ?? []);
+    if (match === 'strict') strict += 1;
+    if (match === 'plausible') plausible += 1;
+  }
+  return strict > 1 || (strict === 0 && plausible > 1);
+}
+
+function sameSignificantWords(left: readonly string[], right: readonly string[]): boolean {
+  const query = [...left].sort();
+  const official = [...right].sort();
+  if (query.join('\0') === official.join('\0')) return true;
+  return wordsPartition(query, official) || wordsPartition(official, query);
+}
+
+function wordsPartition(parts: readonly string[], wholes: readonly string[]): boolean {
+  return consumeWords([...parts], [...wholes]);
+}
+
+function consumeWords(parts: string[], wholes: string[]): boolean {
+  if (wholes.length === 0) return parts.length === 0;
+  const whole = wholes[0];
+  const rest = wholes.slice(1);
+  if (!whole) return false;
+  return consumeWhole(parts, whole, rest);
+}
+
+function consumeWhole(parts: string[], remaining: string, rest: string[]): boolean {
+  if (remaining.length === 0) return consumeWords(parts, rest);
+  for (let index = 0; index < parts.length; index += 1) {
+    const token = parts[index];
+    if (!token || !remaining.startsWith(token)) continue;
+    const next = parts.slice(0, index).concat(parts.slice(index + 1));
+    if (consumeWhole(next, remaining.slice(token.length), rest)) return true;
   }
   return false;
+}
+
+function withoutCoveredTokens(query: string[], locality: readonly string[], official: readonly string[]): string[] {
+  const remaining = [...query];
+  for (const token of locality) {
+    if (official.includes(token)) continue;
+    const index = remaining.indexOf(token);
+    if (index >= 0) remaining.splice(index, 1);
+  }
+  return remaining;
 }
 
 export function typedAddressAgrees(typedAddress: string, resolvedLabel: string): boolean {
@@ -256,12 +449,25 @@ function isHouseNumber(token: string): boolean {
 
 export function selectManualGeocode(
   candidates: readonly ManualGeocodeCandidate[],
+  typedAddress?: string,
 ): { latitude: string; longitude: string } | null {
-  const reliable = candidates.filter(isReliableManualGeocode);
+  const reliable = candidates.filter((candidate) => isReliableManualGeocode(candidate) && geocodedAddressAgrees(candidate, typedAddress));
   if (reliable.length !== 1) return null;
   const chosen = reliable[0];
   if (!chosen) return null;
   return { latitude: chosen.latitude.toFixed(7), longitude: chosen.longitude.toFixed(7) };
+}
+
+function geocodedAddressAgrees(candidate: ManualGeocodeCandidate, typedAddress?: string): boolean {
+  if (!typedAddress) return true;
+  const types = candidate.types ?? [];
+  const label = candidate.formattedAddress?.trim() ?? '';
+  if (!label || types.some((type) => BROAD_AREA_TYPES.has(type))) return false;
+  if (types.some((type) => GENERIC_PLACE_WORDS.some((group) => group.types.includes(type)))) {
+    return namedDestinationAgrees(typedAddress, label, types);
+  }
+  if (types.some((type) => STREET_TYPES.has(type))) return typedAddressAgrees(typedAddress, label);
+  return false;
 }
 
 function isReliableManualGeocode(candidate: ManualGeocodeCandidate): boolean {

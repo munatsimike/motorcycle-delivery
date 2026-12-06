@@ -7,6 +7,7 @@ import {
   isSessionToken,
   classifyPlaceTypes,
   readAutocompleteSuggestions,
+  readTextSearchPlaces,
   readGeocodeBody,
   readPlaceLocation,
   readResolvedPlace,
@@ -76,10 +77,10 @@ describe('Google Places autocomplete', () => {
       ],
     });
     expect(suggestions).toEqual([
-      { label: 'Samora Machel Avenue, Harare', placeId: 'ChIJstreet0001', exact: true, named: false },
-      { label: 'Mufakose, Harare', placeId: 'ChIJsuburb0001', exact: false, named: false },
-      { label: '66 Mungongoma Road, Mufakose', placeId: 'ChIJhouse00001', exact: true, named: false },
-      { label: 'Damrak 1, Amsterdam', placeId: 'ChIJdamrak0001', exact: true, named: false },
+      { label: 'Samora Machel Avenue, Harare', placeId: 'ChIJstreet0001', exact: true, named: false, types: ['route'] },
+      { label: 'Mufakose, Harare', placeId: 'ChIJsuburb0001', exact: false, named: false, types: ['sublocality', 'political'] },
+      { label: '66 Mungongoma Road, Mufakose', placeId: 'ChIJhouse00001', exact: true, named: false, types: ['street_address'] },
+      { label: 'Damrak 1, Amsterdam', placeId: 'ChIJdamrak0001', exact: true, named: false, types: ['street_address'] },
     ]);
     expect(suggestionAddress('12 Samora Machel Avenue, Harare, Zimbabwe')).toBe('12 Samora Machel Avenue, Harare');
   });
@@ -114,6 +115,49 @@ describe('Google Places autocomplete', () => {
     expect(JSON.parse(body).locationBias.circle.center).toEqual({ latitude: -17.88, longitude: 30.93 });
     await client.autocomplete('Amsterdam', TOKEN, null, 'service-area');
     expect(JSON.parse(body).includedRegionCodes).toBeUndefined();
+  });
+
+  it('reads a Zimbabwe text search without a second place details call', () => {
+    const places = readTextSearchPlaces({
+      places: [
+        {
+          id: 'ChIJyXDmzjqnMRkRWP_MeXL9Y2E',
+          displayName: { text: 'Mufakose 1' },
+          formattedAddress: '4WGH+MX2, Harare',
+          types: ['secondary_school', 'school', 'point_of_interest', 'establishment'],
+          location: { latitude: -17.8733577, longitude: 30.9299016 },
+        },
+        {
+          id: 'ChIJyXDmzjqnMRkRWP_MeXL9Y2E',
+          displayName: { text: 'Mufakose 1 duplicate' },
+          formattedAddress: 'Harare',
+          types: ['school'],
+          location: { latitude: -17.87, longitude: 30.93 },
+        },
+      ],
+    });
+    expect(places).toEqual({
+      complete: true,
+      places: [{
+        label: 'Mufakose 1, Harare',
+        placeId: 'ChIJyXDmzjqnMRkRWP_MeXL9Y2E',
+        exact: false,
+        named: true,
+        types: ['secondary_school', 'school', 'point_of_interest', 'establishment'],
+        latitude: -17.8733577,
+        longitude: 30.9299016,
+      }],
+    });
+    expect(readTextSearchPlaces({
+      nextPageToken: 'more-places',
+      places: [{
+        id: 'ChIJyXDmzjqnMRkRWP_MeXL9Y2E',
+        displayName: { text: 'Mufakose 1' },
+        formattedAddress: 'Harare',
+        types: ['school'],
+        location: { latitude: -17.8733577, longitude: 30.9299016 },
+      }],
+    }).complete).toBe(false);
   });
 
   it('reads coordinates only from place details', () => {

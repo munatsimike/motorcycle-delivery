@@ -6,6 +6,13 @@ const logger = new Logger('GooglePlaces');
 
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
 const DETAILS_URL = 'https://places.googleapis.com/v1/places/';
+const TEXT_SEARCH_URL = 'https://places.googleapis.com/v1/places:searchText';
+// displayName makes this Text Search Pro. formattedAddress often omits the
+// establishment name. Call it only after autocomplete finds no unique match.
+// nextPageToken is response metadata, not another place field. pageSize stays
+// at 5 so this does not use the larger Text Search page-size charge.
+const TEXT_SEARCH_FIELDS = 'places.id,places.displayName,places.formattedAddress,places.types,places.location,nextPageToken';
+const TEXT_SEARCH_PAGE_SIZE = 5;
 const AUTOCOMPLETE_FIELDS = [
   'suggestions.placePrediction.placeId',
   'suggestions.placePrediction.text.text',
@@ -42,6 +49,7 @@ export type PlaceSuggestion = {
   exact: boolean;
   /** A specific establishment or landmark, distinct from a street address. */
   named: boolean;
+  types: string[];
 };
 
 export function classifyPlaceTypes(types: readonly string[]): { exact: boolean; named: boolean } {
@@ -132,9 +140,46 @@ export function readAutocompleteSuggestions(body: unknown): PlaceSuggestion[] {
       placeId,
       exact: classification.exact,
       named: classification.named,
+      types,
     });
   }
   return suggestions;
+}
+
+export function readTextSearchPlaces(body: unknown): {
+  places: Array<PlaceSuggestion & { latitude: number; longitude: number }>;
+  complete: boolean;
+} {
+  if (!isRecord(body) || !Array.isArray(body.places)) return { places: [], complete: false };
+  const places: Array<PlaceSuggestion & { latitude: number; longitude: number }> = [];
+  const seen = new Set<string>();
+  for (const item of body.places) {
+    if (!isRecord(item)) continue;
+    const placeId = typeof item.id === 'string' ? item.id.trim() : '';
+    const name = isRecord(item.displayName) && typeof item.displayName.text === 'string' ? item.displayName.text.trim() : '';
+    const formatted = typeof item.formattedAddress === 'string' ? item.formattedAddress.trim() : '';
+    const label = textSearchLabel(name, formatted);
+    const types = Array.isArray(item.types) ? item.types.filter((type): type is string => typeof type === 'string') : [];
+    const location = isRecord(item.location) ? item.location : null;
+    const latitude = location ? finite(location.latitude) : null;
+    const longitude = location ? finite(location.longitude) : null;
+    if (!isPlaceId(placeId) || !label || latitude === null || longitude === null || seen.has(placeId)) continue;
+    if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) continue;
+    seen.add(placeId);
+    const classification = classifyPlaceTypes(types);
+    places.push({ label, placeId, exact: classification.exact, named: classification.named, types, latitude, longitude });
+  }
+  const nextPage = typeof body.nextPageToken === 'string' && body.nextPageToken.trim().length > 0;
+  return { places, complete: !nextPage };
+}
+
+function textSearchLabel(name: string, formatted: string): string {
+  const locality = formatted.split(',').map((part) => part.trim()).find((part) => (
+    /[A-Za-z]{3,}/.test(part) && !part.includes('+') && part.toLowerCase() !== name.toLowerCase()
+  ));
+  if (!name) return suggestionAddress(formatted);
+  if (!locality || name.toLowerCase().includes(locality.toLowerCase())) return name;
+  return `${name}, ${locality}`;
 }
 
 export function readResolvedPlace(body: unknown): ResolvedPlace | null {
@@ -244,6 +289,48 @@ export class GooglePlacesClient {
     const suggestions = readAutocompleteSuggestions(await response.json());
     logger.log(`Google Places autocomplete results=${suggestions.length}`);
     return suggestions;
+  }
+
+  async textSearch(
+    text: string,
+    bias?: { latitude: number; longitude: number } | null,
+  ): Promise<{ places: Array<PlaceSuggestion & { latitude: number; longitude: number }>; complete: boolean }> {
+    // regionCode is a ranking preference. It is not includedRegionCodes and
+    // does not exclude places outside Zimbabwe.
+    const body: Record<string, unknown> = {
+      textQuery: text,
+      languageCode: 'en',
+      pageSize: TEXT_SEARCH_PAGE_SIZE,
+      regionCode: 'ZW',
+    };
+    if (
+      bias
+      && Number.isFinite(bias.latitude)
+      && Number.isFinite(bias.longitude)
+      && bias.latitude >= -90
+      && bias.latitude <= 90
+      && bias.longitude >= -180
+      && bias.longitude <= 180
+    ) {
+      body.locationBias = {
+        circle: {
+          center: { latitude: bias.latitude, longitude: bias.longitude },
+          radius: BIAS_RADIUS_METRES,
+        },
+      };
+    }
+    const response = await this.request(TEXT_SEARCH_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': this.key(),
+        'X-Goog-FieldMask': TEXT_SEARCH_FIELDS,
+      },
+      body: JSON.stringify(body),
+    });
+    const page = readTextSearchPlaces(await response.json());
+    logger.log(`Google Places text search results=${page.places.length} complete=${page.complete}`);
+    return page;
   }
 
   async details(placeId: string, sessionToken: string): Promise<ResolvedPlace> {

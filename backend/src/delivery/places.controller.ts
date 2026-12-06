@@ -42,6 +42,25 @@ export class PlacesController {
     );
   }
 
+  @Get('text')
+  @ApiOperation({ summary: 'Search named destinations when autocomplete has no unique match' })
+  @ApiQuery({ name: 'text', required: true, schema: { type: 'string' } })
+  @ApiQuery({ name: 'latitude', required: false, schema: { type: 'string' } })
+  @ApiQuery({ name: 'longitude', required: false, schema: { type: 'string' } })
+  @ApiOkResponse({ description: 'Text Search places inside Zimbabwe. Not used for each keystroke.' })
+  text(
+    @Req() request: CustomerRequest,
+    @Query('text') text: unknown,
+    @Query('latitude') latitude: unknown,
+    @Query('longitude') longitude: unknown,
+  ) {
+    this.limits.consumeLookup(customerKey(request));
+    return this.places.textSearch(
+      typeof text === 'string' ? text : '',
+      readSearchBias(latitude, longitude),
+    );
+  }
+
   @Get('detail')
   @ApiOperation({ summary: 'Read one place selected from search' })
   @ApiQuery({ name: 'placeId', required: true, schema: { type: 'string' } })

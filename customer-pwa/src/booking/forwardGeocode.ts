@@ -5,6 +5,8 @@ import { selectManualGeocode, type ManualGeocodeCandidate } from './places';
 type LatLng = { lat: () => number; lng: () => number };
 
 type ForwardResult = {
+  formatted_address?: string;
+  types?: string[];
   partial_match?: boolean;
   geometry?: {
     location?: LatLng;
@@ -37,7 +39,7 @@ export async function geocodeManualAddress(address: string): Promise<{ latitude:
     return null;
   }
   if (!results) return null;
-  return selectManualGeocode(results.flatMap(manualGeocodeCandidate));
+  return selectManualGeocode(results.flatMap(manualGeocodeCandidate), text);
 }
 
 function manualGeocodeCandidate(result: ForwardResult): ManualGeocodeCandidate[] {
@@ -52,6 +54,8 @@ function manualGeocodeCandidate(result: ForwardResult): ManualGeocodeCandidate[]
     longitude,
     locationType: result.geometry?.location_type ?? '',
     partialMatch: result.partial_match === true,
+    formattedAddress: result.formatted_address,
+    types: result.types,
     north: northEast?.lat(),
     east: northEast?.lng(),
     south: southWest?.lat(),

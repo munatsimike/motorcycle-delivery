@@ -6,7 +6,7 @@ import { ADDRESS_NOT_LOCATED } from '../booking/places';
 import { resolveTypedAddressOnce, type AddressResolutionGate } from '../booking/resolveTypedAddress';
 import { createSavedAddress, updateSavedAddress } from '../booking/addressApi';
 import { loadSessionAddresses } from '../account/sessionDataCache';
-import { resolvePlace, searchPlaces } from '../booking/api';
+import { resolvePlace, searchPlaces, searchTextPlaces } from '../booking/api';
 import { bookingPhoneDisplay, bookingPhoneStored, contactPhoneError, emptyStop, hasSelectedCoordinates, zimbabweMobileE164, type StopDraft } from '../booking/draft';
 import { readSavedAddress, type SavedAddressLabel } from '../booking/savedAddress';
 import { isDiscardedRequest } from '../api/client';
@@ -141,6 +141,7 @@ export function AddressEditorPage() {
         addressNow: () => stopRef.current.address,
         search: (text, sessionToken) => searchWithToken(accessToken, text, sessionToken),
         resolve: (placeId, sessionToken) => resolveWithToken(accessToken, placeId, sessionToken),
+        textSearch: (text) => textSearchWithToken(accessToken, text),
         geocode: geocodeManualAddress,
       });
       if (outcome.status === 'stale') return;
@@ -263,6 +264,15 @@ async function searchWithToken(
   const token = await accessToken();
   if (!token) throw new Error('Address suggestions are unavailable. You can type the address.');
   return searchPlaces(token, text, null, sessionToken, signal);
+}
+
+async function textSearchWithToken(
+  accessToken: () => Promise<string | null>,
+  text: string,
+) {
+  const token = await accessToken();
+  if (!token) throw new Error('Address suggestions are unavailable. You can type the address.');
+  return searchTextPlaces(token, text, null);
 }
 
 async function resolveWithToken(

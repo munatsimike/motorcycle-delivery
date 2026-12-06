@@ -1,6 +1,6 @@
 import { apiRequest } from '../api/client';
 import { quoteBody, v2CreateBody, type PreparedBooking } from './draft';
-import { readPlaceSuggestions, readResolvedPlace, readReverseGeocodeBody, type PlaceSuggestion, type ResolvedPlace } from './places';
+import { readPlaceSuggestions, readResolvedPlace, readReverseGeocodeBody, readTextSearchPlaces, type PlaceSuggestion, type ResolvedPlace, type TextSearchPage } from './places';
 import { readDeliveryQuote, readOpenBidRequest, type DeliveryQuote, type OpenBidRequest } from './quote';
 
 const SEARCH_CACHE_MS = 30_000;
@@ -30,6 +30,20 @@ export function searchPlaces(
     }
     return suggestions;
   });
+}
+
+export function searchTextPlaces(
+  accessToken: string,
+  text: string,
+  bias: { latitude: number; longitude: number } | null,
+  signal?: AbortSignal,
+): Promise<TextSearchPage> {
+  const params = new URLSearchParams({ text });
+  if (bias && Number.isFinite(bias.latitude) && Number.isFinite(bias.longitude)) {
+    params.set('latitude', String(bias.latitude));
+    params.set('longitude', String(bias.longitude));
+  }
+  return apiRequest<unknown>(`/customers/me/places/text?${params.toString()}`, { accessToken, signal }).then(readTextSearchPlaces);
 }
 
 export function reverseGeocodePlace(accessToken: string, latitude: number, longitude: number, signal?: AbortSignal) {

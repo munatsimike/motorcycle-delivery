@@ -35,6 +35,21 @@ export class PlacesService {
     }
   }
 
+  async textSearch(
+    text: string,
+    bias?: { latitude: number; longitude: number } | null,
+  ): Promise<{ places: Array<PlaceSuggestion & { latitude: number; longitude: number }>; complete: boolean }> {
+    const query = text.trim();
+    if (query.length < 3 || query.length > 120) {
+      throw new BadRequestException('Enter at least 3 characters.');
+    }
+    try {
+      return await this.googlePlaces.textSearch(query, bias);
+    } catch (error) {
+      throw placesFailure(error);
+    }
+  }
+
   async place(placeId: string, sessionToken: string): Promise<ResolvedPlace> {
     if (!isPlaceId(placeId) || !isSessionToken(sessionToken)) {
       throw new BadRequestException('Enter a valid address search.');

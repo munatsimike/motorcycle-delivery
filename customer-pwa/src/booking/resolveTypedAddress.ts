@@ -3,6 +3,7 @@ import {
   createPlaceSessionToken,
   placeSelectionStillCurrent,
   coordinateInZimbabwe,
+  chooseNamedDestinations,
   namedDestinationAgrees,
   resolvedAutomaticPlace,
   selectAutomaticPlace,
@@ -11,6 +12,7 @@ import {
   typedAddressAgrees,
   type PlaceSuggestion,
   type ResolvedPlace,
+  type TextSearchPage,
 } from './places.ts';
 
 export type TypedAddressResolution =
@@ -25,6 +27,7 @@ type ResolveTypedAddressInput = {
   addressNow: () => string;
   search: (text: string, sessionToken: string) => Promise<PlaceSuggestion[]>;
   resolve: (placeId: string, sessionToken: string) => Promise<ResolvedPlace>;
+  textSearch?: (text: string) => Promise<TextSearchPage>;
   geocode: (address: string) => Promise<{ latitude: string; longitude: string } | null>;
 };
 
@@ -46,6 +49,16 @@ export async function resolveTypedAddress(input: ResolveTypedAddressInput): Prom
   if (hasSelectedCoordinates(input.stop)) return { status: 'ready', stop: input.stop };
   if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
   const sessionToken = createPlaceSessionToken();
+  let textSearchStarted = false;
+  const searchTextOnce = async (): Promise<TypedAddressResolution | null> => {
+    if (textSearchStarted) return null;
+    textSearchStarted = true;
+    try {
+      return await namedTextSearch(input, typed);
+    } catch {
+      return stillCurrent(typed, input.addressNow) ? null : { status: 'stale' };
+    }
+  };
   try {
     const suggestions = await input.search(typed.trim(), sessionToken);
     if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
@@ -56,7 +69,7 @@ export async function resolveTypedAddress(input: ResolveTypedAddressInput): Prom
       if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
       const namedLabel = suggestionAddress(choice.suggestion.label);
       const named = choice.suggestion.named === true
-        && namedDestinationAgrees(typed, namedLabel)
+        && namedDestinationAgrees(typed, namedLabel, choice.suggestion.types ?? [])
         && coordinateInZimbabwe(Number(place.latitude), Number(place.longitude));
       if (named || resolvedAutomaticPlace(typed, place)) {
         const formatted = selectedAddressLabel(choice.suggestion.label, place, choice.suggestion.named === true);
@@ -72,14 +85,45 @@ export async function resolveTypedAddress(input: ResolveTypedAddressInput): Prom
           }),
         };
       }
+    } else {
+      const searched = await searchTextOnce();
+      if (searched) return searched;
     }
   } catch {
     if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
+    const searched = await searchTextOnce();
+    if (searched) return searched;
   }
   const point = await input.geocode(typed);
   if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
   if (!point) return { status: 'failed' };
   return { status: 'ready', stop: applyManualPoint(input.stop, point) };
+}
+
+async function namedTextSearch(
+  input: ResolveTypedAddressInput,
+  typed: string,
+): Promise<TypedAddressResolution | null> {
+  if (!input.textSearch) return null;
+  const page = await input.textSearch(typed.trim());
+  if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
+  const choice = chooseNamedDestinations(page.places, typed, { complete: page.complete });
+  if (choice.status === 'ambiguous') return { status: 'failed' };
+  if (choice.status !== 'resolve') return null;
+  const latitude = Number(choice.place.latitude);
+  const longitude = Number(choice.place.longitude);
+  if (!coordinateInZimbabwe(latitude, longitude)) return null;
+  return {
+    status: 'ready',
+    stop: applyResolvedStop(input.stop, {
+      label: suggestionAddress(choice.place.label),
+      latitude: choice.place.latitude,
+      longitude: choice.place.longitude,
+      provider: 'google_places',
+      placeId: choice.place.placeId ?? '',
+      precision: 'exact',
+    }),
+  };
 }
 
 function stillCurrent(typed: string, addressNow: () => string): boolean {

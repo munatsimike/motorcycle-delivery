@@ -55,7 +55,7 @@ import {
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
-import { ADDRESS_NOT_LOCATED, acceptSearchResult, canRetryLocation, decideAddressAutofill, geolocationFailure, namedDestinationAgrees, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
+import { ADDRESS_NOT_LOCATED, acceptSearchResult, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
@@ -296,12 +296,13 @@ test('a typed address uses one exact Zimbabwe place and otherwise keeps the manu
 });
 
 test('a typed named destination resolves one Zimbabwe place and keeps the establishment name', async () => {
-  const school = { label: 'Mufakose High 1 School, Mufakose', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-school' };
-  const shops = { label: 'Mhishi Shops, Mufakose', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-shops' };
+  const schoolTypes = ['school', 'secondary_school'];
+  const school = { label: 'Mufakose High 1 School, Mufakose', latitude: '', longitude: '', exact: false, named: true, types: schoolTypes, placeId: 'place-school' };
+  const shops = { label: 'Mhishi Shops, Mufakose', latitude: '', longitude: '', exact: false, named: true, types: ['store'], placeId: 'place-shops' };
   const kwamazai = { label: 'Kwa Mazai, Mufakose', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-kwamazai' };
-  const numbered = { label: 'Mufakose High 2 School, Mufakose', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-school-2' };
-  const otherSuburb = { label: 'Mufakose High 1 School, Budiriro', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-school-budiriro' };
-  const mall = { label: 'Westgate Shopping Centre, Harare', latitude: '', longitude: '', exact: false, named: true, placeId: 'place-mall' };
+  const numbered = { label: 'Mufakose High 2 School, Mufakose', latitude: '', longitude: '', exact: false, named: true, types: schoolTypes, placeId: 'place-school-2' };
+  const otherSuburb = { label: 'Mufakose High 1 School, Budiriro', latitude: '', longitude: '', exact: false, named: true, types: schoolTypes, placeId: 'place-school-budiriro' };
+  const mall = { label: 'Westgate Shopping Centre, Harare', latitude: '', longitude: '', exact: false, named: true, types: ['shopping_mall'], placeId: 'place-mall' };
   const house = { label: '12 Samora Machel Avenue, Harare', latitude: '', longitude: '', exact: true, named: false, placeId: 'place-house' };
   const unrelated = { label: 'Some Other Place, Harare', latitude: '', longitude: '', exact: false, named: false, placeId: 'place-poi' };
   const city = { label: 'Harare', latitude: '', longitude: '', exact: false, named: false, placeId: 'place-city' };
@@ -309,13 +310,13 @@ test('a typed named destination resolves one Zimbabwe place and keeps the establ
   const street = { label: 'Highfield Road, Mufakose', latitude: '', longitude: '', exact: true, named: false, placeId: 'place-street' };
   const point = { label: 'Mufakose', latitude: '-17.9100000', longitude: '30.9600000' };
 
-  assert.equal(namedDestinationAgrees('Mufakose High 1 School', school.label), true);
-  assert.equal(namedDestinationAgrees('mufakose high 1 school', school.label), true);
-  assert.equal(namedDestinationAgrees('Mufakose High School', school.label), false);
+  assert.equal(namedDestinationAgrees('Mufakose High 1 School', school.label, school.types), true);
+  assert.equal(namedDestinationAgrees('mufakose high 1 school', school.label, school.types), true);
+  assert.equal(namedDestinationAgrees('Mufakose High School', school.label, school.types), false);
   assert.equal(namedDestinationAgrees('KwaMazai Mufakose', kwamazai.label), true);
-  assert.equal(namedDestinationAgrees('Westgate Shopping Center', mall.label), true);
-  assert.equal(namedDestinationAgrees('Mufakose', school.label), false);
-  assert.equal(namedDestinationAgrees('High', school.label), false);
+  assert.equal(namedDestinationAgrees('Westgate Shopping Center', mall.label, mall.types), true);
+  assert.equal(namedDestinationAgrees('Mufakose', school.label, school.types), false);
+  assert.equal(namedDestinationAgrees('High', school.label, school.types), false);
 
   const located = await resolveTypedAddress({
     stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
@@ -435,6 +436,202 @@ test('a typed named destination resolves one Zimbabwe place and keeps the establ
     geocode: async () => null,
   });
   assert.equal(stale.status, 'stale');
+});
+
+test('recorded Zimbabwe places match by name and type, then fall back to one text search', async () => {
+  const schoolTypes = ['secondary_school', 'school', 'educational_institution', 'establishment', 'point_of_interest'];
+  const mufakose1 = { label: 'Mufakose 1', latitude: '-17.8733577', longitude: '30.9299016', exact: false, named: true, types: schoolTypes, placeId: 'ChIJyXDmzjqnMRkRWP_MeXL9Y2E' };
+  const mufakose2 = { label: 'Mufakose 2', latitude: '-17.8619083', longitude: '30.9339815', exact: false, named: true, types: schoolTypes, placeId: 'ChIJObIQ3uinMRkRek7ajXFAGFw' };
+  const mufakose3 = { label: 'Mufakose No.3 Secondary School', latitude: '-17.8589838', longitude: '30.9327709', exact: false, named: true, types: schoolTypes, placeId: 'ChIJ____gxmnMRkRoxBDzWwohvI' };
+  const mufakose4 = { label: 'Mufakose No. 4 High School, Muonde Road', latitude: '-17.8728491', longitude: '30.9177066', exact: false, named: true, types: schoolTypes, placeId: 'ChIJAQAAREenMRkRLiUfOqTDgFM' };
+  const budiriro = { label: 'Budiriro High 1', latitude: '', longitude: '', exact: false, named: true, types: schoolTypes, placeId: 'ChIJMZJF_sagMRkRB2qXxCmqgn4' };
+  const hospitalTypes = ['hospital', 'health', 'establishment'];
+  const hospital = { label: 'Parirenyatwa Group of Hospitals, Mazowe Street', latitude: '', longitude: '', exact: false, named: true, types: hospitalTypes, placeId: 'ChIJvRdJlw-lMRkR9UnlozumadY' };
+  const heliport = { label: 'Parirenyatwa Hospital Heliport', latitude: '', longitude: '', exact: false, named: true, types: ['airport', 'heliport'], placeId: 'ChIJ3e0Img6lMRkREHglabGRSPY' };
+  const tuckshop = { label: 'Parirenyatwa Hospital Tuckshop', latitude: '', longitude: '', exact: false, named: true, types: ['store', 'grocery_store'], placeId: 'ChIJu86ROMOlMRkRUCBcS-UQohc' };
+  const medical = { label: 'Mhishi Medical Centre, Mugoriwondo Road', latitude: '-17.8600000', longitude: '30.9240000', exact: false, named: true, types: ['hospital', 'health', 'medical_center'], placeId: 'ChIJ9-95XACnMRkRBgYGvf3IscU' };
+  const point = { label: 'Mufakose 1', latitude: '-17.8733577', longitude: '30.9299016' };
+
+  assert.equal(namedDestinationAgrees('Mufakose 1 High School', mufakose1.label, schoolTypes), true);
+  assert.equal(namedDestinationAgrees('Mufakose High 1 School', mufakose1.label, schoolTypes), true);
+  assert.equal(namedDestinationAgrees('Mufakose High 2 School', mufakose1.label, schoolTypes), false);
+  assert.equal(namedDestinationMatch('Mufakose High School', mufakose1.label, schoolTypes), 'plausible');
+  assert.equal(namedDestinationMatch('Mufakose High School', mufakose4.label, schoolTypes), 'plausible');
+  assert.equal(chooseNamedDestinations([mufakose1, mufakose2, mufakose3, mufakose4], 'Mufakose High School').status, 'ambiguous');
+  assert.equal(namedDestinationAgrees('Parirenyatwa Hospital', hospital.label, hospitalTypes), true);
+  assert.equal(namedDestinationAgrees('Parirenyatwa Hospital', heliport.label, heliport.types), false);
+  assert.equal(namedDestinationAgrees('Parirenyatwa Hospital', tuckshop.label, tuckshop.types), false);
+  assert.equal(namedDestinationAgrees('Mhishi Shops', medical.label, medical.types), false);
+  assert.equal(namedDestinationAgrees('KwaMazai Mufakose', 'Mufakose, Harare', ['sublocality', 'political']), false);
+  assert.equal(namedDestinationAgrees('Notes', 'Stone'), false);
+  assert.equal(namedDestinationAgrees('kose', 'Mufakose', schoolTypes), false);
+  assert.equal(namedDestinationAgrees('Mufakosee', 'Mufakose', schoolTypes), false);
+
+  let details = 0;
+  let textSearches = 0;
+  const found = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [budiriro],
+    resolve: async () => { details += 1; return point; },
+    textSearch: async () => { textSearches += 1; return { places: [mufakose1, mufakose2], complete: true }; },
+    geocode: async () => { throw new Error('geocoder should not run'); },
+  });
+  assert.equal(found.status, 'ready');
+  if (found.status !== 'ready') return;
+  assert.equal(found.stop.address, 'Mufakose 1');
+  assert.equal(found.stop.placeId, mufakose1.placeId);
+  assert.equal(found.stop.coordinateSource, 'GOOGLE_PLACES');
+  assert.equal(found.stop.latitude, '-17.8733577');
+  assert.equal(textSearches, 1);
+  assert.equal(details, 0);
+
+  textSearches = 0;
+  const autocomplete = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose 1 High School' },
+    addressNow: () => 'Mufakose 1 High School',
+    search: async () => [mufakose1],
+    resolve: async () => point,
+    textSearch: async () => { textSearches += 1; return { places: [mufakose2], complete: true }; },
+    geocode: async () => null,
+  });
+  assert.equal(autocomplete.status, 'ready');
+  assert.equal(textSearches, 0);
+
+  let geocodes = 0;
+  const ambiguous = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High School' },
+    addressNow: () => 'Mufakose High School',
+    search: async () => [mufakose4],
+    resolve: async () => point,
+    textSearch: async () => ({ places: [mufakose1, mufakose2, mufakose3, mufakose4], complete: true }),
+    geocode: async () => { geocodes += 1; return { latitude: '-21.0061038', longitude: '31.4573018' }; },
+  });
+  assert.equal(ambiguous.status, 'failed');
+  assert.equal(geocodes, 0);
+
+  const hospitalChoice = selectAutomaticPlace([heliport, hospital, tuckshop], 'Parirenyatwa Hospital');
+  assert.equal(hospitalChoice.status, 'resolve');
+  if (hospitalChoice.status === 'resolve') assert.equal(hospitalChoice.suggestion.placeId, hospital.placeId);
+
+  const shops = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mhishi Shops Mufakose' },
+    addressNow: () => 'Mhishi Shops Mufakose',
+    search: async () => [medical],
+    resolve: async () => point,
+    textSearch: async () => ({ places: [medical], complete: true }),
+    geocode: async () => null,
+  });
+  assert.equal(shops.status, 'failed');
+
+  const missing = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'KwaMazai Mufakose' },
+    addressNow: () => 'KwaMazai Mufakose',
+    search: async () => [],
+    resolve: async () => point,
+    textSearch: async () => ({ places: [mufakose1], complete: true }),
+    geocode: async () => null,
+  });
+  assert.equal(missing.status, 'failed');
+
+  const triangle = selectManualGeocode([{
+    latitude: -21.0061038,
+    longitude: 31.4573018,
+    locationType: 'GEOMETRIC_CENTER',
+    partialMatch: false,
+    formattedAddress: 'Triangle, Zimbabwe',
+    types: schoolTypes,
+    north: -21.0060,
+    south: -21.0062,
+    east: 31.4574,
+    west: 31.4572,
+  }], 'Mufakose High School');
+  assert.equal(triangle, null);
+  assert.equal(selectManualGeocode([{ latitude: -17.8600963, longitude: 30.9245216, locationType: 'APPROXIMATE', partialMatch: true, formattedAddress: 'Mufakose, Harare, Zimbabwe', types: ['sublocality', 'political'] }], 'KwaMazai Mufakose'), null);
+
+  const timedOut = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [],
+    resolve: async () => point,
+    textSearch: async () => { throw new Error('quota'); },
+    geocode: async () => null,
+  });
+  assert.equal(timedOut.status, 'failed');
+
+  let concurrentSearches = 0;
+  const gate = { current: null };
+  const first = resolveTypedAddressOnce(gate, {
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [],
+    resolve: async () => point,
+    textSearch: async () => { concurrentSearches += 1; return { places: [mufakose1], complete: true }; },
+    geocode: async () => null,
+  });
+  const second = resolveTypedAddressOnce(gate, {
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [],
+    resolve: async () => point,
+    textSearch: async () => { concurrentSearches += 1; return { places: [mufakose2], complete: true }; },
+    geocode: async () => null,
+  });
+  const [saved, dropoff] = await Promise.all([first, second]);
+  assert.equal(concurrentSearches, 1);
+  assert.equal(saved.status, 'ready');
+  assert.equal(dropoff.status, 'ready');
+  if (saved.status === 'ready' && dropoff.status === 'ready') {
+    assert.equal(saved.stop.placeId, dropoff.stop.placeId);
+    assert.equal(saved.stop.address, 'Mufakose 1');
+  }
+
+  let hiddenGeocodes = 0;
+  const hidden = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [],
+    resolve: async () => point,
+    textSearch: async () => ({ places: [mufakose1], complete: false }),
+    geocode: async () => { hiddenGeocodes += 1; return { latitude: '-21.0061038', longitude: '31.4573018' }; },
+  });
+  assert.equal(hidden.status, 'failed');
+  assert.equal(hiddenGeocodes, 0);
+
+  const foreign = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High 1 School' },
+    addressNow: () => 'Mufakose High 1 School',
+    search: async () => [],
+    resolve: async () => point,
+    textSearch: async () => ({ places: [{ ...mufakose1, latitude: '52.3731000', longitude: '4.8922000' }], complete: true }),
+    geocode: async () => null,
+  });
+  assert.equal(foreign.status, 'failed');
+
+  let ambiguousSearches = 0;
+  let ambiguousGeocodes = 0;
+  const knownAmbiguity = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: 'Mufakose High School' },
+    addressNow: () => 'Mufakose High School',
+    search: async () => [mufakose1, mufakose2],
+    resolve: async () => point,
+    textSearch: async () => { ambiguousSearches += 1; return { places: [mufakose1], complete: true }; },
+    geocode: async () => { ambiguousGeocodes += 1; return { latitude: '-17.8733577', longitude: '30.9299016' }; },
+  });
+  assert.equal(knownAmbiguity.status, 'failed');
+  assert.equal(ambiguousSearches, 0);
+  assert.equal(ambiguousGeocodes, 0);
+
+  let changed = 'Mufakose High 1 School';
+  const staleSearch = await resolveTypedAddress({
+    stop: { ...emptyStop(), address: changed },
+    addressNow: () => changed,
+    search: async () => [],
+    resolve: async () => point,
+    textSearch: async () => { changed = 'Somewhere else'; return { places: [mufakose1], complete: true }; },
+    geocode: async () => ({ latitude: '-17.8733577', longitude: '30.9299016' }),
+  });
+  assert.equal(staleSearch.status, 'stale');
 });
 
 test('a failed reverse geocode keeps the GPS point and editing clears it', () => {

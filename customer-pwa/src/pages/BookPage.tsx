@@ -25,7 +25,7 @@ import { AddressField } from '../booking/AddressField';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
 import { ADDRESS_NOT_LOCATED } from '../booking/places';
 import { resolveTypedAddressOnce, type AddressResolutionGate } from '../booking/resolveTypedAddress';
-import { abandonBookingAttempt, bookingAttemptStatus, createDelivery, quoteDelivery, resolvePlace, reverseGeocodePlace, searchPlaces } from '../booking/api';
+import { abandonBookingAttempt, bookingAttemptStatus, createDelivery, quoteDelivery, resolvePlace, reverseGeocodePlace, searchPlaces, searchTextPlaces } from '../booking/api';
 import {
   requestBookingCurrency,
   bookingPhoneDisplay,
@@ -695,6 +695,11 @@ export function BookPage() {
           sessionToken,
         ),
         resolve: (placeId, sessionToken) => resolveWithToken(accessToken, placeId, sessionToken),
+        textSearch: (text) => textSearchWithToken(
+          accessToken,
+          text,
+          side === 'dropoff' ? placeBias(draftRef.current.pickup.latitude, draftRef.current.pickup.longitude) : null,
+        ),
         geocode: geocodeManualAddress,
       });
       if (outcome.status === 'stale') return null;
@@ -1189,6 +1194,16 @@ async function searchWithToken(
   const token = await accessToken();
   if (!token) throw new Error('Sign in to search for an address.');
   return searchPlaces(token, text, bias, sessionToken, signal);
+}
+
+async function textSearchWithToken(
+  accessToken: () => Promise<string | null>,
+  text: string,
+  bias: { latitude: number; longitude: number } | null,
+) {
+  const token = await accessToken();
+  if (!token) throw new Error('Sign in to search for an address.');
+  return searchTextPlaces(token, text, bias);
 }
 
 async function resolveWithToken(
