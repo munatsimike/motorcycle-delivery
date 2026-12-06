@@ -1,9 +1,10 @@
-import { locationFromGeolocationError, type DeviceLocation } from './nearby';
+import { customerBackgroundAllowed } from '../app/mobileAccess.ts';
+import { locationFromGeolocationError, type DeviceLocation } from './nearby.ts';
 
 export const LOCATION_TIMEOUT_MS = 12_000;
 
 export function readBrowserLocation(maximumAge: number): Promise<DeviceLocation> {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+  if (!customerBackgroundAllowed() || typeof navigator === 'undefined' || !navigator.geolocation) {
     return Promise.resolve({ status: 'position-unavailable' });
   }
   return new Promise((resolve) => {

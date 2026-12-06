@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DeliveryPoll } from '../api/screenRecovery.ts';
 import { TRACKING_POLL_MS } from '../deliveries/tracking.ts';
+import { setCustomerBackgroundPaused } from './mobileAccess.ts';
 import { HOME_REFRESH_MS, OFFER_NEARBY_POLL_MS, attachForegroundPoll, type PollListener } from './foregroundPoll.ts';
+import { readBrowserLocation } from '../home/browserLocation.ts';
 
 type Harness = {
   visible: boolean;
@@ -158,6 +160,23 @@ test('coming online while hidden does not start polling', () => {
   poll.emit('online');
   assert.equal(poll.started, 1);
   assert.deepEqual(poll.active(), []);
+});
+
+test('the desktop restriction stops polling and location reads without discarding the screen', async () => {
+  const poll = harness(HOME_REFRESH_MS, true);
+  assert.equal(poll.started, 1);
+  setCustomerBackgroundPaused(true);
+  try {
+    assert.equal(poll.started, 1);
+    assert.deepEqual(poll.active(), []);
+    assert.equal((await readBrowserLocation(0)).status, 'position-unavailable');
+    setCustomerBackgroundPaused(false);
+    assert.equal(poll.started, 2);
+    assert.equal(poll.active().length, 1);
+  } finally {
+    setCustomerBackgroundPaused(false);
+    poll.stop();
+  }
 });
 
 test('a running interval refreshes and cleanup removes the timer and listeners', () => {

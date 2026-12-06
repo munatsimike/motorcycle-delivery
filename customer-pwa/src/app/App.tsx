@@ -35,10 +35,11 @@ import { clearReplacementSignOut, replacementSignOutPending, subscribeReplacemen
 import { applyStatusBarColor, showsWelcomeStatusBar, statusBarColor } from '../theme/appearance';
 import { useAppearance } from '../theme/appearanceContext';
 
-prefetchStoredHome();
-
 export function App() {
   const { status } = useSession();
+  useEffect(() => {
+    prefetchStoredHome();
+  }, []);
 
   return (
     <>

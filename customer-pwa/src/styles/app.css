@@ -5455,3 +5455,58 @@ button.track-avatar.rider-photo-trigger,
 .rider-photo-viewer-reset { padding: 0 16px; font-size: 14px; }
 .rider-photo-viewer-control:disabled { opacity: .35; cursor: default; }
 .rider-photo-viewer button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+html.is-desktop-blocked,
+html.is-desktop-blocked body {
+  overflow: hidden;
+}
+
+.mobile-only {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  background: var(--canvas);
+  color: var(--text);
+  padding: var(--space-xxl) var(--space-xl);
+}
+
+.mobile-only-card {
+  width: min(100%, 26rem);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-lg);
+}
+
+.mobile-only h1 {
+  max-width: 16ch;
+}
+
+.mobile-only p {
+  max-width: 34ch;
+  color: var(--text-secondary);
+}
+
+.mobile-only-phone {
+  width: 48px;
+  height: 48px;
+  color: var(--primary);
+}
+
+.mobile-only-qr {
+  width: min(220px, 64vw);
+  height: auto;
+  background: var(--background);
+  border-radius: var(--radius-md);
+}
+
+.mobile-only-address {
+  color: var(--primary);
+  font-size: var(--caption);
+  overflow-wrap: anywhere;
+}

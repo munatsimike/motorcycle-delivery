@@ -1,3 +1,5 @@
+import { customerBackgroundAllowed, subscribeBackgroundAccess } from './mobileAccess.ts';
+
 export const HOME_REFRESH_MS = 20_000;
 export const OFFER_NEARBY_POLL_MS = 20_000;
 
@@ -41,14 +43,14 @@ export function attachForegroundPoll(input: {
     if (timer !== null && !restart) return;
     disarm();
     timer = input.clock.setInterval(() => {
-      if (stopped || !input.visible()) return;
+      if (stopped || !input.visible() || !customerBackgroundAllowed()) return;
       input.refresh();
     }, input.intervalMs);
   };
 
   const apply = (signal: 'visible' | 'hidden' | 'online') => {
     if (stopped) return;
-    const visible = signal === 'hidden' ? false : input.visible();
+    const visible = signal === 'hidden' ? false : input.visible() && customerBackgroundAllowed();
     if (!visible) {
       disarm();
       return;
@@ -61,7 +63,7 @@ export function attachForegroundPoll(input: {
     arm(signal !== 'online');
   };
 
-  if (input.visible()) {
+  if (input.visible() && customerBackgroundAllowed()) {
     input.refresh();
     arm(true);
   }
@@ -72,11 +74,15 @@ export function attachForegroundPoll(input: {
   const stopOnline = input.listen('online', () => {
     apply('online');
   });
+  const stopAccess = subscribeBackgroundAccess(() => {
+    apply(input.visible() && customerBackgroundAllowed() ? 'visible' : 'hidden');
+  });
 
   return () => {
     stopped = true;
     disarm();
     stopVisibility();
     stopOnline();
+    stopAccess();
   };
 }
