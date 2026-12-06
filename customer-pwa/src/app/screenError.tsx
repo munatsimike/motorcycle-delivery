@@ -11,8 +11,10 @@ console.error = (...args: unknown[]) => {
 function ScreenRecovery({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="centered-loading">
+      <div className="message-with-action">
       <ErrorMessage>{SCREEN_RECOVERY_MESSAGE}</ErrorMessage>
       <Button type="button" variant="secondary" size="compact" onClick={onRetry}>Try again</Button>
+      </div>
     </div>
   );
 }

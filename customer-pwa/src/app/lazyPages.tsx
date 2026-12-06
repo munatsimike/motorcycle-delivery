@@ -57,10 +57,12 @@ function ChunkRecovery() {
 
   return (
     <div className="centered-loading">
+      <div className="message-with-action">
       <ErrorMessage>{message}</ErrorMessage>
       <Button type="button" variant="secondary" size="compact" onClick={() => void onPress()} disabled={busy || failed}>
         {offer === 'update' && !failed ? 'Update' : 'Try again'}
       </Button>
+      </div>
     </div>
   );
 }

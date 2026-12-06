@@ -234,15 +234,36 @@ input:focus-visible {
   outline: none;
 }
 
-.note, .error {
+.message {
   margin: 0;
-  padding: var(--space-md) var(--space-lg);
-  border-radius: var(--radius-md);
-  font-size: var(--caption);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
-.note { background: var(--surface); color: var(--text-secondary); }
-.error { background: var(--error-surface); color: var(--error); }
+.message-error { color: var(--error); }
+.message-success { color: var(--primary-dark); }
+.message-info { color: var(--text-secondary); }
+
+.field-control {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.message-with-action {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
 
 .brand-mark {
   display: flex;
@@ -1145,7 +1166,7 @@ button.home-status:disabled {
 
 .deliveries-recovery {
   display: grid;
-  gap: var(--space-sm);
+  gap: 8px;
   margin: var(--space-md) var(--space-lg) 0;
 }
 
@@ -1276,7 +1297,6 @@ button.home-status:disabled {
   }
 }
 
-.deliveries-saved,
 .deliveries-empty {
   margin: 0;
   padding: var(--space-xl);
@@ -1284,8 +1304,7 @@ button.home-status:disabled {
 }
 
 .deliveries-saved {
-  color: var(--text-secondary);
-  font-size: var(--caption);
+  margin: 0 0 var(--space-sm);
 }
 
 .deliveries-empty img {
@@ -1309,7 +1328,7 @@ button.home-status:disabled {
 
 .deliveries-error {
   display: grid;
-  gap: var(--space-md);
+  gap: 8px;
   padding: 0 var(--space-lg);
 }
 
@@ -1450,8 +1469,9 @@ button.home-status:disabled {
   color: var(--text-secondary);
 }
 
-.confirm-dialog .error {
-  margin-top: var(--space-md);
+.confirm-dialog .message + .confirm-dialog-actions,
+.book-save-dialog .message + .confirm-dialog-actions {
+  margin-top: 8px;
 }
 
 .confirm-dialog-actions {
@@ -1779,9 +1799,25 @@ button.home-status:disabled {
   top: calc(env(safe-area-inset-top) + var(--space-md));
 }
 
-.track-status,
-.track .error {
+.track-status {
   margin: var(--space-lg);
+}
+
+.track-recovery {
+  margin: var(--space-lg);
+}
+
+.track-action-block {
+  margin-top: var(--space-lg);
+}
+
+.track-action-block:has(.offer-response-timer) {
+  margin-top: 4px;
+}
+
+.track-action-block > .track-actions,
+.track-action-block > .outcome-actions {
+  margin-top: 0;
 }
 
 .track-loading {
@@ -2955,15 +2991,6 @@ button.home-status:disabled {
   background: var(--primary);
 }
 
-.book-note {
-  margin: var(--space-md) 0 0;
-  padding: var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--primary-light);
-  color: var(--text);
-  font-size: var(--caption);
-  line-height: 1.4;
-}
 
 .book-address {
   position: relative;
@@ -3048,12 +3075,6 @@ button.home-status:disabled {
   fill: currentColor;
 }
 
-.book-locate-error {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--caption);
-  font-weight: 500;
-}
 
 .book-suggestions {
   position: absolute;
@@ -4145,7 +4166,6 @@ html.is-page-transition .page-stage {
 .book-inline-save .book-save-side input { border: 1px solid var(--border); border-radius: var(--radius-md); }
 .book-inline-save .book-save-side > button { border: 0; background: var(--primary); color: white; border-radius: 999px; padding: 12px 16px; min-height: 44px; font: inherit; font-weight: 600; }
 .book-inline-save .book-save-side > button:disabled { opacity: .5; }
-.book-inline-save-error { margin: 0; color: var(--error); font-size: var(--caption); }
 
 /* Address Book empty state follows the Deliveries empty-state treatment. */
 .address-book .address-empty {
@@ -4172,7 +4192,8 @@ html.is-page-transition .page-stage {
 .address-empty .address-add { margin-top: var(--space-md); }
 
 /* Booking address save dialog follows the existing confirmation dialog style. */
-.book-inline-save { display: flex; justify-content: flex-end; }
+.book-inline-save { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.book-inline-save > .book-inline-save-toggle { align-self: flex-end; }
 .book-inline-save-toggle { font-weight: 600; }
 .book-save-dialog .book-save-radio-row {
   display: flex;
@@ -4194,7 +4215,6 @@ html.is-page-transition .page-stage {
   white-space: nowrap;
 }
 .book-save-radio-option input { accent-color: var(--primary); width: 17px; height: 17px; margin: 0; }
-.book-save-dialog .book-inline-save-error { margin-top: var(--space-md); color: var(--error); }
 .book-save-dialog .confirm-dialog-actions { align-items: center; }
 
 /* Booking forms scroll vertically only; never show a bottom horizontal scrollbar. */
@@ -4957,7 +4977,7 @@ html:has(.home) .shell-main:has(> .home) {
 .profile-settings { padding-top: var(--space-xs); padding-bottom: var(--space-xs); }
 .profile-settings .profile-row { min-height: 64px; padding-top: var(--space-md); padding-bottom: var(--space-md); }
 .profile-settings .profile-addresses { min-height: 64px; padding-top: var(--space-md); padding-bottom: var(--space-md); }
-.profile-sheet > .profile-logout { margin-top: var(--space-md); }
+.profile-sheet > .profile-actions { margin-top: var(--space-md); }
 
 /* More page: soft green backdrop visible above the white rounded details sheet. */
 :root:not([data-theme="dark"]) .profile-screen,
@@ -4969,9 +4989,20 @@ html:has(.home) .shell-main:has(> .home) {
 }
 
 .offer-response-timer {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 8px 14px; border-radius: 12px; background: var(--error-surface); color: var(--error);
-  margin-bottom: 12px; font-size: var(--caption);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--error);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
 }
 .offer-response-timer strong { font-size: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
 

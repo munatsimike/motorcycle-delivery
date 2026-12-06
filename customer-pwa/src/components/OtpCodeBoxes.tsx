@@ -7,9 +7,10 @@ type OtpCodeBoxesProps = {
   onChange: (value: string) => void;
   disabled?: boolean;
   invalid?: boolean;
+  describedBy?: string;
 };
 
-export function OtpCodeBoxes({ id, value, onChange, disabled = false, invalid = false }: OtpCodeBoxesProps) {
+export function OtpCodeBoxes({ id, value, onChange, disabled = false, invalid = false, describedBy }: OtpCodeBoxesProps) {
   const digits = fitOtpDigits(value);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -38,7 +39,7 @@ export function OtpCodeBoxes({ id, value, onChange, disabled = false, invalid = 
   }
 
   return (
-    <div className="otp-boxes" role="group" aria-label="Verification code">
+    <div className="otp-boxes" role="group" aria-label="Verification code" aria-invalid={invalid || undefined} aria-describedby={describedBy}>
       {Array.from({ length: OTP_BOX_COUNT }, (_, index) => (
         <input
           key={index}

@@ -650,8 +650,10 @@ export function DeliveryDetailsPage() {
         <Link className="fullscreen-back" to="/deliveries" aria-label="Back">
           <BackIcon />
         </Link>
+        <div className="message-with-action track-recovery">
         <ErrorMessage>{error ?? 'Delivery details are unavailable.'}</ErrorMessage>
         <Button type="button" variant="secondary" size="compact" disabled={detailsRetrying} onClick={() => { if (retryHold.current || detailsRetrying) return; retryHold.current = 'details'; setDetailsRetrying(true); setAttempt((value) => value + 1); }}>{detailsRetrying ? <><ButtonSpinner />{pageActionFeedback('retry', true)?.label}</> : 'Try again'}</Button>
+        </div>
       </div>
     );
   }
@@ -1085,9 +1087,13 @@ export function DeliveryDetailsPage() {
                 <span />
               </div>
             ) : null}
-            {offersError ? <ErrorMessage>{offersError}</ErrorMessage> : null}
-            {offersLoaded && offersError && orderedOffers.length === 0 ? (
-              <Button type="button" variant="secondary" size="compact" disabled={offersRetrying} onClick={() => { if (retryHold.current || offersRetrying) return; retryHold.current = 'offers'; setOffersRetrying(true); setAttempt((value) => value + 1); }}>{offersRetrying ? <><ButtonSpinner />{pageActionFeedback('retry', true)?.label}</> : 'Retry'}</Button>
+            {offersError ? (
+              <div className="message-with-action">
+                <ErrorMessage>{offersError}</ErrorMessage>
+                {offersLoaded && orderedOffers.length === 0 ? (
+                  <Button type="button" variant="secondary" size="compact" disabled={offersRetrying} onClick={() => { if (retryHold.current || offersRetrying) return; retryHold.current = 'offers'; setOffersRetrying(true); setAttempt((value) => value + 1); }}>{offersRetrying ? <><ButtonSpinner />{pageActionFeedback('retry', true)?.label}</> : 'Retry'}</Button>
+                ) : null}
+              </div>
             ) : null}
             {offersLoaded && !offersError && orderedOffers.length === 0 ? (
               <div className="offers-empty">
@@ -1138,6 +1144,8 @@ export function DeliveryDetailsPage() {
             })}
           </div>
         ) : null}
+        <div className="message-with-action track-action-block">
+        {actionError ? <ErrorMessage>{actionError}</ErrorMessage> : null}
         <div className={screen === 'outcome' ? 'outcome-actions' : screen === 'tracking' || screen === 'offers' ? 'track-actions track-footer' : 'track-actions'}>
           {actions.cancel || actions.offers ? <Button ref={cancelTriggerRef} type="button" variant="tertiary" size="compact" className="track-cancel-text" disabled={busy} onClick={() => { if (busyRef.current) return; setActionError(null); setConfirmError(null); setConfirm('cancel'); }}>{processingConfirm === 'cancel' ? <><ButtonSpinner />{pageActionFeedback('cancel', true)?.label}</> : actions.offers ? 'Cancel request' : 'Cancel delivery'}</Button> : null}
           {actions.searchAgain && cooldownSeconds > 0 && delivery.offerResponseExpiresAt ? <CooldownCountdown deadline={Date.parse(delivery.offerResponseExpiresAt) + ROUTE_COOLDOWN_MS} /> : null}
@@ -1146,7 +1154,7 @@ export function DeliveryDetailsPage() {
           {actions.adjustPrice && screen !== 'outcome' ? <button type="button" disabled={busy} onClick={openPrice}>{savingPrice ? <><ButtonSpinner />Saving...</> : 'Adjust price'}</button> : null}
           {actions.parcel && screen !== 'outcome' ? <button type="button" className="track-parcel" onClick={() => setParcelOpen(true)}>Parcel details<ChevronUp /></button> : null}
         </div>
-        {actionError ? <ErrorMessage>{actionError}</ErrorMessage> : null}
+        </div>
       </section>}
       {parcelMotion.mounted ? (
         <div className={motionClass('deliveries-sheet-backdrop', 'sheet', parcelMotion.visible)} onClick={() => setParcelOpen(false)}>
@@ -1248,13 +1256,15 @@ export function DeliveryDetailsPage() {
         <div className={motionClass('deliveries-sheet-backdrop', 'sheet', priceMotion.visible)} onClick={() => { if (busy) return; setPriceOpen(false); }}>
           <div className="deliveries-sheet price-sheet" role="dialog" aria-modal="true" aria-labelledby="adjust-price-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="adjust-price-title">Your offer ({delivery.currency === 'ZWG' ? 'ZiG' : 'USD'})</h2>
-            <label className="book-offer">
+            <label className="book-offer" htmlFor="adjust-price-input">
+              <span className="field-control">
               <span className="book-offer-field">
                 <span aria-hidden="true">{delivery.currency === 'ZWG' ? 'ZiG' : 'USD'}</span>
-                <input inputMode="decimal" maxLength={7} value={priceText} onChange={(event) => { setPriceText(offerFieldText(event.target.value)); setPriceError(null); }} />
+                <input id="adjust-price-input" inputMode="decimal" maxLength={7} value={priceText} aria-invalid={priceError ? true : undefined} aria-describedby={priceError ? 'adjust-price-error' : undefined} onChange={(event) => { setPriceText(offerFieldText(event.target.value)); setPriceError(null); }} />
+              </span>
+              {priceError ? <ErrorMessage id="adjust-price-error">{priceError}</ErrorMessage> : null}
               </span>
             </label>
-            {priceError ? <ErrorMessage>{priceError}</ErrorMessage> : null}
             <div className="price-sheet-actions">
               <button type="button" className="price-sheet-cancel confirm-dismiss" disabled={busy} onClick={() => setPriceOpen(false)}>Cancel</button>
               <button type="button" className="price-sheet-save confirm-accept" disabled={busy} onClick={() => void savePrice()}>{busy ? modalActionFeedback('save', true)?.label : 'Save price'}</button>

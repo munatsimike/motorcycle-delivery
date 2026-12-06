@@ -7,7 +7,7 @@ import { resolveTypedAddressOnce, type AddressResolutionGate } from '../booking/
 import { createSavedAddress, updateSavedAddress } from '../booking/addressApi';
 import { loadSessionAddresses } from '../account/sessionDataCache';
 import { resolvePlace, searchPlaces, searchTextPlaces } from '../booking/api';
-import { bookingPhoneDisplay, bookingPhoneStored, contactPhoneError, emptyStop, hasSelectedCoordinates, zimbabweMobileE164, type StopDraft } from '../booking/draft';
+import { bookingPhoneDisplay, bookingPhoneStored, contactPhoneError, emptyStop, hasSelectedCoordinates, zimbabweMobileE164, ZIMBABWE_PHONE_ERROR, type StopDraft } from '../booking/draft';
 import { readSavedAddress, type SavedAddressLabel } from '../booking/savedAddress';
 import { isDiscardedRequest } from '../api/client';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
@@ -199,7 +199,7 @@ export function AddressEditorPage() {
         <div className="book-column address-book">
           {loading ? <Loading label="Loading address" /> : (
             <>
-              <fieldset className="book-block">
+              <fieldset className="book-block" aria-describedby={editorSlot(error) === 'label' ? 'saved-label-error' : undefined}>
                 <legend>Label</legend>
                 <div className="book-choice">
                   {LABELS.map((option) => (
@@ -208,40 +208,59 @@ export function AddressEditorPage() {
                     </button>
                   ))}
                 </div>
+                {editorSlot(error) === 'label' ? <ErrorMessage id="saved-label-error">{error}</ErrorMessage> : null}
               </fieldset>
               <AddressField
                 stop={stop}
                 placeholder="Search for an address"
+                addressError={editorSlot(error) === 'address' ? error : null}
                 onChange={(patch) => { edited.current = true; setStop((current) => ({ ...current, ...patch })); }}
                 onManualInput={() => undefined}
                 searchPlaces={(text, sessionToken, signal) => searchWithToken(accessToken, text, sessionToken, signal)}
                 resolvePlace={(placeId, sessionToken, signal) => resolveWithToken(accessToken, placeId, sessionToken, signal)}
               />
-              <label className="field">
+              <label className="field" htmlFor="saved-contact-name">
                 Contact name
+                <span className="field-control">
                 <input
+                  id="saved-contact-name"
                   value={stop.contactName}
                   maxLength={200}
                   autoComplete="name"
+                  aria-invalid={editorSlot(error) === 'name' ? true : undefined}
+                  aria-describedby={editorSlot(error) === 'name' ? 'saved-contact-name-error' : undefined}
                   onChange={(event) => { edited.current = true; setStop((current) => ({ ...current, contactName: event.target.value })); }}
                   onBlur={() => setStop((current) => ({ ...current, contactName: formatPersonName(current.contactName) }))}
                 />
+                {editorSlot(error) === 'name' ? <ErrorMessage id="saved-contact-name-error">{error}</ErrorMessage> : null}
+                </span>
               </label>
               <ZimbabwePhoneField
                 id="saved-address-phone"
                 label="Contact phone"
                 value={bookingPhoneDisplay(stop.contactPhone)}
                 autoComplete="tel"
+                error={editorSlot(error) === 'phone' ? error : null}
                 onChange={(local) => { edited.current = true; setStop((current) => ({ ...current, contactPhone: bookingPhoneStored(local) })); }}
               />
-              {error ? <ErrorMessage>{error}</ErrorMessage> : null}
+              <div className="message-with-action">
+              {editorSlot(error) === 'action' && error ? <ErrorMessage>{error}</ErrorMessage> : null}
               <Button type="button" disabled={saving} onClick={() => { void save(); }}>{saving ? <><ButtonSpinner />{pageActionFeedback('save', true)?.label}</> : 'Save address'}</Button>
+              </div>
             </>
           )}
         </div>
       </div>
     </section>
   );
+}
+
+function editorSlot(error: string | null): 'label' | 'address' | 'name' | 'phone' | 'action' {
+  if (error === 'Choose Home or Work') return 'label';
+  if (error === 'Enter the address' || error === ADDRESS_NOT_LOCATED) return 'address';
+  if (error === 'Enter the contact name' || error === 'Enter your first name and surname.') return 'name';
+  if (error === 'Enter the contact phone' || error === ZIMBABWE_PHONE_ERROR) return 'phone';
+  return 'action';
 }
 
 function formIssue(label: SavedAddressLabel | null, stop: StopDraft): string | null {

@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { completeWhatsAppRegistration } from '../auth/api';
 import { ApiError } from '../api/client';
 import {
+  REGISTRATION_ADDRESS_REQUIRED,
   registrationDetailsIssue,
   registrationNameFieldError,
 } from '../auth/name';
@@ -48,8 +49,10 @@ function RegistrationDetails() {
       <AuthScreen>
         <AuthBack to="/" />
         <Page title="Create account">
-          <ErrorMessage>Verify your number again to finish creating the account.</ErrorMessage>
-          <Button to="/create-account" variant="secondary">Start again</Button>
+          <div className="message-with-action">
+            <ErrorMessage>Verify your number again to finish creating the account.</ErrorMessage>
+            <Button to="/create-account" variant="secondary">Start again</Button>
+          </div>
         </Page>
       </AuthScreen>
     );
@@ -95,15 +98,16 @@ function RegistrationDetails() {
   }
 
   const nameError = registrationNameFieldError(error);
+  const addressError = error === REGISTRATION_ADDRESS_REQUIRED ? error : null;
+  const actionError = error && error !== nameError && error !== addressError ? error : null;
 
   return (
     <AuthScreen>
       <AuthBack to="/create-account" />
       <Page title="Your details">
         <p className="lede">Your number is verified. Add the details for this customer account.</p>
-        {phone ? <p className="note">Verified mobile number {phone}</p> : null}
+        {phone ? <p className="message message-info">Verified mobile number {phone}</p> : null}
         <form className="stack" onSubmit={(event) => { void submit(event); }}>
-          {error && error !== nameError ? <ErrorMessage>{error}</ErrorMessage> : null}
           <Input
             id="create-name"
             label="Full name"
@@ -113,10 +117,11 @@ function RegistrationDetails() {
             onBlur={() => setFullName((current) => formatPersonName(current))}
             disabled={isLoading}
             required
+            error={nameError}
           />
-          {nameError ? <ErrorMessage>{nameError}</ErrorMessage> : null}
           <label className="field" htmlFor="create-address">
             Address
+            <span className="field-control">
             <textarea
               id="create-address"
               value={address}
@@ -125,11 +130,18 @@ function RegistrationDetails() {
               disabled={isLoading}
               required
               rows={3}
+              aria-invalid={addressError ? true : undefined}
+              aria-describedby={addressError ? 'create-address-error' : undefined}
             />
+            {addressError ? <ErrorMessage id="create-address-error">{addressError}</ErrorMessage> : null}
+            </span>
           </label>
+          <div className="message-with-action">
+          {actionError ? <ErrorMessage>{actionError}</ErrorMessage> : null}
           <Button type="submit" disabled={isLoading}>
             {isLoading ? <><ButtonSpinner />{pageActionFeedback('createAccount', true)?.label}</> : 'Create account'}
           </Button>
+          </div>
         </form>
       </Page>
     </AuthScreen>

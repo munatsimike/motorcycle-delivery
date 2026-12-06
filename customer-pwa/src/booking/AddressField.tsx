@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { isDiscardedRequest } from '../api/client';
 import { AddressAvatar } from './AddressAvatar';
 import { AddressSearchField, AddressSearchToggle } from './AddressSearchField';
@@ -29,6 +29,7 @@ export function AddressField({
   placeholder = '',
   locating = false,
   locateError = null,
+  addressError = null,
   searchPlaces,
   resolvePlace,
   savedAddresses = [],
@@ -42,6 +43,7 @@ export function AddressField({
   placeholder?: string;
   locating?: boolean;
   locateError?: string | null;
+  addressError?: string | null;
   searchPlaces: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<PlaceSuggestion[]>;
   resolvePlace: (placeId: string, sessionToken: string, signal?: AbortSignal) => Promise<{ label: string; latitude: string; longitude: string; suburb?: string; locality?: string }>;
 }) {
@@ -50,6 +52,9 @@ export function AddressField({
   const [savedSearch, setSavedSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [addressType, setAddressType] = useState<AddressTypeChoice>('ALL');
+  const locateMessageId = useId();
+  const searchMessageId = useId();
+  const addressMessageId = useId();
   const matchingSavedAddresses = filterSavedAddresses(savedAddresses, savedSearch).filter((entry) => addressType === 'ALL' || entry.label === addressType);
 
   useEffect(() => {
@@ -223,6 +228,7 @@ export function AddressField({
     <div className="book-address" ref={fieldRef}>
       <label className="field">
         Address
+        <span className="field-control">
         <span className={locating && !searching && !stop.address.trim() ? 'book-address-control is-loading is-searching' : 'book-address-control'}>
           {locating && !searching && !stop.address.trim() ? (
             <span className="book-address-status" role="status">
@@ -237,6 +243,8 @@ export function AddressField({
             autoComplete="off"
             aria-autocomplete="list"
             aria-expanded={suggestions.length > 0}
+            aria-invalid={locateError || searchError || addressError ? true : undefined}
+            aria-describedby={[locateError ? locateMessageId : null, searchError ? searchMessageId : null, addressError ? addressMessageId : null].filter(Boolean).join(' ') || undefined}
             onChange={(event) => {
               if (event.target.value === stop.address) return;
               typed.current = true;
@@ -253,6 +261,13 @@ export function AddressField({
             }}
           />
           {onSelectSaved ? <button type="button" className="book-address-book-button" aria-label="Choose from Address Book" aria-expanded={savedOpen} onClick={() => setSavedOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16v16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M4 17h16"/><circle cx="12" cy="9" r="2"/><path d="M8.5 14c.3-1.7 1.5-2.5 3.5-2.5s3.2.8 3.5 2.5"/></svg></button> : null}
+        </span>
+        {locateError ? <ErrorMessage id={locateMessageId}>{locateError}</ErrorMessage> : null}
+        {searchError ? <ErrorMessage id={searchMessageId}>{searchError}</ErrorMessage> : null}
+        {addressError ? <ErrorMessage id={addressMessageId}>{addressError}</ErrorMessage> : null}
+        {searched && !searching && suggestions.length === 0 && !searchError ? (
+          <p className="book-search-status" role="status">No matching addresses.</p>
+        ) : null}
         </span>
       </label>
       {selection.mounted ? (
@@ -284,11 +299,6 @@ export function AddressField({
             )) : savedAddresses.length === 0 ? <div className="book-address-selection-empty"><strong>No saved addresses yet</strong><p>Add an address from More → Address Book, then select it here.</p></div> : null}
           </div>
         </div>
-      ) : null}
-      {locateError ? <p className="book-locate-error" role="status">{locateError}</p> : null}
-      {searchError ? <ErrorMessage>{searchError}</ErrorMessage> : null}
-      {searched && !searching && suggestions.length === 0 && !searchError ? (
-        <p className="book-search-status" role="status">No matching addresses.</p>
       ) : null}
       {suggestions.length > 0 ? (
         <div className="book-suggestions">

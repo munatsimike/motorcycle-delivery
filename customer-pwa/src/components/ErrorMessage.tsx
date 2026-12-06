@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
-export function ErrorMessage({ children }: { children: ReactNode }) {
+export function ErrorMessage({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <p className="error" role="alert">
+    <p id={id} className="message message-error" role="alert">
       {children}
     </p>
   );

@@ -804,6 +804,9 @@ export function BookPage() {
   // Confirmation is an action on Review, not a separate visible booking stage.
   const progressSteps = BOOKING_STEPS.filter((item) => item !== 'confirm');
   const index = Math.min(bookingStepIndex(step), progressSteps.length - 1);
+  const stopLabel = step === 'pickup' ? 'pickup' : step === 'destination' ? 'drop-off' : null;
+  const fieldHandled = (stopLabel !== null && stopFieldError(error, stopLabel) !== null) || (step === 'parcel' && parcelFieldError(error) !== null);
+  const actionError = fieldHandled ? null : error;
   return (
     <section className="book page-stage is-entering">
       <header className="book-header">
@@ -824,11 +827,13 @@ export function BookPage() {
           </div>
           {step === 'pickup' || step === 'destination' ? (
             <>
-            {savedError ? <p className="book-search-status" role="status">{savedError}</p> : null}
+            {savedError ? <p className="message message-error" role="alert">{savedError}</p> : null}
             <StopForm
               savedAddresses={savedAddresses}
               onSelectSaved={(entry) => chooseSaved(step === 'pickup' ? 'pickup' : 'dropoff', entry)}
               phoneId={step === 'pickup' ? 'pickup-phone' : 'dropoff-phone'}
+              label={step === 'pickup' ? 'pickup' : 'drop-off'}
+              fieldMessage={stopLabel && stopFieldError(error, stopLabel) ? error : null}
               stop={step === 'pickup' ? draft.pickup : draft.dropoff}
               onChange={(patch) => updateStop(step === 'pickup' ? 'pickup' : 'dropoff', patch)}
               onManualInput={() => { if (step === 'pickup') { addressEdited.current = true; setLocateError(null); } }}
@@ -838,14 +843,14 @@ export function BookPage() {
               resolve={(placeId, sessionToken, signal) => resolveWithToken(accessToken, placeId, sessionToken, signal)}
             />
             <div className="book-inline-save">
+              {!inlineSaveOpen && inlineSaveError ? <p role="alert" className="message message-error">{inlineSaveError}</p> : null}
               <Button type="button" variant="tertiary" size="compact" className="book-inline-save-toggle" disabled={Boolean(busy) || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={() => { setInlineSaveError(null); setInlineSaveOpen(step === 'pickup' ? 'pickup' : 'dropoff'); }}>
                 {inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saving' ? <><ButtonSpinner />Saving...</> : inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saved' ? 'Address saved' : 'Save address'}
               </Button>
             </div>
-            {!inlineSaveOpen && inlineSaveError ? <p role="alert" className="book-inline-save-error">{inlineSaveError}</p> : null}
             </>
           ) : null}
-          {step === 'parcel' ? <ParcelForm draft={draft} onChange={updateDraft} /> : null}
+          {step === 'parcel' ? <ParcelForm draft={draft} onChange={updateDraft} fieldError={parcelFieldError(error)} /> : null}
           {step === 'review' || step === 'confirm' ? (
             <ReviewForm
               draft={draft}
@@ -859,8 +864,9 @@ export function BookPage() {
               }}
             />
           ) : null}
+          <div className="message-with-action">
           {routeSeconds > 0 ? <div className="offer-response-timer"><span>Your previous request for these addresses expired. Try again in</span><strong role="timer">{offerResponseLabel(routeSeconds)}</strong></div> : null}
-          {error ? <ErrorMessage>{error}</ErrorMessage> : null}
+          {actionError ? <ErrorMessage>{actionError}</ErrorMessage> : null}
           <div className="book-actions">
             {step === 'review' || step === 'confirm' ? (
               <Button type="button" disabled={Boolean(busy) || retrying || !quote || routeSeconds > 0} onClick={() => { void confirm(); }}>
@@ -871,6 +877,7 @@ export function BookPage() {
                 {busy === 'quote' || busy === 'locate' ? <><ButtonSpinner />{pageActionFeedback('continue', true)?.label}</> : 'Continue'}
               </Button>
             )}
+          </div>
           </div>
         </div>
       </BookScroll>
@@ -902,7 +909,7 @@ export function BookPage() {
                 </label>
               ))}
             </div>
-            {inlineSaveError ? <p role="alert" className="book-inline-save-error">{inlineSaveError}</p> : null}
+            {inlineSaveError ? <p role="alert" className="message message-error">{inlineSaveError}</p> : null}
             <div className="confirm-dialog-actions">
               <button type="button" className="confirm-keep confirm-dismiss" disabled={Boolean(busy)} onClick={() => { setInlineSaveOpen(null); setInlineSaveError(null); }}>Cancel</button>
               <button type="button" className="confirm-accept" disabled={Boolean(busy) || inlineSaveChoice[saveStop].status !== 'idle' || !bookingSaveLabel({ ...inlineSaveChoice[saveStop], label: inlineSaveChoice[saveStop].label ?? 'HOME' })} onClick={() => { void saveDraftStop(saveStop); }}>
@@ -945,6 +952,21 @@ function emptySaveChoice(): BookingSaveChoice & { status: SaveState } {
   return { label: null, status: 'idle' };
 }
 
+function stopFieldError(error: string | null, label: 'pickup' | 'drop-off'): 'address' | 'name' | 'phone' | 'landmark' | null {
+  if (!error) return null;
+  if (error === `Enter the ${label} address` || error === ADDRESS_NOT_LOCATED) return 'address';
+  if (error === `Enter the ${label} landmark` || error === `Enter the ${label} instructions`) return 'landmark';
+  if (error === `Enter the ${label} contact name`) return 'name';
+  if (error === `Enter the ${label} contact phone` || error === ZIMBABWE_PHONE_ERROR) return 'phone';
+  return null;
+}
+
+function parcelFieldError(error: string | null): 'contents' | 'class' | null {
+  if (error === 'Choose parcel, document, or food') return 'contents';
+  if (error === 'Choose Urgent or Flexible') return 'class';
+  return null;
+}
+
 function StopForm({
   phoneId,
   savedAddresses,
@@ -954,6 +976,8 @@ function StopForm({
   onManualInput,
   locating = false,
   locateError = null,
+  label,
+  fieldMessage = null,
   search,
   resolve,
 }: {
@@ -965,32 +989,42 @@ function StopForm({
   onManualInput: () => void;
   locating?: boolean;
   locateError?: string | null;
+  label: 'pickup' | 'drop-off';
+  fieldMessage?: string | null;
   search: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<PlaceSuggestion[]>;
   resolve: (placeId: string, sessionToken: string, signal?: AbortSignal) => Promise<{ label: string; latitude: string; longitude: string; suburb?: string; locality?: string }>;
 }) {
+  const slot = stopFieldError(fieldMessage, label);
   return (
     <div className="book-fields">
-      <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} locating={locating} locateError={locateError} searchPlaces={search} resolvePlace={resolve} />
-      <label className="field">
+      <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} locating={locating} locateError={locateError} addressError={slot === 'address' ? fieldMessage : null} searchPlaces={search} resolvePlace={resolve} />
+      <label className="field" htmlFor={`${label}-contact-name`}>
         Contact name
-        <input value={stop.contactName} maxLength={200} autoComplete="off" onChange={(event) => onChange({ contactName: event.target.value })} />
+        <span className="field-control">
+        <input id={`${label}-contact-name`} value={stop.contactName} maxLength={200} autoComplete="off" aria-invalid={slot === 'name' ? true : undefined} aria-describedby={slot === 'name' ? `${label}-contact-name-error` : undefined} onChange={(event) => onChange({ contactName: event.target.value })} />
+        {slot === 'name' && fieldMessage ? <ErrorMessage id={`${label}-contact-name-error`}>{fieldMessage}</ErrorMessage> : null}
+        </span>
       </label>
       <ZimbabwePhoneField
         id={phoneId}
         label="Contact phone"
         value={bookingPhoneDisplay(stop.contactPhone)}
         autoComplete="off"
+        error={slot === 'phone' ? fieldMessage : null}
         onChange={(local) => onChange({ contactPhone: bookingPhoneStored(local) })}
       />
-      <label className="field">
+      <label className="field" htmlFor={`${label}-landmark`}>
         Landmark (optional)
-        <input value={stop.landmark} maxLength={200} autoComplete="off" placeholder="Nearby shop, building or gate" onChange={(event) => onChange({ landmark: event.target.value })} />
+        <span className="field-control">
+        <input id={`${label}-landmark`} value={stop.landmark} maxLength={200} autoComplete="off" placeholder="Nearby shop, building or gate" aria-invalid={slot === 'landmark' ? true : undefined} aria-describedby={slot === 'landmark' ? `${label}-landmark-error` : undefined} onChange={(event) => onChange({ landmark: event.target.value })} />
+        {slot === 'landmark' && fieldMessage ? <ErrorMessage id={`${label}-landmark-error`}>{fieldMessage}</ErrorMessage> : null}
+        </span>
       </label>
     </div>
   );
 }
 
-function ParcelForm({ draft, onChange }: { draft: BookingDraft; onChange: (patch: Partial<BookingDraft>) => void }) {
+function ParcelForm({ draft, onChange, fieldError }: { draft: BookingDraft; onChange: (patch: Partial<BookingDraft>) => void; fieldError: 'contents' | 'class' | null }) {
   const contents = [
     { label: 'Parcel', description: 'Parcel' as const, icon: PARCEL_ICON },
     { label: 'Document', description: 'Document' as const, icon: DOCUMENT_ICON },
@@ -1010,7 +1044,7 @@ function ParcelForm({ draft, onChange }: { draft: BookingDraft; onChange: (patch
   ];
   return (
     <div className="book-fields">
-      <fieldset className="book-block">
+      <fieldset className="book-block" aria-describedby={fieldError === 'contents' ? 'parcel-contents-error' : undefined}>
         <legend>What are you sending?</legend>
         <div className="book-squares">
           {contents.map((content) => {
@@ -1023,8 +1057,9 @@ function ParcelForm({ draft, onChange }: { draft: BookingDraft; onChange: (patch
             );
           })}
         </div>
+        {fieldError === 'contents' ? <ErrorMessage id="parcel-contents-error">Choose parcel, document, or food</ErrorMessage> : null}
       </fieldset>
-      <fieldset className="book-block">
+      <fieldset className="book-block" aria-describedby={fieldError === 'class' ? 'parcel-class-error' : undefined}>
         <legend>Delivery type</legend>
         <div className="book-choices">
           {classes.map((option) => (
@@ -1034,6 +1069,7 @@ function ParcelForm({ draft, onChange }: { draft: BookingDraft; onChange: (patch
             </label>
           ))}
         </div>
+        {fieldError === 'class' ? <ErrorMessage id="parcel-class-error">Choose Urgent or Flexible</ErrorMessage> : null}
       </fieldset>
       <fieldset className="book-block">
         <legend>Currency</legend>
@@ -1056,7 +1092,7 @@ function ParcelForm({ draft, onChange }: { draft: BookingDraft; onChange: (patch
             </label>
           ))}
         </div>
-        <p className="book-note">Payment is made directly to the rider.</p>
+        <p className="message message-info">Payment is made directly to the rider.</p>
       </fieldset>
     </div>
   );

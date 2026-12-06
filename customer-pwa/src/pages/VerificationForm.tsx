@@ -117,15 +117,15 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
   return (
     <Page title={title} leading={<BrandMark />}>
       <p className="lede">We will send a verification code on WhatsApp.</p>
-      {notice ? <ErrorMessage>{notice}</ErrorMessage> : null}
       <form className="stack" onSubmit={(event) => { void submit(event); }}>
-        {error ? <ErrorMessage>{error}</ErrorMessage> : null}
         <ZimbabwePhoneField
           id={flow === 'whatsapp_login' ? 'sign-in-phone' : 'create-phone'}
           value={phone}
           onChange={setPhone}
           disabled={isLoading}
           required
+          error={error}
+          notice={notice}
         />
         <Button type="submit" disabled={isLoading}>
           {isLoading ? <><ButtonSpinner />{pageActionFeedback('sendCode', true)?.label}</> : 'Send code'}
@@ -172,7 +172,9 @@ function CodeStep({
       <>
         <AuthBack to={flow === 'whatsapp_login' ? '/sign-in' : '/create-account'} />
         <Page title={title}>
-          <ErrorMessage>Request a new verification code.</ErrorMessage>
+          <div className="message-with-action">
+            <ErrorMessage>Request a new verification code.</ErrorMessage>
+          </div>
         </Page>
       </>
     );
@@ -251,15 +253,18 @@ function CodeStep({
     <Page title={title}>
       <p className="lede">Enter the WhatsApp code for {phone}.</p>
       <form className="stack" onSubmit={(event) => { void submit(event); }}>
-        {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-        {error === SIGN_IN_INSTEAD ? <Link to="/sign-in">Go to sign in</Link> : null}
+        <div className="field-control">
         <OtpCodeBoxes
           id={flow === 'whatsapp_login' ? 'sign-in-code' : 'create-code'}
           value={code}
           onChange={setCode}
           disabled={isLoading}
           invalid={Boolean(error)}
+          describedBy={error ? 'verification-code-error' : undefined}
         />
+        {error ? <ErrorMessage id="verification-code-error">{error}</ErrorMessage> : null}
+        {error === SIGN_IN_INSTEAD ? <Link to="/sign-in">Go to sign in</Link> : null}
+        </div>
         <Button type="submit" disabled={isLoading || isResending || code.length !== 6}>
           {isLoading ? <><ButtonSpinner />{pageActionFeedback(flow === 'whatsapp_login' ? 'signIn' : 'verify', true)?.label}</> : 'Verify code'}
         </Button>

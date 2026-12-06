@@ -182,7 +182,7 @@ export function DeliveriesPage() {
           if (pull.current.top <= 0 && dy > 72 && !selected.isRefreshing) selected.refresh();
         }}
       >
-        {selected.offlineNote ? <p className="deliveries-saved" role="status">{selected.offlineNote}</p> : null}
+        {selected.offlineNote ? <p className="deliveries-saved message message-info" role="status">{selected.offlineNote}</p> : null}
         {recoveryMessage ? (
           <div className="deliveries-recovery">
             <ErrorMessage>{recoveryMessage}</ErrorMessage>

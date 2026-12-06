@@ -271,11 +271,13 @@ export function ProfilePage() {
             </div>
           </>
         ) : isLoading ? null : <><h1>More</h1><div className="profile-settings"><Link className="profile-row profile-addresses" to="/help-support"><MoreRowIcon kind="support" /><span><strong>Help &amp; Support</strong></span><span aria-hidden="true" className="more-address-chevron"><ChevronIcon direction="right" /></span></Link></div></>}
+        <div className="message-with-action profile-actions">
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
         {photoError ? <ErrorMessage>{photoError}</ErrorMessage> : null}
         <Button type="button" variant="destructive" className="profile-logout" disabled={isSigningOut} onClick={() => { void handleSignOut(); }}>
           <MoreRowIcon kind="logout" />{isSigningOut ? <><ButtonSpinner />{pageActionFeedback('signOut', true)?.label}</> : 'Log out'}
         </Button>
+        </div>
       </div>
       {removeMotion.mounted ? (
         <div className={motionClass('confirm-dialog-backdrop', 'dialog', removeMotion.visible)} onClick={() => setRemoveOpen(false)}>
