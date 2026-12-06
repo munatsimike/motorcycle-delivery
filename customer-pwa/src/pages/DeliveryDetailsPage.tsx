@@ -47,6 +47,7 @@ import {
   offerFieldText,
   offerRemovalNotice,
   offerRiderName,
+  ARRIVAL_TIME_UNAVAILABLE,
   pickupEtaLabel,
   riderBikeLine,
   riderClassLabel,
@@ -417,7 +418,7 @@ export function DeliveryDetailsPage() {
         if (!poll.applies(started.generation)) return;
         if (!token) {
           setToken(null);
-          setError('Delivery details are unavailable.');
+          setError('Could not load this delivery.');
           return;
         }
         setToken(token);
@@ -455,7 +456,7 @@ export function DeliveryDetailsPage() {
           } catch (caught) {
             if (isDiscardedRequest(caught) || !poll.applies(started.generation)) return;
             setOffers((existing) => withoutBidMapPoints(existing));
-            setOffersError(deliveryErrorMessage(caught, 'Offers are unavailable.'));
+            setOffersError(deliveryErrorMessage(caught, 'Could not load offers.'));
             setOffersLoaded(true);
           }
         } else if (poll.applies(started.generation)) {
@@ -475,7 +476,7 @@ export function DeliveryDetailsPage() {
           ok: false,
           hasDelivery: latest.current !== null,
         });
-        if (outcome === 'show-error') setError(deliveryErrorMessage(caught, 'Delivery details are unavailable.'));
+        if (outcome === 'show-error') setError(deliveryErrorMessage(caught, 'Could not load this delivery.'));
       } finally {
         if (poll.applies(started.generation)) {
           poll.settle(started.generation);
@@ -651,7 +652,7 @@ export function DeliveryDetailsPage() {
           <BackIcon />
         </Link>
         <div className="message-with-action track-recovery">
-        <ErrorMessage>{error ?? 'Delivery details are unavailable.'}</ErrorMessage>
+        <ErrorMessage>{error ?? 'Could not load this delivery.'}</ErrorMessage>
         <Button type="button" variant="secondary" size="compact" disabled={detailsRetrying} onClick={() => { if (retryHold.current || detailsRetrying) return; retryHold.current = 'details'; setDetailsRetrying(true); setAttempt((value) => value + 1); }}>{detailsRetrying ? <><ButtonSpinner />{pageActionFeedback('retry', true)?.label}</> : 'Try again'}</Button>
         </div>
       </div>
@@ -737,11 +738,11 @@ export function DeliveryDetailsPage() {
       try {
         setDelivery(await loadDelivery(sessionToken, currentDelivery.id));
       } catch {
-        setActionError('Your price was saved, but this delivery could not be refreshed.');
+        setActionError('Price saved. This screen could not refresh.');
         return;
       }
     } catch (caught) {
-      setActionError(deliveryErrorMessage(caught, 'This offer could not be saved.'));
+      setActionError(deliveryErrorMessage(caught, 'Could not save this price.'));
     } finally {
       endMutation();
       setSavingPrice(false);
@@ -784,7 +785,7 @@ export function DeliveryDetailsPage() {
       beginPageTransition(() => navigate('/deliveries', { replace: true }));
     } catch (caught) {
       setConfirm(null);
-      setActionError(deliveryErrorMessage(caught, request ? 'This request could not be cancelled.' : 'This action could not be completed.'));
+      setActionError(deliveryErrorMessage(caught, request ? 'Could not cancel this request.' : 'Could not complete that. Try again.'));
     } finally {
       endMutation();
       busyRef.current = false;
@@ -807,7 +808,7 @@ export function DeliveryDetailsPage() {
       beginPageTransition(() => navigate('/deliveries', { replace: true }));
     } catch (caught) {
       setConfirm(null);
-      setActionError(deliveryErrorMessage(caught, 'This delivery could not be deleted.'));
+      setActionError(deliveryErrorMessage(caught, 'Could not delete this delivery.'));
     } finally {
       endMutation();
       busyRef.current = false;
@@ -838,7 +839,7 @@ export function DeliveryDetailsPage() {
     try {
       const sessionToken = await accessToken();
       if (!sessionToken) throw new Error('Sign in again.');
-      if (offerResponseSeconds(currentDelivery, Date.now()) === 0) throw new Error('The offer response window has ended.');
+      if (offerResponseSeconds(currentDelivery, Date.now()) === 0) throw new Error('Time to choose a rider has ended.');
       const key = acceptanceKeyFor(sessionStorage, currentDelivery.id, bid.id, () => crypto.randomUUID());
       let accepted;
       try {
@@ -854,7 +855,7 @@ export function DeliveryDetailsPage() {
         return;
       }
       if (accepted.deliveryId !== currentDelivery.id || accepted.bidId !== bid.id) {
-        throw new Error('This offer could not be accepted.');
+        throw new Error('Could not confirm this rider.');
       }
       clearAcceptanceKey(sessionStorage, currentDelivery.id, bid.id);
       setDelivery((current) => current ? { ...current, status: 'RIDER_ASSIGNED', offeredPrice: accepted.acceptedBidAmount, riderLocation: null } : current);
@@ -864,7 +865,7 @@ export function DeliveryDetailsPage() {
       setConfirm(null);
     } catch (caught) {
       setConfirm(null);
-      setActionError(deliveryErrorMessage(caught, 'This offer could not be accepted.'));
+      setActionError(deliveryErrorMessage(caught, 'Could not confirm this rider.'));
     } finally {
       endMutation();
       accepting.current.end();
@@ -900,7 +901,7 @@ export function DeliveryDetailsPage() {
         // The declined offer is already removed from the list.
       }
     } catch (caught) {
-      setActionError(deliveryErrorMessage(caught, 'This offer could not be declined.'));
+      setActionError(deliveryErrorMessage(caught, 'Could not decline this offer.'));
     } finally {
       endDecline();
       setDecliningBidId(null);
@@ -933,11 +934,11 @@ export function DeliveryDetailsPage() {
         setDelivery(next);
         setAttempt((value) => value + 1);
       } catch {
-        setActionError('The search started, but this delivery could not be refreshed.');
+        setActionError('Search started. This screen could not refresh.');
         return;
       }
     } catch (caught) {
-      setActionError(deliveryErrorMessage(caught, 'The search could not be started.'));
+      setActionError(deliveryErrorMessage(caught, 'Could not start the search.'));
     } finally {
       endMutation();
       busyRef.current = false;
@@ -1048,7 +1049,7 @@ export function DeliveryDetailsPage() {
             </div>
             {subtitle ? <p>{subtitle}</p> : null}
             {screen === 'tracking' && deadlineLabel(delivery.deliverBy) ? <p className="track-note">Deliver by {deadlineLabel(delivery.deliverBy)}</p> : null}
-            {screen === 'tracking' && !delivery.offeredPrice ? <p className="track-note">Riders offer their own price. This suggestion is not the agreed price.</p> : null}
+            {screen === 'tracking' && !delivery.offeredPrice ? <p className="track-note">Riders set their own price. This is only a suggestion.</p> : null}
           </>
         )}
         {screen !== 'outcome' && delivery.rider && headline ? (
@@ -1079,7 +1080,7 @@ export function DeliveryDetailsPage() {
             {offerCountdown?.kind === 'decision' ? (
               <OfferResponseCountdown deadline={offerCountdown.deadline} />
             ) : null}
-            {responseElapsed ? <p className="track-meta" role="status">Waiting for the server to confirm expiry…</p> : null}
+            {responseElapsed ? <p className="track-meta" role="status">Checking whether this request has expired.</p> : null}
             {offerNotice ? <p className="offer-removal-notice" role="status" aria-atomic="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><circle cx="12" cy="7.8" r=".65" fill="currentColor" stroke="none" /></svg><span>{offerNotice.message}</span></p> : null}
             {!offersLoaded && orderedOffers.length === 0 ? (
               <div className="offer-skeletons" role="status" aria-label="Loading offers">
@@ -1125,8 +1126,8 @@ export function DeliveryDetailsPage() {
                     {rating.rating ? <span aria-hidden="true">·</span> : null}
                     <span>{rating.rides}</span>
                   </p>
-                  <p className={`offer-eta-line${pickupEtaLabel(bid.pickupEtaSeconds) === 'ETA unavailable' ? ' is-unavailable' : ''}`}>
-                    {pickupEtaLabel(bid.pickupEtaSeconds) === 'ETA unavailable' ? 'ETA unavailable' : `${pickupEtaLabel(bid.pickupEtaSeconds)} away`}
+                  <p className={`offer-eta-line${pickupEtaLabel(bid.pickupEtaSeconds) === ARRIVAL_TIME_UNAVAILABLE ? ' is-unavailable' : ''}`}>
+                    {pickupEtaLabel(bid.pickupEtaSeconds) === ARRIVAL_TIME_UNAVAILABLE ? ARRIVAL_TIME_UNAVAILABLE : `${pickupEtaLabel(bid.pickupEtaSeconds)} away`}
                   </p>
                 </div>
                 <div className="offer-price">
@@ -1296,7 +1297,7 @@ function CancelDeliveryDialog({
   onConfirm: () => void;
 }) {
   const title = request ? 'Cancel this request?' : 'Cancel delivery?';
-  const copy = request ? 'We will stop looking for a rider.' : 'Cancelling closes this delivery request.';
+  const copy = request ? 'We will stop looking for a rider.' : 'This will close the delivery.';
   const keep = request ? 'Keep request' : 'Keep delivery';
   const confirm = request ? 'Cancel request' : 'Cancel delivery';
   return (
@@ -1357,7 +1358,7 @@ function OutcomeSummary({
           <StatusGlyph status={delivery.status} />
         </span>
         <h1 style={{ color: tone.color, fontWeight: delivery.status === 'CANCELLED' ? 500 : 700 }}>{cancelled ? cancelled.title : delivery.offerResponseExpired ? 'Request expired' : deliveryOutcomeTitle(delivery.status)}</h1>
-        <p>{cancelled ? cancelled.support : delivery.offerResponseExpired ? 'You did not choose a rider in time. Search again to receive new offers.' : deliveryOutcomeSupport(delivery.status)}</p>
+        <p>{cancelled ? cancelled.support : delivery.offerResponseExpired ? 'You did not choose a rider in time. Search again.' : deliveryOutcomeSupport(delivery.status)}</p>
       </div>
       {cancelled?.bookAgain ? (
         <Button to="/book" state={{ rebook: bookingDraftFromDelivery(delivery) }}>Book another rider</Button>

@@ -82,10 +82,10 @@ export function DeliveriesPage() {
           ? 'No active deliveries'
           : 'No past deliveries';
   const emptyBody = group === 'history' && historyFilter !== 'all'
-    ? 'No past deliveries match this status.'
+    ? 'No deliveries with this status.'
     : activeContent && selected.deliveries.length > 0
-    ? 'None of these deliveries match this filter.'
-    : 'All your deliveries will appear here once you book.';
+    ? 'No deliveries match this filter.'
+    : 'Your deliveries will appear here after you book.';
   const filterButton = (
     <button type="button" className="deliveries-tool" aria-label={`Filter deliveries, ${selectedFilter.menu}`} onClick={() => setSheet('filter')}>
       <FilterIcon />

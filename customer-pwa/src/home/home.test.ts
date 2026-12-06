@@ -159,7 +159,7 @@ test('location and rider status labels match the customer app', () => {
   assert.equal(nearbyHomeCountLabel({ status: 'services-off' }), 'Location is off');
   assert.equal(nearbyHomeCountLabel({ status: 'permission-denied', canAskAgain: false }), 'Location needed');
   assert.equal(nearbyHomeCountLabel({ status: 'position-unavailable' }), 'Location unavailable');
-  assert.equal(nearbyHomeCountLabel({ status: 'check-failed', message: 'offline' }), 'Unable to check');
+  assert.equal(nearbyHomeCountLabel({ status: 'check-failed', message: 'offline' }), 'Could not check riders.');
   assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 0 }), 'No riders available');
   assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 1 }), '1 rider available');
   assert.equal(nearbyHomeCountLabel({ status: 'ready', count: 2 }), '2 riders available');

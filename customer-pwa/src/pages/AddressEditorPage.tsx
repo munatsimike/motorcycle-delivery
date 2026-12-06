@@ -23,6 +23,7 @@ import { Loading } from '../components/Loading';
 import { ZimbabwePhoneField } from '../components/ZimbabwePhoneField';
 import { deliveryErrorMessage } from '../deliveries/api';
 import { beginPageTransition } from '../motion/pageTransition';
+import { REGISTRATION_NAME_AND_SURNAME } from '../auth/name';
 import { addressTextForSave, formatPersonName, hasGivenNameAndSurname } from '../text/format';
 
 const LABELS: SavedAddressLabel[] = ['HOME', 'WORK'];
@@ -67,13 +68,13 @@ export function AddressEditorPage() {
         }
         const rows = await loadSessionAddresses(token, started.signal, reason);
         const entry = rows.find((row) => row.id === id);
-        if (!entry) throw new Error('Saved address not found.');
+        if (!entry) throw new Error('This address could not be found.');
         if (!active || started.signal.aborted) {
           settle('discarded');
           return;
         }
         const full = readSavedAddress(entry);
-        if (!full) throw new Error('Saved address not found.');
+        if (!full) throw new Error('This address could not be found.');
         if (reason === 'recovery' && edited.current) {
           setError(null);
           settle('ok');
@@ -106,7 +107,7 @@ export function AddressEditorPage() {
           navigate('/sign-in', { replace: true });
           return;
         }
-        setError(deliveryErrorMessage(caught, 'Saved address not found.'));
+        setError(deliveryErrorMessage(caught, 'This address could not be found.'));
         settle('error');
       } finally {
         if (active) setLoading(false);
@@ -177,12 +178,12 @@ export function AddressEditorPage() {
     };
     try {
       const token = await accessToken();
-      if (!token) throw new Error('The address could not be saved.');
+      if (!token) throw new Error('Unable to save address. Try again.');
       if (id) await updateSavedAddress(token, id, body);
       else await createSavedAddress(token, body);
       beginPageTransition(() => navigate('/addresses', { replace: true }));
     } catch (caught) {
-      setError(deliveryErrorMessage(caught, 'The address could not be saved.'));
+      setError(deliveryErrorMessage(caught, 'Unable to save address. Try again.'));
       setSaving(false);
     }
   }
@@ -258,8 +259,8 @@ export function AddressEditorPage() {
 function editorSlot(error: string | null): 'label' | 'address' | 'name' | 'phone' | 'action' {
   if (error === 'Choose Home or Work') return 'label';
   if (error === 'Enter the address' || error === ADDRESS_NOT_LOCATED) return 'address';
-  if (error === 'Enter the contact name' || error === 'Enter your first name and surname.') return 'name';
-  if (error === 'Enter the contact phone' || error === ZIMBABWE_PHONE_ERROR) return 'phone';
+  if (error === 'Enter the contact name' || error === REGISTRATION_NAME_AND_SURNAME) return 'name';
+  if (error === 'Enter a phone number.' || error === ZIMBABWE_PHONE_ERROR) return 'phone';
   return 'action';
 }
 
@@ -268,8 +269,8 @@ function formIssue(label: SavedAddressLabel | null, stop: StopDraft): string | n
   if (!stop.address.trim()) return 'Enter the address';
   if (!hasSelectedCoordinates(stop)) return ADDRESS_NOT_LOCATED;
   if (!stop.contactName.trim()) return 'Enter the contact name';
-  if (!hasGivenNameAndSurname(stop.contactName)) return 'Enter your first name and surname.';
-  const phoneError = contactPhoneError(stop.contactPhone, 'Enter the contact phone');
+  if (!hasGivenNameAndSurname(stop.contactName)) return REGISTRATION_NAME_AND_SURNAME;
+  const phoneError = contactPhoneError(stop.contactPhone, 'Enter a phone number.');
   if (phoneError) return phoneError;
   return null;
 }
@@ -281,7 +282,7 @@ async function searchWithToken(
   signal?: AbortSignal,
 ) {
   const token = await accessToken();
-  if (!token) throw new Error('Address suggestions are unavailable. You can type the address.');
+  if (!token) throw new Error('Address search is unavailable. Type the address.');
   return searchPlaces(token, text, null, sessionToken, signal);
 }
 
@@ -290,7 +291,7 @@ async function textSearchWithToken(
   text: string,
 ) {
   const token = await accessToken();
-  if (!token) throw new Error('Address suggestions are unavailable. You can type the address.');
+  if (!token) throw new Error('Address search is unavailable. Type the address.');
   return searchTextPlaces(token, text, null);
 }
 
@@ -301,6 +302,6 @@ async function resolveWithToken(
   signal?: AbortSignal,
 ) {
   const token = await accessToken();
-  if (!token) throw new Error('Address suggestions are unavailable. You can type the address.');
+  if (!token) throw new Error('Address search is unavailable. Type the address.');
   return resolvePlace(token, placeId, sessionToken, signal);
 }

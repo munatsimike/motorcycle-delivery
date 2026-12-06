@@ -50,10 +50,10 @@ function ChunkRecovery() {
   }
 
   const message = failed
-    ? 'The update could not be installed. Check your connection.'
+    ? 'Could not install the update. Check your connection.'
     : offer === 'update'
-      ? 'This screen could not be loaded. A new version of Riders is ready.'
-      : 'This screen could not be loaded. Check your connection and try again.';
+      ? 'Could not load this screen. A new version is ready.'
+      : 'Could not load this screen. Check your connection.';
 
   return (
     <div className="centered-loading">

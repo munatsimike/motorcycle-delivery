@@ -1,8 +1,8 @@
 import { hasGivenNameAndSurname } from '../text/format.ts';
 
 export const REGISTRATION_NAME_AND_ADDRESS = 'Enter your name and address.';
-export const REGISTRATION_NAME_AND_SURNAME = 'Enter your first name and surname.';
-export const REGISTRATION_ADDRESS_REQUIRED = 'Address is required';
+export const REGISTRATION_NAME_AND_SURNAME = 'Enter your first and last name.';
+export const REGISTRATION_ADDRESS_REQUIRED = 'Enter your address.';
 
 export function registrationNameFieldError(error: string | null): string | null {
   if (error === REGISTRATION_NAME_AND_SURNAME) return error;

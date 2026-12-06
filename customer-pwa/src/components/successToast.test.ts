@@ -38,5 +38,5 @@ test('cancellation and rider confirmation each show once and stay until dismisse
   assert.equal(currentSuccessToast(), null);
   assert.equal(showSuccessToast(deliveryCancelledToast('1')), false);
   assert.equal(showSuccessToast(riderConfirmedToast('1')), true);
-  assert.deepEqual(currentSuccessToast(), { id: 'rider-confirmed:1', message: 'Rider confirmed!' });
+  assert.deepEqual(currentSuccessToast(), { id: 'rider-confirmed:1', message: 'Rider confirmed' });
 });

@@ -14,7 +14,7 @@ test('profile shows the native account rows and initials', () => {
   }).map((row) => row.label), ['WhatsApp number', 'Email address', 'Contact person', 'Appearance']);
   assert.equal(customerAvatarColors('customer-1').backgroundColor.length > 0, true);
   assert.equal(customerPhotoFileIssue(0), 'Choose a profile photo');
-  assert.equal(customerPhotoFileIssue(5 * 1024 * 1024 + 1), 'Profile photo is too large');
+  assert.equal(customerPhotoFileIssue(5 * 1024 * 1024 + 1), 'Photo is too large.');
   assert.equal(profileAvatarMark({ kind: 'INDIVIDUAL', name: 'Tariro Moyo' }), 'TM');
   assert.equal(profileAvatarMark({ kind: 'INDIVIDUAL', name: '   ' }), null);
 });

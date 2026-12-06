@@ -55,5 +55,5 @@ export function normalizePhone(phone: string): string {
     return `+${cleaned}`;
   }
 
-  throw new Error('Enter a valid mobile number.');
+  throw new Error('Enter a valid phone number.');
 }

@@ -117,7 +117,7 @@ export function AddressField({
           if (isDiscardedRequest(caught) || !acceptSearchResult(started, requestId.current, true)) return;
           setSuggestions([]);
           setSearched(false);
-          setSearchError(deliveryErrorMessage(caught, 'Address suggestions are unavailable. You can type the address.'));
+          setSearchError(deliveryErrorMessage(caught, 'Address search is unavailable. Type the address.'));
         })
         .finally(() => {
           if (acceptSearchResult(started, requestId.current, true)) setSearching(false);
@@ -199,7 +199,7 @@ export function AddressField({
       }
       if (!placeSelectionStillCurrent(started, selectionId.current, addressAtSelection, addressNow.current)) return;
       if (!chosen.latitude.trim() || !chosen.longitude.trim()) {
-        throw new Error('Address suggestions are unavailable. You can type the address.');
+        throw new Error('Address search is unavailable. Type the address.');
       }
       const location = confirmMapPin(chosen);
       sessionToken.current = createPlaceSessionToken();
@@ -218,7 +218,7 @@ export function AddressField({
       });
     } catch (caught) {
       if (isDiscardedRequest(caught)) return;
-      setSearchError(deliveryErrorMessage(caught, 'Address suggestions are unavailable. You can type the address.'));
+      setSearchError(deliveryErrorMessage(caught, 'Address search is unavailable. Type the address.'));
     } finally {
       if (started === selectionId.current) setSearching(false);
     }

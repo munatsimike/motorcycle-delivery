@@ -221,7 +221,7 @@ export function deliveryContactPhone(input: string): string | null {
   return zimbabweMobileE164(input) ?? dutchMobileE164(input);
 }
 
-export const ZIMBABWE_PHONE_ERROR = 'Enter a valid Zimbabwean number';
+export const ZIMBABWE_PHONE_ERROR = 'Enter a valid phone number.';
 
 export function contactPhoneError(input: string, emptyMessage: string): string | null {
   if (!input.trim()) return emptyMessage;
@@ -269,8 +269,8 @@ export function stopEntryError(stop: StopDraft, label: 'pickup' | 'drop-off'): s
 
 export function parcelError(draft: BookingDraft): string | null {
   if (!requiredText(draft.description, 500)) return 'Choose parcel, document, or food';
-  if (!draft.size) return 'Choose a parcel size';
-  if (optionalText(draft.instructions, 500) === undefined) return 'Enter parcel instructions';
+  if (!draft.size) return 'Select a parcel type.';
+  if (optionalText(draft.instructions, 500) === undefined) return 'Instructions are too long.';
   if (draft.serviceClass !== 'EXPRESS' && draft.serviceClass !== 'FLEXIBLE') return 'Choose Urgent or Flexible';
   return null;
 }
@@ -285,10 +285,10 @@ export function prepareBooking(draft: BookingDraft): { ok: true; booking: Prepar
   const dropoff = prepareStop(draft.dropoff, 'drop-off');
   if (!dropoff.ok) return dropoff;
   const description = requiredText(draft.description, 500);
-  if (!description) return { ok: false, error: 'Enter the parcel description' };
-  if (!draft.size) return { ok: false, error: 'Choose a parcel size' };
+  if (!description) return { ok: false, error: 'Select a parcel type.' };
+  if (!draft.size) return { ok: false, error: 'Select a parcel type.' };
   const instructions = optionalText(draft.instructions, 500);
-  if (instructions === undefined) return { ok: false, error: 'Enter parcel instructions' };
+  if (instructions === undefined) return { ok: false, error: 'Instructions are too long.' };
   if (draft.serviceClass !== 'EXPRESS' && draft.serviceClass !== 'FLEXIBLE') {
     return { ok: false, error: 'Choose Urgent or Flexible' };
   }
@@ -444,12 +444,12 @@ function readStopText(stop: StopDraft, label: 'pickup' | 'drop-off') {
   const stored = optionalText(stop.resolvedAddress, 500);
   const address = typeof stored === 'string' ? stored : visible;
   const landmark = optionalText(stop.landmark, 200);
-  if (landmark === undefined) return { ok: false as const, error: `Enter the ${label} landmark` };
+  if (landmark === undefined) return { ok: false as const, error: 'Hint is too long.' };
   const instructions = optionalText(stop.instructions, 500);
-  if (instructions === undefined) return { ok: false as const, error: `Enter the ${label} instructions` };
+  if (instructions === undefined) return { ok: false as const, error: 'Instructions are too long.' };
   const contactName = requiredText(stop.contactName, 200);
-  if (!contactName) return { ok: false as const, error: `Enter the ${label} contact name` };
-  const phoneError = contactPhoneError(stop.contactPhone, `Enter the ${label} contact phone`);
+  if (!contactName) return { ok: false as const, error: 'Enter the contact name.' };
+  const phoneError = contactPhoneError(stop.contactPhone, 'Enter a phone number.');
   if (phoneError) return { ok: false as const, error: phoneError };
   const contactPhone = zimbabweMobileE164(stop.contactPhone);
   if (!contactPhone) return { ok: false as const, error: ZIMBABWE_PHONE_ERROR };

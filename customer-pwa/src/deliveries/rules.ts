@@ -226,13 +226,13 @@ export function deliveryOutcomeTitle(status: DeliveryStatus): string {
 }
 
 export function deliveryOutcomeSupport(status: DeliveryStatus): string {
-  if (status === 'NO_RIDER_FOUND') return 'No rider was available for this delivery.';
-  if (status === 'COLLECTED' || status === 'PICKED_UP') return 'Your parcel has been collected. Delivery is in progress.';
+  if (status === 'NO_RIDER_FOUND') return 'No rider was available.';
+  if (status === 'COLLECTED' || status === 'PICKED_UP') return 'Parcel collected. Delivery is in progress.';
   if (status === 'OUT_FOR_DELIVERY' || status === 'IN_TRANSIT' || status === 'ARRIVED_AT_DROPOFF') return 'Delivery is in progress.';
   if (status === 'DELIVERED') return 'This delivery is complete.';
   if (status === 'CANCELLED') return 'This delivery was cancelled.';
   if (status === 'FAILED') return 'This delivery could not be completed.';
-  return 'This is the latest status from your delivery.';
+  return 'This is the latest status.';
 }
 
 export type DeliveryCancellation = {
@@ -250,7 +250,7 @@ export function cancelledDeliveryCopy(cancellation: DeliveryCancellation | null)
   if (cancellation?.actor === 'RIDER' && cancellation.afterPickup) {
     return {
       title: 'Rider cancelled',
-      support: 'Your rider cancelled this delivery after collecting the parcel. Contact support about this delivery.',
+      support: 'The rider cancelled after collecting the parcel. Contact support.',
       bookAgain: false,
       contactSupport: true,
     };
@@ -258,7 +258,7 @@ export function cancelledDeliveryCopy(cancellation: DeliveryCancellation | null)
   if (cancellation?.actor === 'RIDER') {
     return {
       title: 'Rider cancelled',
-      support: 'Your rider cancelled this delivery. To find another rider, create a new delivery request.',
+      support: 'The rider cancelled. Create a new request to find another rider.',
       bookAgain: true,
       contactSupport: false,
     };
@@ -320,7 +320,7 @@ export function savedDeliveryMessage(savedAt: string): string | null {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const hours = String(date.getHours()).padStart(2, '0');
   const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `Last updated ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}, ${hours}:${minutes}. Statuses may have changed.`;
+  return `Saved list from ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}, ${hours}:${minutes}. Statuses may have changed.`;
 }
 
 function compareDeliveries(left: CustomerDelivery, right: CustomerDelivery, sort: DeliveryListSort): number {

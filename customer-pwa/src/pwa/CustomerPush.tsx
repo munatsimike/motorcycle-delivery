@@ -84,7 +84,7 @@ export function CustomerPush() {
     <>
       {permission === 'default' && !dismissed && firebasePushConfigured() ? (
         <div className="banner banner-push" role="status">
-          <span>Get a message when a rider sends an offer, collects your parcel, or completes the delivery.</span>
+          <span>Get a message when a rider offers, collects, or delivers.</span>
           <span className="banner-push-actions">
             <button type="button" className="button" onClick={() => void enableNotifications(setPermission)}>
               Enable notifications

@@ -62,15 +62,15 @@ test('pickup and drop-off require an address, contact, phone, and resolved point
   const stop = emptyStop();
   assert.equal(stopEntryError(stop, 'pickup'), 'Enter the pickup address');
   stop.address = '12 Samora Machel';
-  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter the drop-off contact name');
+  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter the contact name.');
   stop.contactName = 'Tariro';
-  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter the drop-off contact phone');
+  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter a phone number.');
   stop.contactPhone = '771234567';
   assert.equal(stopEntryError(stop, 'drop-off'), null);
   stop.contactPhone = '+31612345678';
-  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter a valid Zimbabwean number');
+  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter a valid phone number.');
   stop.contactPhone = '12345';
-  assert.equal(stopEntryError(stop, 'pickup'), 'Enter a valid Zimbabwean number');
+  assert.equal(stopEntryError(stop, 'pickup'), 'Enter a valid phone number.');
   stop.contactPhone = '771234567';
   const draft = emptyBookingDraft();
   draft.dropoff = { ...stop, coordinateSource: 'GOOGLE_PLACES', placeId: null, latitude: '-17.8', longitude: '31.0' };
@@ -715,7 +715,7 @@ test('a changed price requires another confirmation and the same body reuses its
   const shown = readDeliveryQuote({ distanceMeters: 800, pricingVersion: 2, currency: 'USD', suggestedPrice: '3.00', serviceClass: 'EXPRESS' });
   const fresh = { ...shown, suggestedPrice: '3.40', pricingVersion: 4 };
   const decision = confirmQuoteDecision({ shown, fresh, shownIdentity: 'pin|EXPRESS', identity: 'pin|EXPRESS', offerText: '3.00' });
-  assert.deepEqual(decision, { action: 'review', message: 'The price changed. Review the new price and confirm again.' });
+  assert.deepEqual(decision, { action: 'review', message: 'The price changed. Review it and confirm.' });
   const store = memoryAttemptStore();
   const body = JSON.stringify({ offeredPrice: '3.00' });
   const first = bookingKeyFor(store, body, () => 'key-1');
@@ -857,7 +857,7 @@ test('unavailable or full storage does not start an unremembered booking', async
     lock: null,
     send: async () => 'delivery-3',
   });
-  assert.equal(BOOKING_LOCK_UNAVAILABLE, 'Your browser does not support secure booking. Please update your browser or use a supported browser.');
+  assert.equal(BOOKING_LOCK_UNAVAILABLE, 'This phone cannot complete the booking securely. Update it and try again.');
   assert.deepEqual(unlocked, { action: 'blocked', message: BOOKING_LOCK_UNAVAILABLE });
 });
 

@@ -210,7 +210,7 @@ export function usesStatusBand(delivery: { status: DeliveryStatus; serviceClass:
 export function statusBandCopy(status: DeliveryStatus): { title: string; support: string } {
   if (status === 'ASSIGNED') return { title: 'Rider coming', support: 'A rider accepted this delivery.' };
   const title = status === 'SEARCHING' ? 'Finding a rider' : status === 'ARRIVED_AT_PICKUP' ? 'Rider at pickup' : status === 'CREATED' ? 'Pending' : 'Track Delivery';
-  return { title, support: 'This is the latest status from your delivery.' };
+  return { title, support: 'This is the latest status.' };
 }
 
 export function detailViewState(input: { isLoading: boolean; error: string | null; hasDelivery: boolean }): 'loading' | 'error' | 'ready' {
@@ -439,8 +439,8 @@ export function trackingHeadline(status: DeliveryStatus, distanceMetres?: number
 }
 
 export function trackingSubtitle(headline: string | null, dropoffAddress?: string | null): string | null {
-  if (headline === 'Rider coming' || headline === 'Rider on the way') return 'Your rider is coming to pick up your parcel.';
-  if (headline === 'Rider arrived') return 'Handover your parcel to the rider.';
+  if (headline === 'Rider coming' || headline === 'Rider on the way') return 'The rider is coming to collect the parcel.';
+  if (headline === 'Rider arrived') return 'Hand the parcel to the rider.';
   if (headline === 'Rider has arrived') return 'Waiting for the rider to confirm delivery.';
   if (headline === 'Parcel collected') {
     const address = dropoffAddress?.trim();
@@ -500,12 +500,12 @@ export function offerFieldText(value: string): string {
 export function customerOfferForBooking(value: string): { offeredPrice: string } | { error: string } {
   const trimmed = value.trim();
   if (!/^\d{1,4}(\.\d{1,2})?$/.test(trimmed) || trimmed.endsWith('.')) {
-    return { error: 'Enter an offer from $0.01 to $1,000.00.' };
+    return { error: 'Enter an amount from 0.01 to 1,000.' };
   }
   const [whole, fraction = ''] = trimmed.split('.');
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 100_000) {
-    return { error: 'Enter an offer from $0.01 to $1,000.00.' };
+    return { error: 'Enter an amount from 0.01 to 1,000.' };
   }
   return { offeredPrice: `${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, '0')}` };
 }
@@ -541,9 +541,9 @@ export function offerRemovalNotice(
   if (!removed.length) return null;
   const allWithdrawn = removed.every((id) => statuses.get(id) === 'WITHDRAWN');
   const allExpired = removed.every((id) => statuses.get(id) === 'EXPIRED');
-  if (allWithdrawn) return removed.length === 1 ? 'Offer withdrawn by rider.' : 'Offers withdrawn by riders.';
+  if (allWithdrawn) return removed.length === 1 ? 'The rider withdrew this offer.' : 'Riders withdrew these offers.';
   if (allExpired) return removed.length === 1 ? 'Offer expired.' : 'Offers expired.';
-  return removed.length === 1 ? 'An offer is no longer available.' : 'Some offers are no longer available.';
+  return removed.length === 1 ? 'This offer is no longer available.' : 'Some offers are no longer available.';
 }
 
 export function bidCanAccept(bid: { status: string }): boolean {
@@ -670,8 +670,10 @@ export function riderRatingLine(input: { averageRating: number | null; ratingCou
   return { rating: input.averageRating.toFixed(1), rides };
 }
 
+export const ARRIVAL_TIME_UNAVAILABLE = 'Arrival time unavailable';
+
 export function pickupEtaLabel(seconds: number | null): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return 'ETA unavailable';
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return ARRIVAL_TIME_UNAVAILABLE;
   const minutes = Math.max(1, Math.round(seconds / 60));
   return minutes === 1 ? '1 min' : `${minutes} min`;
 }

@@ -62,7 +62,7 @@ export function nearbyHomeCountLabel(state: NearbyAvailability): string {
   if (state.status === 'services-off') return 'Location is off';
   if (state.status === 'permission-denied') return 'Location needed';
   if (state.status === 'position-unavailable') return 'Location unavailable';
-  if (state.status === 'check-failed') return 'Unable to check';
+  if (state.status === 'check-failed') return 'Could not check riders.';
   if (state.count === 0) return 'No riders available';
   if (state.count === 1) return '1 rider available';
   return `${state.count} riders available`;

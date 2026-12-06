@@ -49,7 +49,7 @@ export function profileRows(account: {
 
 export function customerPhotoFileIssue(size: number | null | undefined): string | null {
   if (size === 0) return 'Choose a profile photo';
-  if (size != null && size > CUSTOMER_PROFILE_PHOTO_MAX_BYTES) return 'Profile photo is too large';
+  if (size != null && size > CUSTOMER_PROFILE_PHOTO_MAX_BYTES) return 'Photo is too large.';
   return null;
 }
 

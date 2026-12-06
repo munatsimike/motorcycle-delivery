@@ -24,7 +24,7 @@ export function OfflineNotice() {
 
   return (
     <div className="banner banner-offline" role="status">
-      You are offline. Booking and account actions need a connection.
+      You're offline. Check your connection.
     </div>
   );
 }

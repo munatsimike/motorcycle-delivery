@@ -43,7 +43,7 @@ export function createPlaceSessionToken(): string {
 }
 
 export function readPlaceSuggestions(value: unknown): PlaceSuggestion[] {
-  if (!isRecord(value) || !Array.isArray(value.suggestions)) throw new Error('Address suggestions are unavailable.');
+  if (!isRecord(value) || !Array.isArray(value.suggestions)) throw new Error('Address search is unavailable. Type the address.');
   const suggestions: PlaceSuggestion[] = [];
   for (const item of value.suggestions) {
     if (!isRecord(item) || typeof item.label !== 'string' || !item.label.trim() || typeof item.exact !== 'boolean') continue;
@@ -97,11 +97,11 @@ export function readTextSearchPlaces(value: unknown): TextSearchPage {
 
 export function readResolvedPlace(value: unknown): ResolvedPlace {
   if (!isRecord(value) || typeof value.label !== 'string' || !value.label.trim()) {
-    throw new Error('Address suggestions are unavailable.');
+    throw new Error('Address search is unavailable. Type the address.');
   }
   const latitude = coordinate(value.latitude, 90);
   const longitude = coordinate(value.longitude, 180);
-  if (latitude === null || longitude === null) throw new Error('Address suggestions are unavailable.');
+  if (latitude === null || longitude === null) throw new Error('Address search is unavailable. Type the address.');
   const suburb = typeof value.suburb === 'string' && value.suburb.trim() ? value.suburb.trim() : undefined;
   const locality = typeof value.locality === 'string' && value.locality.trim() ? value.locality.trim() : undefined;
   return {
@@ -164,7 +164,7 @@ export function resolveManualAddress(
   return { status: 'unresolved' };
 }
 
-export const ADDRESS_NOT_LOCATED = "We couldn't locate this address. Try a nearby street, business or landmark.";
+export const ADDRESS_NOT_LOCATED = 'Address not found. Try a nearby shop or building.';
 
 /** A geometric centre is a street, business, or local landmark only inside this span. */
 export const GEOMETRIC_CENTER_MAX_SPAN_METRES = 1000;

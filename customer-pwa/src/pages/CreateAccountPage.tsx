@@ -50,7 +50,7 @@ function RegistrationDetails() {
         <AuthBack to="/" />
         <Page title="Create account">
           <div className="message-with-action">
-            <ErrorMessage>Verify your number again to finish creating the account.</ErrorMessage>
+            <ErrorMessage>Verify your number again.</ErrorMessage>
             <Button to="/create-account" variant="secondary">Start again</Button>
           </div>
         </Page>
@@ -88,10 +88,10 @@ function RegistrationDetails() {
     } catch (caught) {
       if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
         clearRegistrationProof();
-        setError('Verify your number again to finish creating the account.');
+        setError('Verify your number again.');
         return;
       }
-      setError(caught instanceof Error ? caught.message : 'Registration could not be finished.');
+      setError(caught instanceof Error ? caught.message : 'Could not create the account. Try again.');
     } finally {
       setIsLoading(false);
     }
@@ -106,7 +106,7 @@ function RegistrationDetails() {
       <AuthBack to="/create-account" />
       <Page title="Your details">
         <p className="lede">Your number is verified. Add the details for this customer account.</p>
-        {phone ? <p className="message message-info">Verified mobile number {phone}</p> : null}
+        {phone ? <p className="message message-info">Phone number verified.</p> : null}
         <form className="stack" onSubmit={(event) => { void submit(event); }}>
           <Input
             id="create-name"

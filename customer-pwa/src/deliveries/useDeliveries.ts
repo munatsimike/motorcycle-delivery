@@ -98,7 +98,7 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
         }
         if (!token || !account) {
           setDeliveries([]);
-          setError('Deliveries are unavailable.');
+          setError('Could not load deliveries. Try again.');
           setOfflineNote(null);
           finish('error');
           return;
@@ -150,7 +150,7 @@ export function useDeliveries(statuses: readonly DeliveryStatus[], options?: { e
           setPage(0);
           setTotalPages(0);
         }
-        setError(deliveryErrorMessage(caught, 'Deliveries are unavailable.'));
+        setError(deliveryErrorMessage(caught, 'Could not load deliveries. Try again.'));
       } finally {
         if (request.current === current) {
           setIsLoading(false);

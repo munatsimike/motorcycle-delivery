@@ -135,7 +135,7 @@ export function AddressesPage() {
       });
       setPendingDelete(null);
     } catch (caught) {
-      setError(deliveryErrorMessage(caught, 'The address could not be deleted.'));
+      setError(deliveryErrorMessage(caught, 'Could not delete this address.'));
       setPendingDelete(null);
     } finally {
       deletingRef.current = false;

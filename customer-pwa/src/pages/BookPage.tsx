@@ -67,6 +67,7 @@ import {
   bookingAttemptMemory,
   recoverStoredBooking,
   runCustomerBooking,
+  bookingOutcomeUncertain,
   type BookingBusy,
   type BookingStep,
 } from '../booking/flow';
@@ -109,8 +110,8 @@ import {
   type DeliveryQuote,
 } from '../booking/quote';
 
-const LOCATION_DENIED = 'Location permission is needed to detect your pickup point.';
-const LOCATION_UNAVAILABLE = 'We couldn\'t detect your location. Try again or search for your pickup address.';
+const LOCATION_DENIED = 'Allow location, or search for the pickup address.';
+const LOCATION_UNAVAILABLE = 'Could not find your location. Search for the address.';
 function metres(aLat: number, aLng: number, bLat: number, bLng: number): number {
   const r = Math.PI / 180;
   const dLat = (bLat - aLat) * r;
@@ -212,7 +213,7 @@ export function BookPage() {
           return;
         }
         if (!token) {
-          setAccountError('Account details are unavailable.');
+          setAccountError('Could not load your account.');
           settle('error');
           return;
         }
@@ -229,7 +230,7 @@ export function BookPage() {
           settle('discarded');
           return;
         }
-        setAccountError(caught instanceof Error ? caught.message : 'Account details are unavailable.');
+        setAccountError(caught instanceof Error ? caught.message : 'Could not load your account.');
         settle('error');
       } finally {
         if (active) setAccountLoading(false);
@@ -295,7 +296,7 @@ export function BookPage() {
           settle('discarded');
           return;
         }
-        setSavedError(deliveryErrorMessage(caught, 'Saved addresses are unavailable.'));
+        setSavedError(deliveryErrorMessage(caught, 'Could not load saved addresses.'));
         settle('error');
       } finally {
         if (active) setAddressesSettled(true);
@@ -480,7 +481,7 @@ export function BookPage() {
     } catch (caught) {
       if (quoteRequest.current === request) {
         setQuote(null);
-        setError(deliveryErrorMessage(caught, 'A price could not be quoted.'));
+        setError(deliveryErrorMessage(caught, 'Could not get a price. Try again.'));
       }
       return false;
     } finally {
@@ -565,9 +566,10 @@ export function BookPage() {
       await searchForRider(token, request.id);
       finish(request.id);
     } catch (caught) {
-      const message = deliveryErrorMessage(caught, 'Could not search again.');
+      const message = deliveryErrorMessage(caught, 'Could not search again. Try again.');
       const deadline = routeCooldownErrorDeadline(message);
       if (deadline !== null) { setRouteDeadline(deadline); setRouteNow(Date.now()); }
+      else if (message && bookingOutcomeUncertain(caught)) setError('Could not confirm whether the search started. Check Deliveries.');
       else { setExistingRequest(null); setError(message); }
     } finally { endMutation(); retryingRef.current = false; setRetrying(false); }
   }
@@ -581,7 +583,7 @@ export function BookPage() {
     }
     const identity = quoteIdentity(prepared.booking.pinKey, prepared.booking.serviceClass, prepared.booking.currency);
     if (!quote || quote.pinKey !== identity) {
-      setError('Request a price before confirming.');
+      setError('Get a price before confirming.');
       return;
     }
     creating.current = true;
@@ -590,7 +592,7 @@ export function BookPage() {
     const endMutation = beginCriticalMutation();
     try {
       const token = await accessToken();
-      if (!token) throw new Error('The delivery could not be booked.');
+      if (!token) throw new Error('Could not book this delivery. Try again.');
       const fresh = await quoteDelivery(token, prepared.booking);
       const decision = confirmQuoteDecision({
         shown: quote,
@@ -607,7 +609,7 @@ export function BookPage() {
       const previous = await findExisting(token, prepared.booking.pickup, prepared.booking.dropoff);
       if (previous) { setExistingRequest(previous); setRouteNow(Date.now()); return; }
       const accountId = customerAccountId(token);
-      if (!accountId) throw new Error('The delivery could not be booked.');
+      if (!accountId) throw new Error('Could not book this delivery. Try again.');
       forgetLegacyPrivateEntries(localStorage);
       const recovery = await recoverStoredBooking({
         accountId,
@@ -648,9 +650,10 @@ export function BookPage() {
       if (outcome.action === 'failed') throw outcome.error;
       finish(outcome.deliveryId);
     } catch (caught) {
-      const message = deliveryErrorMessage(caught, 'The delivery could not be booked.');
+      const message = deliveryErrorMessage(caught, 'Could not book this delivery. Try again.');
       const deadline = routeCooldownErrorDeadline(message);
       if (deadline !== null) { setRouteDeadline(deadline); setRouteNow(Date.now()); }
+      else if (message && bookingOutcomeUncertain(caught)) setError('Could not confirm whether this booking was sent. Check Deliveries.');
       else setError(message);
     } finally {
       endMutation();
@@ -734,7 +737,7 @@ export function BookPage() {
         return;
       }
       if (!stop.contactName.trim() || !stop.contactPhone.trim()) {
-        setInlineSaveError('Enter the contact name and phone before saving.');
+        setInlineSaveError('Enter the contact name and phone.');
         return;
       }
       const contactPhone = zimbabweMobileE164(stop.contactPhone);
@@ -764,7 +767,7 @@ export function BookPage() {
         setInlineSaveOpen(null);
       } catch (caught) {
         setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'idle' } }));
-        if (!isDiscardedRequest(caught)) setInlineSaveError(deliveryErrorMessage(caught, 'Unable to save this address. Please try again.'));
+        if (!isDiscardedRequest(caught)) setInlineSaveError(deliveryErrorMessage(caught, 'Unable to save address. Try again.'));
       }
     } finally { savingStopRef.current = false; }
   }
@@ -794,7 +797,7 @@ export function BookPage() {
       <section className="book page-stage is-entering">
         <div className="book-scroll">
           <div className="book-column">
-            <ErrorMessage>{accountError ?? 'Express and Flexible booking is unavailable right now.'}</ErrorMessage>
+            <ErrorMessage>{accountError ?? 'Booking is unavailable right now.'}</ErrorMessage>
           </div>
         </div>
       </section>
@@ -827,7 +830,7 @@ export function BookPage() {
           </div>
           {step === 'pickup' || step === 'destination' ? (
             <>
-            {savedError ? <p className="message message-error" role="alert">{savedError}</p> : null}
+            {savedError ? <ErrorMessage>{savedError}</ErrorMessage> : null}
             <StopForm
               savedAddresses={savedAddresses}
               onSelectSaved={(entry) => chooseSaved(step === 'pickup' ? 'pickup' : 'dropoff', entry)}
@@ -843,7 +846,7 @@ export function BookPage() {
               resolve={(placeId, sessionToken, signal) => resolveWithToken(accessToken, placeId, sessionToken, signal)}
             />
             <div className="book-inline-save">
-              {!inlineSaveOpen && inlineSaveError ? <p role="alert" className="message message-error">{inlineSaveError}</p> : null}
+              {!inlineSaveOpen && inlineSaveError ? <ErrorMessage>{inlineSaveError}</ErrorMessage> : null}
               <Button type="button" variant="tertiary" size="compact" className="book-inline-save-toggle" disabled={Boolean(busy) || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={() => { setInlineSaveError(null); setInlineSaveOpen(step === 'pickup' ? 'pickup' : 'dropoff'); }}>
                 {inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saving' ? <><ButtonSpinner />Saving...</> : inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saved' ? 'Address saved' : 'Save address'}
               </Button>
@@ -865,7 +868,7 @@ export function BookPage() {
             />
           ) : null}
           <div className="message-with-action">
-          {routeSeconds > 0 ? <div className="offer-response-timer"><span>Your previous request for these addresses expired. Try again in</span><strong role="timer">{offerResponseLabel(routeSeconds)}</strong></div> : null}
+          {routeSeconds > 0 ? <div className="offer-response-timer"><span>Request expired. Try again in</span><strong role="timer">{offerResponseLabel(routeSeconds)}</strong></div> : null}
           {actionError ? <ErrorMessage>{actionError}</ErrorMessage> : null}
           <div className="book-actions">
             {step === 'review' || step === 'confirm' ? (
@@ -885,7 +888,7 @@ export function BookPage() {
         <div className="confirm-dialog-backdrop" onClick={() => { if (!retrying) setExistingRequest(null); }}>
           <div className="confirm-dialog book-existing-dialog" role="dialog" aria-modal="true" aria-labelledby="book-existing-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="book-existing-title">Request already exists</h2>
-            <p>You have an expired request for these addresses.</p>
+            <p>You already requested these addresses.</p>
             {existingRequest.deadline !== null && existingRequest.deadline > routeNow ? (
               <div className="offer-response-timer"><span>Search again in</span><strong role="timer">{offerResponseLabel(Math.ceil((existingRequest.deadline - routeNow) / 1000))}</strong></div>
             ) : null}
@@ -909,7 +912,7 @@ export function BookPage() {
                 </label>
               ))}
             </div>
-            {inlineSaveError ? <p role="alert" className="message message-error">{inlineSaveError}</p> : null}
+            {inlineSaveError ? <ErrorMessage>{inlineSaveError}</ErrorMessage> : null}
             <div className="confirm-dialog-actions">
               <button type="button" className="confirm-keep confirm-dismiss" disabled={Boolean(busy)} onClick={() => { setInlineSaveOpen(null); setInlineSaveError(null); }}>Cancel</button>
               <button type="button" className="confirm-accept" disabled={Boolean(busy) || inlineSaveChoice[saveStop].status !== 'idle' || !bookingSaveLabel({ ...inlineSaveChoice[saveStop], label: inlineSaveChoice[saveStop].label ?? 'HOME' })} onClick={() => { void saveDraftStop(saveStop); }}>
@@ -955,9 +958,9 @@ function emptySaveChoice(): BookingSaveChoice & { status: SaveState } {
 function stopFieldError(error: string | null, label: 'pickup' | 'drop-off'): 'address' | 'name' | 'phone' | 'landmark' | null {
   if (!error) return null;
   if (error === `Enter the ${label} address` || error === ADDRESS_NOT_LOCATED) return 'address';
-  if (error === `Enter the ${label} landmark` || error === `Enter the ${label} instructions`) return 'landmark';
-  if (error === `Enter the ${label} contact name`) return 'name';
-  if (error === `Enter the ${label} contact phone` || error === ZIMBABWE_PHONE_ERROR) return 'phone';
+  if (error === 'Hint is too long.' || error === 'Instructions are too long.') return 'landmark';
+  if (error === 'Enter the contact name.') return 'name';
+  if (error === 'Enter a phone number.' || error === ZIMBABWE_PHONE_ERROR) return 'phone';
   return null;
 }
 
@@ -1014,9 +1017,9 @@ function StopForm({
         onChange={(local) => onChange({ contactPhone: bookingPhoneStored(local) })}
       />
       <label className="field" htmlFor={`${label}-landmark`}>
-        Landmark (optional)
+        Hint (optional)
         <span className="field-control">
-        <input id={`${label}-landmark`} value={stop.landmark} maxLength={200} autoComplete="off" placeholder="Nearby shop, building or gate" aria-invalid={slot === 'landmark' ? true : undefined} aria-describedby={slot === 'landmark' ? `${label}-landmark-error` : undefined} onChange={(event) => onChange({ landmark: event.target.value })} />
+        <input id={`${label}-landmark`} value={stop.landmark} maxLength={200} autoComplete="off" placeholder="e.g. Opposite OK Supermarket" aria-invalid={slot === 'landmark' ? true : undefined} aria-describedby={slot === 'landmark' ? `${label}-landmark-error` : undefined} onChange={(event) => onChange({ landmark: event.target.value })} />
         {slot === 'landmark' && fieldMessage ? <ErrorMessage id={`${label}-landmark-error`}>{fieldMessage}</ErrorMessage> : null}
         </span>
       </label>

@@ -166,12 +166,12 @@ export function persistentAttemptStore(storage: AttemptStorage, storageKey: stri
 
 export const bookingAttemptMemory = new Map<string, string>();
 export const BOOKING_RESULT_HOLD_MS = 30_000;
-export const BOOKING_LOCK_UNAVAILABLE = 'Your browser does not support secure booking. Please update your browser or use a supported browser.';
-export const BOOKING_STORAGE_UNAVAILABLE = 'This booking could not be saved on this device. Check Deliveries before trying again.';
-export const BOOKING_UNFINISHED = 'An earlier booking is still unfinished. Open Deliveries to check it. No new booking was sent.';
-export const BOOKING_RECOVERY_IN_PROGRESS = 'An earlier booking is still being processed. Open Deliveries and check its status. No new booking was sent.';
-export const BOOKING_RECOVERY_CLEARED = 'The earlier booking did not go through. Review the trip and confirm it again when you are ready. No booking was sent automatically.';
-export const BOOKING_RECOVERY_KEPT = 'The earlier booking could not be checked. It is still saved on this device. Check your connection, then open Deliveries. No new booking was sent.';
+export const BOOKING_LOCK_UNAVAILABLE = 'This phone cannot complete the booking securely. Update it and try again.';
+export const BOOKING_STORAGE_UNAVAILABLE = 'Could not save this booking on your phone. Check Deliveries before trying again.';
+export const BOOKING_UNFINISHED = 'A booking is still unfinished. Check Deliveries. No new booking was sent.';
+export const BOOKING_RECOVERY_IN_PROGRESS = 'A booking is still processing. Check Deliveries. No new booking was sent.';
+export const BOOKING_RECOVERY_CLEARED = 'The last booking was not sent. Confirm again when ready.';
+export const BOOKING_RECOVERY_KEPT = 'Could not check the last booking. Check Deliveries. Nothing new was sent.';
 export const BOOKING_ATTEMPT_ABANDONED = 'This booking attempt was abandoned';
 
 export type BookingLock = {

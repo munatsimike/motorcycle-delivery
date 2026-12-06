@@ -11,7 +11,7 @@ export function deliveryCancelledToast(deliveryId: string): SuccessToastEvent {
 }
 
 export function riderConfirmedToast(deliveryId: string): SuccessToastEvent {
-  return { id: `rider-confirmed:${deliveryId}`, message: 'Rider confirmed!' };
+  return { id: `rider-confirmed:${deliveryId}`, message: 'Rider confirmed' };
 }
 
 export function acceptToast(eventId: string, consumedIds: ReadonlySet<string>): string | null {

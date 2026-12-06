@@ -27,8 +27,8 @@ import { Loading } from '../components/Loading';
 import { Page } from '../components/Page';
 
 const RESEND_COOLDOWN_MS = 60_000;
-const ACCOUNT_NOT_FOUND = 'Account not found. Create an account to continue.';
-const SIGN_IN_INSTEAD = 'This number already has an account. Sign in to continue.';
+const ACCOUNT_NOT_FOUND = 'No account found. Sign up.';
+const SIGN_IN_INSTEAD = 'Account already exists. Sign in.';
 
 type VerificationFormProps = {
   flow: AuthFlow;
@@ -91,7 +91,7 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
     try {
       normalized = normalizePhone(phone);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Enter a valid mobile number.');
+      setError(caught instanceof Error ? caught.message : 'Enter a valid phone number.');
       return;
     }
     setIsLoading(true);
@@ -108,7 +108,7 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
       savePendingVerification({ flow, phone: normalized });
       navigate(flow === 'whatsapp_login' ? '/sign-in?step=code' : '/create-account?step=code', { replace: true });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Verification could not be started.');
+      setError(caught instanceof Error ? caught.message : 'Could not send the code. Try again.');
     } finally {
       setIsLoading(false);
     }
@@ -173,7 +173,7 @@ function CodeStep({
         <AuthBack to={flow === 'whatsapp_login' ? '/sign-in' : '/create-account'} />
         <Page title={title}>
           <div className="message-with-action">
-            <ErrorMessage>Request a new verification code.</ErrorMessage>
+            <ErrorMessage>Request a new code.</ErrorMessage>
           </div>
         </Page>
       </>
@@ -189,7 +189,7 @@ function CodeStep({
       return;
     }
     if (!isVerificationCode(code)) {
-      setError('Enter the verification code sent to your phone.');
+      setError('Enter the code.');
       return;
     }
     setIsLoading(true);
@@ -210,14 +210,14 @@ function CodeStep({
       }
       const proof = storeProof(result.registrationToken, result.fullName ?? '', result.address ?? '');
       if (!proof) {
-        setError('Verify your number again to finish creating the account.');
+        setError('Verify your number again.');
         return;
       }
       clearPendingVerification();
       saveRegistrationProof(proof);
       navigate('/create-account?step=details', { replace: true });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Verification failed.');
+      setError(caught instanceof Error ? caught.message : 'Could not verify code. Try again.');
     } finally {
       setIsLoading(false);
     }
@@ -241,7 +241,7 @@ function CodeStep({
       }
       setResendAvailableAt(Date.now() + RESEND_COOLDOWN_MS);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'A new code could not be sent.');
+      setError(caught instanceof Error ? caught.message : 'Could not send a new code. Try again.');
     } finally {
       setIsResending(false);
     }

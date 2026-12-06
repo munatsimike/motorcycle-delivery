@@ -27,7 +27,7 @@ test('normalizes Zimbabwe mobile numbers the same way as the customer app', () =
   assert.equal(normalizePhone('0771234567'), '+263771234567');
   assert.equal(normalizePhone('771234567'), '+263771234567');
   assert.equal(normalizePhone('+263771234567'), '+263771234567');
-  assert.throws(() => normalizePhone('123'), /Enter a valid mobile number\./);
+  assert.throws(() => normalizePhone('123'), /Enter a valid phone number\./);
 });
 
 test('normalizes a Netherlands mobile without changing a local Zimbabwe number', () => {
@@ -40,7 +40,7 @@ test('normalizes a Netherlands mobile without changing a local Zimbabwe number',
   assert.equal(normalizePhone('00310612345678'), '+31612345678');
   assert.equal(normalizePhone(localPhoneEntry('+31612345678')), '+31612345678');
   assert.equal(normalizePhone(localPhoneEntry('31612345678')), '+31612345678');
-  assert.throws(() => normalizePhone('+31712345678'), /Enter a valid mobile number\./);
+  assert.throws(() => normalizePhone('+31712345678'), /Enter a valid phone number\./);
 });
 
 test('keeps a pasted Zimbabwe number beside the fixed +263 prefix', () => {
@@ -92,7 +92,7 @@ test('reads login, session, and registration responses without keeping partial t
 });
 
 test('requires a name, surname, and address before registration can finish', () => {
-  assert.equal(registrationDetailsIssue('Tariro', '12 Samora Machel'), 'Enter your first name and surname.');
+  assert.equal(registrationDetailsIssue('Tariro', '12 Samora Machel'), 'Enter your first and last name.');
   assert.equal(registrationDetailsIssue('  Mary   Ann   Smith  ', '12 Samora Machel'), null);
   assert.equal(registrationDetailsIssue("Mary-Ann O'Connor", '12 Samora Machel'), null);
   assert.equal(registrationDetailsIssue('Jo Lee', '12 Samora Machel'), null);

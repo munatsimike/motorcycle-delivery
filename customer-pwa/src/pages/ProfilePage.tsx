@@ -121,7 +121,7 @@ export function ProfilePage() {
         }
         settle('error');
         if (!readStoredProfile()) {
-          setError(caught instanceof Error ? caught.message : 'Account details are unavailable.');
+          setError(caught instanceof Error ? caught.message : 'Could not load your account.');
         }
       } finally {
         if (active) setIsLoading(false);
@@ -162,7 +162,7 @@ export function ProfilePage() {
     setPhotoUrl(preview);
     try {
       const token = await accessToken();
-      if (!token) throw new Error('Profile photo is unavailable.');
+      if (!token) throw new Error('Could not update the photo.');
       await uploadProfilePhoto(token, file, setProgress);
       let stored: Blob | null = null;
       try {
@@ -179,7 +179,7 @@ export function ProfilePage() {
     } catch (caught) {
       URL.revokeObjectURL(preview);
       setPhotoUrl(readStoredProfile()?.photoUrl ?? null);
-      setPhotoError(caught instanceof Error ? caught.message : 'Profile photo is unavailable.');
+      setPhotoError(caught instanceof Error ? caught.message : 'Could not update the photo.');
     } finally {
       setPhase('idle');
     }
@@ -192,13 +192,13 @@ export function ProfilePage() {
     setPhotoError(null);
     try {
       const token = await accessToken();
-      if (!token) throw new Error('Profile photo is unavailable.');
+      if (!token) throw new Error('Could not update the photo.');
       await deleteProfilePhoto(token);
       clearStoredProfilePhoto(account?.id ?? null);
       setPhotoUrl(null);
       setAccount((current) => current ? { ...current, hasProfilePhoto: false } : current);
     } catch (caught) {
-      setPhotoError(caught instanceof Error ? caught.message : 'Profile photo is unavailable.');
+      setPhotoError(caught instanceof Error ? caught.message : 'Could not update the photo.');
     } finally {
       setPhase('idle');
     }

@@ -64,7 +64,7 @@ export function confirmQuoteDecision(input: {
   offerText: string;
 }): { action: 'create'; offeredPrice: string } | { action: 'review'; message: string } | { action: 'invalid'; message: string } {
   if (!input.shown || input.shownIdentity !== input.identity || !quotesMatch(input.shown, input.fresh)) {
-    return { action: 'review', message: 'The price changed. Review the new price and confirm again.' };
+    return { action: 'review', message: 'The price changed. Review it and confirm.' };
   }
   const submitted = customerOfferForBooking(input.offerText);
   if (!('offeredPrice' in submitted)) return { action: 'invalid', message: submitted.error };

@@ -83,7 +83,7 @@ test('card status, search again, content, and address follow the native rules', 
 test('cancelled deliveries name the actor and only rebook before pickup', () => {
   const rider = cancelledDeliveryCopy({ actor: 'RIDER', reason: 'BREAKDOWN', afterPickup: false });
   assert.equal(rider.title, 'Rider cancelled');
-  assert.equal(rider.support, 'Your rider cancelled this delivery. To find another rider, create a new delivery request.');
+  assert.equal(rider.support, 'The rider cancelled. Create a new request to find another rider.');
   assert.equal(rider.bookAgain, true);
   assert.equal(rider.contactSupport, false);
   const collected = cancelledDeliveryCopy({ actor: 'RIDER', reason: 'BREAKDOWN', afterPickup: true });
