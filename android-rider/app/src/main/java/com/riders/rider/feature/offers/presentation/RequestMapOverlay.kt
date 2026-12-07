@@ -171,11 +171,12 @@ fun RequestMapOverlay(
     val sharedFix by routes.riderFixes.collectAsStateWithLifecycle()
     // Use device wall time, not the server-adjusted offer countdown clock.
     val riderPoint = sharedFix?.fix?.let { parseGeoPoint(it.latitude.toString(), it.longitude.toString()) }
+    // Exact pickup only. An unresolved drop-off does not remove this estimate,
+    // and a dispatch-area centre is not a pickup coordinate.
     val pickupEta = requestPickupEtaLabel(
         riderPoint,
         pickup,
         fixAgeMillis = sharedFix?.let { System.currentTimeMillis() - it.atMillis },
-        dispatchRadiusMetres = offer.dispatchRadiusMetres,
     )
     LaunchedEffect(offer.deliveryId, pickup, dropoff) { routes.load(offer.deliveryId, pickup, dropoff) }
     DisposableEffect(routes, offer.deliveryId, pickup, dropoff) {

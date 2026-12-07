@@ -22,20 +22,15 @@ class DispatchCompatibilityTest {
     private val pickup = GeoPoint(-17.8292, 31.0522)
 
     @Test
-    fun pickupEtaUsesTheSnapshotRadiusAndOmitsAnUnusableFix() {
-        assertNull(requestPickupEtaLabel(null, pickup, 0L, 10_000))
-        assertNull(requestPickupEtaLabel(north(400), null, 0L, 10_000))
-        assertNull(requestPickupEtaLabel(north(400), pickup, LOCATION_MAX_FIX_AGE_MS + 1, 10_000))
-        assertNull(requestPickupEtaLabel(pickup, pickup, 0L, 10_000))
-        assertNotNull(requestPickupEtaLabel(north(400), pickup, LOCATION_MAX_FIX_AGE_MS, 1_000))
-        for (kilometres in listOf(1, 2, 4, 5, 10, 30)) {
-            val radius = kilometres * 1_000
-            assertNotNull(requestPickupEtaLabel(north(400), pickup, 0L, radius))
-            assertNull(requestPickupEtaLabel(north(radius + 800), pickup, 0L, radius))
-            assertNotNull(requestPickupEtaLabel(north(radius + 800), pickup, 0L, null))
-        }
-        assertNotNull(requestPickupEtaLabel(GeoPoint(52.3676, 4.9041), pickup, 0L, null))
-        assertNull(requestPickupEtaLabel(GeoPoint(52.3676, 4.9041), pickup, 0L, 30_000))
+    fun pickupEtaUsesExactPickupAndAUsableFixWithoutTheDispatchRadius() {
+        assertNull(requestPickupEtaLabel(null, pickup, 0L))
+        assertNull(requestPickupEtaLabel(north(400), null, 0L))
+        assertNull(requestPickupEtaLabel(north(400), pickup, null))
+        assertNull(requestPickupEtaLabel(north(400), pickup, LOCATION_MAX_FIX_AGE_MS + 1))
+        assertEquals("~1 min away", requestPickupEtaLabel(pickup, pickup, 0L))
+        assertEquals("~1 min away", requestPickupEtaLabel(north(400), pickup, LOCATION_MAX_FIX_AGE_MS))
+        assertNotNull(requestPickupEtaLabel(north(12_000), pickup, 0L))
+        assertNotNull(requestPickupEtaLabel(GeoPoint(52.3676, 4.9041), pickup, 0L))
     }
 
     @Test
