@@ -604,6 +604,15 @@ export function readReverseGeocodeBody(value: unknown): { status: string; result
 export type ServiceAreaMode = 'worldwide' | 'zimbabwe';
 
 let runtimeServiceArea: ServiceAreaMode | null = null;
+let manualPriceBookings = false;
+
+export function manualPriceBookingsEnabled(): boolean {
+  return manualPriceBookings;
+}
+
+export function applyManualPriceBookings(enabled: boolean): void {
+  manualPriceBookings = enabled === true;
+}
 
 // Worldwide is the testing default. VITE_SERVICE_AREA=zimbabwe or the
 // backend /service-area response restores the polygon without changing this logic.

@@ -1,5 +1,6 @@
 import { mapsBrowserKey } from '../config/env';
 import { loadGoogleMaps } from '../home/googleMap';
+import { AddressLookupUnavailable } from './resolveTypedAddress';
 import { selectManualGeocode, serviceAreaMode, type ManualGeocodeCandidate } from './places';
 
 type LatLng = { lat: () => number; lng: () => number };
@@ -29,17 +30,20 @@ export async function geocodeManualAddress(address: string): Promise<{ latitude:
   try {
     await loadGoogleMaps(mapsBrowserKey());
     const Geocoder = (window as Window & { google?: { maps?: { Geocoder?: new () => ForwardGeocoder } } }).google?.maps?.Geocoder;
-    if (!Geocoder) return null;
-    results = await new Promise<ForwardResult[] | null>((resolve) => {
+    if (!Geocoder) throw new AddressLookupUnavailable();
+    results = await new Promise<ForwardResult[] | null>((resolve, reject) => {
       const request = serviceAreaMode() === 'zimbabwe'
         ? { address: text, componentRestrictions: { country: 'zw' } }
         : { address: text };
       new Geocoder().geocode(request, (found, status) => {
-        resolve(status === 'OK' ? found ?? [] : null);
+        if (status === 'OK') resolve(found ?? []);
+        else if (status === 'ZERO_RESULTS' || status === 'INVALID_REQUEST') resolve(null);
+        else reject(new AddressLookupUnavailable());
       });
     });
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof AddressLookupUnavailable) throw error;
+    throw new AddressLookupUnavailable();
   }
   if (!results) return null;
   return selectManualGeocode(results.flatMap(manualGeocodeCandidate), text);

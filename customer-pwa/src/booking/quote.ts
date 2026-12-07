@@ -5,10 +5,10 @@ import type { ServiceClass } from './draft.ts';
 const MONEY = /^(\d{1,10})\.(\d{2})$/;
 
 export type DeliveryQuote = {
-  distanceMeters: number;
-  pricingVersion: number;
+  distanceMeters: number | null;
+  pricingVersion: number | null;
   currency: 'USD' | 'ZWG';
-  suggestedPrice: string;
+  suggestedPrice: string | null;
   serviceClass: ServiceClass | null;
 };
 
@@ -44,8 +44,14 @@ export function nextCustomerOffer(input: {
   edited: boolean;
   previousPinKey: string | null;
   pinKey: string;
-  suggestedPrice: string;
+  suggestedPrice: string | null;
 }): { text: string; edited: boolean; pinKey: string } {
+  if (input.suggestedPrice == null) {
+    if (input.previousPinKey === input.pinKey && input.edited) {
+      return { text: input.current, edited: true, pinKey: input.pinKey };
+    }
+    return { text: '', edited: false, pinKey: input.pinKey };
+  }
   if (input.previousPinKey !== input.pinKey || !input.edited) {
     return { text: input.suggestedPrice, edited: false, pinKey: input.pinKey };
   }

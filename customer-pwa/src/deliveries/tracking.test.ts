@@ -79,6 +79,7 @@ function detail(overrides: Partial<CustomerDeliveryDetail> = {}): CustomerDelive
     serviceClass: 'EXPRESS',
     deliverBy: null,
     distanceMeters: 2400,
+    pricingVersion: 1,
     pickupAddress: 'Pickup road',
     senderName: null,
     pickupLatitude: -17.82,

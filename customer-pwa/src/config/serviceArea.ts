@@ -1,5 +1,5 @@
 import { apiBaseUrl } from './env';
-import { applyServiceAreaMode } from '../booking/places';
+import { applyManualPriceBookings, applyServiceAreaMode } from '../booking/places';
 
 export async function loadServiceAreaMode(): Promise<void> {
   const controller = new AbortController();
@@ -12,7 +12,10 @@ export async function loadServiceAreaMode(): Promise<void> {
     });
     if (!response.ok) return;
     const body: unknown = await response.json();
-    if (isCoverage(body)) applyServiceAreaMode(body.mode);
+    if (isCoverage(body)) {
+      applyServiceAreaMode(body.mode);
+      applyManualPriceBookings(body.manualPriceBookings === true);
+    }
   } catch {
     // Keep the build default when the coverage endpoint is unreachable.
   } finally {
@@ -20,7 +23,7 @@ export async function loadServiceAreaMode(): Promise<void> {
   }
 }
 
-function isCoverage(value: unknown): value is { mode: 'worldwide' | 'zimbabwe' } {
+function isCoverage(value: unknown): value is { mode: 'worldwide' | 'zimbabwe'; manualPriceBookings?: unknown } {
   return typeof value === 'object'
     && value !== null
     && 'mode' in value

@@ -146,8 +146,12 @@ export function AddressEditorPage() {
         geocode: geocodeManualAddress,
       });
       if (outcome.status === 'stale') return;
-      if (outcome.status === 'failed') {
-        setError(ADDRESS_NOT_LOCATED);
+      if (outcome.status !== 'ready') {
+        setError(outcome.status === 'unavailable'
+          ? outcome.reason === 'authentication'
+            ? 'Sign in to search for an address.'
+            : 'Address search is unavailable. Try again.'
+          : ADDRESS_NOT_LOCATED);
         return;
       }
       next = outcome.stop;
@@ -160,10 +164,15 @@ export function AddressEditorPage() {
       setError(issue);
       return;
     }
+    const source = next.coordinateSource === 'GOOGLE_PLACES' || next.coordinateSource === 'DEVICE_GEOCODER' ? next.coordinateSource : null;
+    if (!source) {
+      setError(ADDRESS_NOT_LOCATED);
+      return;
+    }
     setSaving(true);
     setError(null);
     const contactName = formatPersonName(next.contactName);
-    const address = addressTextForSave(next.resolvedAddress.trim() || next.address.trim(), next.coordinateSource);
+    const address = addressTextForSave(next.resolvedAddress.trim() || next.address.trim(), source);
     setStop({ ...next, contactName, address });
     const body = {
       label,

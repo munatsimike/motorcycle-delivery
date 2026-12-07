@@ -1,5 +1,6 @@
 import { apiRequest } from '../api/client';
 import { quoteBody, v2CreateBody, type PreparedBooking } from './draft';
+import { readConfirmedPickupArea, readPickupAreas, type ConfirmedPickupArea, type PickupAreaSuggestion } from './pickupArea';
 import { readPlaceSuggestions, readResolvedPlace, readReverseGeocodeBody, readTextSearchPlaces, type PlaceSuggestion, type ResolvedPlace, type TextSearchPage } from './places';
 import { readDeliveryQuote, readOpenBidRequest, type DeliveryQuote, type OpenBidRequest } from './quote';
 
@@ -49,6 +50,21 @@ export function searchTextPlaces(
 export function reverseGeocodePlace(accessToken: string, latitude: number, longitude: number, signal?: AbortSignal) {
   const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
   return apiRequest<unknown>(`/customers/me/places/reverse?${params.toString()}`, { accessToken, signal }).then(readReverseGeocodeBody);
+}
+
+export function searchPickupAreas(
+  accessToken: string,
+  text: string,
+  sessionToken: string,
+  signal?: AbortSignal,
+): Promise<PickupAreaSuggestion[]> {
+  const params = new URLSearchParams({ text, sessionToken });
+  return apiRequest<unknown>(`/customers/me/places/areas?${params.toString()}`, { accessToken, signal }).then(readPickupAreas);
+}
+
+export function readPickupArea(accessToken: string, placeId: string, signal?: AbortSignal): Promise<ConfirmedPickupArea | null> {
+  const params = new URLSearchParams({ placeId });
+  return apiRequest<unknown>(`/customers/me/places/areas/detail?${params.toString()}`, { accessToken, signal }).then(readConfirmedPickupArea);
 }
 
 export function resolvePlace(accessToken: string, placeId: string, sessionToken: string, signal?: AbortSignal): Promise<ResolvedPlace> {

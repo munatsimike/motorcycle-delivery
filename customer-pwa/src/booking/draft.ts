@@ -1,4 +1,5 @@
-import { ADDRESS_NOT_LOCATED } from './places.ts';
+import { type ConfirmedPickupArea } from './pickupArea.ts';
+import { ADDRESS_NOT_LOCATED, manualPriceBookingsEnabled } from './places.ts';
 
 export const SERVICE_CLASSES = ['EXPRESS', 'FLEXIBLE'] as const;
 export type ServiceClass = (typeof SERVICE_CLASSES)[number];
@@ -24,7 +25,7 @@ export type StopDraft = {
   approximate: boolean;
   precision: 'exact' | 'area' | 'unverified' | null;
   placeId: string | null;
-  coordinateSource: 'GOOGLE_PLACES' | 'DEVICE_GEOCODER' | null;
+  coordinateSource: 'GOOGLE_PLACES' | 'DEVICE_GEOCODER' | 'CUSTOMER_ENTERED' | null;
 };
 
 export type BookingDraft = {
@@ -36,18 +37,19 @@ export type BookingDraft = {
   paymentMethod: PaymentMethod | null;
   serviceClass: ServiceClass | null;
   currency: BookingCurrency;
+  dispatchArea: ConfirmedPickupArea | null;
 };
 
 export type PreparedStop = {
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   address: string;
   landmark: string | null;
   instructions: string | null;
   contactName: string;
   contactPhone: string;
   placeId: string | null;
-  coordinateSource: 'GOOGLE_PLACES' | 'DEVICE_GEOCODER';
+  coordinateSource: 'GOOGLE_PLACES' | 'DEVICE_GEOCODER' | 'CUSTOMER_ENTERED';
 };
 
 export type PreparedBooking = {
@@ -58,6 +60,8 @@ export type PreparedBooking = {
   serviceClass: ServiceClass;
   currency: BookingCurrency;
   pinKey: string;
+  manual: boolean;
+  dispatchArea: ConfirmedPickupArea | null;
 };
 
 const ZIMBABWE_MOBILE = /^\+2637\d{8}$/;
@@ -115,6 +119,7 @@ export function bookingDraftFromDelivery(source: {
     paymentMethod: source.paymentMethod ?? 'CASH',
     serviceClass: source.serviceClass ?? 'FLEXIBLE',
     currency: source.currency === 'ZWG' ? 'ZWG' : 'USD',
+    dispatchArea: null,
   };
 }
 
@@ -133,6 +138,7 @@ export function bookingDraftFromLocation(state: unknown): BookingDraft {
     currency: draft.currency === 'ZWG' ? 'ZWG' : 'USD',
     pickup: { ...emptyStop(), ...draft.pickup },
     dropoff: { ...emptyStop(), ...draft.dropoff },
+    dispatchArea: readStoredDispatchArea(draft.dispatchArea),
   };
 }
 
@@ -195,6 +201,7 @@ export function emptyBookingDraft(): BookingDraft {
     paymentMethod: 'CASH',
     serviceClass: 'FLEXIBLE',
     currency: 'USD',
+    dispatchArea: null,
   };
 }
 
@@ -292,6 +299,9 @@ export function prepareBooking(draft: BookingDraft): { ok: true; booking: Prepar
   if (draft.serviceClass !== 'EXPRESS' && draft.serviceClass !== 'FLEXIBLE') {
     return { ok: false, error: 'Choose Urgent or Flexible' };
   }
+  if (pickup.stop.coordinateSource === 'CUSTOMER_ENTERED' && !draft.dispatchArea) {
+    return { ok: false, error: 'Confirm the pickup area' };
+  }
   return {
     ok: true,
     booking: {
@@ -301,7 +311,9 @@ export function prepareBooking(draft: BookingDraft): { ok: true; booking: Prepar
       paymentMethod: draft.paymentMethod,
       serviceClass: draft.serviceClass,
       currency: requestBookingCurrency(draft.currency),
-      pinKey: `${pickup.stop.latitude},${pickup.stop.longitude}|${dropoff.stop.latitude},${dropoff.stop.longitude}`,
+      pinKey: `${stopPin(pickup.stop)}|${stopPin(dropoff.stop)}`,
+      manual: pickup.stop.coordinateSource === 'CUSTOMER_ENTERED' || dropoff.stop.coordinateSource === 'CUSTOMER_ENTERED',
+      dispatchArea: pickup.stop.coordinateSource === 'CUSTOMER_ENTERED' ? draft.dispatchArea : null,
     },
   };
 }
@@ -312,6 +324,9 @@ export function quoteIdentity(pinKey: string, serviceClass: ServiceClass | null,
 }
 
 export function quoteBody(booking: PreparedBooking) {
+  if (booking.manual || booking.pickup.latitude == null || booking.pickup.longitude == null || booking.dropoff.latitude == null || booking.dropoff.longitude == null) {
+    throw new Error('A road quote needs both locations.');
+  }
   return {
     pickup: { latitude: booking.pickup.latitude, longitude: booking.pickup.longitude },
     dropoff: { latitude: booking.dropoff.latitude, longitude: booking.dropoff.longitude },
@@ -329,8 +344,19 @@ export function v2CreateBody(booking: PreparedBooking, offeredPrice: string) {
     offeredPrice,
     currency: requestBookingCurrency(booking.currency),
   };
-  if (!booking.paymentMethod) return body;
-  return { ...body, paymentMethod: booking.paymentMethod };
+  const withArea = booking.dispatchArea
+    ? {
+      ...body,
+      dispatchArea: {
+        placeId: booking.dispatchArea.placeId,
+        label: booking.dispatchArea.label,
+        latitude: Number(booking.dispatchArea.latitude),
+        longitude: Number(booking.dispatchArea.longitude),
+      },
+    }
+    : body;
+  if (!booking.paymentMethod) return withArea;
+  return { ...withArea, paymentMethod: booking.paymentMethod };
 }
 
 export const CURRENT_LOCATION_LABEL = 'Current location';
@@ -389,6 +415,19 @@ export function hasSelectedCoordinates(stop: StopDraft): boolean {
   return false;
 }
 
+export function applyCustomerEntered(stop: StopDraft): StopDraft {
+  return {
+    ...stop,
+    latitude: '',
+    longitude: '',
+    approximate: false,
+    precision: null,
+    placeId: null,
+    coordinateSource: 'CUSTOMER_ENTERED',
+    resolvedAddress: '',
+  };
+}
+
 export function applyResolvedStop(stop: StopDraft, location: {
   label: string;
   latitude: string;
@@ -427,6 +466,12 @@ export function describeParcel(draft: BookingDraft): string {
 function prepareStop(stop: StopDraft, label: 'pickup' | 'drop-off'): { ok: true; stop: PreparedStop } | { ok: false; error: string } {
   const details = readStopText(stop, label);
   if (!details.ok) return details;
+  if (stop.coordinateSource === 'CUSTOMER_ENTERED') {
+    if (!manualPriceBookingsEnabled() || stop.placeId || stop.latitude.trim() || stop.longitude.trim()) {
+      return { ok: false, error: ADDRESS_NOT_LOCATED };
+    }
+    return { ok: true, stop: { latitude: null, longitude: null, ...details.stop, placeId: null, coordinateSource: 'CUSTOMER_ENTERED' } };
+  }
   if (stop.coordinateSource !== 'GOOGLE_PLACES' && stop.coordinateSource !== 'DEVICE_GEOCODER') {
     return { ok: false, error: ADDRESS_NOT_LOCATED };
   }
@@ -454,6 +499,20 @@ function readStopText(stop: StopDraft, label: 'pickup' | 'drop-off') {
   const contactPhone = zimbabweMobileE164(stop.contactPhone);
   if (!contactPhone) return { ok: false as const, error: ZIMBABWE_PHONE_ERROR };
   return { ok: true as const, stop: { address, landmark, instructions, contactName, contactPhone } };
+}
+
+function stopPin(stop: PreparedStop): string {
+  if (stop.coordinateSource === 'CUSTOMER_ENTERED') return `text:${stop.address}`;
+  return `${stop.latitude},${stop.longitude}`;
+}
+
+function readStoredDispatchArea(value: unknown): ConfirmedPickupArea | null {
+  if (!isDraftRecord(value)) return null;
+  if (typeof value.placeId !== 'string' || typeof value.label !== 'string' || typeof value.latitude !== 'string' || typeof value.longitude !== 'string') {
+    return null;
+  }
+  if (!value.placeId.trim() || !value.label.trim()) return null;
+  return { placeId: value.placeId, label: value.label, latitude: value.latitude, longitude: value.longitude };
 }
 
 function stopBody(stop: PreparedStop) {

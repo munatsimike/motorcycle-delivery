@@ -71,13 +71,14 @@ export type CustomerDeliveryDetail = {
   status: DeliveryStatus;
   currency: string;
   offeredPrice: string | null;
-  suggestedPrice: string;
+  suggestedPrice: string | null;
   customerOffer: string | null;
   serviceClass: ServiceClass | null;
   deliverBy: string | null;
   offerResponseExpiresAt?: string | null;
   offerResponseExpired?: boolean;
-  distanceMeters: number;
+  distanceMeters: number | null;
+  pricingVersion: number | null;
   pickupAddress: string;
   senderName: string | null;
   pickupLatitude: number | null;
@@ -925,14 +926,16 @@ export function readCustomerDeliveryDetail(value: unknown): CustomerDeliveryDeta
   const pickupAddress = text(value.pickup.address);
   const dropoffAddress = text(value.dropoff.address);
   const parcelDescription = text(value.parcel.description);
-  const suggestedPrice = text(value.suggestedPrice);
+  const suggestedPrice = moneyOrNull(value.suggestedPrice);
   const currency = text(value.currency);
   const pickupPoint = coordinatePair(value.pickup.latitude, value.pickup.longitude);
   const dropoffPoint = coordinatePair(value.dropoff.latitude, value.dropoff.longitude);
   const serviceClass = readServiceClass(value.serviceClass);
   const deliverBy = readDeadline(value.deliverBy);
   const offeredPrice = moneyOrNull(value.offeredPrice);
-  if (!pickupAddress || !dropoffAddress || !parcelDescription || !suggestedPrice || !currency || offeredPrice === undefined || serviceClass === undefined || deliverBy === undefined || typeof value.distanceMeters !== 'number' || !Number.isFinite(value.distanceMeters)) {
+  const distanceMeters = value.distanceMeters == null ? null : value.distanceMeters;
+  const pricingVersion = value.pricingVersion == null ? null : value.pricingVersion;
+  if (!pickupAddress || !dropoffAddress || !parcelDescription || suggestedPrice === undefined || !currency || offeredPrice === undefined || serviceClass === undefined || deliverBy === undefined || !isNullableDistance(distanceMeters) || !isNullableVersion(pricingVersion)) {
     throw new Error('Delivery details are unavailable.');
   }
   return {
@@ -946,7 +949,8 @@ export function readCustomerDeliveryDetail(value: unknown): CustomerDeliveryDeta
     deliverBy,
     offerResponseExpiresAt: readInstant(value.offerResponseExpiresAt),
     offerResponseExpired: value.offerResponseExpired === true,
-    distanceMeters: value.distanceMeters,
+    distanceMeters,
+    pricingVersion,
     pickupAddress,
     senderName: text(value.pickup.contactName),
     pickupLatitude: pickupPoint?.latitude ?? null,
@@ -1135,6 +1139,14 @@ function readDeadline(value: unknown): string | null | undefined {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || Number.isNaN(new Date(value).getTime())) return undefined;
   return value;
+}
+
+function isNullableDistance(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0);
+}
+
+function isNullableVersion(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0);
 }
 
 function moneyOrNull(value: unknown): string | null | undefined {

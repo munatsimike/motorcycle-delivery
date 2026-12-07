@@ -712,7 +712,7 @@ export function DeliveryDetailsPage() {
 
   function openPrice() {
     if (busyRef.current) return;
-    setPriceText(currentDelivery.customerOffer ?? currentDelivery.suggestedPrice);
+    setPriceText(currentDelivery.customerOffer ?? currentDelivery.suggestedPrice ?? '');
     setPriceError(null);
     setPriceOpen(true);
   }
@@ -953,13 +953,13 @@ export function DeliveryDetailsPage() {
       <Link className="fullscreen-back" to="/deliveries" aria-label="Back">
         <BackIcon />
       </Link>
-      {showsCompletedRoute(delivery) ? (
+      {showsCompletedRoute(delivery) && delivery.pickupLatitude != null && delivery.pickupLongitude != null && delivery.dropoffLatitude != null && delivery.dropoffLongitude != null ? (
         <TrackingMap
           deliveryId={delivery.id}
           live={false}
           rider={storedRiderPoint(delivery)}
-          stop={{ latitude: delivery.dropoffLatitude ?? 0, longitude: delivery.dropoffLongitude ?? 0 }}
-          pickup={{ latitude: delivery.pickupLatitude ?? 0, longitude: delivery.pickupLongitude ?? 0 }}
+          stop={{ latitude: delivery.dropoffLatitude, longitude: delivery.dropoffLongitude }}
+          pickup={{ latitude: delivery.pickupLatitude, longitude: delivery.pickupLongitude }}
           headingToDropoff
           line={routeLine.length > 1 ? routeLine : []}
           summary={null}
@@ -1049,7 +1049,7 @@ export function DeliveryDetailsPage() {
             </div>
             {subtitle ? <p>{subtitle}</p> : null}
             {screen === 'tracking' && deadlineLabel(delivery.deliverBy) ? <p className="track-note">Deliver by {deadlineLabel(delivery.deliverBy)}</p> : null}
-            {screen === 'tracking' && !delivery.offeredPrice ? <p className="track-note">Riders set their own price. This is only a suggestion.</p> : null}
+            {screen === 'tracking' && !delivery.offeredPrice && delivery.suggestedPrice ? <p className="track-note">Riders set their own price. This is only a suggestion.</p> : null}
           </>
         )}
         {screen !== 'outcome' && delivery.rider && headline ? (
@@ -1399,7 +1399,7 @@ function OutcomeSummary({
 function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
   const kind = deliveryContentKind(delivery.parcelDescription);
   const when = delivery.createdAt ? deliveryWhenLabel(delivery.createdAt) : '';
-  const amount = (delivery.offeredPrice?.trim() || delivery.suggestedPrice).trim();
+  const amount = delivery.offeredPrice?.trim() || delivery.suggestedPrice?.trim() || '';
   return (
     <div className="delivered-summary">
       <div className="facts-badge">
@@ -1412,7 +1412,7 @@ function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
       <p className="delivery-stop"><PinMark dropoff={false} />{stopCopy(delivery.senderName, delivery.pickupAddress)}</p>
       <p className="delivery-stop"><PinMark dropoff />{stopCopy(delivery.recipientName, delivery.dropoffAddress)}</p>
       <div className="delivery-facts delivery-price">
-        <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p>
+        {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
         <p className="facts-price">
           <span className="price-label">Price</span>
           <strong>
@@ -1453,9 +1453,9 @@ function DeliveryFacts({
   actionBusy?: boolean;
 }) {
   const when = delivery.createdAt ? deliveryWhenLabel(delivery.createdAt) : '';
-  const amount = customerOffer
+  const amount = (customerOffer
     ? (delivery.customerOffer?.trim() || delivery.suggestedPrice)
-    : (delivery.offeredPrice ?? delivery.suggestedPrice);
+    : (delivery.offeredPrice?.trim() || delivery.suggestedPrice))?.trim() || '';
   const kind = deliveryContentKind(delivery.parcelDescription);
   return (
     <div className="delivery-facts-card">
@@ -1467,11 +1467,11 @@ function DeliveryFacts({
       <p className="delivery-stop"><PinMark dropoff={false} />{stopCopy(showContacts ? delivery.senderName : null, delivery.pickupAddress)}</p>
       <p className="delivery-stop"><PinMark dropoff />{stopCopy(showContacts ? delivery.recipientName : null, delivery.dropoffAddress)}</p>
       <div className={`delivery-facts${onAdjust ? ' delivery-facts-editable' : ''}`}>
-        <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p>
+        {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
         <p className="facts-price">
           <span className="price-label">{customerOffer ? 'Your offer' : 'Price'}</span>
           <strong>
-            <span className="facts-price-amount">{moneyLabel(delivery.currency, amount)}</span>
+            <span className="facts-price-amount">{amount ? moneyLabel(delivery.currency, amount) : 'Unavailable'}</span>
             <PaymentBadge method={delivery.paymentMethod} />
             {onAdjust ? (
               <button type="button" className="facts-adjust-icon" onClick={onAdjust} disabled={actionBusy} aria-busy={savingPrice} aria-label={savingPrice ? 'Saving price' : 'Adjust price'} title={savingPrice ? 'Saving price' : 'Adjust price'}>

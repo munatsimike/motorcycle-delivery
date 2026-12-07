@@ -45,7 +45,8 @@ describe('service area', () => {
     });
     expect(pins.pickupLatitude).toBe('52.3676000');
     expect(readDeliveryDraft(deliveryBody(52.3676, 4.9041, 52.35, 4.85)).dropoffLongitude).toBe('4.8500000');
-    expect(new ServiceAreaController().current()).toEqual({ mode: 'worldwide' });
+    delete process.env.MANUAL_PRICE_BOOKINGS_ENABLED;
+    expect(new ServiceAreaController().current()).toEqual({ mode: 'worldwide', manualPriceBookings: false });
   });
 
   it('rejects an unsupported pickup or drop-off when the Zimbabwe area is restored', () => {
@@ -55,9 +56,13 @@ describe('service area', () => {
     expect(coordinateIsServable(0, 0, zimbabwe)).toBe(false);
     expect(coordinateIsServable(-17.8292, 31.0522, zimbabwe)).toBe(true);
     const previous = process.env.SERVICE_AREA;
+    const previousManual = process.env.MANUAL_PRICE_BOOKINGS_ENABLED;
     process.env.SERVICE_AREA = 'zimbabwe';
     try {
-      expect(new ServiceAreaController().current()).toEqual({ mode: 'zimbabwe' });
+      delete process.env.MANUAL_PRICE_BOOKINGS_ENABLED;
+      expect(new ServiceAreaController().current()).toEqual({ mode: 'zimbabwe', manualPriceBookings: false });
+      process.env.MANUAL_PRICE_BOOKINGS_ENABLED = 'true';
+      expect(new ServiceAreaController().current().manualPriceBookings).toBe(true);
       expect(() => readQuotePins({
         pickup: { latitude: 52.3676, longitude: 4.9041 },
         dropoff: { latitude: -17.8292, longitude: 31.0522 },
@@ -66,6 +71,8 @@ describe('service area', () => {
     } finally {
       if (previous === undefined) delete process.env.SERVICE_AREA;
       else process.env.SERVICE_AREA = previous;
+      if (previousManual === undefined) delete process.env.MANUAL_PRICE_BOOKINGS_ENABLED;
+      else process.env.MANUAL_PRICE_BOOKINGS_ENABLED = previousManual;
     }
   });
 
