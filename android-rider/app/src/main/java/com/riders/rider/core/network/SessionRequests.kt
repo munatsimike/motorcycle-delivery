@@ -9,8 +9,17 @@ import java.io.IOException
 class SessionChangedException : IOException("Session changed")
 data class SessionRequest(val identity: String)
 
+const val MANUAL_PRICE_CAPABILITY = "manual-price"
+
 private fun isPublic(path: String): Boolean = path.contains("/auth/rider/") ||
     path.endsWith("/auth/places") || path.endsWith("/auth/places/detail") || path.endsWith("/auth/session/refresh")
+
+internal fun authenticatedRiderRequest(request: okhttp3.Request, accessToken: String): okhttp3.Request {
+    return request.newBuilder()
+        .header("Authorization", "Bearer $accessToken")
+        .header("X-Riders-Capabilities", MANUAL_PRICE_CAPABILITY)
+        .build()
+}
 
 /** Bind at call creation, not when an OkHttp worker eventually runs. */
 fun sessionBoundCalls(client: Call.Factory, store: SessionStore): Call.Factory = Call.Factory { request ->
@@ -25,7 +34,7 @@ class SessionRequestInterceptor(private val store: SessionStore) : Interceptor {
         val snapshot = store.snapshot()
         val session = snapshot.session ?: throw SessionChangedException()
         if (request.tag(SessionRequest::class.java)?.identity != snapshot.identity) throw SessionChangedException()
-        val response = chain.proceed(request.newBuilder().header("Authorization", "Bearer ${session.accessToken}").build())
+        val response = chain.proceed(authenticatedRiderRequest(request, session.accessToken))
         // A rejected refresh may legitimately clear the session and return a 401.
         if (!store.isCurrent(snapshot.identity) && !(response.code == 401 && store.read() == null)) {
             response.close()

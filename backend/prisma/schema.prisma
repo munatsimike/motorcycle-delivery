@@ -868,6 +868,7 @@ model RiderPushDevice {
   id             String    @id @default(uuid(7)) @db.Uuid
   riderProfileId String    @map("rider_profile_id") @db.Uuid
   fcmToken       String    @unique @map("fcm_token") @db.VarChar(512)
+  manualPrice    Boolean   @default(false) @map("manual_price")
   invalidatedAt  DateTime? @map("invalidated_at") @db.Timestamptz(6)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)

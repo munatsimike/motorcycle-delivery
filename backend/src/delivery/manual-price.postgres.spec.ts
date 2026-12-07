@@ -112,6 +112,11 @@ it('keeps a resolved booking on the road tariff and the existing search', async 
   expect(stored.pricingVersion).not.toBeNull();
   expect(stored.dispatchLatitude).toBeNull();
   expect(stored.pickupLatitude?.toFixed(4)).toBe('-17.8292');
+  const nearby = await fundedRider();
+  await locate(nearby.riderProfileId, -17.8292, 31.0522, NOW);
+  await registerDevice(nearby.riderProfileId, 'resolved-old', false);
+  await prisma.$transaction((tx) => scanDispatchOpportunities(tx, NOW));
+  expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id, riderProfileId: nearby.riderProfileId } })).toBe(1);
 });
 
 it('stores a manual-price booking without a distance, a suggested price, or a zero', async () => {
@@ -286,6 +291,21 @@ it('uses the confirmed area for progressive dispatch and keeps exact pickup coor
   expect(await inside(far.riderProfileId, created.id, later(40))).toEqual([]);
   await prisma.$transaction((tx) => scanDispatchOpportunities(tx, NOW));
   expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id } })).toBe(0);
+  await registerDevice(centre.riderProfileId, 'centre-old', false);
+  await registerDevice(middle.riderProfileId, 'middle-new', true);
+  await prisma.$transaction((tx) => scanDispatchOpportunities(tx, NOW));
+  expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id } })).toBe(0);
+  await registerDevice(centre.riderProfileId, 'centre-new', true);
+  process.env.MANUAL_PRICE_BOOKINGS_ENABLED = 'false';
+  try {
+    await prisma.$transaction((tx) => scanDispatchOpportunities(tx, NOW));
+    expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id, riderProfileId: centre.riderProfileId } })).toBe(1);
+    expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id, riderProfileId: middle.riderProfileId } })).toBe(0);
+    await prisma.$transaction((tx) => scanDispatchOpportunities(tx, NOW));
+    expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id, riderProfileId: centre.riderProfileId } })).toBe(1);
+  } finally {
+    process.env.MANUAL_PRICE_BOOKINGS_ENABLED = 'true';
+  }
   const bids = new BidService(prisma);
   const capable = new Set([MANUAL_PRICE_CAPABILITY]);
   expect((await bids.listOpenRequests(centre, NOW)).map((row) => row.id)).not.toContain(created.id);
@@ -294,7 +314,10 @@ it('uses the confirmed area for progressive dispatch and keeps exact pickup coor
   const shown = visible.find((row) => row.id === created.id);
   expect(shown?.distanceMeters).toBeNull();
   expect(shown?.suggestedPrice).toBeNull();
+  expect(shown?.pricingVersion).toBeNull();
   expect(shown?.offeredPrice).toBe('4.50');
+  expect(shown?.pickupLandmark).toBe('Opposite the shop');
+  expect(shown?.dropoffLandmark).toBe('Opposite the shop');
   expect(shown?.pickupLatitude).toBeNull();
   expect(await bids.requestRoad(centre, created.id, NOW, capable)).toEqual({ line: [] });
   await expect(bids.submit(
@@ -341,6 +364,18 @@ it('keeps a Netherlands pickup area away from a Harare rider and restores Zimbab
   const harare = await fundedRider();
   await locate(harare.riderProfileId, -17.8292, 31.0522, NOW);
   expect(await inside(harare.riderProfileId, created.id, new Date(NOW.getTime() + 40_000))).toEqual([]);
+  await registerDevice(harare.riderProfileId, 'harare-old', false);
+  await registerDevice(harare.riderProfileId, 'harare-new', true);
+  const amsterdamRider = await fundedRider();
+  await locate(amsterdamRider.riderProfileId, 52.3731, 4.8922, NOW);
+  await registerDevice(amsterdamRider.riderProfileId, 'amsterdam-old', false);
+  await registerDevice(amsterdamRider.riderProfileId, 'amsterdam-new', true);
+  const widened = new Date(NOW.getTime() + 40_000);
+  await prisma.$transaction((tx) => scanDispatchOpportunities(tx, widened));
+  expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id, riderProfileId: harare.riderProfileId } })).toBe(0);
+  expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id, riderProfileId: amsterdamRider.riderProfileId } })).toBe(1);
+  await prisma.$transaction((tx) => scanDispatchOpportunities(tx, widened));
+  expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id, riderProfileId: amsterdamRider.riderProfileId } })).toBe(1);
   process.env.SERVICE_AREA = 'zimbabwe';
   try {
     await expect(service.create(customer, body({
@@ -560,6 +595,20 @@ async function fundedRider() {
     data: { riderProfileId: rider.riderProfileId, currency: 'USD', balance: '0.00', borrowingLimitOverride: '50.00' },
   });
   return rider;
+}
+
+async function registerDevice(riderProfileId: string, token: string, manualPrice: boolean) {
+  await prisma.$executeRaw`
+    INSERT INTO "rider_push_devices" (
+      "id", "rider_profile_id", "fcm_token", "manual_price", "created_at", "updated_at"
+    )
+    VALUES (gen_random_uuid(), ${riderProfileId}::uuid, ${token}, ${manualPrice}, now(), now())
+    ON CONFLICT ("fcm_token") DO UPDATE
+    SET "rider_profile_id" = EXCLUDED."rider_profile_id",
+        "manual_price" = EXCLUDED."manual_price",
+        "invalidated_at" = NULL,
+        "updated_at" = now()
+  `;
 }
 
 async function locate(riderProfileId: string, latitude: number, longitude: number, at: Date) {

@@ -71,6 +71,7 @@ import com.riders.rider.feature.offers.domain.shouldPollMarketplace
 import com.riders.rider.feature.delivery.presentation.deliveryContentMatches
 import com.riders.rider.feature.delivery.presentation.filteredContentTitle
 import com.riders.rider.feature.offers.domain.offerPriceLabel
+import com.riders.rider.feature.offers.domain.offerStopLine
 import com.riders.rider.feature.offers.presentation.MapOfferDialogButtons
 
 @Composable
@@ -231,8 +232,8 @@ private fun OwnBidRow(
             }
         }
         DeliveryRoute(
-            bid.pickupAddress,
-            bid.dropoffAddress,
+            offerStopLine(bid.pickupAddress, bid.pickupLandmark),
+            offerStopLine(bid.dropoffAddress, bid.dropoffLandmark),
             modifier = Modifier.offset(x = -((cardLocationPinWidth - 15.dp) / 2)),
             constantSpacing = true,
             addressFontSize = 16.sp,

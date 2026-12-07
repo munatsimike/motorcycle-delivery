@@ -2,7 +2,14 @@ import { Body, Controller, Delete, ForbiddenException, HttpCode, Put, Req, UseGu
 import { ApiBearerAuth, ApiForbiddenResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { RiderAccessGuard, type RiderRequest } from '../auth/rider-access.guard.js';
 import { PushDeviceBody, PushDeviceResponse } from '../openapi/schemas.js';
+import { acceptsManualPrice, riderCapabilities } from '../delivery/manual-price.js';
 import { RiderPushDeviceService } from './rider-push-device.service.js';
+
+type PushDeviceRequest = RiderRequest & {
+  headers?: RiderRequest['headers'] & {
+    'x-riders-capabilities'?: string | string[];
+  };
+};
 
 @ApiTags('Rider push devices')
 @ApiBearerAuth('bearer')
@@ -17,11 +24,12 @@ export class RiderPushDeviceController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Register this device for delivery request alerts' })
   @ApiOkResponse({ type: PushDeviceResponse })
-  register(@Req() request: RiderRequest, @Body() body: PushDeviceBody) {
+  register(@Req() request: PushDeviceRequest, @Body() body: PushDeviceBody) {
     if (!request.rider) {
       throw new ForbiddenException('Rider access is required');
     }
-    return this.devices.register(request.rider, body?.fcmToken);
+    const capabilities = riderCapabilities(request.headers?.['x-riders-capabilities']);
+    return this.devices.register(request.rider, body?.fcmToken, acceptsManualPrice(capabilities));
   }
 
   @Delete()

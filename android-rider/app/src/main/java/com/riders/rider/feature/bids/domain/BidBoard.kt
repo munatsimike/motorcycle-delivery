@@ -39,6 +39,8 @@ data class OpenBidRequest(
     val offeredPrice: String? = null,
     val pickupAddress: String,
     val dropoffAddress: String,
+    val pickupLandmark: String? = null,
+    val dropoffLandmark: String? = null,
     val pickupLatitude: String? = null,
     val pickupLongitude: String? = null,
     val dropoffLatitude: String? = null,
@@ -46,6 +48,7 @@ data class OpenBidRequest(
     val parcelDescription: String,
     val parcelSize: String,
     val distanceMeters: Int? = null,
+    val pricingVersion: Int? = null,
     val currency: String? = null,
     val paymentMethod: String? = null,
     val dispatchRadiusMetres: Int? = null,
@@ -64,8 +67,11 @@ data class OwnBid(
     val dropoffAddress: String,
     val deliverBy: String?,
     val parcelDescription: String = "",
-    val suggestedPrice: String = "",
+    val suggestedPrice: String? = null,
     val distanceMeters: Int? = null,
+    val pricingVersion: Int? = null,
+    val pickupLandmark: String? = null,
+    val dropoffLandmark: String? = null,
 )
 
 enum class BidBoardPhase {
@@ -265,7 +271,7 @@ fun bidRequestOffer(request: OpenBidRequest): OfferResponse? {
     val decisionDeadline = request.offerResponseExpiresAt?.takeIf { it.isNotBlank() }
     val deadline = decisionDeadline ?: searchDeadline
     val customerOffer = request.offeredPrice?.trim().orEmpty()
-    val price = customerOffer.ifEmpty { request.suggestedPrice?.trim().orEmpty() }.ifEmpty { "0.00" }
+    val price = customerOffer.ifEmpty { request.suggestedPrice?.trim().orEmpty() }
     val currency = request.currency?.trim().orEmpty().ifEmpty { "USD" }
     return OfferResponse(
         assignmentId = "request:${request.id}",
@@ -282,6 +288,7 @@ fun bidRequestOffer(request: OpenBidRequest): OfferResponse? {
             address = request.pickupAddress,
             latitude = request.pickupLatitude,
             longitude = request.pickupLongitude,
+            landmark = request.pickupLandmark,
             contactName = "",
             contactPhone = "",
         ),
@@ -289,11 +296,13 @@ fun bidRequestOffer(request: OpenBidRequest): OfferResponse? {
             address = request.dropoffAddress,
             latitude = request.dropoffLatitude,
             longitude = request.dropoffLongitude,
+            landmark = request.dropoffLandmark,
             contactName = "",
             contactPhone = "",
         ),
         serviceClass = request.serviceClass,
-        distanceMeters = request.distanceMeters ?: 0,
+        distanceMeters = request.distanceMeters,
+        pricingVersion = request.pricingVersion,
         dispatchRadiusMetres = request.dispatchRadiusMetres,
     )
 }

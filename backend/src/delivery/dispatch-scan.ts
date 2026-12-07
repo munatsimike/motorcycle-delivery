@@ -92,10 +92,6 @@ async function openSearches(tx: ScanClient, now: Date): Promise<OpenSearch[]> {
           AND btrim(d."dispatch_area_label") <> ''
         )
       )
-      -- Unresolved requests stay out of the rider outbox until a build advertises manual-price.
-      -- The radius query still accepts a capable rider who asks for the open list.
-      AND d."pickup_coordinate_source" <> 'CUSTOMER_ENTERED'
-      AND d."dropoff_coordinate_source" <> 'CUSTOMER_ENTERED'
       AND (d."deliver_by" IS NULL OR d."deliver_by" > ${now})
       AND (
         (d."offer_response_expires_at" IS NOT NULL AND d."offer_response_expires_at" > ${now})
@@ -189,6 +185,19 @@ async function ridersInsideActiveRadius(tx: ScanClient, search: OpenSearch, now:
             THEN LEAST(${DISPATCH_ROUND_RADII_METRES[1]}, d."dispatch_radius_metres")
           ELSE d."dispatch_radius_metres"
         END
+      )
+      AND (
+        (
+          d."pickup_coordinate_source" IS DISTINCT FROM 'CUSTOMER_ENTERED'
+          AND d."dropoff_coordinate_source" IS DISTINCT FROM 'CUSTOMER_ENTERED'
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM "rider_push_devices" device
+          WHERE device."rider_profile_id" = l."rider_profile_id"
+            AND device."invalidated_at" IS NULL
+            AND device."manual_price" IS TRUE
+        )
       )
       AND NOT EXISTS (
         SELECT 1

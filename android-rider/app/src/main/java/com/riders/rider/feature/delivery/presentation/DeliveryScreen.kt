@@ -1050,7 +1050,7 @@ private fun CollectionActions(
     onNavigate: () -> Unit,
     destinationNote: String?,
 ) {
-    if (collecting) {
+    if (collecting && targetUri != null) {
         PickupDirections(
             targetUri = targetUri,
             blocked = blocked,

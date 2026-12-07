@@ -78,7 +78,7 @@ import com.riders.rider.feature.delivery.presentation.deliveryContentMatches
 import com.riders.rider.feature.delivery.presentation.filteredContentTitle
 import com.riders.rider.feature.offers.domain.offerIsExpired
 import com.riders.rider.feature.offers.domain.requestCountdownExpired
-import com.riders.rider.feature.offers.domain.offerDistanceLabel
+import com.riders.rider.feature.offers.domain.visibleOfferDistance
 import com.riders.rider.feature.offers.domain.CustomOfferDialogState
 import com.riders.rider.feature.offers.domain.DECLINE_REQUEST
 import com.riders.rider.feature.offers.domain.OFFER_YOUR_PRICE
@@ -731,22 +731,28 @@ private fun OfferSummary(offer: OfferResponse, nowMillis: Long, detailed: Boolea
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
-            Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
-            Text(offerDistanceLabel(offer.distanceMeters), style = RidersType.heading, color = RidersColors.text)
-        }
-        Column(
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
-        ) {
-            Text("Price", style = RidersType.caption, color = RidersColors.textSecondary)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
-            ) {
-                Text(requestAmountLabel(offer.currency, offer.offeredPrice), style = RidersType.heading, color = RidersColors.text)
-                RequestPaymentMark(offer.paymentMethod)
+        visibleOfferDistance(offer.distanceMeters)?.let { distance ->
+            Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
+                Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
+                Text(distance, style = RidersType.heading, color = RidersColors.text)
             }
+        }
+        if (offer.offeredPrice.isNotBlank()) {
+            Column(
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+            ) {
+                Text("Price", style = RidersType.caption, color = RidersColors.textSecondary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+                ) {
+                    Text(requestAmountLabel(offer.currency, offer.offeredPrice), style = RidersType.heading, color = RidersColors.text)
+                    RequestPaymentMark(offer.paymentMethod)
+                }
+            }
+        } else {
+            RequestPaymentMark(offer.paymentMethod)
         }
     }
 }

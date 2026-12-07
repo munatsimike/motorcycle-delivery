@@ -22,7 +22,7 @@ import com.riders.rider.feature.delivery.presentation.ServiceClassLabel
 import com.riders.rider.feature.offers.domain.actionableRequestCards
 import com.riders.rider.feature.offers.domain.compactRequestTimerLabel
 import com.riders.rider.feature.offers.domain.riderExpiryDisplay
-import com.riders.rider.feature.offers.domain.offerDistanceLabel
+import com.riders.rider.feature.offers.domain.visibleOfferDistance
 import com.riders.rider.feature.offers.domain.requestAmountLabel
 
 internal fun compactAvailableRequests(ui: OfferUi): List<OfferResponse> = actionableRequestCards(
@@ -63,13 +63,17 @@ fun CompactRequestCard(offer: OfferResponse, nowMillis: Long, onOpen: () -> Unit
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            Column {
-                Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
-                Text(offerDistanceLabel(offer.distanceMeters), style = RidersType.heading, color = RidersColors.text)
+            visibleOfferDistance(offer.distanceMeters)?.let { distance ->
+                Column {
+                    Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
+                    Text(distance, style = RidersType.heading, color = RidersColors.text)
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("Price", style = RidersType.caption, color = RidersColors.textSecondary)
-                Text(requestAmountLabel(offer.currency, offer.offeredPrice), style = RidersType.heading, color = RidersColors.text)
+            if (offer.offeredPrice.isNotBlank()) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Price", style = RidersType.caption, color = RidersColors.textSecondary)
+                    Text(requestAmountLabel(offer.currency, offer.offeredPrice), style = RidersType.heading, color = RidersColors.text)
+                }
             }
         }
     }

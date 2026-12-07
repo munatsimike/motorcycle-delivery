@@ -72,3 +72,16 @@ export function riderCapabilities(header: string | string[] | undefined): Readon
 export function acceptsManualPrice(capabilities: ReadonlySet<string> | undefined): boolean {
   return capabilities?.has(MANUAL_PRICE_CAPABILITY) === true;
 }
+
+/** One device's registration. A rider's other devices do not grant this one support. */
+export function riderOpportunityDeviceWhere(riderProfileId: string, manual: boolean): {
+  invalidatedAt: null;
+  riderProfileId: string;
+  manualPrice?: true;
+} {
+  return {
+    invalidatedAt: null,
+    riderProfileId,
+    ...(manual ? { manualPrice: true as const } : {}),
+  };
+}

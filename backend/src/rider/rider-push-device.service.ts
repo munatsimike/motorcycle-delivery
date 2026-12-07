@@ -20,18 +20,20 @@ export function readPushToken(value: unknown): string {
 export class RiderPushDeviceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async register(rider: RiderContext, fcmToken: unknown): Promise<{ registered: true }> {
+  async register(rider: RiderContext, fcmToken: unknown, manualPrice = false): Promise<{ registered: true }> {
     const token = readPushToken(fcmToken);
     await this.prisma.$executeRawUnsafe(
-      `INSERT INTO rider_push_devices (id, rider_profile_id, fcm_token, created_at, updated_at)
-       VALUES ($1::uuid, $2::uuid, $3, now(), now())
+      `INSERT INTO rider_push_devices (id, rider_profile_id, fcm_token, manual_price, created_at, updated_at)
+       VALUES ($1::uuid, $2::uuid, $3, $4, now(), now())
        ON CONFLICT (fcm_token) DO UPDATE
        SET rider_profile_id = EXCLUDED.rider_profile_id,
+           manual_price = EXCLUDED.manual_price,
            invalidated_at = NULL,
            updated_at = now()`,
       randomUUID(),
       rider.riderProfileId,
       token,
+      manualPrice,
     );
     await this.wakeRiderNotices(rider.riderProfileId);
     return { registered: true };

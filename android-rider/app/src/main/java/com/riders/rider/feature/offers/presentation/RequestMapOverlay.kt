@@ -107,6 +107,13 @@ class RequestRouteModel @Inject constructor(
 
     fun load(deliveryId: String, pickup: GeoPoint?, dropoff: GeoPoint?) {
         val key = RouteKey(deliveryId, pickup, dropoff)
+        if (pickup == null || dropoff == null) {
+            job?.cancel()
+            job = null
+            requested = key
+            line = emptyList()
+            return
+        }
         if (requested == key && (line.size > 1 || job?.isActive == true)) return
         job?.cancel()
         requested = key

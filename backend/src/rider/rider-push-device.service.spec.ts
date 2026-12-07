@@ -32,6 +32,13 @@ describe('rider push devices', () => {
     expect(insert).not.toContain(rider.riderProfileId);
     expect(calls[0]?.[2]).toBe(rider.riderProfileId);
     expect(calls[0]?.[3]).toBe('device-token');
+    expect(calls[0]?.[4]).toBe(false);
+    expect(insert).toContain('manual_price = EXCLUDED.manual_price');
+
+    await service.register(rider, 'device-token', true);
+    const capable = calls.find((call) => call[4] === true);
+    expect(String(capable?.[0])).toContain('manual_price');
+    expect(capable?.[3]).toBe('device-token');
 
     const wake = calls.map((call) => String(call[0])).find((sql) => sql.includes('next_attempt_at'));
     expect(wake).toContain('"rider_profile_id" = $1::uuid');

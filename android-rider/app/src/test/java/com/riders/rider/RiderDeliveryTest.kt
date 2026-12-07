@@ -339,7 +339,7 @@ class RiderDeliveryTest {
     }
 
     @Test
-    fun navigationUsesCoordinatesThenTheAddress() {
+    fun navigationUsesOnlyAnExactStopCoordinate() {
         val contacts = DeliveryContacts(
             pickupName = "Nyasha",
             pickupPhone = "+263771111111",
@@ -350,8 +350,10 @@ class RiderDeliveryTest {
         )
         val coordinates = navigationTarget("ASSIGNED", contacts, "Sam Levy's Village", "Near the gate", "Avondale", null)
         assertEquals("geo:-17.82,31.05?q=-17.82,31.05", coordinates?.uri)
-        val address = navigationTarget("IN_TRANSIT", contacts, "Sam Levy's Village", null, "Avondale Shopping Centre", "By the bank")
-        assertEquals("geo:0,0?q=Avondale%20Shopping%20Centre%2C%20By%20the%20bank", address?.uri)
+        assertNull(navigationTarget("IN_TRANSIT", contacts, "Sam Levy's Village", null, "Avondale Shopping Centre", "By the bank"))
+        val dropoff = contacts.copy(dropoffLatitude = "-17.80", dropoffLongitude = "31.04")
+        val dropoffTarget = navigationTarget("IN_TRANSIT", dropoff, "Sam Levy's Village", null, "Avondale Shopping Centre", "By the bank")
+        assertEquals("geo:-17.80,31.04?q=-17.80,31.04", dropoffTarget?.uri)
         assertNull(navigationTarget("IN_TRANSIT", null, "", null, "  ", null))
         assertEquals("No maps application is available.", MAPS_UNAVAILABLE)
     }

@@ -9,6 +9,7 @@ import {
   manualPriceDelivery,
   normalizedAddressKey,
   riderCapabilities,
+  riderOpportunityDeviceWhere,
 } from './manual-price.js';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');
@@ -127,6 +128,18 @@ describe('manual-price booking validation', () => {
     expect(acceptsManualPrice(riderCapabilities(undefined))).toBe(false);
     expect(acceptsManualPrice(riderCapabilities('manual-price'))).toBe(true);
     expect(acceptsManualPrice(riderCapabilities([' Manual-Price , other ']))).toBe(true);
+  });
+
+  it('limits a manual-price opportunity to devices that registered support', () => {
+    expect(riderOpportunityDeviceWhere('rider-1', false)).toEqual({
+      invalidatedAt: null,
+      riderProfileId: 'rider-1',
+    });
+    expect(riderOpportunityDeviceWhere('rider-1', true)).toEqual({
+      invalidatedAt: null,
+      riderProfileId: 'rider-1',
+      manualPrice: true,
+    });
   });
 });
 

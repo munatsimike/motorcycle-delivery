@@ -151,6 +151,7 @@ const val MAPS_UNAVAILABLE = "No maps application is available."
 
 data class NavigationTarget(val uri: String)
 
+@Suppress("UNUSED_PARAMETER")
 fun navigationTarget(
     status: String,
     contacts: DeliveryContacts?,
@@ -159,16 +160,8 @@ fun navigationTarget(
     dropoffAddress: String,
     dropoffLandmark: String?,
 ): NavigationTarget? {
-    val point = mapPointForStatus(status, contacts)
-    if (point != null) {
-        return NavigationTarget("geo:${point.latitude},${point.longitude}?q=${point.latitude},${point.longitude}")
-    }
-    val query = when (status) {
-        "ASSIGNED", "ARRIVED_AT_PICKUP", "RIDER_ASSIGNED", "COLLECTING" -> navigationQuery(pickupAddress, pickupLandmark)
-        "PICKED_UP", "IN_TRANSIT", "ARRIVED_AT_DROPOFF", "COLLECTED", "OUT_FOR_DELIVERY" -> navigationQuery(dropoffAddress, dropoffLandmark)
-        else -> null
-    } ?: return null
-    return NavigationTarget("geo:0,0?q=${encodeNavigationQuery(query)}")
+    val point = mapPointForStatus(status, contacts) ?: return null
+    return NavigationTarget("geo:${point.latitude},${point.longitude}?q=${point.latitude},${point.longitude}")
 }
 
 fun showsRecipientOnDelivery(status: String): Boolean = when (status) {

@@ -54,7 +54,7 @@ import com.riders.rider.feature.delivery.domain.deliveryStatusLabel
 import com.riders.rider.feature.delivery.domain.deliveryWhenLabel
 import com.riders.rider.feature.delivery.domain.serviceClassLabel
 import com.riders.rider.feature.delivery.domain.shortDeliveryReference
-import com.riders.rider.feature.offers.domain.offerDistanceLabel
+import com.riders.rider.feature.offers.domain.visibleOfferDistance
 
 private val markColor = RidersColors.text
 private val markSize = 18.dp
@@ -498,31 +498,27 @@ private fun DistancePrice(distanceMeters: Int?, price: String?, currency: String
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
-            Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
-            Text(
-                distanceMeters?.let(::offerDistanceLabel) ?: "Unavailable",
-                style = RidersType.heading,
-                color = RidersColors.text,
-            )
-        }
-        Column(
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
-        ) {
-            Text(priceCaption, style = RidersType.caption, color = RidersColors.textSecondary)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
-            ) {
-                Text(
-                    deliveryPriceLabel(price, currency) ?: "Unavailable",
-                    style = RidersType.heading,
-                    color = RidersColors.text,
-                )
-                RequestPaymentMark(paymentMethod)
+        visibleOfferDistance(distanceMeters)?.let { distance ->
+            Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
+                Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
+                Text(distance, style = RidersType.heading, color = RidersColors.text)
             }
         }
+        deliveryPriceLabel(price, currency)?.let { amount ->
+            Column(
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+            ) {
+                Text(priceCaption, style = RidersType.caption, color = RidersColors.textSecondary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+                ) {
+                    Text(amount, style = RidersType.heading, color = RidersColors.text)
+                    RequestPaymentMark(paymentMethod)
+                }
+            }
+        } ?: RequestPaymentMark(paymentMethod)
     }
 }
 

@@ -25,6 +25,7 @@ import { riderIdsWithFeeCapacity } from '../rider/wallet-ledger.js';
 import { riderZwgOffersEnabled } from './exchange-rate.js';
 import { offerResponseElapsed, riderOpportunityExpiresAt, v2SearchWindowElapsed } from './v2-search.js';
 import { opportunityMatchesAttempt, riderInsideDispatchRadius } from './dispatch-eligibility.js';
+import { manualPriceDelivery, riderOpportunityDeviceWhere } from './manual-price.js';
 import { DISPATCH_POLL_MS } from './dispatch.constants.js';
 
 type ClaimedNotice = {
@@ -233,7 +234,16 @@ export class V2OutboxSender {
   private async devicesFor(row: ClaimedNotice): Promise<PushDeviceRow[]> {
     if (row.eventType === 'RIDER_OPPORTUNITY') {
       const delivery = row.deliveryId
-        ? await this.prisma.delivery.findUnique({ where: { id: row.deliveryId }, select: { currency: true } })
+        ? await this.prisma.delivery.findUnique({
+          where: { id: row.deliveryId },
+          select: {
+            currency: true,
+            pickupCoordinateSource: true,
+            dropoffCoordinateSource: true,
+            pickupLatitude: true,
+            dropoffLatitude: true,
+          },
+        })
         : null;
       const currency = delivery?.currency === Currency.ZWG ? Currency.ZWG : Currency.USD;
       if (currency === Currency.ZWG && !riderZwgOffersEnabled()) {
@@ -242,8 +252,9 @@ export class V2OutboxSender {
       if (!row.riderProfileId) {
         return [];
       }
+      const manual = delivery != null && manualPriceDelivery(delivery);
       const devices = await this.prisma.riderPushDevice.findMany({
-        where: { invalidatedAt: null, riderProfileId: row.riderProfileId },
+        where: riderOpportunityDeviceWhere(row.riderProfileId, manual),
         select: {
           id: true,
           fcmToken: true,
