@@ -3119,33 +3119,6 @@ button.home-status:disabled {
   overflow: auto;
   list-style: none;
 }
-.book-suggestions .book-suggestions-close {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 44px;
-  margin: 0;
-  padding: var(--space-sm) var(--space-md);
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--error-surface);
-  color: var(--error);
-  font-weight: 400;
-  text-align: center;
-  touch-action: manipulation;
-}
-.book-suggestions .book-suggestions-close svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: var(--error);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
 .book-route,
 .book-price {
   padding: var(--space-md) var(--space-lg);

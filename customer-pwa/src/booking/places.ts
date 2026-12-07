@@ -515,6 +515,18 @@ export function acceptSearchResult<T>(started: number, current: number, value: T
   return started === current ? value : null;
 }
 
+/** Suggestions dismissed by the customer reopen only for the same query, and never as an automatic choice. */
+export function cachedAddressSuggestions<T>(
+  query: string,
+  cachedQuery: string,
+  suggestions: readonly T[],
+  located: boolean,
+): readonly T[] {
+  const text = query.trim();
+  if (located || text.length < 3 || text !== cachedQuery || suggestions.length === 0) return [];
+  return suggestions;
+}
+
 export function placeSelectionStillCurrent(
   started: number,
   current: number,

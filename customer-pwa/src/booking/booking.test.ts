@@ -55,7 +55,7 @@ import {
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
-import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
+import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, cachedAddressSuggestions, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
@@ -1549,6 +1549,70 @@ function serialLock(): BookingLock {
     },
   };
 }
+
+test('empty autocomplete still resolves a reliable typed address and rejects substitutes', async () => {
+  const netherlands = { ...emptyStop(), address: 'Damrak 1, Amsterdam', landmark: 'Blue gate' };
+  const steps: string[] = [];
+  const geocoded = await resolveTypedAddress({
+    stop: netherlands,
+    addressNow: () => netherlands.address,
+    search: async () => { steps.push('autocomplete'); return []; },
+    resolve: async () => { steps.push('details'); return { label: 'Unused', latitude: '0', longitude: '0' }; },
+    textSearch: async () => { steps.push('text'); return { places: [], complete: true }; },
+    geocode: async () => { steps.push('geocode'); return { latitude: '52.3731000', longitude: '4.8922000' }; },
+  });
+  assert.deepEqual(steps, ['autocomplete', 'text', 'geocode']);
+  assert.equal(geocoded.status, 'ready');
+  if (geocoded.status !== 'ready') return;
+  assert.equal(geocoded.stop.latitude, '52.3731000');
+  assert.equal(geocoded.stop.longitude, '4.8922000');
+  assert.equal(geocoded.stop.coordinateSource, 'DEVICE_GEOCODER');
+  assert.equal(geocoded.stop.landmark, 'Blue gate');
+  assert.equal(geocoded.stop.address, 'Damrak 1, Amsterdam');
+
+  const zimbabwe = { ...emptyStop(), address: 'Mufakose 1 High School' };
+  let geocodes = 0;
+  const named = await resolveTypedAddress({
+    stop: zimbabwe,
+    addressNow: () => zimbabwe.address,
+    search: async () => [],
+    resolve: async () => { throw new Error('details should not run'); },
+    textSearch: async () => ({
+      places: [{
+        label: 'Mufakose 1 High School, Harare',
+        latitude: '-17.8733577',
+        longitude: '30.9299016',
+        placeId: 'place-mufakose-1',
+        types: ['school', 'point_of_interest', 'establishment'],
+      }],
+      complete: true,
+    }),
+    geocode: async () => { geocodes += 1; return { latitude: '-17.8000000', longitude: '31.0000000' }; },
+  });
+  assert.equal(named.status, 'ready');
+  assert.equal(geocodes, 0);
+  if (named.status !== 'ready') return;
+  assert.equal(named.stop.placeId, 'place-mufakose-1');
+  assert.equal(named.stop.latitude, '-17.8733577');
+  assert.equal(named.stop.coordinateSource, 'GOOGLE_PLACES');
+
+  const missed = await resolveTypedAddress({
+    stop: netherlands,
+    addressNow: () => netherlands.address,
+    search: async () => [],
+    resolve: async () => ({ label: 'Nearby shop', latitude: '52.3700000', longitude: '4.8900000' }),
+    textSearch: async () => ({ places: [], complete: true }),
+    geocode: async () => null,
+  });
+  assert.equal(missed.status, 'failed');
+  assert.equal(ADDRESS_NOT_LOCATED, 'Address not found. Check and try again.');
+  assert.equal(selectAutomaticPlace([]).status, 'unresolved');
+  assert.equal(acceptSearchResult(1, 2, [{ label: 'Damrak' }]), null);
+  assert.equal(cachedAddressSuggestions('Damrak 1', 'Damrak 1', ['Damrak 1, Amsterdam'], false).length, 1);
+  assert.equal(cachedAddressSuggestions('Damrak 1', 'Damrak 1', [], false).length, 0);
+  assert.equal(cachedAddressSuggestions('Damrak 1', 'Rokin 1', ['Rokin'], false).length, 0);
+  assert.equal(cachedAddressSuggestions('Damrak 1', 'Damrak 1', ['Damrak 1, Amsterdam'], true).length, 0);
+});
 
 function rooftop(latitude: number, longitude: number) {
   return { latitude, longitude, locationType: 'ROOFTOP' };

@@ -12,6 +12,7 @@ import { clearStopLocation, type StopDraft } from './draft';
 import { dismissAddressSuggestionHistory } from './flow';
 import {
   acceptSearchResult,
+  cachedAddressSuggestions,
   confirmMapPin,
   createPlaceSessionToken,
   placeSelectionStillCurrent,
@@ -68,6 +69,8 @@ export function AddressField({
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
+  const availableSuggestions = useRef<PlaceSuggestion[]>([]);
+  const availableQuery = useRef('');
   const typed = useRef(false);
   const historyPushed = useRef(false);
   const sessionToken = useRef(createPlaceSessionToken());
@@ -95,6 +98,8 @@ export function AddressField({
     }
     if (text.length < 3) {
       sessionToken.current = createPlaceSessionToken();
+      availableSuggestions.current = [];
+      availableQuery.current = '';
       setSuggestions([]);
       setSearching(false);
       setSearched(false);
@@ -109,7 +114,10 @@ export function AddressField({
       void searchRef.current(text, sessionToken.current, controller.signal)
         .then((next) => {
           if (!acceptSearchResult(started, requestId.current, next)) return;
-          setSuggestions(next.slice(0, 10));
+          const visible = next.slice(0, 10);
+          availableSuggestions.current = visible;
+          availableQuery.current = text;
+          setSuggestions(visible);
           setSearched(true);
           setSearchError(null);
         })
@@ -180,6 +188,20 @@ export function AddressField({
     setSearched(false);
   }
 
+  function reopenSuggestions() {
+    const visible = cachedAddressSuggestions(
+      addressNow.current,
+      availableQuery.current,
+      availableSuggestions.current,
+      skipsPlacesLookup(stop),
+    );
+    if (visible.length === 0) return;
+    typed.current = true;
+    setSuggestions([...visible]);
+    setSearched(true);
+    setSearchError(null);
+  }
+
   async function selectSuggestion(suggestion: PlaceSuggestion) {
     const started = selectionId.current + 1;
     selectionId.current = started;
@@ -225,7 +247,15 @@ export function AddressField({
   }
 
   return (
-    <div className="book-address" ref={fieldRef}>
+    <div
+      className="book-address"
+      ref={fieldRef}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && event.currentTarget.contains(next)) return;
+        dismissSuggestions();
+      }}
+    >
       <label className="field">
         Address
         <span className="field-control">
@@ -252,11 +282,15 @@ export function AddressField({
               if (event.target.value.trim()) onManualInput();
               onChange(clearStopLocation(event.target.value));
             }}
+            onFocus={reopenSuggestions}
+            onPointerDown={reopenSuggestions}
             onBlur={() => {
               if (stop.coordinateSource === 'GOOGLE_PLACES' || stop.coordinateSource === 'DEVICE_GEOCODER') return;
               const formatted = formatManualAddress(stop.address);
               if (!formatted || formatted === stop.address) return;
               typed.current = false;
+              availableSuggestions.current = [];
+              availableQuery.current = '';
               onChange({ address: formatted });
             }}
           />
@@ -309,12 +343,6 @@ export function AddressField({
             </li>
           ))}
           </ul>
-          <button type="button" className="book-suggestions-close" onClick={dismissSuggestions}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-            Close suggestions
-          </button>
         </div>
       ) : null}
     </div>
