@@ -164,7 +164,7 @@ export function resolveManualAddress(
   return { status: 'unresolved' };
 }
 
-export const ADDRESS_NOT_LOCATED = 'Address not found. Try a nearby shop or building.';
+export const ADDRESS_NOT_LOCATED = 'Address not found. Check and try again.';
 
 /** A geometric centre is a street, business, or local landmark only inside this span. */
 export const GEOMETRIC_CENTER_MAX_SPAN_METRES = 1000;

@@ -27,4 +27,6 @@ test('customer messages hide technical booking and provider errors', () => {
   assert.equal(customerFacingMessage('Choose a parcel size'), 'Select a parcel type.');
   assert.equal(customerFacingMessage('Enter the parcel description'), 'Select a parcel type.');
   assert.equal(customerFacingMessage('Payment is made directly to the rider.'), 'Payment is made directly to the rider.');
+  assert.equal(customerFacingMessage("We couldn't locate this address. Try a nearby street, business or landmark."), 'Address not found. Check and try again.');
+  assert.equal(customerFacingMessage('Enter a valid location'), 'Address not found. Check and try again.');
 });

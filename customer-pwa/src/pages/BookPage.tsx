@@ -1001,6 +1001,13 @@ function StopForm({
   return (
     <div className="book-fields">
       <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} locating={locating} locateError={locateError} addressError={slot === 'address' ? fieldMessage : null} searchPlaces={search} resolvePlace={resolve} />
+      <label className="field" htmlFor={`${label}-landmark`}>
+        Hint (optional)
+        <span className="field-control">
+        <input id={`${label}-landmark`} value={stop.landmark} maxLength={200} autoComplete="off" placeholder="e.g. Opposite OK Supermarket" aria-invalid={slot === 'landmark' ? true : undefined} aria-describedby={slot === 'landmark' ? `${label}-landmark-error` : undefined} onChange={(event) => onChange({ landmark: event.target.value })} />
+        {slot === 'landmark' && fieldMessage ? <ErrorMessage id={`${label}-landmark-error`}>{fieldMessage}</ErrorMessage> : null}
+        </span>
+      </label>
       <label className="field" htmlFor={`${label}-contact-name`}>
         Contact name
         <span className="field-control">
@@ -1016,13 +1023,6 @@ function StopForm({
         error={slot === 'phone' ? fieldMessage : null}
         onChange={(local) => onChange({ contactPhone: bookingPhoneStored(local) })}
       />
-      <label className="field" htmlFor={`${label}-landmark`}>
-        Hint (optional)
-        <span className="field-control">
-        <input id={`${label}-landmark`} value={stop.landmark} maxLength={200} autoComplete="off" placeholder="e.g. Opposite OK Supermarket" aria-invalid={slot === 'landmark' ? true : undefined} aria-describedby={slot === 'landmark' ? `${label}-landmark-error` : undefined} onChange={(event) => onChange({ landmark: event.target.value })} />
-        {slot === 'landmark' && fieldMessage ? <ErrorMessage id={`${label}-landmark-error`}>{fieldMessage}</ErrorMessage> : null}
-        </span>
-      </label>
     </div>
   );
 }
