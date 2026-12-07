@@ -1031,20 +1031,6 @@ button.home-status:disabled {
   font-weight: 800;
 }
 
-@media (min-width: 720px) {
-  .auth-screen {
-    place-items: center;
-    padding: var(--space-xxl) var(--space-lg);
-  }
-
-  .auth-screen .page {
-    background: var(--background);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow);
-  }
-}
-
 /* Match the native welcome screen: mint backdrop, flexible hero, white lower panel. */
 .welcome {
   --welcome-mint: #f1f7f3;
@@ -5518,4 +5504,68 @@ html.is-desktop-blocked body {
   color: var(--primary);
   font-size: var(--caption);
   overflow-wrap: anywhere;
+}
+
+/* Phones fill the viewport, including a 500px window that headless Chrome uses
+   for a 390px request. Tablets and desktops centre the same layout at 480px.
+   Auto margins stay on that wider query: on a flex column they stop the app
+   stretching and leave side gaps. */
+:root { --customer-app-width: 480px; }
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+}
+.customer-app {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 100dvh;
+  margin: 0;
+  align-self: stretch;
+  position: relative;
+  background: var(--canvas);
+}
+@media (min-width: 768px) {
+  body { background: #e9eeeb; }
+  [data-theme="dark"] body { background: #0b100e; }
+  .customer-app {
+    width: var(--customer-app-width);
+    max-width: var(--customer-app-width);
+    margin-inline: auto;
+    box-shadow: 0 0 24px rgba(23, 33, 29, .08);
+  }
+}
+/* Fixed elements remain viewport-height anchored. On a phone they use the full
+   width; from tablet width they share the centred column. Avoid transforms on
+   the app wrapper: they change fixed positioning and scrolling. */
+.shell-nav,
+.success-toast-host,
+.confirm-dialog-backdrop,
+.deliveries-sheet-backdrop,
+.rider-confirmed-backdrop,
+.profile-sheet-backdrop,
+.profile-dialog,
+.book-address-selection,
+.rider-photo-viewer {
+  left: 0;
+  right: 0;
+  width: 100%;
+}
+@media (min-width: 768px) {
+  .shell-nav,
+  .success-toast-host,
+  .confirm-dialog-backdrop,
+  .deliveries-sheet-backdrop,
+  .rider-confirmed-backdrop,
+  .profile-sheet-backdrop,
+  .profile-dialog,
+  .book-address-selection,
+  .rider-photo-viewer {
+    left: max(0px, calc((100% - var(--customer-app-width)) / 2));
+    right: max(0px, calc((100% - var(--customer-app-width)) / 2));
+    width: min(100%, var(--customer-app-width));
+  }
 }

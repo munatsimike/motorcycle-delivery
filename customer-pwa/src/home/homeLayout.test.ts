@@ -25,6 +25,16 @@ test('the home map keeps its height above the rider card in portrait and landsca
   assert.ok(landscape.cardTop >= landscape.mapBottom - 1, 'landscape card is not below the map');
   assert.ok(landscape.navBottom >= landscape.viewportHeight - 2, 'landscape navigation left the bottom of the screen');
 
+  const desktop = await render(browsers[0], 1280, 900, homeMarkup());
+  assert.ok(desktop.mapHeight > 200);
+  assert.ok(Math.abs(desktop.appWidth - 480) < 1);
+  assert.ok(Math.abs(desktop.appLeft - (desktop.viewportWidth - 480) / 2) < 1);
+  assert.ok(Math.abs(desktop.navWidth - desktop.appWidth) < 1);
+  assert.ok(Math.abs(desktop.navLeft - desktop.appLeft) < 1);
+  assert.ok(Math.abs(desktop.overlayWidth - desktop.appWidth) < 1);
+  assert.ok(Math.abs(desktop.overlayLeft - desktop.appLeft) < 1);
+  assert.ok(Math.abs(portrait.appWidth - portrait.viewportWidth) < 1);
+
   const signedOut = await render(browsers[0], 390, 900, signedOutMarkup());
   assert.equal(signedOut.customerAppDisplay, 'block');
   assert.ok(signedOut.screenHeight > 200);
@@ -35,6 +45,12 @@ test('the home map keeps its height above the rider card in portrait and landsca
 });
 
 type Measurement = {
+  appWidth: number;
+  appLeft: number;
+  navWidth: number;
+  navLeft: number;
+  overlayWidth: number;
+  overlayLeft: number;
   mapHeight: number;
   mapBottom: number;
   cardTop: number;
@@ -55,7 +71,7 @@ async function render(browser: string, width: number, height: number, body: stri
         const node = document.querySelector(selector);
         if (!node) return { height: 0, bottom: 0, top: 0 };
         const rect = node.getBoundingClientRect();
-        return { height: rect.height, bottom: rect.bottom, top: rect.top };
+        return { height: rect.height, bottom: rect.bottom, top: rect.top, width: rect.width, left: rect.left };
       };
       const map = box('.home-map, .track-map');
       const card = box('.home-card');
@@ -63,6 +79,12 @@ async function render(browser: string, width: number, height: number, body: stri
       const screen = box('.track, .auth-screen');
       const app = document.querySelector('.customer-app');
       document.documentElement.dataset.layout = JSON.stringify({
+        appWidth: box('.customer-app').width,
+        appLeft: box('.customer-app').left,
+        navWidth: nav.width,
+        navLeft: nav.left,
+        overlayWidth: box('.confirm-dialog-backdrop').width,
+        overlayLeft: box('.confirm-dialog-backdrop').left,
         mapHeight: map.height,
         mapBottom: map.bottom,
         cardTop: card.top,
@@ -109,7 +131,7 @@ function dumpDom(browser: string, file: string, width: number, height: number): 
 }
 
 function homeMarkup(): string {
-  return `<div id="root"><div class="customer-app"><a class="skip" href="#main">Skip</a><div class="shell"><div class="shell-main"><main class="home" id="main"><div class="home-map"><div class="home-map-canvas"></div></div><section class="home-card" style="height:160px">Nearby riders</section></main></div><nav class="shell-nav">Home</nav></div></div></div>`;
+  return `<div id="root"><div class="customer-app"><a class="skip" href="#main">Skip</a><div class="shell"><div class="shell-main"><main class="home" id="main"><div class="home-map"><div class="home-map-canvas"></div></div><section class="home-card" style="height:160px">Nearby riders</section></main></div><nav class="shell-nav">Home</nav><div class="confirm-dialog-backdrop" style="visibility:hidden"></div></div></div></div>`;
 }
 
 function signedOutMarkup(): string {
