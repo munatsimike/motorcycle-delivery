@@ -33,8 +33,9 @@ describe('rider push devices', () => {
     expect(calls[0]?.[2]).toBe(rider.riderProfileId);
     expect(calls[0]?.[3]).toBe('device-token');
 
-    const wake = calls.map((call) => String(call[0])).find((sql) => sql.includes('RIDER_OPPORTUNITY'));
-    expect(wake).toContain('next_attempt_at');
+    const wake = calls.map((call) => String(call[0])).find((sql) => sql.includes('next_attempt_at'));
+    expect(wake).toContain('"rider_profile_id" = $1::uuid');
+    expect(wake).not.toContain("'RIDER_OPPORTUNITY'");
     const removeCall = calls.find((call) => String(call[0]).includes('DELETE FROM rider_push_devices'));
     const remove = String(removeCall?.[0]);
     expect(remove).toContain('rider_profile_id = $2::uuid');

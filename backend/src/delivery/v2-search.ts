@@ -9,7 +9,6 @@ import {
 import { activeDispatchMaximumMetres } from './dispatch-config.js';
 import { insertMarketplaceNotice } from './v2-marketplace-notice.js';
 import { v2RequestRemainsOpen } from './v2-deadline.js';
-import { recordDeliveryOpportunity } from './v2-outbox.js';
 
 export const V2_SEARCH_WINDOW_MS = 360_000;
 export const V2_OFFER_RESPONSE_MS = 300_000;
@@ -247,6 +246,20 @@ export async function restartV2Search(
       occurredAt: now,
     },
   });
-  await recordDeliveryOpportunity(tx, { deliveryId: delivery.id, openedAt: started.searchStartedAt });
+  const currentPrefix = `opportunity:${delivery.id}:${started.searchStartedAt.toISOString()}:%`;
+  await tx.$executeRaw`
+    UPDATE "v2_outbox_events"
+    SET "status" = 'FAILED'::"v2_outbox_status",
+        "last_failure" = 'not_available',
+        "failed_at" = ${now},
+        "next_attempt_at" = NULL,
+        "claimed_at" = NULL,
+        "claim_token" = NULL
+    WHERE "delivery_id" = CAST(${delivery.id} AS uuid)
+      AND "status" = 'PENDING'::"v2_outbox_status"
+      AND "event_type" = 'RIDER_OPPORTUNITY'::"v2_outbox_event_type"
+      AND "claimed_at" IS NULL
+      AND "dedupe_key" NOT LIKE ${currentPrefix}
+  `;
   return { deliveryId: delivery.id, status: DeliveryStatus.CREATED, searchGeneration: 0 };
 }

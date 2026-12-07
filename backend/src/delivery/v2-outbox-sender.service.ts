@@ -23,7 +23,9 @@ import {
 import { marketplaceRateIsPositive } from '../rider/promotional-credit.js';
 import { riderIdsWithFeeCapacity } from '../rider/wallet-ledger.js';
 import { riderZwgOffersEnabled } from './exchange-rate.js';
-import { riderOpportunityExpiresAt } from './v2-search.js';
+import { offerResponseElapsed, riderOpportunityExpiresAt, v2SearchWindowElapsed } from './v2-search.js';
+import { opportunityMatchesAttempt, riderInsideDispatchRadius } from './dispatch-eligibility.js';
+import { DISPATCH_POLL_MS } from './dispatch.constants.js';
 
 type ClaimedNotice = {
   id: string;
@@ -35,6 +37,7 @@ type ClaimedNotice = {
   attemptCount: number;
   claimToken: string;
   createdAt: Date;
+  dedupeKey: string;
 };
 
 type PushDeviceRow = {
@@ -98,11 +101,8 @@ export class V2OutboxSender {
            AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= $1)
            AND ("claimed_at" IS NULL OR "claimed_at" < $2)
          ORDER BY
+           CASE WHEN "next_attempt_at" IS NULL THEN 0 ELSE 1 END,
            CASE
-             WHEN "event_type" = 'RIDER_OPPORTUNITY'::"v2_outbox_event_type" AND EXISTS (
-               SELECT 1 FROM "rider_push_devices" AS device
-               WHERE device."invalidated_at" IS NULL
-             ) THEN 0
              WHEN "rider_profile_id" IS NOT NULL AND EXISTS (
                SELECT 1 FROM "rider_push_devices" AS device
                WHERE device."rider_profile_id" = "v2_outbox_events"."rider_profile_id"
@@ -132,7 +132,8 @@ export class V2OutboxSender {
                  event."customer_account_id" AS "customerAccountId",
                  event."attempt_count" AS "attemptCount",
                  event."claim_token" AS "claimToken",
-                 event."created_at" AS "createdAt"`,
+                 event."created_at" AS "createdAt",
+                 event."dedupe_key" AS "dedupeKey"`,
       now,
       staleBefore,
       limit,
@@ -157,9 +158,32 @@ export class V2OutboxSender {
     const openOpportunity = row.eventType === 'RIDER_OPPORTUNITY'
       ? await this.openOpportunity(row.deliveryId, now)
       : null;
-    if (row.eventType === 'RIDER_OPPORTUNITY' && !openOpportunity) {
-      await this.finishWithoutDelivery(row, now, 'not_available');
-      return;
+    if (row.eventType === 'RIDER_OPPORTUNITY') {
+      const current = openOpportunity?.searchStartedAt != null
+        && row.riderProfileId != null
+        && row.deliveryId != null
+        && opportunityMatchesAttempt(row.dedupeKey, row.deliveryId, openOpportunity.searchStartedAt, row.riderProfileId);
+      if (!current) {
+        await this.finishWithoutDelivery(row, now, 'not_available');
+        return;
+      }
+      const inside = await riderInsideDispatchRadius(this.prisma, row.riderProfileId!, row.deliveryId!, now);
+      const accountOpen = await this.accountCanReceive(row.riderProfileId!);
+      if (!inside || !accountOpen) {
+        await this.releaseWithoutFailure(row, new Date(now.getTime() + DISPATCH_POLL_MS));
+        return;
+      }
+    }
+    if (row.eventType === 'RIDER_OPPORTUNITY') {
+      const stillOpen = await this.openOpportunity(row.deliveryId, now);
+      const stillCurrent = stillOpen?.searchStartedAt != null
+        && row.riderProfileId != null
+        && row.deliveryId != null
+        && opportunityMatchesAttempt(row.dedupeKey, row.deliveryId, stillOpen.searchStartedAt, row.riderProfileId);
+      if (!stillCurrent) {
+        await this.finishWithoutDelivery(row, now, 'not_available');
+        return;
+      }
     }
     const devices = await this.devicesFor(row);
     const results = await Promise.all(devices.map(async (device) => {
@@ -215,8 +239,11 @@ export class V2OutboxSender {
       if (currency === Currency.ZWG && !riderZwgOffersEnabled()) {
         return [];
       }
+      if (!row.riderProfileId) {
+        return [];
+      }
       const devices = await this.prisma.riderPushDevice.findMany({
-        where: { invalidatedAt: null },
+        where: { invalidatedAt: null, riderProfileId: row.riderProfileId },
         select: {
           id: true,
           fcmToken: true,
@@ -273,13 +300,20 @@ export class V2OutboxSender {
     });
   }
 
-  private async openOpportunity(deliveryId: string | null, now: Date): Promise<{ expiresAt: string } | null> {
+  private async openOpportunity(deliveryId: string | null, now: Date): Promise<{ expiresAt: string; searchStartedAt: Date | null } | null> {
     if (!deliveryId) {
       return null;
     }
     const delivery = await this.prisma.delivery.findUnique({
       where: { id: deliveryId },
-      select: { status: true, searchGeneration: true, deliverBy: true, serviceClass: true, searchStartedAt: true },
+      select: {
+        status: true,
+        searchGeneration: true,
+        deliverBy: true,
+        serviceClass: true,
+        searchStartedAt: true,
+        offerResponseExpiresAt: true,
+      },
     });
     if (!delivery || delivery.status !== 'CREATED' || delivery.searchGeneration !== 0 || delivery.serviceClass == null) {
       return null;
@@ -287,7 +321,36 @@ export class V2OutboxSender {
     if (delivery.deliverBy && delivery.deliverBy.getTime() <= now.getTime()) {
       return null;
     }
-    return { expiresAt: riderOpportunityExpiresAt(delivery.searchStartedAt) };
+    if (v2SearchWindowElapsed(delivery.searchStartedAt, now) || offerResponseElapsed(delivery.offerResponseExpiresAt, now)) {
+      return null;
+    }
+    return { expiresAt: riderOpportunityExpiresAt(delivery.searchStartedAt), searchStartedAt: delivery.searchStartedAt };
+  }
+
+  private async accountCanReceive(riderProfileId: string): Promise<boolean> {
+    const profile = await this.prisma.riderProfile.findUnique({
+      where: { id: riderProfileId },
+      select: {
+        approvalStatus: true,
+        availability: true,
+        receivingRequests: true,
+        verificationStatus: true,
+        user: { select: { accountStatus: true, phoneVerifiedAt: true } },
+        motorcycles: { where: { removedAt: null }, select: { isActive: true, verificationStatus: true } },
+      },
+    });
+    if (!profile) {
+      return false;
+    }
+    return mayReceiveDeliveryOpportunity({
+      approvalStatus: profile.approvalStatus,
+      accountStatus: profile.user.accountStatus,
+      phoneVerified: profile.user.phoneVerifiedAt != null,
+      licenceVerified: profile.verificationStatus === 'VERIFIED',
+      receivingRequests: profile.receivingRequests === true,
+      activeVerifiedMotorcycle: hasActiveVerifiedMotorcycle(profile.motorcycles),
+      availability: profile.availability,
+    });
   }
 
   private async finishWithoutDelivery(row: ClaimedNotice, now: Date, reason: 'not_available'): Promise<void> {

@@ -40,6 +40,12 @@ import { closeUnassignedV2Deliveries, v2RequestRemainsOpen } from './v2-deadline
 import { expireDueV2Searches, expireLockedV2Search, v2SearchWindowElapsed, offerResponseElapsed, offerResponseDeadline } from './v2-search.js';
 import { recordCustomerBidNotice } from './v2-outbox.js';
 import { averageRating } from './rider-class.js';
+import {
+  deliveriesInsideDispatchRadius,
+  lockRiderLocation,
+  REQUEST_OUTSIDE_RADIUS,
+  riderInsideDispatchRadius,
+} from './dispatch-eligibility.js';
 
 const MAX_BID_CENTS = 999_999_999_999;
 const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -92,7 +98,7 @@ export class BidService {
     this.pickupApproach = pickupApproach ?? { lookup: async () => null };
   }
 
-  async requestRoad(rider: RiderContext, deliveryId: string) {
+  async requestRoad(rider: RiderContext, deliveryId: string, now = new Date()) {
     this.requireMarketplace();
     const empty = { line: [] as Array<{ latitude: number; longitude: number }> };
     if (!UUID_TEXT.test(deliveryId)) {
@@ -121,6 +127,10 @@ export class BidService {
     const dropoffLatitude = finiteCoordinate(row.dropoffLatitude);
     const dropoffLongitude = finiteCoordinate(row.dropoffLongitude);
     if (pickupLatitude === null || pickupLongitude === null || dropoffLatitude === null || dropoffLongitude === null) {
+      return empty;
+    }
+    const inside = await riderInsideDispatchRadius(this.prisma, rider.riderProfileId, deliveryId, now);
+    if (!inside) {
       return empty;
     }
     try {
@@ -225,9 +235,11 @@ export class BidService {
           parcelDescription: true,
           parcelSize: true,
           paymentMethod: true,
+          dispatchRadiusMetres: true,
         },
       });
-      return rows.map((row) => ({
+      const inside = await deliveriesInsideDispatchRadius(tx, rider.riderProfileId, rows.map((row) => row.id), now);
+      return rows.filter((row) => inside.has(row.id)).map((row) => ({
         id: row.id,
         serviceClass: row.serviceClass,
         deliverBy: row.deliverBy?.toISOString() ?? null,
@@ -246,6 +258,7 @@ export class BidService {
         parcelDescription: row.parcelDescription,
         parcelSize: row.parcelSize,
         paymentMethod: row.paymentMethod ?? null,
+        dispatchRadiusMetres: row.dispatchRadiusMetres,
       }));
     });
   }
@@ -600,6 +613,10 @@ export class BidService {
     });
     if (profile.receivingRequests !== true) {
       throw new ConflictException('You are not receiving requests');
+    }
+    await lockRiderLocation(tx, profile.id);
+    if (!(await riderInsideDispatchRadius(tx, profile.id, delivery.id, now))) {
+      throw new ConflictException(REQUEST_OUTSIDE_RADIUS);
     }
     const declined = await tx.riderRequestDecline.findUnique({
       where: { riderProfileId_deliveryId: { riderProfileId: profile.id, deliveryId: delivery.id } },

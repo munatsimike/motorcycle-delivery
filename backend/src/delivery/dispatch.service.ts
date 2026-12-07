@@ -26,6 +26,7 @@ import { shouldWithholdCoordinates } from './coordinate-retention.js';
 import { v2MarketplaceEnabled } from '../auth/v2-flags.js';
 import { v2RequestRemainsOpen } from './v2-deadline.js';
 import { expireDueV2Searches, restartV2Search } from './v2-search.js';
+import { scanDispatchOpportunities } from './dispatch-scan.js';
 import { lockRiderProfile } from '../rider/motorcycle-lock.js';
 import {
   IDEMPOTENCY_CONFLICT,
@@ -439,6 +440,10 @@ export class DispatchService {
       const expired = await expireDueV2Searches(tx, now);
       return expired > 0;
     });
+  }
+
+  processDispatchScan(now = new Date()): Promise<number> {
+    return this.prisma.$transaction((tx) => scanDispatchOpportunities(tx, now));
   }
 }
 

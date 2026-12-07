@@ -44,10 +44,7 @@ export class RiderPushDeviceService {
          SET "next_attempt_at" = LEAST("next_attempt_at", now())
          WHERE "status" = 'PENDING'::"v2_outbox_status"
            AND "next_attempt_at" IS NOT NULL
-           AND (
-             "rider_profile_id" = $1::uuid
-             OR "event_type" = 'RIDER_OPPORTUNITY'::"v2_outbox_event_type"
-           )`,
+           AND "rider_profile_id" = $1::uuid`,
         riderProfileId,
       );
     } catch {

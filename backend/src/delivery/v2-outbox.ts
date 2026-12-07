@@ -1,5 +1,6 @@
 import { DeliveryStatus, Prisma, V2OutboxEventType } from '../generated/prisma/client.js';
-import { assignmentNoticeDedupe, insertMarketplaceNotice, opportunityDedupe, approvalDedupe, bidNoticeDedupe, customerBidNoticeType } from './v2-marketplace-notice.js';
+import { riderOpportunityDedupe } from './dispatch-eligibility.js';
+import { assignmentNoticeDedupe, insertMarketplaceNotice, approvalDedupe, bidNoticeDedupe, customerBidNoticeType } from './v2-marketplace-notice.js';
 
 // Writes the rider notice for a committed acceptance. The unique
 // (assignment, event type) key rejects a second row. Call this in the
@@ -73,17 +74,20 @@ export async function recordV2CustomerStatus(
   });
 }
 
-export async function recordDeliveryOpportunity(
+export async function recordRiderOpportunity(
   tx: Prisma.TransactionClient,
-  input: { deliveryId: string; openedAt: Date },
+  input: { deliveryId: string; openedAt: Date; riderProfileId: string; createdAt: Date },
 ): Promise<void> {
+  if (!input.riderProfileId) {
+    return;
+  }
   await insertMarketplaceNotice(tx, {
     eventType: 'RIDER_OPPORTUNITY',
     deliveryId: input.deliveryId,
-    riderProfileId: null,
+    riderProfileId: input.riderProfileId,
     customerAccountId: null,
-    createdAt: input.openedAt,
-    dedupeKey: opportunityDedupe(input.deliveryId, input.openedAt),
+    createdAt: input.createdAt,
+    dedupeKey: riderOpportunityDedupe(input.deliveryId, input.openedAt, input.riderProfileId),
   });
 }
 

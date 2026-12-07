@@ -380,6 +380,9 @@ function context() {
         draft = structuredClone(committed);
       };
       const tx = {
+        async $executeRaw() {
+          return 0;
+        },
         async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
           const sql = strings.join(' ');
           if (

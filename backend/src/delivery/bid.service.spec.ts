@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AccountStatus,
   BidStatus,
@@ -15,7 +15,10 @@ import {
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { sameWallet, walletLookup, type WalletLookup } from '../rider/wallet-test-doubles.js';
 import { BidService } from './bid.service.js';
+import { GPS_FRESH_MS } from './dispatch.constants.js';
+import { activeDispatchRadiusMetres } from './dispatch-radius.js';
 import { createPickupApproachCache } from './pickup-approach.js';
+import * as geoapify from './geoapify.js';
 
 const NOW = new Date('2026-10-24T08:00:00.000Z');
 const DEADLINE = new Date('2026-10-24T18:00:00.000Z');
@@ -202,13 +205,14 @@ describe('V2 bid lifecycle', () => {
     Object.assign(ctx.deliveries[0]!, { pickupLatitude: -17.8292, pickupLongitude: 31.0522 });
     ctx.locations.push(
       { riderProfileId: RIDER, latitude: -17.824, longitude: 31.05, updatedAt: NOW },
-      { riderProfileId: OTHER_RIDER, latitude: -17.8, longitude: 31.04, updatedAt: new Date(NOW.getTime() - 61_000) },
+      { riderProfileId: OTHER_RIDER, latitude: -17.824, longitude: 31.05, updatedAt: NOW },
     );
     ctx.profiles[0]!.completedDeliveryCount = 2;
     ctx.profilePhotos.push({ riderProfileId: RIDER });
     const bids = new BidService(ctx.prisma);
     await bids.submit(RIDER_CONTEXT, bidBody(1_500), 'key-1', NOW);
     await bids.submit({ userId: 'user-rider-2', riderProfileId: OTHER_RIDER }, bidBody(900), 'key-2', NOW);
+    ctx.locations.find((row) => row.riderProfileId === OTHER_RIDER)!.updatedAt = new Date(NOW.getTime() - 61_000);
     const page = await bids.listForCustomer(CUSTOMER, DELIVERY, NOW);
     const tendai = page.find((bid) => bid.rider.name === 'Tendai Moyo');
     const rudo = page.find((bid) => bid.rider.name === 'Rudo Ncube');
@@ -271,7 +275,7 @@ describe('V2 bid lifecycle', () => {
     Object.assign(ctx.deliveries[0]!, { pickupLatitude: -17.8292, pickupLongitude: 31.0522 });
     ctx.locations.push(
       { riderProfileId: RIDER, latitude: -17.824, longitude: 31.05, updatedAt: NOW },
-      { riderProfileId: OTHER_RIDER, latitude: -17.8, longitude: 31.04, updatedAt: new Date(NOW.getTime() - 61_000) },
+      { riderProfileId: OTHER_RIDER, latitude: -17.824, longitude: 31.05, updatedAt: NOW },
     );
     let calls = 0;
     const queries: string[] = [];
@@ -284,6 +288,7 @@ describe('V2 bid lifecycle', () => {
     });
     await bids.submit(RIDER_CONTEXT, bidBody(1_500), 'key-1', NOW);
     await bids.submit({ userId: 'user-rider-2', riderProfileId: OTHER_RIDER }, bidBody(900), 'key-2', NOW);
+    ctx.locations.find((row) => row.riderProfileId === OTHER_RIDER)!.updatedAt = new Date(NOW.getTime() - 61_000);
     const page = await bids.listForCustomer(CUSTOMER, DELIVERY, NOW);
     const tendai = page.find((bid) => bid.rider.name === 'Tendai Moyo');
     const rudo = page.find((bid) => bid.rider.name === 'Rudo Ncube');
@@ -458,6 +463,7 @@ describe('V2 bid lifecycle', () => {
       offeredPrice: '7.50',
       pickupAddress: '12 Samora Machel Avenue',
       paymentMethod: null,
+      dispatchRadiusMetres: 10_000,
     })]);
     ctx.deliveries[0]!.paymentMethod = 'ECOCASH';
     const payable = await bids.listOpenRequests(RIDER_CONTEXT, NOW);
@@ -607,6 +613,77 @@ describe('V2 bid lifecycle', () => {
     expect(ctx.reservationWrites).toBe(0);
     expect(ctx.bids.filter((bid) => bid.status === BidStatus.OPEN)).toHaveLength(2);
   });
+
+  it('enforces the progressive pickup radius on the list, the road, and new bids', async () => {
+    process.env.V2_MARKETPLACE_ENABLED = 'true';
+    const ctx = store();
+    const pickup = { pickupLatitude: -17.8292, pickupLongitude: 31.0522, dropoffLatitude: -17.84, dropoffLongitude: 31.06 };
+    Object.assign(ctx.deliveries[0]!, pickup);
+    const bids = new BidService(ctx.prisma);
+    const route = vi.spyOn(geoapify, 'createGeoapifyClient').mockReturnValue({
+      route: async () => ({ line: [[31.0522, -17.8292], [31.06, -17.84]], metres: 1_000, seconds: 120 }),
+    } as never);
+
+    ctx.deliveries[0]!.searchStartedAt = NOW;
+    ctx.deliveries[0]!.dispatchRadiusMetres = 10_000;
+    ctx.locations.push({ riderProfileId: RIDER, ...placeNorth(3_000), updatedAt: NOW });
+    await expect(bids.listOpenRequests(RIDER_CONTEXT, NOW)).resolves.toEqual([]);
+    await expect(bids.submit(RIDER_CONTEXT, bidBody(1_500), 'too-far-first', NOW)).rejects.toThrow('This request is no longer available');
+    await expect(bids.submit(RIDER_CONTEXT, bidBody(1_800), 'counter-far', NOW)).rejects.toThrow(ConflictException);
+    await expect(bids.requestRoad(RIDER_CONTEXT, DELIVERY, NOW)).resolves.toEqual({ line: [] });
+    expect(route).not.toHaveBeenCalled();
+
+    ctx.deliveries[0]!.searchStartedAt = new Date(NOW.getTime() - 20_000);
+    const widened = await bids.listOpenRequests(RIDER_CONTEXT, NOW);
+    expect(widened.map((request) => request.id)).toEqual([DELIVERY]);
+    expect(widened[0]?.dispatchRadiusMetres).toBe(10_000);
+    ctx.locations[0] = { riderProfileId: RIDER, ...placeNorth(6_000), updatedAt: NOW };
+    await expect(bids.listOpenRequests(RIDER_CONTEXT, NOW)).resolves.toEqual([]);
+    ctx.deliveries[0]!.searchStartedAt = new Date(NOW.getTime() - 40_000);
+    expect((await bids.listOpenRequests(RIDER_CONTEXT, NOW)).map((request) => request.id)).toEqual([DELIVERY]);
+
+    ctx.deliveries[0]!.dispatchRadiusMetres = 1_000;
+    ctx.locations[0] = { riderProfileId: RIDER, ...placeNorth(1_500), updatedAt: NOW };
+    await expect(bids.listOpenRequests(RIDER_CONTEXT, NOW)).resolves.toEqual([]);
+    ctx.deliveries[0]!.dispatchRadiusMetres = 30_000;
+    ctx.locations[0] = { riderProfileId: RIDER, ...placeNorth(20_000), updatedAt: NOW };
+    expect((await bids.listOpenRequests(RIDER_CONTEXT, NOW)).map((request) => request.id)).toEqual([DELIVERY]);
+
+    ctx.deliveries[0]!.dispatchRadiusMetres = 10_000;
+    ctx.deliveries[0]!.searchStartedAt = new Date(NOW.getTime() - 60_000);
+    ctx.locations[0] = { riderProfileId: RIDER, latitude: 52.3676, longitude: 4.9041, updatedAt: NOW };
+    await expect(bids.listOpenRequests(RIDER_CONTEXT, NOW)).resolves.toEqual([]);
+    await expect(bids.requestRoad(RIDER_CONTEXT, DELIVERY, NOW)).resolves.toEqual({ line: [] });
+    expect(route).not.toHaveBeenCalled();
+
+    ctx.locations[0] = { riderProfileId: RIDER, ...placeNorth(500), updatedAt: new Date(NOW.getTime() - GPS_FRESH_MS) };
+    await expect(bids.listOpenRequests(RIDER_CONTEXT, NOW)).resolves.toEqual([]);
+    ctx.locations.splice(0, ctx.locations.length);
+    await expect(bids.listOpenRequests(RIDER_CONTEXT, NOW)).resolves.toEqual([]);
+
+    ctx.locations.push({ riderProfileId: RIDER, ...placeNorth(500), updatedAt: NOW });
+    const first = await bids.submit(RIDER_CONTEXT, bidBody(1_500), 'inside', NOW);
+    expect(first.deliveryId).toBe(DELIVERY);
+    const replay = await bids.submit(RIDER_CONTEXT, bidBody(1_500), 'inside', NOW);
+    expect(replay.id).toBe(first.id);
+    ctx.locations[0]!.latitude = 52.3676;
+    ctx.locations[0]!.longitude = 4.9041;
+    const replayOutside = await bids.submit(RIDER_CONTEXT, bidBody(1_500), 'inside', NOW);
+    expect(replayOutside.id).toBe(first.id);
+    await expect(bids.submit(RIDER_CONTEXT, bidBody(2_000), 'left-radius', NOW)).rejects.toThrow(ConflictException);
+    expect((await bids.listForCustomer(CUSTOMER, DELIVERY, NOW)).map((bid) => bid.id)).toEqual([first.id]);
+    await expect(bids.listOpenRequests(RIDER_CONTEXT, NOW)).resolves.toEqual([]);
+
+    ctx.locations[0] = { riderProfileId: RIDER, ...placeNorth(500), updatedAt: NOW };
+    expect((await bids.listOpenRequests(RIDER_CONTEXT, NOW)).map((request) => request.id)).toEqual([DELIVERY]);
+    await bids.requestRoad(RIDER_CONTEXT, DELIVERY, NOW);
+    expect(route).toHaveBeenCalledTimes(1);
+
+    ctx.deliveries[0]!.status = DeliveryStatus.ASSIGNED;
+    await expect(bids.requestRoad(RIDER_CONTEXT, DELIVERY, NOW)).resolves.toEqual({ line: [] });
+    expect(route).toHaveBeenCalledTimes(1);
+    route.mockRestore();
+  });
 });
 
 function bidBody(amountCents = 1_000) {
@@ -639,6 +716,21 @@ type Profile = {
   riderClass: 'SILVER' | 'GOLD' | 'PLATINUM';
 };
 
+function finiteStored(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (value && typeof value === 'object' && 'toNumber' in value && typeof value.toNumber === 'function') {
+    const number = value.toNumber();
+    return Number.isFinite(number) ? number : null;
+  }
+  return null;
+}
+
+function placeNorth(metres: number): { latitude: number; longitude: number } {
+  return { latitude: -17.8292 + (metres / 111_320), longitude: 31.0522 };
+}
+
 function metresFrom(point: { latitude: number; longitude: number } | null | undefined, latitude: number, longitude: number): number {
   if (!point) {
     return Number.POSITIVE_INFINITY;
@@ -667,7 +759,13 @@ function store(options?: { basisPoints?: number; borrowingLimit?: string; rate?:
     parcelDescription: string;
     parcelSize: string;
     pickupContactPhone: string;
-    paymentMethod: 'CASH' | 'ECOCASH' | null;
+      paymentMethod: 'CASH' | 'ECOCASH' | null;
+    pickupLatitude?: number | Prisma.Decimal | null;
+    pickupLongitude?: number | Prisma.Decimal | null;
+    dropoffLatitude?: number | Prisma.Decimal | null;
+    dropoffLongitude?: number | Prisma.Decimal | null;
+    searchStartedAt?: Date | null;
+    dispatchRadiusMetres?: number;
   }> = [{
     id: DELIVERY,
     customerId: 'account-1',
@@ -685,6 +783,8 @@ function store(options?: { basisPoints?: number; borrowingLimit?: string; rate?:
     parcelSize: 'SMALL',
     pickupContactPhone: '+263771234567',
     paymentMethod: null,
+    searchStartedAt: new Date(NOW.getTime() - 60_000),
+    dispatchRadiusMetres: 10_000,
   }];
   const profiles: Profile[] = [
     { id: RIDER, userId: 'user-rider', approvalStatus: RiderApprovalStatus.APPROVED, verificationStatus: RiderVerificationStatus.VERIFIED, availability: RiderAvailability.AVAILABLE, receivingRequests: true, completedDeliveryCount: 0, ratingCount: 0, ratingSum: 0, riderClass: 'SILVER' },
@@ -743,9 +843,42 @@ function store(options?: { basisPoints?: number; borrowingLimit?: string; rate?:
         release();
       }
     },
-    async $queryRaw(strings: TemplateStringsArray) {
-      rawQueries.push(strings.join(' '));
-      return [];
+    async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
+      const sql = strings.join(' ');
+      rawQueries.push(sql);
+      if (!sql.includes('ST_DWithin')) {
+        return [];
+      }
+      const riderId = values.find((value): value is string => typeof value === 'string' && value.includes('-'));
+      const ids = values.find((value): value is string[] => Array.isArray(value)) ?? [];
+      const now = values.find((value): value is Date => value instanceof Date) ?? NOW;
+      return ids.flatMap((id) => {
+        const delivery = deliveries.find((row) => row.id === id);
+        if (!delivery) {
+          return [];
+        }
+        const pickupLatitude = finiteStored(delivery.pickupLatitude);
+        const pickupLongitude = finiteStored(delivery.pickupLongitude);
+        if (pickupLatitude == null || pickupLongitude == null || delivery.searchStartedAt == null) {
+          return [{ id }];
+        }
+        const location = [...locations]
+          .filter((row) => row.riderProfileId === riderId)
+          .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime())[0];
+        if (!location || location.updatedAt.getTime() <= now.getTime() - GPS_FRESH_MS) {
+          return [];
+        }
+        const radius = activeDispatchRadiusMetres(
+          delivery.dispatchRadiusMetres ?? 10_000,
+          now.getTime() - delivery.searchStartedAt.getTime(),
+        );
+        const metres = metresFrom(
+          { latitude: pickupLatitude, longitude: pickupLongitude },
+          Number(location.latitude),
+          Number(location.longitude),
+        );
+        return metres <= radius ? [{ id }] : [];
+      });
     },
     delivery: {
       async findUnique({ where }: { where: { id: string } }) {

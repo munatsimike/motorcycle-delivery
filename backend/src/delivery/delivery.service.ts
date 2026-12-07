@@ -18,7 +18,6 @@ import {
 import type { CustomerContext } from '../auth/customer-access.service.js';
 import { v2MarketplaceEnabled } from '../auth/v2-flags.js';
 import { activeDispatchMaximumMetres } from './dispatch-config.js';
-import { recordDeliveryOpportunity } from './v2-outbox.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { readDeliveryDraft, readQuoteRequest, readV2DeliveryDraft, type QuotePins, type QuoteRequest, type V2DeliveryDraft } from './delivery-request.js';
 import { assignedRiderStatus, customerCancellationView, customerRoutesToDropoff, customerSharesRiderLocation, freshRiderPoint, toCustomerDelivery, toCustomerDeliverySummary, withAssignedRider, withCollectingRiderLocation, withCustomerCancellation, withCustomerRating, withPickupApproach, type AssignedRiderView, type PickupApproachView, type RiderPoint, type StoredDelivery } from './delivery-view.js';
@@ -537,7 +536,6 @@ export class DeliveryService {
             actorType: DeliveryActorType.CUSTOMER,
           },
         });
-        await recordDeliveryOpportunity(tx, { deliveryId: created.id, openedAt: now });
         const completed = await completeBookingAttempt(tx, claim.attemptId, claim.fenceToken, created.id);
         if (!completed) {
           throw new BookingAttemptLost();

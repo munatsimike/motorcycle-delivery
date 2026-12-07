@@ -38,6 +38,12 @@ export class DispatchWorker implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       const name = error instanceof Error ? error.name : 'Error';
       this.logger.error(`Dispatch worker failed: ${name}`);
+    }
+    try {
+      await this.dispatch.processDispatchScan(now);
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'Error';
+      this.logger.error(`Dispatch worker failed: ${name}`);
     } finally {
       this.running = false;
     }

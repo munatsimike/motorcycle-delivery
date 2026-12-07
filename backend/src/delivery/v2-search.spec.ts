@@ -1,8 +1,8 @@
 import { ConflictException } from '@nestjs/common';
 import { AssignmentStatus, BidStatus, DeliveryStatus, Prisma, V2OutboxEventType } from '../generated/prisma/client.js';
 import { describe, expect, it } from 'vitest';
-import { opportunityDedupe } from './v2-marketplace-notice.js';
-import { recordDeliveryOpportunity } from './v2-outbox.js';
+import { riderOpportunityDedupe } from './dispatch-eligibility.js';
+import { recordRiderOpportunity } from './v2-outbox.js';
 import {
   V2_SEARCH_WINDOW_MS,
   offerResponseDeadline,
@@ -65,6 +65,9 @@ function store(seed: Row, maximumRadiusMetres = 10_000) {
     async $queryRaw() {
       onLock?.();
       return [];
+    },
+    async $executeRaw() {
+      return 0;
     },
     async $executeRawUnsafe(query: string, ...values: unknown[]) {
       if (!query.includes('INSERT')) {
@@ -256,11 +259,7 @@ describe('one six-minute V2 search', () => {
     expect(ctx.bids[0]?.status).toBe(BidStatus.EXPIRED);
     expect(ctx.assignments).toEqual([]);
     expect(ctx.events).toEqual([{ previousStatus: DeliveryStatus.NO_RIDER_FOUND, newStatus: DeliveryStatus.CREATED }]);
-    expect(ctx.notices).toEqual([{
-      eventType: V2OutboxEventType.RIDER_OPPORTUNITY,
-      deliveryId: 'express-1',
-      dedupeKey: opportunityDedupe('express-1', again),
-    }]);
+    expect(ctx.notices).toEqual([]);
   });
 
   it('keeps an open search snapshot and uses the latest maximum only when the customer retries', async () => {
@@ -283,15 +282,16 @@ describe('one six-minute V2 search', () => {
     expect(ctx.deliveries[0]?.dispatchRadiusMetres).toBe(4_000);
   });
 
-  it('records one opportunity for the first search and another only when Search again opens a new window', async () => {
+  it('records one rider opportunity per search attempt and does not broadcast on retry', async () => {
     const ctx = store(row('EXPRESS'));
+    const rider = '00000000-0000-7000-8000-0000000000aa';
     await restartV2Search(ctx.tx, ctx.deliveries[0]!, 'customer-1', START);
-    await recordDeliveryOpportunity(ctx.tx, { deliveryId: 'express-1', openedAt: START });
-    await recordDeliveryOpportunity(ctx.tx, { deliveryId: 'express-1', openedAt: START });
+    await recordRiderOpportunity(ctx.tx, { deliveryId: 'express-1', openedAt: START, riderProfileId: rider, createdAt: START });
+    await recordRiderOpportunity(ctx.tx, { deliveryId: 'express-1', openedAt: START, riderProfileId: rider, createdAt: START });
     expect(ctx.notices).toEqual([{
       eventType: V2OutboxEventType.RIDER_OPPORTUNITY,
       deliveryId: 'express-1',
-      dedupeKey: opportunityDedupe('express-1', START),
+      dedupeKey: riderOpportunityDedupe('express-1', START, rider),
     }]);
 
     ctx.deliveries[0]!.status = DeliveryStatus.NO_RIDER_FOUND;
@@ -299,10 +299,14 @@ describe('one six-minute V2 search', () => {
     await restartV2Search(ctx.tx, ctx.deliveries[0]!, 'customer-1', again);
     await restartV2Search(ctx.tx, ctx.deliveries[0]!, 'customer-1', new Date(again.getTime() + 2_000));
     expect(ctx.notices.map((notice) => notice.dedupeKey)).toEqual([
-      opportunityDedupe('express-1', START),
-      opportunityDedupe('express-1', again),
+      riderOpportunityDedupe('express-1', START, rider),
     ]);
     expect(ctx.deliveries[0]?.searchStartedAt).toEqual(again);
+    await recordRiderOpportunity(ctx.tx, { deliveryId: 'express-1', openedAt: again, riderProfileId: rider, createdAt: again });
+    expect(ctx.notices.map((notice) => notice.dedupeKey)).toEqual([
+      riderOpportunityDedupe('express-1', START, rider),
+      riderOpportunityDedupe('express-1', again, rider),
+    ]);
   });
 
   it('expires the rider offer at the six-minute search deadline and leaves the delivery deadline alone', () => {
