@@ -10,6 +10,8 @@ import { CustomerBidController } from './customer-bid.controller.js';
 import { RiderRatingService } from './rider-rating.service.js';
 import { BookingAttemptController } from './booking-attempt.controller.js';
 import { DeliveryController } from './delivery.controller.js';
+import { DispatchConfigController } from './dispatch-config.controller.js';
+import { DispatchConfigService } from './dispatch-config.service.js';
 import { ExchangeRateController } from './exchange-rate.controller.js';
 import { ExchangeRateService } from './exchange-rate.service.js';
 import { DeliveryPricingController } from './delivery-pricing.controller.js';
@@ -38,7 +40,7 @@ import { RiderDeliveryController } from './rider-delivery.controller.js';
 
 @Module({
   imports: [AuthModule],
-  controllers: [AdminDeliveryController, AdminNoticeController, BookingAttemptController, CustomerBidController, DeliveryController, DeliveryPricingController, ExchangeRateController, NearbyRidersController, PlacesController, RegistrationAddressController, RegistrationPlacesController, RiderAssignmentController, RiderAvailabilityAlertController, RiderBidController, RiderDeliveryController],
+  controllers: [AdminDeliveryController, AdminNoticeController, BookingAttemptController, CustomerBidController, DeliveryController, DeliveryPricingController, DispatchConfigController, ExchangeRateController, NearbyRidersController, PlacesController, RegistrationAddressController, RegistrationPlacesController, RiderAssignmentController, RiderAvailabilityAlertController, RiderBidController, RiderDeliveryController],
   providers: [
     AdminDeliveryListService,
     AdminNoticeService,
@@ -46,6 +48,7 @@ import { RiderDeliveryController } from './rider-delivery.controller.js';
     BidService,
     RiderRatingService,
     DeliveryService,
+    DispatchConfigService,
     ExchangeRateService,
     ClassPricingService,
     DispatchService,

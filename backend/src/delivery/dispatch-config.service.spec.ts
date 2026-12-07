@@ -1,7 +1,7 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { DispatchConfigService } from './dispatch-config.service.js';
+import { DispatchConfigService, requireExpectedConfigVersion } from './dispatch-config.service.js';
 
 const ADMIN = { userId: 'admin-1' };
 const NOW = new Date('2026-12-07T09:00:00.000Z');
@@ -81,6 +81,66 @@ describe('DispatchConfigService', () => {
     expect(ctx.audits.map((row) => row.configVersion)).toEqual([1, 2, 3]);
     expect(ctx.deliveries[0]?.dispatchRadiusMetres).toBe(10_000);
   });
+
+  it('rejects a stale version instead of overwriting a newer publish', async () => {
+    const ctx = context();
+    await ctx.service.replace(ADMIN, { maximumRadiusKilometres: 10 }, NOW);
+    await ctx.service.replace(ADMIN, { maximumRadiusKilometres: 30, expectedConfigVersion: 1 }, NOW);
+    await expect(ctx.service.replace(
+      ADMIN,
+      { maximumRadiusKilometres: 4, expectedConfigVersion: 1 },
+      NOW,
+    )).rejects.toBeInstanceOf(ConflictException);
+    expect(ctx.configs.filter((row) => row.isActive)).toEqual([
+      expect.objectContaining({ configVersion: 2, maximumRadiusMetres: 30_000 }),
+    ]);
+    expect(ctx.deliveries[0]?.dispatchRadiusMetres).toBe(10_000);
+  });
+
+  it('lets only one of two reviews of the same version publish', async () => {
+    const ctx = context();
+    await ctx.service.replace(ADMIN, { maximumRadiusKilometres: 10 }, NOW);
+    const results = await Promise.allSettled([
+      ctx.service.replace(ADMIN, { maximumRadiusKilometres: 4, expectedConfigVersion: 1 }, NOW),
+      ctx.service.replace(ADMIN, { maximumRadiusKilometres: 30, expectedConfigVersion: 1 }, NOW),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    expect(ctx.configs).toHaveLength(2);
+    expect(ctx.configs.filter((row) => row.isActive)).toHaveLength(1);
+    expect(ctx.deliveries[0]?.dispatchRadiusMetres).toBe(10_000);
+  });
+
+  it('lists the seed as system and later changes with their previous radius', async () => {
+    const ctx = context();
+    await ctx.service.replace(ADMIN, { maximumRadiusKilometres: 10 }, NOW);
+    ctx.audits[0]!.actorType = 'SYSTEM';
+    ctx.audits[0]!.actorId = null;
+    await ctx.service.replace(ADMIN, { maximumRadiusKilometres: 4, expectedConfigVersion: 1 }, NOW);
+    const page = await ctx.service.audits({ page: '1', limit: '20' });
+    expect(page.pagination).toMatchObject({ page: 1, limit: 20, total: 2, totalPages: 1 });
+    expect(page.data.map((row) => row.configVersion)).toEqual([2, 1]);
+    expect(page.data[1]).toMatchObject({
+      actorType: 'SYSTEM',
+      actorId: null,
+      actorName: null,
+      previousMaximumRadiusKilometres: null,
+      newMaximumRadiusKilometres: 10,
+    });
+    expect(page.data[0]).toMatchObject({
+      actorType: 'ADMIN',
+      actorId: 'admin-1',
+      previousMaximumRadiusKilometres: 10,
+      newMaximumRadiusKilometres: 4,
+    });
+  });
+
+  it('requires a whole reviewed version and a whole kilometre value', () => {
+    expect(() => requireExpectedConfigVersion({})).toThrow(BadRequestException);
+    expect(() => requireExpectedConfigVersion({ maximumRadiusKilometres: 4 })).toThrow(BadRequestException);
+    expect(() => requireExpectedConfigVersion({ expectedConfigVersion: '1' })).toThrow(BadRequestException);
+    expect(() => requireExpectedConfigVersion({ expectedConfigVersion: 1 })).not.toThrow();
+  });
 });
 
 type ConfigRow = {
@@ -136,8 +196,22 @@ function context() {
         if (failAudit) {
           throw new Error('audit failed');
         }
-        audits.push(data);
-        return data;
+        const row = { id: `audit-${audits.length + 1}`, actor: null, ...data };
+        audits.push(row);
+        return row;
+      },
+      async count() {
+        return audits.length;
+      },
+      async findMany({ skip = 0, take = 20 }: { skip?: number; take?: number } = {}) {
+        const sorted = [...audits].sort((left, right) => {
+          const byTime = new Date(String(right.createdAt)).getTime() - new Date(String(left.createdAt)).getTime();
+          if (byTime !== 0) {
+            return byTime;
+          }
+          return String(right.id).localeCompare(String(left.id));
+        });
+        return sorted.slice(skip, skip + take);
       },
     },
     delivery: {

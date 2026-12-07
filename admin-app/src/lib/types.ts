@@ -363,6 +363,23 @@ export type BorrowingLimitAudit = {
   createdAt: string;
 };
 
+export type DispatchConfig = {
+  configVersion: number;
+  maximumRadiusMetres: number;
+  maximumRadiusKilometres: number;
+};
+
+export type DispatchConfigAudit = {
+  id: string;
+  configVersion: number;
+  actorType: string;
+  actorId: string | null;
+  actorName: string | null;
+  previousMaximumRadiusKilometres: number | null;
+  newMaximumRadiusKilometres: number;
+  createdAt: string;
+};
+
 export type WalletConfig = {
   configVersion: number;
   currency: string;

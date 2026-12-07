@@ -15,25 +15,32 @@ import type {
   V2CommissionRate,
   WalletConfig,
   WalletConfigAudit,
+  DispatchConfig,
+  DispatchConfigAudit,
 } from '../lib/types';
+import { dispatchPreviewKilometres, formatDispatchKilometres, wholeDispatchKilometres } from '../lib/dispatch-radius';
 import { basisPointsFromCommissionPercentage } from '../lib/v2-commission';
 import { ClickableTableRow, Dialog, Empty, ErrorNote, Loading, Pager, SuccessNote, textOf } from '../ui';
 import { ClassPricingPanel } from './ClassPricingPanel';
 
 type Draft =
   | { kind: 'wallet'; welcomeBonus: string; defaultBorrowingLimit: string; platformFee: string }
+  | { kind: 'dispatch'; currentKilometres: number; proposedKilometres: number; expectedConfigVersion: number }
   | { kind: 'v2-commission'; percentage: string }
   | { kind: 'exchange-rate'; zigPerUsd: string }
   | null;
 
-type SettingsTab = 'wallet' | 'pricing' | 'commission' | 'exchange';
+type SettingsTab = 'wallet' | 'pricing' | 'dispatch' | 'commission' | 'exchange';
 
 const SETTINGS_TABS = [
   ['wallet', 'Wallet'],
   ['pricing', 'Pricing'],
+  ['dispatch', 'Dispatch'],
   ['commission', 'Commission'],
   ['exchange', 'Exchange rate'],
 ] as const;
+
+const DISPATCH_RADIUS_INVALID = 'Enter a maximum pickup radius from 1 to 30 kilometres';
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
@@ -54,6 +61,15 @@ export function SettingsPage() {
           },
         });
       }
+      if (next.kind === 'dispatch') {
+        return adminApi.request('/admin/dispatch-config', {
+          method: 'PUT',
+          body: {
+            maximumRadiusKilometres: next.proposedKilometres,
+            expectedConfigVersion: next.expectedConfigVersion,
+          },
+        });
+      }
       if (next.kind === 'v2-commission') {
         return adminApi.request('/admin/v2-commission-rate', { method: 'POST', body: { percentage: next.percentage } });
       }
@@ -63,6 +79,8 @@ export function SettingsPage() {
       setDraft(null);
       setSuccess('Saved.');
       await queryClient.invalidateQueries({ queryKey: ['wallet-config'] });
+      await queryClient.invalidateQueries({ queryKey: ['dispatch-config'] });
+      await queryClient.invalidateQueries({ queryKey: ['dispatch-config-audits'] });
       await queryClient.invalidateQueries({ queryKey: ['v2-commission'] });
       await queryClient.invalidateQueries({ queryKey: ['v2-commission-audits'] });
       await queryClient.invalidateQueries({ queryKey: ['exchange-rate'] });
@@ -75,7 +93,7 @@ export function SettingsPage() {
       <header className="settings-heading">
         <p className="eyebrow">Platform</p>
         <h1>Settings</h1>
-        <p className="muted">Manage wallet rules, delivery pricing, commission and exchange rates.</p>
+        <p className="muted">Manage wallet rules, delivery pricing, rider dispatch, commission and exchange rates.</p>
       </header>
       <div className="settings-tabs" role="tablist" aria-label="Settings">
         {SETTINGS_TABS.map(([id, title]) => (
@@ -102,16 +120,17 @@ export function SettingsPage() {
       <div role="tabpanel" id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`}>
         {tab === 'wallet' ? <WalletSettings setError={setError} setDraft={setDraft} /> : null}
         {tab === 'pricing' ? <PricingSettings /> : null}
+        {tab === 'dispatch' ? <DispatchSettings setError={setError} setDraft={setDraft} /> : null}
         {tab === 'commission' ? <CommissionSettings setError={setError} setDraft={setDraft} /> : null}
         {tab === 'exchange' ? <ExchangeSettings setError={setError} setDraft={setDraft} /> : null}
       </div>
       {draft ? (
         <Dialog
-          title={draft.kind === 'wallet' ? 'Save wallet settings?' : draft.kind === 'v2-commission' ? 'Publish commission rate?' : 'Publish exchange rate?'}
+          title={draft.kind === 'wallet' ? 'Save wallet settings?' : draft.kind === 'dispatch' ? 'Publish dispatch settings?' : draft.kind === 'v2-commission' ? 'Publish commission rate?' : 'Publish exchange rate?'}
           busy={save.isPending}
-          confirmLabel={draft.kind === 'wallet' ? 'Save settings' : 'Publish rate'}
+          confirmLabel={draft.kind === 'wallet' ? 'Save settings' : draft.kind === 'dispatch' ? 'Publish settings' : 'Publish rate'}
           onClose={() => { if (!save.isPending) { setDraft(null); save.reset(); } }}
-          onConfirm={() => save.mutate(draft)}
+          onConfirm={() => { if (!save.isPending) save.mutate(draft); }}
         >
           <DraftSummary draft={draft} />
           {save.error ? <ErrorNote>{textOf(save.error)}</ErrorNote> : null}
@@ -192,6 +211,119 @@ function PricingSettings() {
         </div>
       </section>
     </div>
+  );
+}
+
+function DispatchSettings({ setError, setDraft }: { setError: (value: string | null) => void; setDraft: (value: Draft) => void }) {
+  const config = useQuery({ queryKey: ['dispatch-config'], queryFn: () => adminApi.request<DispatchConfig>('/admin/dispatch-config') });
+  return (
+    <div className="stack">
+      <section className="panel">
+        <h2>Rider dispatch</h2>
+        {config.isLoading ? <Loading label="Loading dispatch settings" /> : null}
+        {config.error ? <ErrorNote>{textOf(config.error)}</ErrorNote> : null}
+        {config.data ? (
+          <DispatchForm key={config.data.configVersion} config={config.data} setError={setError} setDraft={setDraft} />
+        ) : null}
+      </section>
+      <DispatchHistory />
+    </div>
+  );
+}
+
+function DispatchForm({
+  config,
+  setError,
+  setDraft,
+}: {
+  config: DispatchConfig;
+  setError: (value: string | null) => void;
+  setDraft: (value: Draft) => void;
+}) {
+  const [kilometres, setKilometres] = useState(String(config.maximumRadiusKilometres));
+  const parsed = wholeDispatchKilometres(kilometres);
+  const preview = dispatchPreviewKilometres(parsed ?? config.maximumRadiusKilometres);
+  return (
+    <form className="stack" onSubmit={(event) => {
+      event.preventDefault();
+      setError(null);
+      const proposed = wholeDispatchKilometres(kilometres);
+      if (proposed === null) {
+        setError(DISPATCH_RADIUS_INVALID);
+        return;
+      }
+      setDraft({
+        kind: 'dispatch',
+        currentKilometres: config.maximumRadiusKilometres,
+        proposedKilometres: proposed,
+        expectedConfigVersion: config.configVersion,
+      });
+    }}>
+      <DetailFields>
+        <DetailField label="Version">{config.configVersion}</DetailField>
+      </DetailFields>
+      <div className="settings-fields settings-fields-single">
+        <label>
+          Maximum pickup radius (km)
+          <input
+            name="maximumRadiusKilometres"
+            inputMode="numeric"
+            value={kilometres}
+            onChange={(event) => setKilometres(event.target.value)}
+          />
+        </label>
+      </div>
+      <p className="muted">Maximum distance from the pickup location within which riders can receive requests.</p>
+      <p className="muted">Progressive search</p>
+      <DetailFields>
+        <DetailField label="Immediately">{formatDispatchKilometres(preview.immediately)}</DetailField>
+        <DetailField label="After 20 seconds">{formatDispatchKilometres(preview.after20Seconds)}</DetailField>
+        <DetailField label="After 40 seconds">{formatDispatchKilometres(preview.after40Seconds)}</DetailField>
+      </DetailFields>
+      <p className="muted">Changes apply to new searches and customer retries.</p>
+      <div className="settings-form-actions"><button className="button" type="submit">Review dispatch settings</button></div>
+    </form>
+  );
+}
+
+function DispatchHistory() {
+  const [page, setPage] = useState(1);
+  const audits = useQuery({
+    queryKey: ['dispatch-config-audits', page],
+    queryFn: () => adminApi.request<Page<DispatchConfigAudit>>(`/admin/dispatch-config/audits?page=${page}&limit=20`),
+  });
+  return (
+    <section className="panel">
+      <h2>Dispatch configuration history</h2>
+      {audits.isLoading ? <Loading label="Loading dispatch configuration history" /> : null}
+      {audits.error ? <ErrorNote>{textOf(audits.error)}</ErrorNote> : null}
+      {audits.data && audits.data.data.length === 0 ? <Empty>No dispatch configuration changes are recorded.</Empty> : null}
+      {audits.data && audits.data.data.length > 0 ? (
+        <>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
+            <table>
+              <thead>
+                <tr><th>Version</th><th>Previous radius</th><th>New radius</th><th>Changed by</th><th>Date and time</th></tr>
+              </thead>
+              <tbody>
+                {audits.data.data.map((audit) => (
+                  <tr key={audit.id}>
+                    <td>{audit.configVersion}</td>
+                    <td>{audit.previousMaximumRadiusKilometres === null ? 'None' : formatDispatchKilometres(audit.previousMaximumRadiusKilometres)}</td>
+                    <td>{formatDispatchKilometres(audit.newMaximumRadiusKilometres)}</td>
+                    <td>{audit.actorType === 'SYSTEM' || !audit.actorId ? 'System' : audit.actorName ?? 'Unavailable'}</td>
+                    <td>{when(audit.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {audits.data.pagination.totalPages > 1 ? (
+            <Pager page={audits.data.pagination.page} totalPages={audits.data.pagination.totalPages} onPage={setPage} />
+          ) : null}
+        </>
+      ) : null}
+    </section>
   );
 }
 
@@ -499,6 +631,15 @@ function DraftSummary({ draft }: { draft: Exclude<Draft, null> }) {
         <DetailField label="Default negative wallet limit">USD {draft.defaultBorrowingLimit}</DetailField>
         <DetailField label="Platform fee">USD {draft.platformFee}</DetailField>
       </DetailFields>
+    </>;
+  }
+  if (draft.kind === 'dispatch') {
+    return <>
+      <DetailFields>
+        <DetailField label="Current maximum">{formatDispatchKilometres(draft.currentKilometres)}</DetailField>
+        <DetailField label="Proposed maximum">{formatDispatchKilometres(draft.proposedKilometres)}</DetailField>
+      </DetailFields>
+      <p className="muted">Changes apply to new searches and customer retries.</p>
     </>;
   }
   if (draft.kind === 'exchange-rate') {

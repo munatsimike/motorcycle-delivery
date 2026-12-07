@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/client';
-import type { BorrowingLimitAudit, ClassTariff, ExchangeRate, ExchangeRateAudit, Page, RiderRow, V2CommissionAudit, V2CommissionRate, WalletConfigAudit } from '../lib/types';
+import { dispatchPreviewKilometres, formatDispatchKilometres } from '../lib/dispatch-radius';
+import type { BorrowingLimitAudit, ClassTariff, DispatchConfig, DispatchConfigAudit, ExchangeRate, ExchangeRateAudit, Page, RiderRow, V2CommissionAudit, V2CommissionRate, WalletConfigAudit } from '../lib/types';
 import { SettingsPage } from './SettingsPage';
 
 const request = vi.hoisted(() => vi.fn());
@@ -17,6 +18,8 @@ type Call = { path: string; body?: unknown };
 
 const wallet = { configVersion: 1, currency: 'USD', welcomeBonus: '0.00', defaultBorrowingLimit: '0.00', platformFee: '0.00' };
 const emptyV2Audits: Page<V2CommissionAudit> = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+const openingDispatch: DispatchConfig = { configVersion: 1, maximumRadiusMetres: 10_000, maximumRadiusKilometres: 10 };
+const emptyDispatchAudits: Page<DispatchConfigAudit> = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
 const openingRate: ExchangeRate = { rateVersion: 1, zigPerUsd: '33.0000', usd: '1.00', createdById: null, createdAt: '2026-11-16T22:00:00.000Z' };
 const emptyRateAudits: Page<ExchangeRateAudit> = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
 
@@ -29,6 +32,13 @@ const world = {
   posts: [] as Call[],
   puts: [] as unknown[],
   walletPuts: [] as unknown[],
+  dispatch: openingDispatch,
+  dispatchAudits: emptyDispatchAudits,
+  dispatchError: null as Error | null,
+  dispatchAuditError: null as Error | null,
+  dispatchPutError: null as Error | null,
+  dispatchGate: null as Promise<void> | null,
+  dispatchPuts: [] as unknown[],
   v2Posts: [] as unknown[],
   v2Rate: { configured: false } as V2CommissionRate,
   v2Audits: emptyV2Audits,
@@ -46,6 +56,13 @@ beforeEach(() => {
   world.posts = [];
   world.puts = [];
   world.walletPuts = [];
+  world.dispatch = openingDispatch;
+  world.dispatchAudits = emptyDispatchAudits;
+  world.dispatchError = null;
+  world.dispatchAuditError = null;
+  world.dispatchPutError = null;
+  world.dispatchGate = null;
+  world.dispatchPuts = [];
   world.v2Posts = [];
   world.v2Rate = { configured: false };
   world.v2Audits = emptyV2Audits;
@@ -100,6 +117,26 @@ beforeEach(() => {
     if (path === '/admin/wallet-config') {
       if (method === 'PUT') world.walletPuts.push(options?.body);
       return wallet;
+    }
+    if (path === '/admin/dispatch-config') {
+      if (method === 'GET' && world.dispatchError) throw world.dispatchError;
+      if (method === 'PUT') {
+        world.dispatchPuts.push(options?.body);
+        if (world.dispatchGate) await world.dispatchGate;
+        if (world.dispatchPutError) throw world.dispatchPutError;
+        const body = options?.body as { maximumRadiusKilometres: number };
+        world.dispatch = {
+          configVersion: world.dispatch.configVersion + 1,
+          maximumRadiusKilometres: body.maximumRadiusKilometres,
+          maximumRadiusMetres: body.maximumRadiusKilometres * 1_000,
+        };
+        return world.dispatch;
+      }
+      return world.dispatch;
+    }
+    if (path.startsWith('/admin/dispatch-config/audits')) {
+      if (world.dispatchAuditError) throw world.dispatchAuditError;
+      return world.dispatchAudits;
     }
     if (path === '/admin/v2-commission-rate') return world.v2Rate;
     if (path.startsWith('/admin/v2-commission-rate/audits')) return world.v2Audits;
@@ -616,11 +653,131 @@ describe('admin pricing settings', () => {
   });
 });
 
+describe('admin dispatch settings', () => {
+  it('previews the same schedule for 1, 2, 4, 5, 10 and 30 km', async () => {
+    world.dispatchAudits = {
+      data: [{
+        id: 'audit-seed',
+        configVersion: 1,
+        actorType: 'SYSTEM',
+        actorId: null,
+        actorName: null,
+        previousMaximumRadiusKilometres: null,
+        newMaximumRadiusKilometres: 10,
+        createdAt: '2026-12-07T08:00:00.000Z',
+      }],
+      pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    };
+    await renderReady('dispatch');
+    const form = screen.getByRole('heading', { name: 'Rider dispatch' }).closest('section') as HTMLElement;
+    expect(form.textContent).toContain('Version');
+    expect(form.textContent).toContain('1');
+    expect(form.textContent).toContain('Maximum distance from the pickup location within which riders can receive requests.');
+    expect(form.textContent).toContain('Changes apply to new searches and customer retries.');
+    const history = screen.getByRole('heading', { name: 'Dispatch configuration history' }).closest('section') as HTMLElement;
+    expect(within(history).getByRole('columnheader', { name: 'Version' })).toBeTruthy();
+    expect(history.textContent).toContain('System');
+    expect(history.textContent).toContain('None');
+    expect(history.textContent).toContain('10 km');
+
+    for (const kilometres of [1, 2, 4, 5, 10, 30]) {
+      fireEvent.change(within(form).getByLabelText('Maximum pickup radius (km)'), { target: { value: String(kilometres) } });
+      const preview = dispatchPreviewKilometres(kilometres);
+      expect(within(form).getByText('Immediately').nextElementSibling?.textContent).toBe(formatDispatchKilometres(preview.immediately));
+      expect(within(form).getByText('After 20 seconds').nextElementSibling?.textContent).toBe(formatDispatchKilometres(preview.after20Seconds));
+      expect(within(form).getByText('After 40 seconds').nextElementSibling?.textContent).toBe(formatDispatchKilometres(preview.after40Seconds));
+    }
+    expect(dispatchPreviewKilometres(1)).toEqual({ immediately: 1, after20Seconds: 1, after40Seconds: 1 });
+    expect(dispatchPreviewKilometres(2)).toEqual({ immediately: 2, after20Seconds: 2, after40Seconds: 2 });
+    expect(dispatchPreviewKilometres(4)).toEqual({ immediately: 2, after20Seconds: 4, after40Seconds: 4 });
+    expect(dispatchPreviewKilometres(5)).toEqual({ immediately: 2, after20Seconds: 5, after40Seconds: 5 });
+    expect(dispatchPreviewKilometres(10)).toEqual({ immediately: 2, after20Seconds: 5, after40Seconds: 10 });
+    expect(dispatchPreviewKilometres(30)).toEqual({ immediately: 2, after20Seconds: 5, after40Seconds: 30 });
+  });
+
+  it('reviews the current and proposed maximum before publishing', async () => {
+    await renderReady('dispatch');
+    const form = screen.getByRole('heading', { name: 'Rider dispatch' }).closest('section') as HTMLElement;
+    fireEvent.change(within(form).getByLabelText('Maximum pickup radius (km)'), { target: { value: '4' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Review dispatch settings' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('Current maximum');
+    expect(dialog.textContent).toContain('10 km');
+    expect(dialog.textContent).toContain('Proposed maximum');
+    expect(dialog.textContent).toContain('4 km');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish settings' }));
+    await waitFor(() => expect(world.dispatchPuts).toEqual([{ maximumRadiusKilometres: 4, expectedConfigVersion: 1 }]));
+    await waitFor(() => expect((within(form).getByLabelText('Maximum pickup radius (km)') as HTMLInputElement).value).toBe('4'));
+    expect(within(form).getByText('Version').nextElementSibling?.textContent).toBe('2');
+  });
+
+  it('keeps invalid radii unpublished', async () => {
+    await renderReady('dispatch');
+    const form = screen.getByRole('heading', { name: 'Rider dispatch' }).closest('section') as HTMLElement;
+    for (const value of ['', '1.5', '0', '31', '10km']) {
+      fireEvent.change(within(form).getByLabelText('Maximum pickup radius (km)'), { target: { value } });
+      fireEvent.click(within(form).getByRole('button', { name: 'Review dispatch settings' }));
+      expect(screen.getByText('Enter a maximum pickup radius from 1 to 30 kilometres')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    expect(world.dispatchPuts).toEqual([]);
+  });
+
+  it('shows loading, save and history failures without publishing twice', async () => {
+    let release = () => {};
+    world.dispatchGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await renderReady('dispatch');
+    const form = screen.getByRole('heading', { name: 'Rider dispatch' }).closest('section') as HTMLElement;
+    fireEvent.change(within(form).getByLabelText('Maximum pickup radius (km)'), { target: { value: '6' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Review dispatch settings' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish settings' }));
+    const working = await screen.findByRole('button', { name: 'Working…' });
+    fireEvent.click(working);
+    expect(world.dispatchPuts).toHaveLength(1);
+    release();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    world.dispatchPutError = new ApiError('Dispatch settings changed. Review the current radius and try again.', 409);
+    fireEvent.change(within(form).getByLabelText('Maximum pickup radius (km)'), { target: { value: '8' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Review dispatch settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish settings' }));
+    expect(await screen.findByText('Dispatch settings changed. Review the current radius and try again.')).toBeTruthy();
+
+    cleanup();
+    world.dispatchError = new ApiError('Dispatch radius is not configured', 404);
+    world.dispatchPutError = null;
+    renderSettings('dispatch');
+    expect(await screen.findByText('Dispatch radius is not configured')).toBeTruthy();
+
+    cleanup();
+    world.dispatchError = null;
+    world.dispatchAuditError = new ApiError('Dispatch history could not be loaded', 500);
+    renderSettings('dispatch');
+    expect(await screen.findByText('Dispatch history could not be loaded')).toBeTruthy();
+    expect(screen.getByLabelText('Maximum pickup radius (km)')).toBeTruthy();
+  });
+
+  it('keeps the other settings tabs usable', async () => {
+    await renderReady('dispatch');
+    fireEvent.click(screen.getByRole('tab', { name: 'Wallet' }));
+    expect(await screen.findByRole('heading', { name: 'Wallet configuration' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Pricing' }));
+    expect(await screen.findByRole('heading', { name: 'Delivery pricing' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
+    expect(await screen.findByLabelText('Percentage')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Exchange rate' }));
+    expect(await screen.findByLabelText('ZiG per 1 USD')).toBeTruthy();
+  });
+});
+
 function v2Section() {
   return screen.getByRole('heading', { name: 'V2 commission percentage' }).closest('section') as HTMLElement;
 }
 
-async function renderReady(tab: 'wallet' | 'pricing' | 'commission' | 'exchange' = 'wallet') {
+function renderSettings(tab: 'wallet' | 'pricing' | 'dispatch' | 'commission' | 'exchange' = 'wallet') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -631,8 +788,15 @@ async function renderReady(tab: 'wallet' | 'pricing' | 'commission' | 'exchange'
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  if (tab !== 'wallet') {
+    fireEvent.click(screen.getByRole('tab', { name: tab === 'pricing' ? 'Pricing' : tab === 'dispatch' ? 'Dispatch' : tab === 'commission' ? 'Commission' : 'Exchange rate' }));
+  }
+}
+
+async function renderReady(tab: 'wallet' | 'pricing' | 'dispatch' | 'commission' | 'exchange' = 'wallet') {
+  renderSettings(tab);
   await screen.findByRole('heading', { name: 'Settings' });
-  const tabName = tab === 'wallet' ? 'Wallet' : tab === 'pricing' ? 'Pricing' : tab === 'commission' ? 'Commission' : 'Exchange rate';
+  const tabName = tab === 'wallet' ? 'Wallet' : tab === 'pricing' ? 'Pricing' : tab === 'dispatch' ? 'Dispatch' : tab === 'commission' ? 'Commission' : 'Exchange rate';
   if (tab !== 'wallet') {
     fireEvent.click(screen.getByRole('tab', { name: tabName }));
   }
@@ -642,6 +806,10 @@ async function renderReady(tab: 'wallet' | 'pricing' | 'commission' | 'exchange'
   if (tab === 'pricing') {
     await screen.findByRole('tab', { name: 'Express' });
     await screen.findByRole('heading', { name: 'Delivery pricing' });
+  }
+  if (tab === 'dispatch') {
+    await screen.findByRole('heading', { name: 'Rider dispatch' });
+    await screen.findByLabelText('Maximum pickup radius (km)');
   }
   if (tab === 'commission') {
     await screen.findByLabelText('Percentage');
