@@ -158,6 +158,7 @@ class BidRepository @Inject constructor(
                         distanceMeters = request.distanceMeters,
                         currency = request.currency,
                         paymentMethod = request.paymentMethod,
+                        dispatchRadiusMetres = request.dispatchRadiusMetres,
                     )
                 })
             }

@@ -1,6 +1,7 @@
 package com.riders.rider.feature.bids.domain
 
 import com.riders.rider.core.network.ApiError
+import com.riders.rider.core.network.text
 import java.time.Instant
 import com.riders.rider.core.network.OfferResponse
 import com.riders.rider.core.network.ParcelResponse
@@ -17,6 +18,7 @@ const val MARKETPLACE_DISABLED = "Bidding is not available"
 const val OFFERS_NOT_AVAILABLE = "Offers are not available"
 const val BID_LIST_UNAVAILABLE = "Your existing offers could not be loaded. Try again before sending another offer."
 const val REQUEST_NO_LONGER_OPEN = "This request is no longer open for offers."
+const val REQUEST_NO_LONGER_AVAILABLE = "This request is no longer available."
 const val AWAITING_CUSTOMER_RESPONSE = "Awaiting customer response"
 
 @Serializable
@@ -46,6 +48,7 @@ data class OpenBidRequest(
     val distanceMeters: Int? = null,
     val currency: String? = null,
     val paymentMethod: String? = null,
+    val dispatchRadiusMetres: Int? = null,
 )
 
 data class OwnBid(
@@ -291,6 +294,7 @@ fun bidRequestOffer(request: OpenBidRequest): OfferResponse? {
         ),
         serviceClass = request.serviceClass,
         distanceMeters = request.distanceMeters ?: 0,
+        dispatchRadiusMetres = request.dispatchRadiusMetres,
     )
 }
 
@@ -384,6 +388,39 @@ fun bidBoardPhase(loading: Boolean, requestCount: Int, bidCount: Int, error: Str
         return BidBoardPhase.Empty
     }
     return BidBoardPhase.Ready
+}
+
+data class BidRejection(val message: String, val refreshRequests: Boolean)
+
+/** A geographic or closed-request rejection is safe to show. Network failures stay retryable. */
+fun bidRejectionForRider(error: ApiError): BidRejection {
+    when (error) {
+        ApiError.Network, ApiError.Timeout -> return BidRejection(error.text(), refreshRequests = false)
+        is ApiError.Conflict -> {
+            val message = error.message.trim()
+            val technical = message.contains("Exception") || message.contains("\n") || message.length > 180
+            val unavailable = message.equals("This request is no longer available", ignoreCase = true)
+                || message.contains("no longer", ignoreCase = true)
+                || message.contains("not open", ignoreCase = true)
+                || message.contains("bidding window", ignoreCase = true)
+            if (technical) {
+                return BidRejection("Your offer could not be sent. Try again.", refreshRequests = false)
+            }
+            if (unavailable) {
+                return BidRejection(REQUEST_NO_LONGER_AVAILABLE, refreshRequests = true)
+            }
+            return BidRejection(message, refreshRequests = false)
+        }
+        is ApiError.Unexpected -> {
+            val shown = error.text()
+            val technical = shown.contains("Exception") || shown.contains("Internal server", ignoreCase = true)
+            return BidRejection(
+                if (technical) "Your offer could not be sent. Try again." else shown,
+                refreshRequests = false,
+            )
+        }
+        else -> return BidRejection(error.text(), refreshRequests = false)
+    }
 }
 
 fun bidFailureKind(error: ApiError): BidFailureKind = when (error) {

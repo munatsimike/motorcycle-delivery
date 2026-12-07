@@ -286,6 +286,17 @@ fun offerUnavailableAfterRefresh(hadSelection: Boolean, stillPresent: Boolean, r
     return refreshSucceeded && hadSelection && !stillPresent
 }
 
+/** One customer search window. A confirmed list older than this is no longer actionable. */
+const val OPEN_REQUEST_LIST_MS = 360_000L
+
+fun openRequestListExpired(confirmedAtMillis: Long?, nowMillis: Long, limitMs: Long = OPEN_REQUEST_LIST_MS): Boolean {
+    val confirmed = confirmedAtMillis ?: return false
+    if (nowMillis < confirmed) {
+        return true
+    }
+    return nowMillis - confirmed > limitMs
+}
+
 fun matchingOfferIndex(
     selectedAssignmentId: String,
     selectedDeliveryId: String,

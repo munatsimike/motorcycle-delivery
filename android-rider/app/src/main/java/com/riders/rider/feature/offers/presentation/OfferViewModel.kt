@@ -27,6 +27,7 @@ import com.riders.rider.feature.bids.domain.notificationBidRequest
 import com.riders.rider.feature.bids.domain.bidAmountCents
 import com.riders.rider.feature.bids.domain.bidRetryAmountProblem
 import com.riders.rider.feature.bids.domain.formatBidDollars
+import com.riders.rider.feature.bids.domain.bidRejectionForRider
 import com.riders.rider.feature.bids.domain.keepsBidAttempt
 import com.riders.rider.feature.bids.domain.marketplaceBidButtonsVisible
 import com.riders.rider.feature.offers.data.OfferRepository
@@ -70,6 +71,7 @@ import com.riders.rider.feature.offers.domain.retainActionableRequests
 import com.riders.rider.feature.offers.domain.stepIncomingRequest
 import com.riders.rider.feature.offers.domain.matchingOfferIndex
 import com.riders.rider.feature.offers.domain.offerUnavailableAfterRefresh
+import com.riders.rider.feature.offers.domain.openRequestListExpired
 import com.riders.rider.feature.wallet.data.WalletRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -86,6 +88,7 @@ data class OfferUi(
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val requestsConfirmed: Boolean = false,
+    val requestsConfirmedAtMillis: Long? = null,
     val offers: List<OfferResponse> = emptyList(),
     val selected: OfferResponse? = null,
     val accepting: Boolean = false,
@@ -423,8 +426,10 @@ class OfferViewModel @Inject constructor(
                         // A definitive first rejection permits a corrected amount. An ambiguous
                         // earlier submission retains its original idempotency key and amount.
                         if ((previousAttempt == null || previousAttempt.key != attempt.key) && !keepsBidAttempt(result.error)) bidAttempts.clear(deliveryId)
-                        val outcome = bidSubmissionAfterResult(amountText, result.error.text())
+                        val rejection = bidRejectionForRider(result.error)
+                        val outcome = bidSubmissionAfterResult(amountText, rejection.message)
                         state.update { it.copy(bidError = outcome.error, submittingBid = false, submitProgress = null) }
+                        if (rejection.refreshRequests) refresh()
                     }
                 }
             } catch (_: java.io.IOException) {
@@ -535,8 +540,24 @@ class OfferViewModel @Inject constructor(
     }
 
     private fun publishNow() {
-        if (state.value.offers.isEmpty() && state.value.selected == null) return
         val now = nowMillis()
+        val current = state.value
+        val idle = !current.submittingBid && !current.accepting && !current.declining
+        if (idle && openRequestListExpired(current.requestsConfirmedAtMillis, now)) {
+            if (current.offers.isNotEmpty() || current.selected != null) {
+                state.update {
+                    it.copy(
+                        nowMillis = now,
+                        offers = emptyList(),
+                        selected = null,
+                        placingBid = false,
+                        offerGone = false,
+                    )
+                }
+            }
+            return
+        }
+        if (current.offers.isEmpty() && current.selected == null) return
         state.update { current ->
             val board = retainActionableRequests(current.offers, current.expirySeenAt, current.retiredAttempts, now)
             val selectedExpired = current.selected?.let {
@@ -615,6 +636,7 @@ class OfferViewModel @Inject constructor(
             current.copy(
                 loading = false,
                 requestsConfirmed = true,
+                requestsConfirmedAtMillis = now,
                 ownBids = bids.ownBidPageFlow.value.bids,
                 ownBidsKnown = bids.ownBidsKnownFlow.value,
                 bidListError = bids.bidListProblemFlow.value,
@@ -635,6 +657,19 @@ class OfferViewModel @Inject constructor(
 
     private fun keepOffers(message: String) {
         state.update { current ->
+            val now = nowMillis()
+            val idle = !current.submittingBid && !current.accepting && !current.declining
+            if (idle && openRequestListExpired(current.requestsConfirmedAtMillis, now)) {
+                return@update current.copy(
+                    loading = false,
+                    offers = emptyList(),
+                    selected = null,
+                    placingBid = false,
+                    offerGone = false,
+                    error = message,
+                    nowMillis = now,
+                )
+            }
             val board = offerBoardAfterLoad(OfferBoard(current.offers.size), null, message)
             current.copy(loading = board.loading, error = if (current.offerGone) current.error else board.error)
         }

@@ -69,7 +69,6 @@ import com.riders.rider.core.network.OfferResponse
 import com.riders.rider.feature.offers.domain.OfferActionProgress
 import com.riders.rider.feature.bids.data.BidRepository
 import com.riders.rider.feature.availability.RiderLocationHub
-import com.riders.rider.feature.availability.domain.LOCATION_MAX_FIX_AGE_MS
 import com.riders.rider.feature.offers.domain.requestPickupEtaLabel
 import com.riders.rider.feature.delivery.domain.GeoPoint
 import com.riders.rider.feature.delivery.domain.collectionCameraFrame
@@ -164,10 +163,13 @@ fun RequestMapOverlay(
     }
     val sharedFix by routes.riderFixes.collectAsStateWithLifecycle()
     // Use device wall time, not the server-adjusted offer countdown clock.
-    val riderPoint = sharedFix?.takeIf {
-        System.currentTimeMillis() - it.atMillis in 0..LOCATION_MAX_FIX_AGE_MS
-    }?.fix?.let { parseGeoPoint(it.latitude.toString(), it.longitude.toString()) }
-    val pickupEta = requestPickupEtaLabel(riderPoint, pickup)
+    val riderPoint = sharedFix?.fix?.let { parseGeoPoint(it.latitude.toString(), it.longitude.toString()) }
+    val pickupEta = requestPickupEtaLabel(
+        riderPoint,
+        pickup,
+        fixAgeMillis = sharedFix?.let { System.currentTimeMillis() - it.atMillis },
+        dispatchRadiusMetres = offer.dispatchRadiusMetres,
+    )
     LaunchedEffect(offer.deliveryId, pickup, dropoff) { routes.load(offer.deliveryId, pickup, dropoff) }
     DisposableEffect(routes, offer.deliveryId, pickup, dropoff) {
         onDispose { routes.cancelPending(offer.deliveryId, pickup, dropoff) }

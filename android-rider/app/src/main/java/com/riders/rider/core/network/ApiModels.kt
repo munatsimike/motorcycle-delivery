@@ -296,6 +296,7 @@ data class OfferResponse(
     val serviceClass: String? = null,
     val distanceMeters: Int = 0,
     val searchStartedAt: String? = null,
+    val dispatchRadiusMetres: Int? = null,
 )
 
 @Serializable
@@ -385,6 +386,7 @@ data class BidRequestBody(
     val parcelDescription: String = "",
     val parcelSize: String = "",
     val paymentMethod: String? = null,
+    val dispatchRadiusMetres: Int? = null,
 )
 
 @Serializable
