@@ -338,6 +338,7 @@ function context(options?: { metres?: number; now?: Date }) {
     { id: 'user-rider', role: UserRole.RIDER },
   ];
   let nextId = 1;
+  let dispatchMaximumMetres = 10_000;
   const db = {
     user: {
       async update() {
@@ -490,6 +491,11 @@ function context(options?: { metres?: number; now?: Date }) {
         return { count: matched.length };
       },
     },
+    dispatchConfig: {
+      async findFirst() {
+        return { maximumRadiusMetres: dispatchMaximumMetres };
+      },
+    },
     async $queryRaw() {
       return [];
     },
@@ -517,6 +523,9 @@ function context(options?: { metres?: number; now?: Date }) {
     deliveryRows,
     events,
     assignments,
+    set dispatchMaximumMetres(value: number) {
+      dispatchMaximumMetres = value;
+    },
     users,
   };
 }
@@ -873,8 +882,10 @@ describe('flagged service-class quotes', () => {
       nextRetryAt: new Date('2026-10-24T08:06:00.000Z'),
       autoRetryCount: 0,
       searchGeneration: 0,
+      dispatchRadiusMetres: 10_000,
     });
 
+    ctx.dispatchMaximumMetres = 4_000;
     const created = await ctx.deliveries.create(
       CUSTOMER,
       { ...body, payer: undefined, paymentMethod: undefined },
@@ -893,7 +904,9 @@ describe('flagged service-class quotes', () => {
       offeredPrice: null,
       searchGeneration: 0,
     });
+    expect(ctx.deliveryRows[0]?.dispatchRadiusMetres).toBe(10_000);
     expect(ctx.deliveryRows[1]).toMatchObject({
+      dispatchRadiusMetres: 4_000,
       price: null,
       suggestedPrice: '9.00',
       pricingVersion: 9,

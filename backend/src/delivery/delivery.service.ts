@@ -17,6 +17,7 @@ import {
 } from '../generated/prisma/client.js';
 import type { CustomerContext } from '../auth/customer-access.service.js';
 import { v2MarketplaceEnabled } from '../auth/v2-flags.js';
+import { activeDispatchMaximumMetres } from './dispatch-config.js';
 import { recordDeliveryOpportunity } from './v2-outbox.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { readDeliveryDraft, readQuoteRequest, readV2DeliveryDraft, type QuotePins, type QuoteRequest, type V2DeliveryDraft } from './delivery-request.js';
@@ -472,6 +473,7 @@ export class DeliveryService {
           throw quotedPriceError(error);
         }
         const rate = await readActiveExchangeRate(tx);
+        const dispatchRadiusMetres = await activeDispatchMaximumMetres(tx);
         const suggestedCents = roundSuggestedCents(suggestedCentsForCurrency(priced.suggestedPriceCents, draft.currency, rate));
         const retrievedAt = new Date();
         const created = await tx.delivery.create({
@@ -519,6 +521,7 @@ export class DeliveryService {
             status: DeliveryStatus.CREATED,
             searchGeneration: 0,
             searchStartedAt: now,
+            dispatchRadiusMetres,
             nextRetryAt: new Date(now.getTime() + V2_SEARCH_WINDOW_MS),
             autoRetryCount: 0,
             createIdempotencyKey: key,

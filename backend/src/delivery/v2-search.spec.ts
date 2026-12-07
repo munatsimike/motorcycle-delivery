@@ -29,6 +29,7 @@ type Row = {
   offerResponseExpiresAt?: Date | null;
   nextRetryAt: Date | null;
   autoRetryCount: number;
+  dispatchRadiusMetres?: number;
   deliverBy: Date | null;
   pickupAddress: string;
   dropoffAddress: string;
@@ -50,8 +51,9 @@ function row(serviceClass: 'EXPRESS' | 'FLEXIBLE', deliverBy: Date | null = null
   };
 }
 
-function store(seed: Row) {
+function store(seed: Row, maximumRadiusMetres = 10_000) {
   const deliveries = [seed];
+  let activeMaximum = maximumRadiusMetres;
   const bids: Array<{ id: string; deliveryId: string; status: BidStatus }> = [];
   const assignments: Array<{ id: string; deliveryId: string; status: AssignmentStatus }> = [];
   const declines: Array<{ deliveryId: string; riderProfileId: string }> = [];
@@ -75,6 +77,11 @@ function store(seed: Row) {
       seenNotices.add(dedupeKey);
       notices.push({ eventType: values[0], deliveryId: values[1], dedupeKey });
       return 1;
+    },
+    dispatchConfig: {
+      async findFirst() {
+        return activeMaximum > 0 ? { maximumRadiusMetres: activeMaximum } : null;
+      },
     },
     delivery: {
       async findMany({ where }: { where: { AND: Array<{ OR: [{ offerResponseExpiresAt: { lt: Date } }, { searchStartedAt: { lt: Date } }] }> } }) {
@@ -132,6 +139,9 @@ function store(seed: Row) {
     notices,
     set onLock(hook: (() => void) | null) {
       onLock = hook;
+    },
+    set maximumRadiusMetres(value: number) {
+      activeMaximum = value;
     },
   };
 }
@@ -231,6 +241,7 @@ describe('one six-minute V2 search', () => {
     expect(ctx.deliveries[0]).toMatchObject({
       status: DeliveryStatus.CREATED,
       searchStartedAt: again,
+      dispatchRadiusMetres: 10_000,
       nextRetryAt: v2SearchExpiresAt(again),
       autoRetryCount: 0,
       searchGeneration: 0,
@@ -250,6 +261,26 @@ describe('one six-minute V2 search', () => {
       deliveryId: 'express-1',
       dedupeKey: opportunityDedupe('express-1', again),
     }]);
+  });
+
+  it('keeps an open search snapshot and uses the latest maximum only when the customer retries', async () => {
+    const ctx = store(row('EXPRESS'));
+    ctx.deliveries[0]!.dispatchRadiusMetres = 10_000;
+    ctx.maximumRadiusMetres = 4_000;
+
+    await restartV2Search(ctx.tx, ctx.deliveries[0]!, 'customer-1', START);
+    expect(ctx.deliveries[0]?.dispatchRadiusMetres).toBe(10_000);
+
+    ctx.deliveries[0]!.status = DeliveryStatus.NO_RIDER_FOUND;
+    await restartV2Search(ctx.tx, ctx.deliveries[0]!, 'customer-1', CLOSED);
+    expect(ctx.deliveries[0]?.dispatchRadiusMetres).toBe(4_000);
+    expect(ctx.deliveries[0]?.searchStartedAt).toEqual(CLOSED);
+
+    ctx.deliveries[0]!.status = DeliveryStatus.NO_RIDER_FOUND;
+    ctx.maximumRadiusMetres = 0;
+    await expect(restartV2Search(ctx.tx, ctx.deliveries[0]!, 'customer-1', new Date(CLOSED.getTime() + 1_000)))
+      .rejects.toThrow('Dispatch radius is not configured');
+    expect(ctx.deliveries[0]?.dispatchRadiusMetres).toBe(4_000);
   });
 
   it('records one opportunity for the first search and another only when Search again opens a new window', async () => {

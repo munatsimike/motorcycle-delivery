@@ -6,6 +6,7 @@ import {
   DeliveryStatus,
   Prisma,
 } from '../generated/prisma/client.js';
+import { activeDispatchMaximumMetres } from './dispatch-config.js';
 import { insertMarketplaceNotice } from './v2-marketplace-notice.js';
 import { v2RequestRemainsOpen } from './v2-deadline.js';
 import { recordDeliveryOpportunity } from './v2-outbox.js';
@@ -214,10 +215,19 @@ export async function restartV2Search(
   }
   // Restarting the same expired delivery is allowed immediately. Route cooldowns
   // still protect the creation of separate duplicate delivery requests.
+  // The new attempt snapshots the current maximum. An open search keeps the
+  // maximum it already stored, so this read happens only for a real retry.
   const started = v2SearchStartData(now);
+  const dispatchRadiusMetres = await activeDispatchMaximumMetres(tx);
   await tx.delivery.update({
     where: { id: delivery.id },
-    data: { status: DeliveryStatus.CREATED, ...started, offerResponseExpiresAt: null, updatedAt: now },
+    data: {
+      status: DeliveryStatus.CREATED,
+      ...started,
+      offerResponseExpiresAt: null,
+      dispatchRadiusMetres,
+      updatedAt: now,
+    },
   });
   // Declines belong to the previous search window, not this renewed request.
   // Otherwise riders who declined earlier never see Search again.

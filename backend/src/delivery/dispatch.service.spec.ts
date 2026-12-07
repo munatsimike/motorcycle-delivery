@@ -268,6 +268,7 @@ describe('progressive dispatch', () => {
       customerOffer: '6.50',
       suggestedPrice: '8.88',
       price: '4.50',
+      dispatchRadiusMetres: 10_000,
     });
   });
 
@@ -641,6 +642,11 @@ function context() {
           mark,
           () => sequence++,
         ),
+        dispatchConfig: {
+          async findFirst() {
+            return { maximumRadiusMetres: 10_000 };
+          },
+        },
         customerAccount: {
           async findUnique({ where }: { where: { id?: string } }) {
             if (where.id === CUSTOMER.customerAccountId) {

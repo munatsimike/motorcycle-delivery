@@ -354,6 +354,8 @@ model User {
   authoredDeliveryPricing DeliveryPricingConfig[] @relation("DeliveryPricingAuthor")
   authoredWalletConfigs   WalletConfig[]          @relation("WalletConfigAuthor")
   walletConfigAudits      WalletConfigAudit[]     @relation("WalletConfigAuditor")
+  authoredDispatchConfigs DispatchConfig[]        @relation("DispatchConfigAuthor")
+  dispatchConfigAudits    DispatchConfigAudit[]   @relation("DispatchConfigAuditor")
   confirmedWalletPayments WalletPayment[]         @relation("WalletPaymentConfirmer")
   reviewedTopUpRequests   WalletTopUpRequest[]    @relation("WalletTopUpReviewer")
   walletEntries           RiderWalletEntry[]      @relation("WalletEntryActor")
@@ -555,8 +557,13 @@ model Delivery {
   searchGeneration  Int            @default(0) @map("search_generation")
  autoRetryCount Int       @default(0) @map("auto_retry_count")
  nextRetryAt    DateTime? @map("next_retry_at") @db.Timestamptz(6)
- searchStartedAt DateTime? @map("search_started_at") @db.Timestamptz(6)
+  searchStartedAt DateTime? @map("search_started_at") @db.Timestamptz(6)
   offerResponseExpiresAt DateTime? @map("offer_response_expires_at") @db.Timestamptz(6)
+  // Maximum pickup radius for this search, in metres. Copied from the active
+  // dispatch config when the search starts or the customer retries. A later
+  // admin change does not rewrite it. This is not the priced trip length.
+  // Rows created before the column existed are backfilled to 10 km.
+  dispatchRadiusMetres Int @default(10000) @map("dispatch_radius_metres")
   // Null on deliveries created before booking idempotency. A key and its hash are stored together.
   createIdempotencyKey String? @unique @map("create_idempotency_key") @db.VarChar(200)
   createPayloadHash    String? @map("create_payload_hash") @db.Char(64)
@@ -1255,6 +1262,43 @@ model WalletConfigAudit {
 
   @@index([actorId])
   @@map("wallet_config_audits")
+}
+
+// Versioned maximum pickup radius. An admin change inserts the next version
+// and deactivates the previous row. dispatch_configs_one_active_idx allows
+// one active row. The migration seeds 10 km. A search copies the active
+// metres onto the delivery and does not follow later versions.
+model DispatchConfig {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  configVersion        Int      @unique @map("config_version")
+  maximumRadiusMetres  Int      @map("maximum_radius_metres")
+  isActive             Boolean  @map("is_active")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById          String?  @map("created_by_id") @db.Uuid
+
+  createdBy User?                @relation("DispatchConfigAuthor", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  audits    DispatchConfigAudit[]
+
+  @@index([createdById])
+  @@map("dispatch_configs")
+}
+
+// One audit row per config version. Previous metres are null only for the
+// seeded version. Do not update or delete these rows.
+model DispatchConfigAudit {
+  id                         String          @id @default(uuid(7)) @db.Uuid
+  configVersion              Int             @unique @map("config_version")
+  actorType                  WalletActorType @map("actor_type")
+  actorId                    String?         @map("actor_id") @db.Uuid
+  previousMaximumRadiusMetres Int?           @map("previous_maximum_radius_metres")
+  newMaximumRadiusMetres     Int             @map("new_maximum_radius_metres")
+  createdAt                  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  config DispatchConfig @relation(fields: [configVersion], references: [configVersion], onDelete: Restrict, onUpdate: Cascade)
+  actor  User?          @relation("DispatchConfigAuditor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([actorId])
+  @@map("dispatch_config_audits")
 }
 
 // One wallet per rider and currency. The USD row is the existing operating
