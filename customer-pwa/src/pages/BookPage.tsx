@@ -24,8 +24,8 @@ import { Loading } from '../components/Loading';
 import { AddressField } from '../booking/AddressField';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
 import { ADDRESS_NOT_LOCATED, manualPriceBookingsEnabled } from '../booking/places';
-import { PickupAreaField } from '../booking/PickupAreaField';
-import { MANUAL_PRICE_PROMPT, UNRESOLVED_ADDRESS_SAVE, pickupAreaAfterAddressEdit, type ConfirmedPickupArea } from '../booking/pickupArea';
+import { PickupAreaDialog } from '../booking/PickupAreaField';
+import { MANUAL_PRICE_PROMPT, UNRESOLVED_ADDRESS_SAVE, canConfirmPickupArea, pickupAreaAfterAddressEdit, pickupAreaPromptNeeded, unresolvedPickupForContinue, type ConfirmedPickupArea } from '../booking/pickupArea';
 import { resolveTypedAddressOnce, type AddressResolutionGate } from '../booking/resolveTypedAddress';
 import { abandonBookingAttempt, bookingAttemptStatus, createDelivery, quoteDelivery, readPickupArea, resolvePlace, reverseGeocodePlace, searchPickupAreas, searchPlaces, searchTextPlaces } from '../booking/api';
 import {
@@ -176,6 +176,8 @@ export function BookPage() {
   const [inlineSaveError, setInlineSaveError] = useState<string | null>(null);
   const [inlineSaveOpen, setInlineSaveOpen] = useState<'pickup' | 'dropoff' | null>(null);
   const saveDialog = usePresence(inlineSaveOpen !== null, 150);
+  const [pickupAreaPrompt, setPickupAreaPrompt] = useState<StopDraft | null>(null);
+  const pickupAreaDialog = usePresence(pickupAreaPrompt !== null, 150);
   const saveStopRef = useRef<'pickup' | 'dropoff' | null>(null);
   if (inlineSaveOpen) saveStopRef.current = inlineSaveOpen;
   const saveStop = inlineSaveOpen ?? saveStopRef.current;
@@ -524,6 +526,16 @@ export function BookPage() {
         if (!resolved) return;
         located = resolved;
       }
+      if (pickupAreaPromptNeeded({
+        side: which,
+        manualPriceEnabled: manualPriceBookingsEnabled(),
+        coordinateSource: located.coordinateSource,
+        hasDispatchArea: Boolean(draftRef.current.dispatchArea),
+      })) {
+        setError(null);
+        setPickupAreaPrompt(located);
+        return;
+      }
       if (which === 'pickup' && located.coordinateSource === 'CUSTOMER_ENTERED' && !draftRef.current.dispatchArea) {
         setError('Confirm the pickup area');
         return;
@@ -746,11 +758,18 @@ export function BookPage() {
           setInlineSaveError(manualPriceBookingsEnabled() ? UNRESOLVED_ADDRESS_SAVE : ADDRESS_NOT_LOCATED);
           return null;
         }
-        if (!manualPriceBookingsEnabled()) {
+        const decision = unresolvedPickupForContinue({
+          side,
+          manualPriceEnabled: manualPriceBookingsEnabled(),
+          outcome: 'failed',
+          hasDispatchArea: side === 'pickup' && Boolean(draftRef.current.dispatchArea),
+        });
+        if (decision === 'reject') {
           setError(ADDRESS_NOT_LOCATED);
           return null;
         }
         const entered = applyCustomerEntered(stop);
+        if (decision === 'dialog') return entered;
         updateStop(side, entered);
         return entered;
       }
@@ -815,6 +834,26 @@ export function BookPage() {
     } finally { savingStopRef.current = false; }
   }
 
+  function confirmPickupArea(area: ConfirmedPickupArea) {
+    const pending = pickupAreaPrompt;
+    if (!pending || !canConfirmPickupArea(area)) return;
+    setPickupAreaPrompt(null);
+    quoteRequest.current += 1;
+    setQuote(null);
+    setOffer({ text: '', edited: false, pinKey: null });
+    setDraft((current) => ({
+      ...replaceBookingStop(current, 'pickup', pending),
+      dispatchArea: area,
+    }));
+    const details = stopEntryError(pending, 'pickup');
+    if (details) {
+      setError(details);
+      return;
+    }
+    setError(null);
+    setStep('destination');
+  }
+
   function chooseSaved(which: 'pickup' | 'dropoff', entry: SavedAddress) {
     if (which === 'pickup') {
       addressEdited.current = true;
@@ -875,10 +914,6 @@ export function BookPage() {
             <>
             {savedError ? <ErrorMessage>{savedError}</ErrorMessage> : null}
             <StopForm
-              dispatchArea={draft.dispatchArea}
-              onDispatchArea={(area) => updateDraft({ dispatchArea: area })}
-              searchAreas={(text, sessionToken, signal) => searchWithAreas(accessToken, text, sessionToken, signal)}
-              readArea={(placeId, signal) => areaWithToken(accessToken, placeId, signal)}
               savedAddresses={savedAddresses}
               onSelectSaved={(entry) => chooseSaved(step === 'pickup' ? 'pickup' : 'dropoff', entry)}
               phoneId={step === 'pickup' ? 'pickup-phone' : 'dropoff-phone'}
@@ -969,6 +1004,15 @@ export function BookPage() {
           </div>
         </div>
       ) : null}
+      {pickupAreaDialog.mounted && pickupAreaPrompt ? (
+        <PickupAreaDialog
+          className={motionClass('confirm-dialog-backdrop', 'dialog', pickupAreaDialog.visible)}
+          searchAreas={(text, sessionToken, signal) => searchWithAreas(accessToken, text, sessionToken, signal)}
+          readArea={(placeId, signal) => areaWithToken(accessToken, placeId, signal)}
+          onCancel={() => setPickupAreaPrompt(null)}
+          onConfirm={confirmPickupArea}
+        />
+      ) : null}
     </section>
   );
 }
@@ -1030,10 +1074,6 @@ function StopForm({
   fieldMessage = null,
   search,
   resolve,
-  dispatchArea = null,
-  onDispatchArea,
-  searchAreas,
-  readArea,
 }: {
   phoneId: string;
   savedAddresses: SavedAddress[];
@@ -1041,10 +1081,6 @@ function StopForm({
   stop: StopDraft;
   onChange: (patch: Partial<StopDraft>) => void;
   onManualInput: () => void;
-  dispatchArea?: ConfirmedPickupArea | null;
-  onDispatchArea?: (area: ConfirmedPickupArea | null) => void;
-  searchAreas?: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<Array<{ label: string; placeId: string }>>;
-  readArea?: (placeId: string, signal?: AbortSignal) => Promise<ConfirmedPickupArea | null>;
   locating?: boolean;
   locateError?: string | null;
   label: 'pickup' | 'drop-off';
@@ -1056,9 +1092,6 @@ function StopForm({
   return (
     <div className="book-fields">
       <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} locating={locating} locateError={locateError} addressError={slot === 'address' ? fieldMessage : null} searchPlaces={search} resolvePlace={resolve} />
-      {label === 'pickup' && stop.coordinateSource === 'CUSTOMER_ENTERED' && onDispatchArea && searchAreas && readArea ? (
-        <PickupAreaField confirmed={dispatchArea} onConfirm={onDispatchArea} searchAreas={searchAreas} readArea={readArea} />
-      ) : null}
       <label className="field" htmlFor={`${label}-landmark`}>
         Hint (optional)
         <span className="field-control">

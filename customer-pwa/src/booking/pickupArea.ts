@@ -1,4 +1,6 @@
 export const PICKUP_AREA_PROMPT = 'Confirm your pickup area to find nearby riders.';
+export const PICKUP_AREA_DIALOG_TITLE = 'Confirm pickup area';
+export const PICKUP_AREA_DIALOG_MESSAGE = "We couldn't locate your exact address. Select your pickup area to find nearby riders.";
 export const MANUAL_PRICE_PROMPT = 'Distance unavailable. Enter your delivery offer.';
 export const UNRESOLVED_ADDRESS_SAVE = 'This address cannot be saved because it was not found.';
 
@@ -45,6 +47,37 @@ export function acceptPickupArea(
 ): ConfirmedPickupArea | null {
   if (!detail || detail.placeId !== choice.placeId) return null;
   return detail;
+}
+
+export function canConfirmPickupArea(area: ConfirmedPickupArea | null): area is ConfirmedPickupArea {
+  return area !== null && Boolean(area.placeId.trim() && area.label.trim() && area.latitude.trim() && area.longitude.trim());
+}
+
+/** Continue opens the area dialog only after pickup resolution genuinely fails. */
+export function pickupAreaPromptNeeded(input: {
+  side: 'pickup' | 'dropoff';
+  manualPriceEnabled: boolean;
+  coordinateSource: 'GOOGLE_PLACES' | 'DEVICE_GEOCODER' | 'CUSTOMER_ENTERED' | null;
+  hasDispatchArea: boolean;
+}): boolean {
+  return input.side === 'pickup'
+    && input.manualPriceEnabled
+    && input.coordinateSource === 'CUSTOMER_ENTERED'
+    && !input.hasDispatchArea;
+}
+
+export function unresolvedPickupForContinue(input: {
+  side: 'pickup' | 'dropoff';
+  manualPriceEnabled: boolean;
+  outcome: 'resolved' | 'failed' | 'unavailable' | 'stale';
+  hasDispatchArea: boolean;
+}): 'dialog' | 'apply' | 'reject' {
+  if (input.outcome === 'stale' || input.outcome === 'unavailable' || input.outcome === 'resolved') {
+    return input.outcome === 'resolved' ? 'apply' : 'reject';
+  }
+  if (!input.manualPriceEnabled) return 'reject';
+  if (input.side === 'pickup' && !input.hasDispatchArea) return 'dialog';
+  return 'apply';
 }
 
 export function pickupAreaAfterAddressEdit(

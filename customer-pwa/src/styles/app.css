@@ -4176,6 +4176,30 @@ html.is-page-transition .page-stage {
 .book-save-radio-option input { accent-color: var(--primary); width: 17px; height: 17px; margin: 0; }
 .book-save-dialog .confirm-dialog-actions { align-items: center; }
 
+.book-pickup-area-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-md);
+  width: min(100%, 22rem);
+  max-height: min(100%, calc(100dvh - 2 * var(--space-lg) - env(safe-area-inset-bottom)));
+  overflow: auto;
+  box-sizing: border-box;
+}
+.book-pickup-area-dialog h2,
+.book-pickup-area-dialog > p { margin: 0; }
+.book-pickup-area-fields { margin: 0; }
+.book-pickup-area-dialog .book-suggestions {
+  position: static;
+  max-height: min(180px, 32vh);
+}
+.book-pickup-area-dialog .confirm-dialog-actions { margin-top: 0; }
+.book-pickup-area-dialog .confirm-dialog-actions button {
+  white-space: normal;
+  line-height: 1.2;
+  padding: 8px 12px;
+}
+
 /* Booking forms scroll vertically only; never show a bottom horizontal scrollbar. */
 .book-scroll {
   overflow-x: hidden;

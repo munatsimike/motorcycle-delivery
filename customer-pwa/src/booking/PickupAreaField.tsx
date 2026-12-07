@@ -6,7 +6,9 @@ import { createPlaceSessionToken } from './places';
 import {
   acceptPickupArea,
   areaSuggestionsAfterBlur,
-  PICKUP_AREA_PROMPT,
+  canConfirmPickupArea,
+  PICKUP_AREA_DIALOG_MESSAGE,
+  PICKUP_AREA_DIALOG_TITLE,
   type ConfirmedPickupArea,
   type PickupAreaSuggestion,
 } from './pickupArea';
@@ -18,11 +20,13 @@ export function PickupAreaField({
   onConfirm,
   searchAreas,
   readArea,
+  autoFocus = false,
 }: {
   confirmed: ConfirmedPickupArea | null;
   onConfirm: (area: ConfirmedPickupArea | null) => void;
   searchAreas: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<PickupAreaSuggestion[]>;
   readArea: (placeId: string, signal?: AbortSignal) => Promise<ConfirmedPickupArea | null>;
+  autoFocus?: boolean;
 }) {
   const [text, setText] = useState(confirmed?.label ?? '');
   const [areas, setAreas] = useState<PickupAreaSuggestion[]>([]);
@@ -101,6 +105,7 @@ export function PickupAreaField({
             value={text}
             maxLength={120}
             autoComplete="off"
+            autoFocus={autoFocus}
             aria-autocomplete="list"
             aria-expanded={areas.length > 0}
             placeholder="Search for a suburb or neighbourhood"
@@ -112,8 +117,6 @@ export function PickupAreaField({
           />
           {searching ? <p className="book-search-status" role="status">Searching</p> : null}
           {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-          {!confirmed && !error ? <p className="message message-info">{PICKUP_AREA_PROMPT}</p> : null}
-          {confirmed ? <p className="book-search-status" role="status">Confirmed: {confirmed.label}</p> : null}
         </span>
       </label>
       {areas.length > 0 ? (
@@ -127,6 +130,51 @@ export function PickupAreaField({
           </ul>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+export function PickupAreaDialog({
+  className,
+  searchAreas,
+  readArea,
+  onCancel,
+  onConfirm,
+}: {
+  className: string;
+  searchAreas: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<PickupAreaSuggestion[]>;
+  readArea: (placeId: string, signal?: AbortSignal) => Promise<ConfirmedPickupArea | null>;
+  onCancel: () => void;
+  onConfirm: (area: ConfirmedPickupArea) => void;
+}) {
+  const [area, setArea] = useState<ConfirmedPickupArea | null>(null);
+  return (
+    <div className={className} onClick={onCancel}>
+      <div
+        className="confirm-dialog book-pickup-area-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pickup-area-title"
+        aria-describedby="pickup-area-copy"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id="pickup-area-title">{PICKUP_AREA_DIALOG_TITLE}</h2>
+        <p id="pickup-area-copy">{PICKUP_AREA_DIALOG_MESSAGE}</p>
+        <div className="book-fields book-pickup-area-fields">
+          <PickupAreaField confirmed={area} onConfirm={setArea} searchAreas={searchAreas} readArea={readArea} autoFocus />
+        </div>
+        <div className="confirm-dialog-actions">
+          <button type="button" className="confirm-keep confirm-dismiss" onClick={onCancel}>Cancel</button>
+          <button
+            type="button"
+            className="confirm-accept"
+            disabled={!canConfirmPickupArea(area)}
+            onClick={() => { if (canConfirmPickupArea(area)) onConfirm(area); }}
+          >
+            Confirm and continue
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -15,8 +15,13 @@ import { applyManualPriceBookings, manualPriceBookingsEnabled } from './places.t
 import {
   acceptPickupArea,
   areaSuggestionsAfterBlur,
+  canConfirmPickupArea,
+  PICKUP_AREA_DIALOG_MESSAGE,
+  PICKUP_AREA_DIALOG_TITLE,
   pickupAreaAfterAddressEdit,
+  pickupAreaPromptNeeded,
   readPickupAreas,
+  unresolvedPickupForContinue,
   UNRESOLVED_ADDRESS_SAVE,
 } from './pickupArea.ts';
 import { AddressLookupUnavailable, classifyAddressLookupError, resolveTypedAddress } from './resolveTypedAddress.ts';
@@ -102,6 +107,46 @@ test('pickup area confirmation is explicit and clears when the address changes',
   assert.equal(pickupAreaAfterAddressEdit(confirmed, 'House 12', 'House 12')?.placeId, 'place-mufakose');
   assert.deepEqual(areaSuggestionsAfterBlur(false, areas), []);
   assert.equal(areaSuggestionsAfterBlur(true, areas).length, 2);
+});
+
+test('the pickup area dialog opens only after a genuine pickup resolution failure', () => {
+  assert.equal(PICKUP_AREA_DIALOG_TITLE, 'Confirm pickup area');
+  assert.equal(PICKUP_AREA_DIALOG_MESSAGE, "We couldn't locate your exact address. Select your pickup area to find nearby riders.");
+  const failed = { side: 'pickup' as const, manualPriceEnabled: true, outcome: 'failed' as const, hasDispatchArea: false };
+  assert.equal(unresolvedPickupForContinue(failed), 'dialog');
+  assert.equal(unresolvedPickupForContinue({ ...failed, side: 'dropoff' }), 'apply');
+  assert.equal(unresolvedPickupForContinue({ ...failed, manualPriceEnabled: false }), 'reject');
+  assert.equal(unresolvedPickupForContinue({ ...failed, outcome: 'unavailable' }), 'reject');
+  assert.equal(unresolvedPickupForContinue({ ...failed, outcome: 'stale' }), 'reject');
+  assert.equal(unresolvedPickupForContinue({ ...failed, outcome: 'resolved' }), 'apply');
+  assert.equal(unresolvedPickupForContinue({ ...failed, hasDispatchArea: true }), 'apply');
+  assert.equal(pickupAreaPromptNeeded({
+    side: 'pickup',
+    manualPriceEnabled: true,
+    coordinateSource: 'CUSTOMER_ENTERED',
+    hasDispatchArea: false,
+  }), true);
+  assert.equal(pickupAreaPromptNeeded({
+    side: 'dropoff',
+    manualPriceEnabled: true,
+    coordinateSource: 'CUSTOMER_ENTERED',
+    hasDispatchArea: false,
+  }), false);
+  assert.equal(pickupAreaPromptNeeded({
+    side: 'pickup',
+    manualPriceEnabled: false,
+    coordinateSource: 'CUSTOMER_ENTERED',
+    hasDispatchArea: false,
+  }), false);
+  assert.equal(pickupAreaPromptNeeded({
+    side: 'pickup',
+    manualPriceEnabled: true,
+    coordinateSource: 'GOOGLE_PLACES',
+    hasDispatchArea: false,
+  }), false);
+  assert.equal(canConfirmPickupArea(null), false);
+  assert.equal(canConfirmPickupArea({ placeId: 'place-mufakose', label: 'Mufakose', latitude: '-17.8830000', longitude: '30.9900000' }), true);
+  assert.equal(canConfirmPickupArea({ placeId: '', label: 'Mufakose', latitude: '-17.8830000', longitude: '30.9900000' }), false);
 });
 
 test('manual bookings skip the road quote and do not invent a price', () => {
