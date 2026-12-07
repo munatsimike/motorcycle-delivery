@@ -48,6 +48,14 @@ export type V2DeliveryDraft = {
   paymentMethod: PaymentMethod | null;
   offeredPriceCents: number;
   currency: Currency;
+  dispatchArea: DispatchAreaDraft | null;
+};
+
+export type DispatchAreaDraft = {
+  placeId: string;
+  label: string;
+  latitude: string;
+  longitude: string;
 };
 
 export type DeliveryDraft = QuotePins & {
@@ -149,7 +157,39 @@ export function readV2DeliveryDraft(body: unknown, now: Date): V2DeliveryDraft {
     paymentMethod: readOptionalPaymentMethod(record.paymentMethod),
     offeredPriceCents: readCustomerOfferCents(record.offeredPrice),
     currency,
+    dispatchArea: readDispatchArea(record.dispatchArea, pickup.latitude != null),
   };
+}
+
+function readDispatchArea(value: unknown, pickupResolved: boolean): DispatchAreaDraft | null {
+  if (pickupResolved) {
+    if (value !== undefined && value !== null) {
+      throw new BadRequestException('Enter a valid pickup location');
+    }
+    return null;
+  }
+  if (!isRecord(value)) {
+    throw new BadRequestException('Confirm the pickup area');
+  }
+  const placeId = typeof value.placeId === 'string' ? value.placeId.trim() : '';
+  if (!isPlaceId(placeId)) {
+    throw new BadRequestException('Enter a valid pickup area');
+  }
+  const latitude = readOptionalCoordinate(value.latitude, -90, 90, 'Enter a valid pickup area');
+  const longitude = readOptionalCoordinate(value.longitude, -180, 180, 'Enter a valid pickup area');
+  if (latitude == null || longitude == null) {
+    throw new BadRequestException('Enter a valid pickup area');
+  }
+  return {
+    placeId,
+    label: readRequiredText(value.label, 120, 'Confirm the pickup area'),
+    latitude,
+    longitude,
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readBookingCurrency(value: unknown): Currency {

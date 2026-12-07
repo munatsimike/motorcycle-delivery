@@ -5,15 +5,17 @@ import { promisify } from 'node:util';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { ConflictException } from '@nestjs/common';
-import { UserRole } from '../generated/prisma/client.js';
+import { DeliveryStatus, UserRole } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BidAcceptanceService } from './bid-acceptance.service.js';
 import { BidService } from './bid.service.js';
 import { commissionCents } from './commission-calculator.js';
 import { DeliveryService } from './delivery.service.js';
+import { confirmDispatchArea, type DispatchAreaInput, type DispatchAreaPlace } from './dispatch-area.js';
 import { deliveriesInsideDispatchRadius } from './dispatch-eligibility.js';
 import { scanDispatchOpportunities } from './dispatch-scan.js';
 import { MANUAL_PRICE_CAPABILITY } from './manual-price.js';
+import { OUTSIDE_SERVICE_AREA } from './service-area.js';
 import { restartV2Search } from './v2-search.js';
 
 const exec = promisify(execFile);
@@ -36,6 +38,7 @@ const previousDatabaseUrl = process.env.DATABASE_URL;
 const previousFlag = process.env.V2_MARKETPLACE_ENABLED;
 const previousManual = process.env.MANUAL_PRICE_BOOKINGS_ENABLED;
 const previousSsl = process.env.DATABASE_SSL_CA;
+const previousArea = process.env.SERVICE_AREA;
 
 beforeAll(async () => {
   if (/supabase|railway|pooler/i.test(DISPOSABLE_URL)) throw new Error('Refusing a hosted database');
@@ -53,6 +56,7 @@ beforeAll(async () => {
   delete process.env.DATABASE_SSL_CA;
   process.env.V2_MARKETPLACE_ENABLED = 'true';
   process.env.MANUAL_PRICE_BOOKINGS_ENABLED = 'true';
+  delete process.env.SERVICE_AREA;
   await applyMigrations();
   prisma = new PrismaService();
   await prisma.$connect();
@@ -94,6 +98,7 @@ afterAll(async () => {
   restore('V2_MARKETPLACE_ENABLED', previousFlag);
   restore('MANUAL_PRICE_BOOKINGS_ENABLED', previousManual);
   restore('DATABASE_SSL_CA', previousSsl);
+  restore('SERVICE_AREA', previousArea);
 }, 60_000);
 
 it('keeps a resolved booking on the road tariff and the existing search', async () => {
@@ -111,12 +116,16 @@ it('keeps a resolved booking on the road tariff and the existing search', async 
 
 it('stores a manual-price booking without a distance, a suggested price, or a zero', async () => {
   let calls = 0;
-  const service = new DeliveryService(prisma, { metres: async () => { calls += 1; return 1_500; } }, () => NOW);
+  const service = bookings({ metres: async () => { calls += 1; return 1_500; } });
   const dropoff = await service.create(customer, body({ dropoff: unresolved('Blue gate, Damrak') }), 'manual-dropoff');
-  const pickup = await service.create(customer, body({ pickup: unresolved('House 12, Mufakose') }), 'manual-pickup');
+  const pickup = await service.create(customer, body({
+    pickup: unresolved('House 12, Mufakose'),
+    dispatchArea: mufakoseArea(),
+  }), 'manual-pickup');
   const both = await service.create(customer, body({
     pickup: unresolved('House 14, Mufakose'),
     dropoff: unresolved('Blue gate, Amsterdam'),
+    dispatchArea: mufakoseArea(),
   }), 'manual-both');
   expect(calls).toBe(0);
   for (const created of [dropoff, pickup, both]) {
@@ -132,15 +141,20 @@ it('stores a manual-price booking without a distance, a suggested price, or a ze
   expect(dropoffRow.dropoffCoordinateSource).toBe('CUSTOMER_ENTERED');
   expect(dropoffRow.searchStartedAt).toEqual(NOW);
   expect(dropoffRow.pickupLatitude).not.toBeNull();
+  expect(dropoffRow.dispatchLatitude).toBeNull();
   const pickupRow = await prisma.delivery.findUniqueOrThrow({ where: { id: pickup.id } });
   expect(pickupRow.pickupAddress).toBe('House 12, Mufakose');
   expect(pickupRow.pickupLandmark).toBe('Opposite the shop');
-  expect(pickupRow.searchStartedAt).toBeNull();
+  expect(pickupRow.searchStartedAt).toEqual(NOW);
   expect(pickupRow.pickupLatitude).toBeNull();
-  expect(pickupRow.dispatchLatitude).toBeNull();
+  expect(pickupRow.pickupLongitude).toBeNull();
+  expect(pickupRow.dispatchAreaLabel).toBe('Mufakose');
+  expect(pickupRow.dispatchLatitude?.toFixed(4)).toBe('-17.8830');
   const bothRow = await prisma.delivery.findUniqueOrThrow({ where: { id: both.id } });
-  expect(bothRow.searchStartedAt).toBeNull();
+  expect(bothRow.searchStartedAt).toEqual(NOW);
+  expect(bothRow.pickupLatitude).toBeNull();
   expect(bothRow.dropoffLatitude).toBeNull();
+  expect(bothRow.dispatchAreaLabel).toBe('Mufakose');
 });
 
 it('rejects a manual booking when the flag is disabled and keeps the existing row', async () => {
@@ -188,10 +202,11 @@ it('rejects an invalid offer and does not let a resolved booking skip the tariff
 });
 
 it('blocks a repeated unresolved address and still separates different text and customers', async () => {
-  const service = new DeliveryService(prisma, { metres: async () => 1_500 }, () => NOW);
+  const service = bookings();
   const first = await service.create(customer, body({
     pickup: unresolved('Stand 4, Kuwadzana'),
     dropoff: unresolved('Shop 2, Kuwadzana'),
+    dispatchArea: mufakoseArea(),
   }), 'cooldown-first');
   await prisma.$executeRaw`
     UPDATE "deliveries"
@@ -201,21 +216,24 @@ it('blocks a repeated unresolved address and still separates different text and 
   await expect(service.create(customer, body({
     pickup: unresolved('  stand   4, kuwadzana '),
     dropoff: unresolved('Shop 2, Kuwadzana'),
+    dispatchArea: mufakoseArea(),
   }), 'cooldown-same')).rejects.toBeInstanceOf(ConflictException);
   const different = await service.create(customer, body({
     pickup: unresolved('Stand 9, Kuwadzana'),
     dropoff: unresolved('Shop 2, Kuwadzana'),
+    dispatchArea: mufakoseArea(),
   }), 'cooldown-different');
   const foreign = await service.create(other, body({
     pickup: unresolved('Stand 4, Kuwadzana'),
     dropoff: unresolved('Shop 2, Kuwadzana'),
+    dispatchArea: mufakoseArea(),
   }), 'cooldown-other');
   expect(different.id).not.toBe(first.id);
   expect(foreign.id).not.toBe(first.id);
 });
 
 it('replays the same manual request and rejects a changed body on the same key', async () => {
-  const service = new DeliveryService(prisma, { metres: async () => 1_500 }, () => NOW);
+  const service = bookings();
   const created = await service.create(customer, body({ dropoff: unresolved('Gate 3, Avondale') }), 'idem-manual');
   const replayed = await service.create(customer, body({ dropoff: unresolved('Gate 3, Avondale') }), 'idem-manual');
   expect(replayed.id).toBe(created.id);
@@ -226,70 +244,74 @@ it('replays the same manual request and rejects a changed body on the same key',
   expect(await prisma.delivery.count({ where: { createIdempotencyKey: 'idem-manual' } })).toBe(1);
 });
 
-it('does not dispatch an unresolved pickup until a separate area is confirmed, and does not notify older riders', async () => {
-  const service = new DeliveryService(prisma, { metres: async () => 1_500 }, () => NOW);
-  const created = await service.create(customer, body({ pickup: unresolved('Corner plot, Mufakose') }), 'dispatch-hold');
-  const rider = await createRider();
-  await prisma.riderWallet.create({
-    data: { riderProfileId: rider.riderProfileId, currency: 'USD', balance: '0.00', borrowingLimitOverride: '50.00' },
-  });
-  await prisma.$executeRaw`
-    INSERT INTO "rider_locations" ("rider_profile_id", "latitude", "longitude", "position", "updated_at")
-    VALUES (
-      ${rider.riderProfileId}::uuid,
-      -17.8292000,
-      31.0522000,
-      ST_SetSRID(ST_MakePoint(31.0522000, -17.8292000), 4326)::geography,
-      ${NOW}
-    )
-  `;
-  const held = await prisma.delivery.findUniqueOrThrow({ where: { id: created.id } });
-  expect(held.searchStartedAt).toBeNull();
-  expect(await deliveriesInsideDispatchRadius(prisma, rider.riderProfileId, [created.id], NOW)).toEqual(new Set());
+it('requires a confirmed pickup area and rejects a moved coordinate', async () => {
+  const service = bookings();
+  await expect(service.create(customer, body({ pickup: unresolved('Corner plot, Mufakose') }), 'missing-area')).rejects.toThrow(
+    'Confirm the pickup area',
+  );
+  expect(await prisma.delivery.count({ where: { createIdempotencyKey: 'missing-area' } })).toBe(0);
+  await expect(service.create(customer, body({
+    pickup: unresolved('Moved pin, Mufakose'),
+    dispatchArea: mufakoseArea(-17.8, 30.99),
+  }), 'moved-area')).rejects.toThrow('Enter a valid pickup area');
+  expect(await prisma.delivery.count({ where: { createIdempotencyKey: 'moved-area' } })).toBe(0);
+});
+
+it('uses the confirmed area for progressive dispatch and keeps exact pickup coordinates null', async () => {
+  const service = bookings();
+  const created = await service.create(customer, body({
+    pickup: unresolved('Corner plot, Mufakose'),
+    dispatchArea: mufakoseArea(),
+  }), 'dispatch-area');
+  const stored = await prisma.delivery.findUniqueOrThrow({ where: { id: created.id } });
+  expect(stored.pickupAddress).toBe('Corner plot, Mufakose');
+  expect(stored.pickupLandmark).toBe('Opposite the shop');
+  expect(stored.pickupLatitude).toBeNull();
+  expect(stored.pickupLongitude).toBeNull();
+  expect(stored.dispatchAreaLabel).toBe('Mufakose');
+  expect(stored.dispatchLatitude?.toFixed(4)).toBe('-17.8830');
+  expect(stored.searchStartedAt).toEqual(NOW);
+  expect(stored.dispatchRadiusMetres).toBe(10_000);
+  const centre = await fundedRider();
+  const middle = await fundedRider();
+  const far = await fundedRider();
+  await locate(centre.riderProfileId, -17.883, 30.99, NOW);
+  await locate(middle.riderProfileId, northOf(-17.883, 3_500), 30.99, NOW);
+  await locate(far.riderProfileId, northOf(-17.883, 12_000), 30.99, NOW);
+  const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1_000);
+  expect(await inside(centre.riderProfileId, created.id, NOW)).toEqual([created.id]);
+  expect(await inside(middle.riderProfileId, created.id, NOW)).toEqual([]);
+  expect(await inside(middle.riderProfileId, created.id, later(20))).toEqual([created.id]);
+  expect(await inside(middle.riderProfileId, created.id, later(40))).toEqual([created.id]);
+  expect(await inside(far.riderProfileId, created.id, later(40))).toEqual([]);
   await prisma.$transaction((tx) => scanDispatchOpportunities(tx, NOW));
   expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id } })).toBe(0);
   const bids = new BidService(prisma);
-  expect((await bids.listOpenRequests(rider, NOW)).map((row) => row.id)).not.toContain(created.id);
-  await prisma.delivery.update({
-    where: { id: created.id },
-    data: { dispatchLatitude: '-17.8292000', dispatchLongitude: '31.0522000', dispatchAreaLabel: 'Mufakose' },
-  });
-  const opened = await prisma.$transaction((tx) => restartV2Search(tx, {
-    id: held.id,
-    status: held.status,
-    serviceClass: 'EXPRESS',
-    searchGeneration: 0,
-    searchStartedAt: null,
-    deliverBy: held.deliverBy,
-    pickupLatitude: null,
-    pickupLongitude: null,
-    dispatchLatitude: '-17.8292000',
-    dispatchLongitude: '31.0522000',
-    dispatchAreaLabel: 'Mufakose',
-  }, customer.userId, NOW));
-  expect(opened.status).toBe('CREATED');
-  const searching = await prisma.delivery.findUniqueOrThrow({ where: { id: created.id } });
-  expect(searching.pickupLatitude).toBeNull();
-  expect(searching.dispatchAreaLabel).toBe('Mufakose');
-  expect(searching.searchStartedAt).toEqual(NOW);
-  expect([...(await deliveriesInsideDispatchRadius(prisma, rider.riderProfileId, [created.id], NOW))]).toEqual([created.id]);
-  expect((await bids.listOpenRequests(rider, NOW)).map((row) => row.id)).not.toContain(created.id);
-  const visible = await bids.listOpenRequests(rider, NOW, new Set([MANUAL_PRICE_CAPABILITY]));
+  const capable = new Set([MANUAL_PRICE_CAPABILITY]);
+  expect((await bids.listOpenRequests(centre, NOW)).map((row) => row.id)).not.toContain(created.id);
+  const visible = await bids.listOpenRequests(centre, NOW, capable);
   expect(visible.map((row) => row.id)).toContain(created.id);
   const shown = visible.find((row) => row.id === created.id);
   expect(shown?.distanceMeters).toBeNull();
   expect(shown?.suggestedPrice).toBeNull();
   expect(shown?.offeredPrice).toBe('4.50');
   expect(shown?.pickupLatitude).toBeNull();
-  expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id } })).toBe(0);
-  await expect(bids.submit(rider, { deliveryId: created.id, amountCents: 1_200, currency: 'USD' }, 'old-rider-bid', NOW))
+  expect(await bids.requestRoad(centre, created.id, NOW, capable)).toEqual({ line: [] });
+  await expect(bids.submit(
+    far,
+    { deliveryId: created.id, amountCents: 1_200, currency: 'USD' },
+    'far-bid',
+    later(40),
+    capable,
+  )).rejects.toThrow('This request is no longer available');
+  await expect(bids.submit(centre, { deliveryId: created.id, amountCents: 1_200, currency: 'USD' }, 'old-rider-bid', NOW))
     .rejects.toThrow('This request is no longer available');
   const counter = await bids.submit(
-    rider,
+    centre,
     { deliveryId: created.id, amountCents: 1_200, currency: 'USD' },
     'capable-counter',
     NOW,
-    new Set([MANUAL_PRICE_CAPABILITY]),
+    capable,
   );
   expect(counter.amount).toBe('12.00');
   const acceptance = new BidAcceptanceService(prisma);
@@ -300,8 +322,70 @@ it('does not dispatch an unresolved pickup until a separate area is confirmed, a
   expect(agreed.price?.toFixed(2)).toBe('12.00');
   expect(agreed.distanceMeters).toBeNull();
   expect(agreed.suggestedPrice).toBeNull();
+  expect(agreed.pickupLatitude).toBeNull();
   expect(assignment.acceptedCommissionAmount?.toFixed(2)).toBe((commissionCents(1_200, 1_000) / 100).toFixed(2));
   expect(assignment.acceptedBidAmount?.toFixed(2)).toBe('12.00');
+});
+
+it('keeps a Netherlands pickup area away from a Harare rider and restores Zimbabwe coverage', async () => {
+  const service = bookings();
+  const created = await service.create(customer, body({
+    pickup: unresolved('Houseboat, Amsterdam'),
+    dropoff: unresolved('Blue gate, Amsterdam'),
+    dispatchArea: amsterdamArea(),
+  }), 'amsterdam-area');
+  const stored = await prisma.delivery.findUniqueOrThrow({ where: { id: created.id } });
+  expect(stored.pickupLatitude).toBeNull();
+  expect(stored.dropoffLatitude).toBeNull();
+  expect(stored.dispatchAreaLabel).toBe('Amsterdam');
+  const harare = await fundedRider();
+  await locate(harare.riderProfileId, -17.8292, 31.0522, NOW);
+  expect(await inside(harare.riderProfileId, created.id, new Date(NOW.getTime() + 40_000))).toEqual([]);
+  process.env.SERVICE_AREA = 'zimbabwe';
+  try {
+    await expect(service.create(customer, body({
+      pickup: unresolved('Another boat, Amsterdam'),
+      dispatchArea: amsterdamArea(),
+    }), 'amsterdam-zimbabwe')).rejects.toThrow(OUTSIDE_SERVICE_AREA);
+    const local = await service.create(customer, body({
+      pickup: unresolved('Stand 8, Mufakose'),
+      dispatchArea: mufakoseArea(),
+    }), 'mufakose-zimbabwe');
+    expect((await prisma.delivery.findUniqueOrThrow({ where: { id: local.id } })).dispatchAreaLabel).toBe('Mufakose');
+  } finally {
+    delete process.env.SERVICE_AREA;
+  }
+});
+
+it('restarts a confirmed-area search without copying the area onto the pickup', async () => {
+  const service = bookings();
+  const created = await service.create(customer, body({
+    pickup: unresolved('Retry plot, Mufakose'),
+    dispatchArea: mufakoseArea(),
+  }), 'retry-area');
+  await prisma.delivery.update({ where: { id: created.id }, data: { status: DeliveryStatus.NO_RIDER_FOUND } });
+  const row = await prisma.delivery.findUniqueOrThrow({ where: { id: created.id } });
+  const later = new Date(NOW.getTime() + 60_000);
+  await prisma.$transaction((tx) => restartV2Search(tx, {
+    id: row.id,
+    status: DeliveryStatus.NO_RIDER_FOUND,
+    serviceClass: 'EXPRESS',
+    searchGeneration: row.searchGeneration,
+    searchStartedAt: row.searchStartedAt,
+    deliverBy: row.deliverBy,
+    pickupLatitude: null,
+    pickupLongitude: null,
+    dispatchLatitude: row.dispatchLatitude,
+    dispatchLongitude: row.dispatchLongitude,
+    dispatchAreaLabel: row.dispatchAreaLabel,
+  }, customer.userId, later));
+  const retried = await prisma.delivery.findUniqueOrThrow({ where: { id: created.id } });
+  expect(retried.status).toBe('CREATED');
+  expect(retried.pickupLatitude).toBeNull();
+  expect(retried.pickupLongitude).toBeNull();
+  expect(retried.pickupAddress).toBe('Retry plot, Mufakose');
+  expect(retried.dispatchAreaLabel).toBe('Mufakose');
+  expect(retried.searchStartedAt).toEqual(later);
 });
 
 async function applyMigrations(): Promise<void> {
@@ -426,6 +510,73 @@ async function createRider() {
     },
   });
   return { userId: user.id, riderProfileId: profile.id };
+}
+
+const AREA_PLACES: Record<string, Omit<DispatchAreaPlace, 'placeId'>> = {
+  'place-mufakose': {
+    displayName: 'Mufakose',
+    formattedAddress: 'Mufakose, Harare, Zimbabwe',
+    latitude: -17.883,
+    longitude: 30.99,
+    types: ['neighborhood', 'political'],
+  },
+  'place-amsterdam': {
+    displayName: 'Amsterdam',
+    formattedAddress: 'Amsterdam, Netherlands',
+    latitude: 52.3731,
+    longitude: 4.8922,
+    types: ['locality', 'political'],
+  },
+};
+
+function areaLookup() {
+  return {
+    confirm: (input: DispatchAreaInput) => confirmDispatchArea(input, async (placeId) => {
+      const place = AREA_PLACES[placeId];
+      return place ? { placeId, ...place } : null;
+    }),
+  };
+}
+
+function bookings(roads: { metres: () => Promise<number> } = { metres: async () => 1_500 }) {
+  return new DeliveryService(prisma, roads, () => NOW, undefined, areaLookup());
+}
+
+function mufakoseArea(latitude = -17.883, longitude = 30.99) {
+  return { placeId: 'place-mufakose', label: 'Mufakose', latitude, longitude };
+}
+
+function amsterdamArea() {
+  return { placeId: 'place-amsterdam', label: 'Amsterdam', latitude: 52.3731, longitude: 4.8922 };
+}
+
+function northOf(latitude: number, metres: number): number {
+  return latitude + metres / 110_574;
+}
+
+async function fundedRider() {
+  const rider = await createRider();
+  await prisma.riderWallet.create({
+    data: { riderProfileId: rider.riderProfileId, currency: 'USD', balance: '0.00', borrowingLimitOverride: '50.00' },
+  });
+  return rider;
+}
+
+async function locate(riderProfileId: string, latitude: number, longitude: number, at: Date) {
+  await prisma.$executeRaw`
+    INSERT INTO "rider_locations" ("rider_profile_id", "latitude", "longitude", "position", "updated_at")
+    VALUES (
+      ${riderProfileId}::uuid,
+      ${latitude},
+      ${longitude},
+      ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography,
+      ${at}
+    )
+  `;
+}
+
+async function inside(riderProfileId: string, deliveryId: string, now: Date): Promise<string[]> {
+  return [...await deliveriesInsideDispatchRadius(prisma, riderProfileId, [deliveryId], now)];
 }
 
 function body(overrides: Record<string, unknown> = {}) {

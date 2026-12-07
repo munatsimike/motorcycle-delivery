@@ -28,6 +28,7 @@ import { centsFromDecimal, formatCents, roundSuggestedCents } from './money.js';
 import { lockActiveClassPricing } from './pricing-lock.js';
 import { calculateTariffPrice, PricingCalculationError, type TariffSnapshot } from './pricing-calculator.js';
 import { ROAD_DISTANCE, geoapifyRoadDistance, type RoadDistance } from './geoapify.js';
+import { DISPATCH_AREA, createDispatchAreaLookup, type DispatchAreaLookup } from './dispatch-area.js';
 import { manualPriceDelivery } from './manual-price.js';
 import { V2_SEARCH_WINDOW_MS } from './v2-search.js';
 import { IDEMPOTENCY_CONFLICT } from '../rider/wallet-ledger.js';
@@ -51,16 +52,19 @@ export class DeliveryService {
   private readonly roads: RoadDistance;
   private readonly clock: () => Date;
   private readonly pickupApproach: PickupApproachLookup;
+  private readonly areas: DispatchAreaLookup;
 
   constructor(
     private readonly prisma: PrismaService,
     @Optional() @Inject(ROAD_DISTANCE) roads?: RoadDistance,
     @Optional() @Inject(PRICING_CLOCK) clock?: () => Date,
     @Optional() @Inject(PICKUP_APPROACH) pickupApproach?: PickupApproachLookup,
+    @Optional() @Inject(DISPATCH_AREA) areas?: DispatchAreaLookup,
   ) {
     this.roads = roads ?? geoapifyRoadDistance();
     this.clock = clock ?? (() => new Date());
     this.pickupApproach = pickupApproach ?? { lookup: async () => null };
+    this.areas = areas ?? createDispatchAreaLookup();
   }
 
   async getById(customer: CustomerContext, deliveryId: string, geometryVersion?: string) {
@@ -427,6 +431,7 @@ export class DeliveryService {
   private async createV2Request(customer: CustomerContext, body: unknown, key: string) {
     const now = this.clock();
     const draft = readV2DeliveryDraft(body, now);
+    const dispatchArea = draft.dispatchArea ? await this.areas.confirm(draft.dispatchArea) : null;
     const hash = creationHash(customer.customerAccountId, draft);
     const claim = await claimBookingAttempt(this.prisma, {
       customerId: customer.customerAccountId,
@@ -460,7 +465,7 @@ export class DeliveryService {
           : await coordinateBookingCooldown(tx, customer.customerAccountId, draft as QuotePins);
         if (deadline) throw new ConflictException(`ROUTE_COOLDOWN_UNTIL ${deadline.toISOString()}`);
         const rate = await readActiveExchangeRate(tx);
-        const searching = draft.pickupLatitude != null && draft.pickupLongitude != null;
+        const searching = (draft.pickupLatitude != null && draft.pickupLongitude != null) || dispatchArea != null;
         const dispatchRadiusMetres = searching ? await activeDispatchMaximumMetres(tx) : null;
         const priced = manual ? null : await pricedClass(tx, draft, metres ?? 0, now, rate);
         const retrievedAt = new Date();
@@ -475,6 +480,9 @@ export class DeliveryService {
             pickupCoordinateSource: draft.pickupCoordinateSource,
             pickupCoordinateRetrievedAt: draft.pickupLatitude == null ? null : retrievedAt,
             pickupLandmark: draft.pickupLandmark,
+            dispatchLatitude: dispatchArea?.latitude ?? null,
+            dispatchLongitude: dispatchArea?.longitude ?? null,
+            dispatchAreaLabel: dispatchArea?.label ?? null,
             pickupInstructions: draft.pickupInstructions,
             pickupContactName: draft.pickupContactName,
             pickupContactPhone: draft.pickupContactPhone,
@@ -827,6 +835,10 @@ function creationHash(customerAccountId: string, draft: V2DeliveryDraft): string
       paymentMethod: draft.paymentMethod,
       offeredPriceCents: draft.offeredPriceCents,
       currency: draft.currency,
+      dispatchAreaPlaceId: draft.dispatchArea?.placeId ?? null,
+      dispatchAreaLabel: draft.dispatchArea?.label ?? null,
+      dispatchAreaLatitude: draft.dispatchArea?.latitude ?? null,
+      dispatchAreaLongitude: draft.dispatchArea?.longitude ?? null,
     }))
     .digest('hex');
 }

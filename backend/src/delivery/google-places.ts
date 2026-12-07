@@ -23,6 +23,7 @@ const AUTOCOMPLETE_FIELDS = [
 // displayName is Place Details Pro and would raise every details call above
 // Essentials. Autocomplete already returns the establishment name.
 const DETAILS_FIELDS = 'id,formattedAddress,location,addressComponents';
+const AREA_DETAILS_FIELDS = 'id,displayName,formattedAddress,location,types';
 const LOCATION_FIELDS = 'location';
 const BIAS_RADIUS_METRES = 50_000;
 const SESSION_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -132,12 +133,16 @@ export function autocompleteBody(
   sessionToken: string,
   bias?: { latitude: number; longitude: number } | null,
   regionCodes: readonly string[] | null = null,
+  primaryTypes?: readonly string[],
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     input: text,
     languageCode: 'en',
     sessionToken,
   };
+  if (primaryTypes && primaryTypes.length > 0) {
+    body.includedPrimaryTypes = [...primaryTypes];
+  }
   if (regionCodes && regionCodes.length > 0) {
     body.includedRegionCodes = [...regionCodes];
   }
@@ -211,6 +216,31 @@ function textSearchLabel(name: string, formatted: string): string {
   if (!name) return suggestionAddress(formatted);
   if (!locality || name.toLowerCase().includes(locality.toLowerCase())) return name;
   return `${name}, ${locality}`;
+}
+
+export type DispatchAreaDetails = {
+  placeId: string;
+  displayName: string;
+  formattedAddress: string;
+  latitude: number;
+  longitude: number;
+  types: string[];
+};
+
+export function readDispatchAreaDetails(body: unknown): DispatchAreaDetails | null {
+  if (!isRecord(body)) return null;
+  const placeId = typeof body.id === 'string' ? body.id.trim() : '';
+  const displayName = isRecord(body.displayName) && typeof body.displayName.text === 'string'
+    ? body.displayName.text.trim()
+    : '';
+  const formattedAddress = typeof body.formattedAddress === 'string' ? body.formattedAddress.trim() : '';
+  const types = Array.isArray(body.types) ? body.types.filter((type): type is string => typeof type === 'string') : [];
+  const location = isRecord(body.location) ? body.location : null;
+  const latitude = location ? finite(location.latitude) : null;
+  const longitude = location ? finite(location.longitude) : null;
+  if (!isPlaceId(placeId) || !displayName || latitude === null || longitude === null) return null;
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
+  return { placeId, displayName, formattedAddress, latitude, longitude, types };
 }
 
 export function readResolvedPlace(body: unknown): ResolvedPlace | null {
@@ -301,6 +331,7 @@ export class GooglePlacesClient {
     sessionToken: string,
     bias?: { latitude: number; longitude: number } | null,
     coverage: 'zimbabwe' | 'service-area' = 'service-area',
+    primaryTypes?: readonly string[],
   ): Promise<PlaceSuggestion[]> {
     const regionCodes = coverage === 'zimbabwe' || serviceAreaMode() !== 'worldwide' ? ['zw'] : null;
     const response = await this.request(AUTOCOMPLETE_URL, {
@@ -315,6 +346,7 @@ export class GooglePlacesClient {
         sessionToken,
         bias,
         regionCodes,
+        primaryTypes,
       )),
     });
     const suggestions = readAutocompleteSuggestions(await response.json());
@@ -357,6 +389,18 @@ export class GooglePlacesClient {
       throw new GooglePlacesRequestError(502);
     }
     return place;
+  }
+
+  async areaDetails(placeId: string): Promise<DispatchAreaDetails | null> {
+    const url = new URL(`${DETAILS_URL}${encodeURIComponent(placeId)}`);
+    const response = await this.request(url, {
+      method: 'GET',
+      headers: {
+        'X-Goog-Api-Key': this.key(),
+        'X-Goog-FieldMask': AREA_DETAILS_FIELDS,
+      },
+    });
+    return readDispatchAreaDetails(await response.json());
   }
 
   async location(placeId: string): Promise<{ latitude: number; longitude: number }> {

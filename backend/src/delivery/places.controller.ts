@@ -60,6 +60,40 @@ export class PlacesController {
     );
   }
 
+  @Get('areas')
+  @ApiOperation({ summary: 'Search suburbs, neighbourhoods, and localities for a pickup area' })
+  @ApiQuery({ name: 'text', required: true, schema: { type: 'string' } })
+  @ApiQuery({ name: 'latitude', required: false, schema: { type: 'string' } })
+  @ApiQuery({ name: 'longitude', required: false, schema: { type: 'string' } })
+  @ApiQuery({ name: 'sessionToken', required: false, schema: { type: 'string' } })
+  @ApiOkResponse({ description: 'Recognised areas. None is selected.' })
+  areas(
+    @Req() request: CustomerRequest,
+    @Query('text') text: unknown,
+    @Query('latitude') latitude: unknown,
+    @Query('longitude') longitude: unknown,
+    @Query('sessionToken') sessionToken: unknown,
+  ) {
+    this.limits.consumeLookup(customerKey(request));
+    return this.places.searchAreas(
+      typeof text === 'string' ? text : '',
+      readSearchBias(latitude, longitude),
+      typeof sessionToken === 'string' ? sessionToken : '',
+    );
+  }
+
+  @Get('areas/detail')
+  @ApiOperation({ summary: 'Read one pickup area the customer chose' })
+  @ApiQuery({ name: 'placeId', required: true, schema: { type: 'string' } })
+  @ApiOkResponse({ description: 'The confirmed area label and coordinates.' })
+  area(
+    @Req() request: CustomerRequest,
+    @Query('placeId') placeId: unknown,
+  ) {
+    this.limits.consumeLookup(customerKey(request));
+    return this.places.area(typeof placeId === 'string' ? placeId : '');
+  }
+
   @Get('detail')
   @ApiOperation({ summary: 'Read one place selected from search' })
   @ApiQuery({ name: 'placeId', required: true, schema: { type: 'string' } })

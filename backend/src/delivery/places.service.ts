@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createGeoapifyClient, GeoapifyRequestError, sampleRoadLine, type RouteManeuver } from './geoapify.js';
+import { DISPATCH_AREA_PRIMARY_TYPES, dispatchAreaCandidates, isDispatchAreaTypes } from './dispatch-area.js';
 import {
   createGooglePlacesClient,
   GooglePlacesRequestError,
@@ -9,6 +10,8 @@ import {
   type PlaceSuggestion,
   type ResolvedPlace,
 } from './google-places.js';
+import { manualPriceBookingsEnabled } from './manual-price.js';
+import { assertServiceCoordinates } from './service-area.js';
 
 @Injectable()
 export class PlacesService {
@@ -46,6 +49,56 @@ export class PlacesService {
     try {
       return await this.googlePlaces.textSearch(query, bias);
     } catch (error) {
+      throw placesFailure(error);
+    }
+  }
+
+  async searchAreas(
+    text: string,
+    bias?: { latitude: number; longitude: number } | null,
+    sessionToken?: string,
+  ): Promise<{ areas: Array<{ label: string; placeId: string }> }> {
+    this.requireManualAreas();
+    const query = text.trim();
+    if (query.length < 3 || query.length > 120) {
+      throw new BadRequestException('Enter at least 3 characters.');
+    }
+    if (!sessionToken || !isSessionToken(sessionToken)) {
+      throw new BadRequestException('Enter a valid address search.');
+    }
+    try {
+      const suggestions = await this.googlePlaces.autocomplete(
+        query,
+        sessionToken,
+        bias,
+        'service-area',
+        DISPATCH_AREA_PRIMARY_TYPES,
+      );
+      return { areas: dispatchAreaCandidates(suggestions) };
+    } catch (error) {
+      throw placesFailure(error);
+    }
+  }
+
+  async area(placeId: string): Promise<{ label: string; placeId: string; latitude: number; longitude: number }> {
+    this.requireManualAreas();
+    if (!isPlaceId(placeId)) {
+      throw new BadRequestException('Confirm the pickup area');
+    }
+    try {
+      const place = await this.googlePlaces.areaDetails(placeId);
+      if (!place || !isDispatchAreaTypes(place.types)) {
+        throw new BadRequestException('Choose a suburb, neighbourhood, or locality');
+      }
+      assertServiceCoordinates(place.latitude.toFixed(7), place.longitude.toFixed(7));
+      return {
+        label: place.displayName,
+        placeId: place.placeId,
+        latitude: place.latitude,
+        longitude: place.longitude,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
       throw placesFailure(error);
     }
   }
@@ -148,6 +201,12 @@ export class PlacesService {
         throw error;
       }
       throw new ServiceUnavailableException('The map preview is unavailable.');
+    }
+  }
+
+  private requireManualAreas(): void {
+    if (!manualPriceBookingsEnabled()) {
+      throw new BadRequestException('Manual-price bookings are not available');
     }
   }
 }

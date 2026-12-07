@@ -42,18 +42,32 @@ describe('manual-price booking validation', () => {
       expect(pickupOnly.dropoffLatitude).toBeNull();
       expect(pickupOnly.dropoffAddress).toBe('Blue gate, Damrak');
       expect(pickupOnly.dropoffLandmark).toBe('Opposite the shop');
+      expect(pickupOnly.dispatchArea).toBeNull();
       expect(pickupOnly.offeredPriceCents).toBe(450);
-      const dropoffOnly = readV2DeliveryDraft(body({ pickup: unresolvedStop('  House   12, Mufakose ') }), NOW);
+      const dropoffOnly = readV2DeliveryDraft(body({
+        pickup: unresolvedStop('  House   12, Mufakose '),
+        dispatchArea: confirmedArea(),
+      }), NOW);
       expect(dropoffOnly.pickupAddress).toBe('House 12, Mufakose');
       expect(dropoffOnly.pickupLandmark).toBe('Opposite the shop');
+      expect(dropoffOnly.pickupLatitude).toBeNull();
+      expect(dropoffOnly.dispatchArea?.label).toBe('Mufakose');
       expect(dropoffOnly.dropoffCoordinateSource).toBe(CoordinateSource.GOOGLE_PLACES);
       const both = readV2DeliveryDraft(body({
         pickup: unresolvedStop('House 12, Mufakose'),
         dropoff: unresolvedStop('Blue gate, Damrak'),
+        dispatchArea: confirmedArea(),
       }), NOW);
       expect(both.pickupLatitude).toBeNull();
       expect(both.dropoffLongitude).toBeNull();
+      expect(both.dispatchArea?.placeId).toBe('place-mufakose');
       expect(manualPriceDelivery(both)).toBe(true);
+      expect(() => readV2DeliveryDraft(body({ pickup: unresolvedStop('House 12, Mufakose') }), NOW)).toThrow(
+        'Confirm the pickup area',
+      );
+      expect(() => readV2DeliveryDraft(body({ dispatchArea: confirmedArea() }), NOW)).toThrow(
+        'Enter a valid pickup location',
+      );
       expect(() => readV2DeliveryDraft(body({ offeredPrice: '0.00', dropoff: unresolvedStop('Blue gate') }), NOW)).toThrow(
         'Enter an offered price',
       );
@@ -140,6 +154,10 @@ function resolvedStop() {
     contactName: 'Tendai Moyo',
     contactPhone: '0771234567',
   };
+}
+
+function confirmedArea() {
+  return { placeId: 'place-mufakose', label: 'Mufakose', latitude: -17.883, longitude: 30.99 };
 }
 
 function unresolvedStop(address: string) {
