@@ -333,7 +333,9 @@ describe('pricing calculator', () => {
     expect(quote).not.toContain('priceMetres');
     expect(create).toContain('return this.createV2Request(customer, body, readIdempotencyKey(idempotencyKey))');
     expect(create).not.toContain('priceMetres');
-    expect(createV2).toContain('calculateTariffPrice');
+    expect(createV2).toContain('manual ? null : await pricedClass');
+    const priced = source.slice(source.indexOf('async function pricedClass'), source.indexOf('function isUniqueViolation'));
+    expect(priced).toContain('calculateTariffPrice');
     expect(quoteClass).toContain('calculateTariffPrice');
   });
 });

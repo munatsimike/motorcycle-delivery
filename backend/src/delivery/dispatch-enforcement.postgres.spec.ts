@@ -172,7 +172,10 @@ it('keeps riders inside the snapshotted radius and notifies each rider once', as
   expect((await deliveriesInsideDispatchRadius(prisma, near.riderProfileId, [delivery.id], NOW)).has(delivery.id)).toBe(false);
 
   const blank = await openDelivery(started, 10_000);
-  await prisma.delivery.update({ where: { id: blank.id }, data: { pickupLatitude: null, pickupLongitude: null } });
+  await prisma.delivery.update({
+    where: { id: blank.id },
+    data: { pickupLatitude: null, pickupLongitude: null, searchStartedAt: null },
+  });
   await locations.update(near, northOfPickup(500), NOW);
   expect((await deliveriesInsideDispatchRadius(prisma, near.riderProfileId, [blank.id], NOW)).has(blank.id)).toBe(false);
 

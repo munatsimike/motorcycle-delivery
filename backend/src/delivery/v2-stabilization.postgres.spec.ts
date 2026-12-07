@@ -8,6 +8,7 @@ import { UserRole, WalletEntryType } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BidAcceptanceService } from './bid-acceptance.service.js';
 import { BidService } from './bid.service.js';
+import { ensureRiderLocationPosition } from './rider-position-test-db.js';
 import { DispatchService } from './dispatch.service.js';
 
 const exec = promisify(execFile);
@@ -46,7 +47,7 @@ beforeAll(async () => {
     '--publish', `${HOST}:${PORT}:5432`,
     '--env', 'POSTGRES_PASSWORD=postgres',
     '--env', `POSTGRES_DB=${DATABASE}`,
-    'postgres:17-alpine',
+    'postgis/postgis:17-3.5',
   ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
   const observer = await waitForPostgres();
   const hosted = await observer.query("SELECT nspname FROM pg_namespace WHERE nspname IN ('auth', 'storage', 'supabase_migrations')");
@@ -98,6 +99,7 @@ beforeAll(async () => {
           )
         )
     `);
+    await ensureRiderLocationPosition((sql) => observer.query(sql));
   } finally {
     await observer.end().catch(() => undefined);
   }

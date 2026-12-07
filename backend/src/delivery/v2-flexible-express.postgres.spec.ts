@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RiderAvailabilityService } from '../rider/rider-availability.service.js';
 import { BidAcceptanceService } from './bid-acceptance.service.js';
 import { BidService } from './bid.service.js';
+import { ensureRiderLocationPosition } from './rider-position-test-db.js';
 import { DispatchService } from './dispatch.service.js';
 import { centsFromDecimal } from './money.js';
 
@@ -54,7 +55,7 @@ beforeAll(async () => {
     '--publish', `${HOST}:${PORT}:5432`,
     '--env', 'POSTGRES_PASSWORD=postgres',
     '--env', `POSTGRES_DB=${DATABASE}`,
-    'postgres:17-alpine',
+    'postgis/postgis:17-3.5',
   ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
   const observer = await waitForPostgres();
   const hosted = await observer.query("SELECT nspname FROM pg_namespace WHERE nspname IN ('auth', 'storage', 'supabase_migrations')");
@@ -96,6 +97,7 @@ beforeAll(async () => {
         ON "bids" ("delivery_id")
         WHERE "status" = 'ACCEPTED' AND "closed_at" IS NULL
     `);
+    await ensureRiderLocationPosition((sql) => observer.query(sql));
   } finally {
     await observer.end().catch(() => undefined);
   }
@@ -480,13 +482,15 @@ async function recordHistoricalAcceptance(
 }
 
 async function offerV1(hired: Hired) {
-  await prisma.riderLocation.create({
-    data: {
+  await prisma.riderLocation.upsert({
+    where: { riderProfileId: hired.riderProfileId },
+    create: {
       riderProfileId: hired.riderProfileId,
       latitude: '-17.8292000',
       longitude: '31.0522000',
       updatedAt: NOW,
     },
+    update: { latitude: '-17.8292000', longitude: '31.0522000', updatedAt: NOW },
   });
   const delivery = await prisma.delivery.create({
     data: {
@@ -533,9 +537,15 @@ function deliveryData(serviceClass: 'FLEXIBLE' | 'EXPRESS') {
     parcelSize: 'SMALL' as const,
     recipientName: 'Recipient',
     recipientPhone: '+263770000002',
+    pickupLatitude: '-17.8292000',
+    pickupLongitude: '31.0522000',
+    dropoffLatitude: '-17.8210000',
+    dropoffLongitude: '31.0400000',
     suggestedPrice: '9.00',
     distanceMeters: 1_000,
     pricingVersion: 1,
+    searchStartedAt: NOW,
+    dispatchRadiusMetres: 10_000,
     currency: 'USD' as const,
     serviceClass,
     deliverBy: DEADLINE,
@@ -583,6 +593,14 @@ async function hire(borrowingLimit = '50.00'): Promise<Hired> {
   });
   const wallet = await prisma.riderWallet.create({
     data: { riderProfileId: profile.id, currency: 'USD', balance: '0.00', borrowingLimitOverride: borrowingLimit },
+  });
+  await prisma.riderLocation.create({
+    data: {
+      riderProfileId: profile.id,
+      latitude: '-17.8292000',
+      longitude: '31.0522000',
+      updatedAt: NOW,
+    },
   });
   return {
     rider: { userId: user.id, riderProfileId: profile.id },

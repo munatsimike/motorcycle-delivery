@@ -23,6 +23,7 @@ const NOW = new Date('2026-11-16T09:00:00.000Z');
 const SANDBOX = {
   NODE_ENV: 'development',
   ECOCASH_ENABLED: 'true',
+  ECOCASH_TOP_UP_ENABLED: 'true',
   ECOCASH_ENVIRONMENT: 'sandbox',
   ECOCASH_SANDBOX_BASE_URL: 'https://developers.ecocash.co.zw',
   ECOCASH_USERNAME: 'sandbox-user',

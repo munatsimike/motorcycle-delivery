@@ -15,6 +15,7 @@ import { CustomerFcmDeviceService } from '../customer/customer-fcm-device.servic
 import { RiderPushDeviceService } from '../rider/rider-push-device.service.js';
 import { RiderAvailabilityService } from '../rider/rider-availability.service.js';
 import { BidService } from './bid.service.js';
+import { ensureRiderLocationPosition } from './rider-position-test-db.js';
 import { BidAcceptanceService } from './bid-acceptance.service.js';
 import { DeliveryController } from './delivery.controller.js';
 import { DeliveryService } from './delivery.service.js';
@@ -134,7 +135,7 @@ beforeAll(async () => {
     '--publish', `${HOST}:${PORT}:5432`,
     '--env', 'POSTGRES_PASSWORD=postgres',
     '--env', `POSTGRES_DB=${DATABASE}`,
-    'postgres:17-alpine',
+    'postgis/postgis:17-3.5',
   ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
   const observer = await waitForPostgres();
   const hosted = await observer.query("SELECT nspname FROM pg_namespace WHERE nspname IN ('auth', 'storage', 'supabase_migrations')");
@@ -172,6 +173,7 @@ beforeAll(async () => {
     for (const statement of sqlStatements(RECIPIENT_CHECK)) {
       await observer.query(statement);
     }
+    await ensureRiderLocationPosition((sql) => observer.query(sql));
   } finally {
     await observer.end().catch(() => undefined);
   }
@@ -235,6 +237,9 @@ beforeAll(async () => {
       isActive: true,
       createdById: adminId,
     },
+  });
+  await prisma.dispatchConfig.create({
+    data: { configVersion: 1, maximumRadiusMetres: 10_000, isActive: true, createdById: adminId },
   });
   await prisma.deliveryPricingConfig.create({
     data: {
@@ -1071,6 +1076,14 @@ async function hire(): Promise<Hired> {
   });
   const wallet = await prisma.riderWallet.create({
     data: { riderProfileId: profile.id, currency: 'USD', balance: '0.00', borrowingLimitOverride: '50.00' },
+  });
+  await prisma.riderLocation.create({
+    data: {
+      riderProfileId: profile.id,
+      latitude: '-17.8292000',
+      longitude: '31.0522000',
+      updatedAt: NOW,
+    },
   });
   return { rider: { userId: user.id, riderProfileId: profile.id }, riderProfileId: profile.id, walletId: wallet.id };
 }

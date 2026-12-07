@@ -7,6 +7,7 @@ import { UserRole, WalletEntryType } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BidAcceptanceService } from '../delivery/bid-acceptance.service.js';
 import { BidService } from '../delivery/bid.service.js';
+import { ensureRiderLocationPosition } from '../delivery/rider-position-test-db.js';
 import { centsFromDecimal } from '../delivery/money.js';
 import { issuePromotionalCredit } from './promotional-credit.js';
 import {
@@ -53,7 +54,7 @@ beforeAll(async () => {
     '--publish', `${HOST}:${PORT}:5432`,
     '--env', 'POSTGRES_PASSWORD=postgres',
     '--env', `POSTGRES_DB=${DATABASE}`,
-    'postgres:17-alpine',
+    'postgis/postgis:17-3.5',
   ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
   const observer = await waitForPostgres();
   const hosted = await observer.query("SELECT nspname FROM pg_namespace WHERE nspname IN ('auth', 'storage', 'supabase_migrations')");
@@ -71,6 +72,7 @@ beforeAll(async () => {
       windowsHide: true,
       maxBuffer: 20 * 1024 * 1024,
     });
+    await ensureRiderLocationPosition((sql) => observer.query(sql));
   } finally {
     await observer.end().catch(() => undefined);
   }
@@ -526,9 +528,15 @@ async function createDelivery(currency: 'USD' | 'ZWG') {
       parcelSize: 'SMALL',
       recipientName: 'Recipient',
       recipientPhone: '+263770000002',
+      pickupLatitude: '-17.8292000',
+      pickupLongitude: '31.0522000',
+      dropoffLatitude: '-17.8210000',
+      dropoffLongitude: '31.0400000',
       suggestedPrice: '9.00',
       distanceMeters: 1_000,
       pricingVersion: 1,
+      searchStartedAt: NOW,
+      dispatchRadiusMetres: 10_000,
       currency,
       serviceClass: 'FLEXIBLE',
       deliverBy: DEADLINE,
@@ -577,6 +585,14 @@ async function createRider(balances: { usd: string; zig: string; limit: string }
   });
   await openingEntry(usd.id, 'USD', balances.usd);
   await openingEntry(zig.id, 'ZWG', balances.zig);
+  await prisma.riderLocation.create({
+    data: {
+      riderProfileId: profile.id,
+      latitude: '-17.8292000',
+      longitude: '31.0522000',
+      updatedAt: NOW,
+    },
+  });
   return profile.id;
 }
 

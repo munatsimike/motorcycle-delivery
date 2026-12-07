@@ -10,11 +10,13 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BidAcceptanceService } from './bid-acceptance.service.js';
 import { BidService } from './bid.service.js';
 import { commissionCents } from './commission-calculator.js';
+import { DispatchService } from './dispatch.service.js';
 import { DeliveryService } from './delivery.service.js';
 import { confirmDispatchArea, type DispatchAreaInput, type DispatchAreaPlace } from './dispatch-area.js';
 import { deliveriesInsideDispatchRadius } from './dispatch-eligibility.js';
 import { scanDispatchOpportunities } from './dispatch-scan.js';
-import { MANUAL_PRICE_CAPABILITY } from './manual-price.js';
+import { MANUAL_PRICE_CAPABILITY, riderOpportunityDeviceWhere } from './manual-price.js';
+import { signedCentsFromDecimal } from '../rider/wallet-money.js';
 import { OUTSIDE_SERVICE_AREA } from './service-area.js';
 import { restartV2Search } from './v2-search.js';
 
@@ -296,6 +298,14 @@ it('uses the confirmed area for progressive dispatch and keeps exact pickup coor
   await prisma.$transaction((tx) => scanDispatchOpportunities(tx, NOW));
   expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: created.id } })).toBe(0);
   await registerDevice(centre.riderProfileId, 'centre-new', true);
+  const capableDevices = await prisma.riderPushDevice.findMany({
+    where: riderOpportunityDeviceWhere(centre.riderProfileId, true),
+    select: { fcmToken: true },
+  });
+  expect(capableDevices.map((device) => device.fcmToken)).toEqual(['centre-new']);
+  expect(await prisma.riderPushDevice.count({
+    where: riderOpportunityDeviceWhere(centre.riderProfileId, false),
+  })).toBe(2);
   process.env.MANUAL_PRICE_BOOKINGS_ENABLED = 'false';
   try {
     await prisma.$transaction((tx) => scanDispatchOpportunities(tx, NOW));
@@ -348,6 +358,30 @@ it('uses the confirmed area for progressive dispatch and keeps exact pickup coor
   expect(agreed.pickupLatitude).toBeNull();
   expect(assignment.acceptedCommissionAmount?.toFixed(2)).toBe((commissionCents(1_200, 1_000) / 100).toFixed(2));
   expect(assignment.acceptedBidAmount?.toFixed(2)).toBe('12.00');
+  const wallet = await prisma.riderWallet.findFirstOrThrow({ where: { riderProfileId: centre.riderProfileId, currency: 'USD' } });
+  expect((await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: assignment.id } })).status).toBe('OPEN');
+  const dispatch = new DispatchService(prisma);
+  process.env.MANUAL_PRICE_BOOKINGS_ENABLED = 'false';
+  try {
+    const collected = await dispatch.progress(centre, created.id, { status: 'COLLECTED' }, NOW, 'collect-manual');
+    expect(collected.status).toBe('COLLECTED');
+    expect(await prisma.riderWalletEntry.count({ where: { riderWalletId: wallet.id, entryType: 'PLATFORM_FEE' } })).toBe(0);
+    const delivered = await dispatch.progress(centre, created.id, { status: 'DELIVERED' }, NOW, 'deliver-manual');
+    expect(delivered.status).toBe('DELIVERED');
+    const replayed = await dispatch.progress(centre, created.id, { status: 'DELIVERED' }, NOW, 'deliver-manual');
+    expect(replayed.status).toBe('DELIVERED');
+  } finally {
+    process.env.MANUAL_PRICE_BOOKINGS_ENABLED = 'true';
+  }
+  const fees = await prisma.riderWalletEntry.findMany({ where: { riderWalletId: wallet.id, entryType: 'PLATFORM_FEE' } });
+  expect(fees).toHaveLength(1);
+  expect(signedCentsFromDecimal(fees[0]!.amount)).toBe(-commissionCents(1_200, 1_000));
+  expect((await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: assignment.id } })).status).toBe('CAPTURED');
+  expect((await prisma.deliveryAssignment.findUniqueOrThrow({ where: { id: assignment.id } })).status).toBe('COMPLETED');
+  const finished = await prisma.delivery.findUniqueOrThrow({ where: { id: created.id } });
+  expect(finished.pickupLatitude).toBeNull();
+  expect(finished.distanceMeters).toBeNull();
+  expect(finished.price?.toFixed(2)).toBe('12.00');
 });
 
 it('keeps a Netherlands pickup area away from a Harare rider and restores Zimbabwe coverage', async () => {

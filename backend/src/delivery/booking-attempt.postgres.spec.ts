@@ -210,6 +210,13 @@ it('records the Prisma migration and backfills the legacy delivery key', async (
   expect(trigger).toHaveLength(1);
   const attempt = await prisma.bookingAttempt.findUnique({ where: { deliveryId: LEGACY_DELIVERY } });
   expect(attempt).toMatchObject({ state: 'COMPLETED', idempotencyKey: 'legacy-migration-key', customerId: '00000000-0000-7000-8000-00000000b102' });
+  const legacy = await prisma.delivery.findUniqueOrThrow({ where: { id: LEGACY_DELIVERY } });
+  expect(legacy.distanceMeters).toBe(1_500);
+  expect(legacy.suggestedPrice?.toFixed(2)).toBe('3.20');
+  expect(legacy.pricingVersion).toBe(1);
+  expect(legacy.dispatchLatitude).toBeNull();
+  expect(legacy.dispatchAreaLabel).toBeNull();
+  expect(legacy.pickupCoordinateSource).toBe('UNREVIEWED');
 });
 
 it('keeps a live 120 second lease, rejects a legacy insert, and lets the customer recover after expiry', async () => {
