@@ -18,6 +18,24 @@ describe('rider delivery view', () => {
     expect(toCustomerDelivery(stored()).customerOffer).toBeNull();
   });
 
+  it('returns null distance and suggested price without substituting zero', () => {
+    const view = toCustomerDelivery({
+      ...stored(),
+      distanceMeters: null,
+      pricingVersion: null,
+      suggestedPrice: null,
+      customerOffer: '6.00',
+      price: null,
+    });
+    expect(view.distanceMeters).toBeNull();
+    expect(view.pricingVersion).toBeNull();
+    expect(view.suggestedPrice).toBeNull();
+    expect(view.customerOffer).toBe('6.00');
+    expect(view.offeredPrice).toBeNull();
+    expect(JSON.stringify(view)).not.toContain('"distanceMeters":0');
+    expect(JSON.stringify(view)).not.toContain('"suggestedPrice":"0.00"');
+  });
+
   it('keeps a present coordinate and returns null when one is missing', () => {
     const present = toCustomerDelivery(stored());
     expect(present.pickup.latitude).toBe('-17.8292000');

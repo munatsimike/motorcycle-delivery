@@ -3,6 +3,7 @@ import { InvalidPersonNameError, normalizePersonName } from '../auth/person-name
 import { InvalidPhoneNumberError, normalizeZimbabweMobile } from '../auth/phone-number.js';
 import { CoordinateSource, Currency, DeliveryPayer, ParcelSize, PaymentMethod, ServiceClass } from '../generated/prisma/client.js';
 import { isPlaceId } from './google-places.js';
+import { manualPriceBookingsEnabled } from './manual-price.js';
 import { readMoneyCents } from './money.js';
 import { assertServiceCoordinates } from './service-area.js';
 
@@ -19,7 +20,12 @@ export type QuoteRequest = QuotePins & {
   currency: Currency;
 };
 
-export type V2DeliveryDraft = QuotePins & {
+export type V2DeliveryDraft = {
+  pickupLatitude: string | null;
+  pickupLongitude: string | null;
+  dropoffLatitude: string | null;
+  dropoffLongitude: string | null;
+} & {
   pickupAddress: string;
   pickupPlaceId: string | null;
   pickupCoordinateSource: CoordinateSource;
@@ -191,6 +197,9 @@ export function readDeliveryDraft(body: unknown): DeliveryDraft {
   const record = recordOf(body, 'Enter the delivery');
   const pickup = readStop(record.pickup, 'pickup');
   const dropoff = readStop(record.dropoff, 'drop-off');
+  if (pickup.latitude === null || pickup.longitude === null || dropoff.latitude === null || dropoff.longitude === null) {
+    throw new BadRequestException('Enter a valid pickup location');
+  }
   const parcel = recordOf(record.parcel, 'Enter the parcel');
   if (record.currency !== undefined && record.currency !== Currency.USD) {
     throw new BadRequestException('USD is the only supported currency');
@@ -243,8 +252,8 @@ export function readTariffInput(body: unknown) {
 }
 
 type StopDraft = {
-  latitude: string;
-  longitude: string;
+  latitude: string | null;
+  longitude: string | null;
   address: string;
   placeId: string | null;
   coordinateSource: CoordinateSource;
@@ -258,15 +267,30 @@ function readStop(value: unknown, label: string): StopDraft {
   const stop = recordOf(value, `Enter the ${label}`);
   const coordinateSource = readCoordinateSource(stop.coordinateSource, label);
   const placeId = readPlaceId(stop.placeId, label);
-  if (coordinateSource === CoordinateSource.GOOGLE_PLACES && !placeId) {
+  const latitude = readOptionalCoordinate(stop.latitude, -90, 90, `Enter a valid ${label} location`);
+  const longitude = readOptionalCoordinate(stop.longitude, -180, 180, `Enter a valid ${label} location`);
+  if ((latitude === null) !== (longitude === null)) {
     throw new BadRequestException(`Enter a valid ${label} location`);
   }
-  if (coordinateSource === CoordinateSource.DEVICE_GEOCODER && placeId) {
-    throw new BadRequestException(`Enter a valid ${label} location`);
+  if (coordinateSource === CoordinateSource.CUSTOMER_ENTERED) {
+    if (!manualPriceBookingsEnabled()) {
+      throw new BadRequestException('Manual-price bookings are not available');
+    }
+    if (placeId || latitude !== null || longitude !== null) {
+      throw new BadRequestException(`Enter a valid ${label} location`);
+    }
+  } else {
+    if (coordinateSource === CoordinateSource.GOOGLE_PLACES && !placeId) {
+      throw new BadRequestException(`Enter a valid ${label} location`);
+    }
+    if (coordinateSource === CoordinateSource.DEVICE_GEOCODER && placeId) {
+      throw new BadRequestException(`Enter a valid ${label} location`);
+    }
+    if (latitude === null || longitude === null) {
+      throw new BadRequestException(`Enter a valid ${label} location`);
+    }
+    assertServiceCoordinates(latitude, longitude);
   }
-  const latitude = readCoordinate(stop.latitude, -90, 90, `Enter a valid ${label} location`);
-  const longitude = readCoordinate(stop.longitude, -180, 180, `Enter a valid ${label} location`);
-  assertServiceCoordinates(latitude, longitude);
   return {
     latitude,
     longitude,
@@ -281,7 +305,11 @@ function readStop(value: unknown, label: string): StopDraft {
 }
 
 function readCoordinateSource(value: unknown, label: string): CoordinateSource {
-  if (value === CoordinateSource.GOOGLE_PLACES || value === CoordinateSource.DEVICE_GEOCODER) {
+  if (
+    value === CoordinateSource.GOOGLE_PLACES
+    || value === CoordinateSource.DEVICE_GEOCODER
+    || value === CoordinateSource.CUSTOMER_ENTERED
+  ) {
     return value;
   }
   throw new BadRequestException(`Enter a valid ${label} location`);
@@ -376,6 +404,11 @@ function readOptionalText(value: unknown, maxLength: number, message: string): s
     throw new BadRequestException(message);
   }
   return text;
+}
+
+function readOptionalCoordinate(value: unknown, minimum: number, maximum: number, message: string): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  return readCoordinate(value, minimum, maximum, message);
 }
 
 function readCoordinate(value: unknown, minimum: number, maximum: number, message: string): string {

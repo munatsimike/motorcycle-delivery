@@ -82,8 +82,20 @@ async function openSearches(tx: ScanClient, now: Date): Promise<OpenSearch[]> {
       AND d."search_generation" = 0
       AND d."search_started_at" IS NOT NULL
       AND d."search_started_at" <= ${now}
-      AND d."pickup_latitude" IS NOT NULL
-      AND d."pickup_longitude" IS NOT NULL
+      AND (
+        (d."pickup_latitude" IS NOT NULL AND d."pickup_longitude" IS NOT NULL)
+        OR (
+          d."pickup_latitude" IS NULL
+          AND d."dispatch_latitude" IS NOT NULL
+          AND d."dispatch_longitude" IS NOT NULL
+          AND d."dispatch_area_label" IS NOT NULL
+          AND btrim(d."dispatch_area_label") <> ''
+        )
+      )
+      -- Unresolved requests stay out of the rider outbox until a build advertises manual-price.
+      -- The radius query still accepts a capable rider who asks for the open list.
+      AND d."pickup_coordinate_source" <> 'CUSTOMER_ENTERED'
+      AND d."dropoff_coordinate_source" <> 'CUSTOMER_ENTERED'
       AND (d."deliver_by" IS NULL OR d."deliver_by" > ${now})
       AND (
         (d."offer_response_expires_at" IS NOT NULL AND d."offer_response_expires_at" > ${now})
@@ -157,7 +169,19 @@ async function ridersInsideActiveRadius(tx: ScanClient, search: OpenSearch, now:
       ) = 1
       AND ST_DWithin(
         l."position",
-        ST_SetSRID(ST_MakePoint(d."pickup_longitude"::float8, d."pickup_latitude"::float8), 4326)::geography,
+        ST_SetSRID(
+          ST_MakePoint(
+            CASE
+              WHEN d."pickup_longitude" IS NOT NULL THEN d."pickup_longitude"::float8
+              ELSE d."dispatch_longitude"::float8
+            END,
+            CASE
+              WHEN d."pickup_latitude" IS NOT NULL THEN d."pickup_latitude"::float8
+              ELSE d."dispatch_latitude"::float8
+            END
+          ),
+          4326
+        )::geography,
         CASE
           WHEN EXTRACT(EPOCH FROM (${now} - d."search_started_at")) * 1000 < ${DISPATCH_ROUND_DELAYS_MS[1]}
             THEN LEAST(${DISPATCH_ROUND_RADII_METRES[0]}, d."dispatch_radius_metres")

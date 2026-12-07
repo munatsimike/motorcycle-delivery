@@ -9,6 +9,7 @@ import {
   DeliveryActorType,
   DeliveryStatus,
   DeliveryType,
+  Prisma,
   PricingModel,
   PricingWindowKind,
   ProfilePhotoStatus,
@@ -27,9 +28,10 @@ import { centsFromDecimal, formatCents, roundSuggestedCents } from './money.js';
 import { lockActiveClassPricing } from './pricing-lock.js';
 import { calculateTariffPrice, PricingCalculationError, type TariffSnapshot } from './pricing-calculator.js';
 import { ROAD_DISTANCE, geoapifyRoadDistance, type RoadDistance } from './geoapify.js';
+import { manualPriceDelivery } from './manual-price.js';
 import { V2_SEARCH_WINDOW_MS } from './v2-search.js';
 import { IDEMPOTENCY_CONFLICT } from '../rider/wallet-ledger.js';
-import { assertZwgOffersOpen, readActiveExchangeRate, suggestedCentsForCurrency } from './exchange-rate.js';
+import { assertZwgOffersOpen, readActiveExchangeRate, suggestedCentsForCurrency, type ActiveExchangeRate } from './exchange-rate.js';
 import {
   BOOKING_ATTEMPT_IN_PROGRESS,
   BookingAttemptLost,
@@ -444,7 +446,8 @@ export class DeliveryService {
     }
     try {
       assertZwgOffersOpen(draft.currency);
-      const metres = await this.roadMetres(draft);
+      const manual = manualPriceDelivery(draft);
+      const metres = manual ? null : await this.roadMetres(draft as QuotePins);
       return await this.prisma.$transaction(async (tx) => {
         const held = await renewBookingAttempt(tx, claim.attemptId, claim.fenceToken, this.clock());
         if (!held) {
@@ -452,28 +455,14 @@ export class DeliveryService {
         }
         await tx.$executeRaw`SELECT set_config('riders.booking_fence', ${claim.fenceToken}, true)`;
         assertZwgOffersOpen(draft.currency);
-        const cooldown = await tx.$queryRaw<Array<{ deadline: Date | null }>>`SELECT route_cooldown_until(CAST(${customer.customerAccountId} AS uuid), CAST(${draft.pickupLatitude} AS double precision), CAST(${draft.pickupLongitude} AS double precision), CAST(${draft.dropoffLatitude} AS double precision), CAST(${draft.dropoffLongitude} AS double precision)) AS deadline`;
-        if (cooldown?.[0]?.deadline) throw new ConflictException(`ROUTE_COOLDOWN_UNTIL ${cooldown[0].deadline.toISOString()}`);
-        await lockActiveClassPricing(tx, draft.serviceClass);
-        const active = await tx.deliveryPricingConfig.findFirst({
-          where: { isActive: true, serviceClass: draft.serviceClass },
-          include: {
-            tiers: { orderBy: { position: 'asc' } },
-            windows: true,
-          },
-        });
-        if (!active) {
-          throw classPricingUnavailable(draft.serviceClass);
-        }
-        let priced;
-        try {
-          priced = calculateTariffPrice(toClassSnapshot(active), metres, now);
-        } catch (error) {
-          throw quotedPriceError(error);
-        }
+        const deadline = manual
+          ? await manualBookingCooldown(tx, customer.customerAccountId, draft)
+          : await coordinateBookingCooldown(tx, customer.customerAccountId, draft as QuotePins);
+        if (deadline) throw new ConflictException(`ROUTE_COOLDOWN_UNTIL ${deadline.toISOString()}`);
         const rate = await readActiveExchangeRate(tx);
-        const dispatchRadiusMetres = await activeDispatchMaximumMetres(tx);
-        const suggestedCents = roundSuggestedCents(suggestedCentsForCurrency(priced.suggestedPriceCents, draft.currency, rate));
+        const searching = draft.pickupLatitude != null && draft.pickupLongitude != null;
+        const dispatchRadiusMetres = searching ? await activeDispatchMaximumMetres(tx) : null;
+        const priced = manual ? null : await pricedClass(tx, draft, metres ?? 0, now, rate);
         const retrievedAt = new Date();
         const created = await tx.delivery.create({
           data: {
@@ -484,7 +473,7 @@ export class DeliveryService {
             pickupLongitude: draft.pickupLongitude,
             pickupPlaceId: draft.pickupPlaceId,
             pickupCoordinateSource: draft.pickupCoordinateSource,
-            pickupCoordinateRetrievedAt: retrievedAt,
+            pickupCoordinateRetrievedAt: draft.pickupLatitude == null ? null : retrievedAt,
             pickupLandmark: draft.pickupLandmark,
             pickupInstructions: draft.pickupInstructions,
             pickupContactName: draft.pickupContactName,
@@ -494,7 +483,7 @@ export class DeliveryService {
             dropoffLongitude: draft.dropoffLongitude,
             dropoffPlaceId: draft.dropoffPlaceId,
             dropoffCoordinateSource: draft.dropoffCoordinateSource,
-            dropoffCoordinateRetrievedAt: retrievedAt,
+            dropoffCoordinateRetrievedAt: draft.dropoffLatitude == null ? null : retrievedAt,
             dropoffLandmark: draft.dropoffLandmark,
             dropoffInstructions: draft.dropoffInstructions,
             parcelDescription: draft.parcelDescription,
@@ -503,13 +492,13 @@ export class DeliveryService {
             recipientName: draft.dropoffContactName,
             recipientPhone: draft.dropoffContactPhone,
             price: null,
-            suggestedPrice: formatCents(suggestedCents),
+            suggestedPrice: priced?.suggestedPrice ?? null,
             customerOffer: formatCents(draft.offeredPriceCents),
-            distanceMeters: priced.distanceMetres,
-            pricingVersion: priced.pricingVersion,
-            pricingModel: priced.pricingModel,
-            pricingBasisPoints: priced.basisPoints,
-            pricingWindowId: priced.pricingWindow?.id ?? null,
+            distanceMeters: priced?.distanceMeters ?? null,
+            pricingVersion: priced?.pricingVersion ?? null,
+            pricingModel: priced?.pricingModel ?? null,
+            pricingBasisPoints: priced?.basisPoints ?? null,
+            pricingWindowId: priced?.pricingWindowId ?? null,
             payer: null,
             currency: draft.currency,
             exchangeRateVersion: rate?.rateVersion ?? null,
@@ -519,9 +508,9 @@ export class DeliveryService {
             deliverBy: draft.deliverBy,
             status: DeliveryStatus.CREATED,
             searchGeneration: 0,
-            searchStartedAt: now,
-            dispatchRadiusMetres,
-            nextRetryAt: new Date(now.getTime() + V2_SEARCH_WINDOW_MS),
+            searchStartedAt: searching ? now : null,
+            ...(dispatchRadiusMetres == null ? {} : { dispatchRadiusMetres }),
+            nextRetryAt: searching ? new Date(now.getTime() + V2_SEARCH_WINDOW_MS) : null,
             autoRetryCount: 0,
             createIdempotencyKey: key,
             createPayloadHash: hash,
@@ -840,6 +829,77 @@ function creationHash(customerAccountId: string, draft: V2DeliveryDraft): string
       currency: draft.currency,
     }))
     .digest('hex');
+}
+
+async function coordinateBookingCooldown(
+  tx: Prisma.TransactionClient,
+  customerAccountId: string,
+  pins: QuotePins,
+): Promise<Date | null> {
+  const cooldown = await tx.$queryRaw<Array<{ deadline: Date | null }>>`
+    SELECT route_cooldown_until(
+      CAST(${customerAccountId} AS uuid),
+      CAST(${pins.pickupLatitude} AS double precision),
+      CAST(${pins.pickupLongitude} AS double precision),
+      CAST(${pins.dropoffLatitude} AS double precision),
+      CAST(${pins.dropoffLongitude} AS double precision)
+    ) AS deadline
+  `;
+  return cooldown?.[0]?.deadline ?? null;
+}
+
+async function manualBookingCooldown(
+  tx: Prisma.TransactionClient,
+  customerAccountId: string,
+  draft: V2DeliveryDraft,
+): Promise<Date | null> {
+  const cooldown = await tx.$queryRaw<Array<{ deadline: Date | null }>>`
+    SELECT route_booking_cooldown_until(
+      CAST(${customerAccountId} AS uuid),
+      CAST(${draft.pickupLatitude} AS double precision),
+      CAST(${draft.pickupLongitude} AS double precision),
+      CAST(${draft.dropoffLatitude} AS double precision),
+      CAST(${draft.dropoffLongitude} AS double precision),
+      ${draft.pickupAddress},
+      ${draft.dropoffAddress}
+    ) AS deadline
+  `;
+  return cooldown?.[0]?.deadline ?? null;
+}
+
+async function pricedClass(
+  tx: Prisma.TransactionClient,
+  draft: V2DeliveryDraft,
+  metres: number,
+  now: Date,
+  rate: ActiveExchangeRate | null,
+) {
+  await lockActiveClassPricing(tx, draft.serviceClass);
+  const active = await tx.deliveryPricingConfig.findFirst({
+    where: { isActive: true, serviceClass: draft.serviceClass },
+    include: {
+      tiers: { orderBy: { position: 'asc' } },
+      windows: true,
+    },
+  });
+  if (!active) {
+    throw classPricingUnavailable(draft.serviceClass);
+  }
+  let priced;
+  try {
+    priced = calculateTariffPrice(toClassSnapshot(active), metres, now);
+  } catch (error) {
+    throw quotedPriceError(error);
+  }
+  const suggestedCents = roundSuggestedCents(suggestedCentsForCurrency(priced.suggestedPriceCents, draft.currency, rate));
+  return {
+    suggestedPrice: formatCents(suggestedCents),
+    distanceMeters: priced.distanceMetres,
+    pricingVersion: priced.pricingVersion,
+    pricingModel: priced.pricingModel,
+    basisPoints: priced.basisPoints,
+    pricingWindowId: priced.pricingWindow?.id ?? null,
+  };
 }
 
 function isUniqueViolation(error: unknown): boolean {

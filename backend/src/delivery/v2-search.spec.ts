@@ -398,4 +398,19 @@ describe('one six-minute V2 search', () => {
     expect(await expireDueV2Searches(ctx.tx, CLOSED)).toBe(0);
     expect(await expireDueV2Searches(ctx.tx, ctx.deliveries[0]!.offerResponseExpiresAt!)).toBe(1);
   });
+
+  it('does not start a search for an unresolved pickup without a confirmed area', async () => {
+    const ctx = store(row('EXPRESS'));
+    ctx.deliveries[0]!.status = DeliveryStatus.NO_RIDER_FOUND;
+    Object.assign(ctx.deliveries[0]!, {
+      pickupLatitude: null,
+      pickupLongitude: null,
+      dispatchLatitude: null,
+      dispatchLongitude: null,
+      dispatchAreaLabel: null,
+    });
+    const started = ctx.deliveries[0]!.searchStartedAt;
+    await expect(restartV2Search(ctx.tx, ctx.deliveries[0]!, 'customer', START)).rejects.toThrow('This delivery cannot be searched');
+    expect(ctx.deliveries[0]!.searchStartedAt).toEqual(started);
+  });
 });

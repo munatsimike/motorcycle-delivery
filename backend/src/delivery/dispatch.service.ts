@@ -125,7 +125,7 @@ type DeliveryRow = {
   parcelDescription: string;
   parcelSize: string;
   parcelInstructions: string | null;
-  distanceMeters: number;
+  distanceMeters: number | null;
   pickupAddress: string;
   pickupLatitude: string | { toFixed(digits: number): string } | null;
   pickupLongitude: string | { toFixed(digits: number): string } | null;

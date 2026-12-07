@@ -58,15 +58,33 @@ export async function deliveriesInsideDispatchRadius(
     INNER JOIN "rider_locations" l
       ON l."rider_profile_id" = CAST(${riderProfileId} AS uuid)
     WHERE d."id"::text = ANY(${[...deliveryIds]})
-      AND d."pickup_latitude" IS NOT NULL
-      AND d."pickup_longitude" IS NOT NULL
       AND d."search_started_at" IS NOT NULL
       AND d."search_started_at" <= ${now}
+      AND (
+        (d."pickup_latitude" IS NOT NULL AND d."pickup_longitude" IS NOT NULL)
+        OR (
+          d."pickup_latitude" IS NULL
+          AND d."pickup_longitude" IS NULL
+          AND d."dispatch_latitude" IS NOT NULL
+          AND d."dispatch_longitude" IS NOT NULL
+          AND d."dispatch_area_label" IS NOT NULL
+          AND btrim(d."dispatch_area_label") <> ''
+        )
+      )
       AND l."updated_at" > ${freshAfter}
       AND ST_DWithin(
         l."position",
         ST_SetSRID(
-          ST_MakePoint(d."pickup_longitude"::float8, d."pickup_latitude"::float8),
+          ST_MakePoint(
+            CASE
+              WHEN d."pickup_longitude" IS NOT NULL THEN d."pickup_longitude"::float8
+              ELSE d."dispatch_longitude"::float8
+            END,
+            CASE
+              WHEN d."pickup_latitude" IS NOT NULL THEN d."pickup_latitude"::float8
+              ELSE d."dispatch_latitude"::float8
+            END
+          ),
           4326
         )::geography,
         CASE

@@ -46,6 +46,7 @@ import {
   REQUEST_OUTSIDE_RADIUS,
   riderInsideDispatchRadius,
 } from './dispatch-eligibility.js';
+import { acceptsManualPrice, manualPriceDelivery } from './manual-price.js';
 
 const MAX_BID_CENTS = 999_999_999_999;
 const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,7 +99,7 @@ export class BidService {
     this.pickupApproach = pickupApproach ?? { lookup: async () => null };
   }
 
-  async requestRoad(rider: RiderContext, deliveryId: string, now = new Date()) {
+  async requestRoad(rider: RiderContext, deliveryId: string, now = new Date(), capabilities?: ReadonlySet<string>) {
     this.requireMarketplace();
     const empty = { line: [] as Array<{ latitude: number; longitude: number }> };
     if (!UUID_TEXT.test(deliveryId)) {
@@ -115,11 +116,16 @@ export class BidService {
         searchGeneration: true,
         pickupLatitude: true,
         pickupLongitude: true,
+        pickupCoordinateSource: true,
         dropoffLatitude: true,
         dropoffLongitude: true,
+        dropoffCoordinateSource: true,
       },
     });
     if (!row || row.status !== DeliveryStatus.CREATED || row.searchGeneration !== 0) {
+      return empty;
+    }
+    if (manualPriceDelivery(row) && !acceptsManualPrice(capabilities)) {
       return empty;
     }
     const pickupLatitude = finiteCoordinate(row.pickupLatitude);
@@ -184,7 +190,7 @@ export class BidService {
           dropoffAddress: row.delivery.dropoffAddress,
           deliverBy: row.delivery.deliverBy?.toISOString() ?? null,
           parcelDescription: row.delivery.parcelDescription,
-          suggestedPrice: formatCents(centsFromDecimal(row.delivery.suggestedPrice)),
+          suggestedPrice: row.delivery.suggestedPrice == null ? null : formatCents(centsFromDecimal(row.delivery.suggestedPrice)),
           distanceMeters: finiteDistance(row.delivery.distanceMeters),
         })),
         nextCursor: keys.length > page.limit && last ? encodeListCursor(last.at, last.id) : null,
@@ -192,7 +198,7 @@ export class BidService {
     });
   }
 
-  async listOpenRequests(rider: RiderContext, now = new Date()) {
+  async listOpenRequests(rider: RiderContext, now = new Date(), capabilities?: ReadonlySet<string>) {
     this.requireMarketplace();
     return this.prisma.$transaction(async (tx) => {
       await expireClosedBids(tx, now);
@@ -230,8 +236,10 @@ export class BidService {
           dropoffAddress: true,
           pickupLatitude: true,
           pickupLongitude: true,
+          pickupCoordinateSource: true,
           dropoffLatitude: true,
           dropoffLongitude: true,
+          dropoffCoordinateSource: true,
           parcelDescription: true,
           parcelSize: true,
           paymentMethod: true,
@@ -239,15 +247,18 @@ export class BidService {
         },
       });
       const inside = await deliveriesInsideDispatchRadius(tx, rider.riderProfileId, rows.map((row) => row.id), now);
-      return rows.filter((row) => inside.has(row.id)).map((row) => ({
+      const visible = rows.filter((row) => inside.has(row.id) && (acceptsManualPrice(capabilities) || !manualPriceDelivery(row)));
+      return visible.map((row) => {
+        const offerSource = row.customerOffer ?? row.suggestedPrice;
+        return {
         id: row.id,
         serviceClass: row.serviceClass,
         deliverBy: row.deliverBy?.toISOString() ?? null,
         searchStartedAt: row.searchStartedAt?.toISOString() ?? null,
         offerResponseExpiresAt: row.offerResponseExpiresAt?.toISOString() ?? null,
         currency: row.currency,
-        suggestedPrice: formatCents(centsFromDecimal(row.suggestedPrice)),
-        offeredPrice: formatCents(centsFromDecimal(row.customerOffer ?? row.suggestedPrice)),
+        suggestedPrice: row.suggestedPrice == null ? null : formatCents(centsFromDecimal(row.suggestedPrice)),
+        offeredPrice: offerSource == null ? null : formatCents(centsFromDecimal(offerSource)),
         distanceMeters: row.distanceMeters,
         pickupAddress: row.pickupAddress,
         dropoffAddress: row.dropoffAddress,
@@ -259,7 +270,8 @@ export class BidService {
         parcelSize: row.parcelSize,
         paymentMethod: row.paymentMethod ?? null,
         dispatchRadiusMetres: row.dispatchRadiusMetres,
-      }));
+        };
+      });
     });
   }
 
@@ -291,13 +303,13 @@ export class BidService {
     });
   }
 
-  async submit(rider: RiderContext, body: unknown, idempotencyKey: string, now = new Date()): Promise<PublicBid> {
+  async submit(rider: RiderContext, body: unknown, idempotencyKey: string, now = new Date(), capabilities?: ReadonlySet<string>): Promise<PublicBid> {
     this.requireMarketplace();
     const input = readBidSubmission(body);
     const key = readIdempotencyKey(idempotencyKey);
     try {
       await this.prisma.$transaction((tx) => expireClosedBids(tx, now, input.deliveryId), BID_TX);
-      const outcome = await this.prisma.$transaction((tx) => this.submitLocked(tx, rider, input, key, now), BID_TX);
+      const outcome = await this.prisma.$transaction((tx) => this.submitLocked(tx, rider, input, key, now, capabilities), BID_TX);
       if ('closed' in outcome) {
         throw new ConflictException('The bidding window has closed');
       }
@@ -551,6 +563,7 @@ export class BidService {
     input: { deliveryId: string; amountCents: number; currency?: Currency },
     key: string,
     now: Date,
+    capabilities?: ReadonlySet<string>,
   ): Promise<{ closed: true } | { bid: PublicBid }> {
     await lockDelivery(tx, input.deliveryId);
     const delivery = await tx.delivery.findUnique({ where: { id: input.deliveryId } });
@@ -579,6 +592,9 @@ export class BidService {
       || (openForBids.currency !== Currency.USD && openForBids.currency !== Currency.ZWG)
     ) {
       throw new ConflictException('This delivery is not open for bids');
+    }
+    if (manualPriceDelivery(openForBids) && !acceptsManualPrice(capabilities)) {
+      throw new ConflictException(REQUEST_OUTSIDE_RADIUS);
     }
     const profile = await lockWalletOwner(tx, rider.riderProfileId);
     const user = await tx.user.findUnique({

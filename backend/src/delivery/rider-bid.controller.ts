@@ -16,9 +16,13 @@ import { RiderAccessGuard, type RiderRequest } from '../auth/rider-access.guard.
 import type { RiderContext } from '../auth/rider-access.service.js';
 import { BidSubmissionBody } from '../openapi/schemas.js';
 import { BidService } from './bid.service.js';
+import { riderCapabilities } from './manual-price.js';
 
 type BidRequest = RiderRequest & {
-  headers?: RiderRequest['headers'] & { 'idempotency-key'?: string | string[] };
+  headers?: RiderRequest['headers'] & {
+    'idempotency-key'?: string | string[];
+    'x-riders-capabilities'?: string | string[];
+  };
 };
 
 @ApiTags('Rider bids')
@@ -35,7 +39,7 @@ export class RiderBidController {
   @ApiOkResponse({ description: 'Pickup, drop-off, parcel, suggested price, and deadline. Contact phones are omitted.' })
   listRequests(@Req() request: BidRequest) {
     requiredRider(request);
-    return this.bids.listOpenRequests(requiredRider(request));
+    return this.bids.listOpenRequests(requiredRider(request), new Date(), riderCapabilities(request.headers?.['x-riders-capabilities']));
   }
 
   @Post('bid-requests/:deliveryId/decline')
@@ -53,7 +57,7 @@ export class RiderBidController {
   @ApiParam({ name: 'deliveryId', format: 'uuid' })
   @ApiOkResponse({ description: 'Road geometry between the stored pickup and drop-off. An empty line means no route is available.' })
   requestRoad(@Req() request: BidRequest, @Param('deliveryId') deliveryId: string) {
-    return this.bids.requestRoad(requiredRider(request), deliveryId);
+    return this.bids.requestRoad(requiredRider(request), deliveryId, new Date(), riderCapabilities(request.headers?.['x-riders-capabilities']));
   }
 
   @Get('bids')
@@ -75,7 +79,7 @@ export class RiderBidController {
   @ApiOkResponse({ description: 'The open bid. A repeated key returns the same bid.' })
   @ApiConflictResponse({ description: 'The rider cannot bid on this delivery' })
   submit(@Req() request: BidRequest, @Body() body: unknown) {
-    return this.bids.submit(requiredRider(request), body, readIdempotencyKey(request));
+    return this.bids.submit(requiredRider(request), body, readIdempotencyKey(request), new Date(), riderCapabilities(request.headers?.['x-riders-capabilities']));
   }
 
   @Post('bids/:bidId/withdrawal')

@@ -12,15 +12,15 @@ export type StoredDelivery = {
   currency: Currency;
   payer: DeliveryPayer | null;
   paymentMethod: PaymentMethod | null;
-  distanceMeters: number;
-  pricingVersion: number;
+  distanceMeters: number | null;
+  pricingVersion: number | null;
   pricingModel?: PricingModel | null;
   pricingBasisPoints?: number | null;
   serviceClass?: ServiceClass | null;
   deliverBy?: Date | null;
   offerResponseExpiresAt?: Date | null;
   price: string | { toFixed(digits: number): string } | null;
-  suggestedPrice: string | { toFixed(digits: number): string };
+  suggestedPrice: string | { toFixed(digits: number): string } | null;
   customerOffer?: string | { toFixed(digits: number): string } | null;
   pickupLatitude: string | { toFixed(digits: number): string } | null;
   pickupLongitude: string | { toFixed(digits: number): string } | null;
@@ -261,15 +261,15 @@ export function toCustomerDelivery(delivery: StoredDelivery) {
     currency: delivery.currency,
     payer: delivery.payer,
     paymentMethod: delivery.paymentMethod,
-    distanceMeters: delivery.distanceMeters,
-    pricingVersion: delivery.pricingVersion,
+    distanceMeters: finiteDistance(delivery.distanceMeters),
+    pricingVersion: delivery.pricingVersion ?? null,
     pricingModel: delivery.pricingModel ?? null,
     basisPoints: delivery.pricingBasisPoints ?? null,
     serviceClass: delivery.serviceClass ?? null,
     deliverBy: delivery.deliverBy instanceof Date ? delivery.deliverBy.toISOString() : null,
     offerResponseExpiresAt: delivery.offerResponseExpiresAt instanceof Date ? delivery.offerResponseExpiresAt.toISOString() : null,
     offerResponseExpired: delivery.status === DeliveryStatus.NO_RIDER_FOUND && delivery.offerResponseExpiresAt != null,
-    suggestedPrice: formatCents(centsFromDecimal(delivery.suggestedPrice)),
+    suggestedPrice: moneyOrNull(delivery.suggestedPrice),
     customerOffer: delivery.customerOffer == null ? null : formatCents(centsFromDecimal(delivery.customerOffer)),
     offeredPrice: delivery.price == null ? null : formatCents(centsFromDecimal(delivery.price)),
     pickup: stop(

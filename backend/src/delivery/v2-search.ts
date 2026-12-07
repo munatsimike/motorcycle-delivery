@@ -7,6 +7,7 @@ import {
   Prisma,
 } from '../generated/prisma/client.js';
 import { activeDispatchMaximumMetres } from './dispatch-config.js';
+import { dispatchSearchReady } from './manual-price.js';
 import { insertMarketplaceNotice } from './v2-marketplace-notice.js';
 import { v2RequestRemainsOpen } from './v2-deadline.js';
 
@@ -29,6 +30,11 @@ type SearchDelivery = {
   searchStartedAt?: Date | null;
   deliverBy?: Date | null;
   offerResponseExpiresAt?: Date | null;
+  pickupLatitude?: string | number | { toFixed(digits: number): string } | null;
+  pickupLongitude?: string | number | { toFixed(digits: number): string } | null;
+  dispatchLatitude?: string | number | { toFixed(digits: number): string } | null;
+  dispatchLongitude?: string | number | { toFixed(digits: number): string } | null;
+  dispatchAreaLabel?: string | null;
 };
 
 export function v2SearchExpiresAt(startedAt: Date): Date {
@@ -209,8 +215,12 @@ export async function restartV2Search(
   if (accepted.length > 0 || (delivery.status !== DeliveryStatus.NO_RIDER_FOUND && delivery.status !== DeliveryStatus.CREATED)) {
     throw new ConflictException('This delivery cannot be searched');
   }
-  if (delivery.status === DeliveryStatus.CREATED) {
+  const held = delivery.status === DeliveryStatus.CREATED && delivery.searchStartedAt == null;
+  if (delivery.status === DeliveryStatus.CREATED && !held) {
     return { deliveryId: delivery.id, status: DeliveryStatus.CREATED, searchGeneration: delivery.searchGeneration };
+  }
+  if (!dispatchSearchReady(delivery)) {
+    throw new ConflictException('This delivery cannot be searched');
   }
   // Restarting the same expired delivery is allowed immediately. Route cooldowns
   // still protect the creation of separate duplicate delivery requests.
@@ -236,16 +246,18 @@ export async function restartV2Search(
     where: { deliveryId: delivery.id, status: BidStatus.OPEN },
     data: { status: BidStatus.EXPIRED },
   });
-  await tx.deliveryStatusEvent.create({
-    data: {
-      deliveryId: delivery.id,
-      previousStatus: DeliveryStatus.NO_RIDER_FOUND,
-      newStatus: DeliveryStatus.CREATED,
-      actorId,
-      actorType: DeliveryActorType.CUSTOMER,
-      occurredAt: now,
-    },
-  });
+  if (!held) {
+    await tx.deliveryStatusEvent.create({
+      data: {
+        deliveryId: delivery.id,
+        previousStatus: DeliveryStatus.NO_RIDER_FOUND,
+        newStatus: DeliveryStatus.CREATED,
+        actorId,
+        actorType: DeliveryActorType.CUSTOMER,
+        occurredAt: now,
+      },
+    });
+  }
   const currentPrefix = `opportunity:${delivery.id}:${started.searchStartedAt.toISOString()}:%`;
   await tx.$executeRaw`
     UPDATE "v2_outbox_events"
