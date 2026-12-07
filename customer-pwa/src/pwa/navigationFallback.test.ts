@@ -8,4 +8,5 @@ test('the app shell fallback skips auth, admin, and customer API navigations', (
   assert.equal(navigationUsesAppShell('/auth/session/refresh'), false);
   assert.equal(navigationUsesAppShell('/admin/'), false);
   assert.equal(navigationUsesAppShell('/customers/me/deliveries'), false);
+  assert.equal(navigationUsesAppShell('/service-area'), false);
 });

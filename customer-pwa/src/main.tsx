@@ -10,6 +10,7 @@ import {
 } from './app/mobileAccess';
 import { MobileOnlyScreen } from './components/MobileOnlyScreen';
 import { SessionProvider } from './auth/SessionProvider';
+import { loadServiceAreaMode } from './config/serviceArea';
 import { AppearanceProvider } from './theme/AppearanceProvider';
 import './pwa';
 import './styles/app.css';
@@ -45,8 +46,10 @@ function CustomerAccess() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <CustomerAccess />
-  </StrictMode>,
-);
+void loadServiceAreaMode().finally(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <CustomerAccess />
+    </StrictMode>,
+  );
+});

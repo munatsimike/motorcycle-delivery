@@ -9,6 +9,10 @@
       "destination": "https://motorcycle-delivery-production.up.railway.app/customers/:path*"
     },
     {
+      "source": "/service-area",
+      "destination": "https://motorcycle-delivery-production.up.railway.app/service-area"
+    },
+    {
       "source": "/((?!auth(?:/|$)|customers(?:/|$)).*)",
       "destination": "/index.html"
     }

@@ -114,6 +114,16 @@ describe('customer saved addresses', () => {
   it('rejects coordinates and contact details that cannot be stored', async () => {
     const service = new CustomerSavedAddressService(memory().prisma);
     await expect(service.create(OWNER, addressBody({ latitude: '91' }), NOW)).rejects.toThrow('Enter a valid location');
+    const netherlands = readSavedAddress(addressBody({ latitude: '52.3731000', longitude: '4.8922000', address: 'Damrak 1, Amsterdam' }));
+    expect(netherlands.latitude).toBe('52.3731000');
+    const previous = process.env.SERVICE_AREA;
+    process.env.SERVICE_AREA = 'zimbabwe';
+    try {
+      expect(() => readSavedAddress(addressBody({ latitude: '52.3731000', longitude: '4.8922000' }))).toThrow('Riders currently supports deliveries within Zimbabwe.');
+    } finally {
+      if (previous === undefined) delete process.env.SERVICE_AREA;
+      else process.env.SERVICE_AREA = previous;
+    }
     await expect(service.create(OWNER, addressBody({ longitude: '-181' }), NOW)).rejects.toThrow('Enter a valid location');
     await expect(service.create(OWNER, addressBody({ contactPhone: '123' }), NOW)).rejects.toThrow('Invalid phone number');
     await expect(service.create(OWNER, addressBody({ contactPhone: '+31612345678' }), NOW)).rejects.toThrow('Invalid phone number');

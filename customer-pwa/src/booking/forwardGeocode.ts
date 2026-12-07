@@ -1,6 +1,6 @@
 import { mapsBrowserKey } from '../config/env';
 import { loadGoogleMaps } from '../home/googleMap';
-import { selectManualGeocode, type ManualGeocodeCandidate } from './places';
+import { selectManualGeocode, serviceAreaMode, type ManualGeocodeCandidate } from './places';
 
 type LatLng = { lat: () => number; lng: () => number };
 
@@ -17,7 +17,7 @@ type ForwardResult = {
 
 type ForwardGeocoder = {
   geocode: (
-    request: { address: string; componentRestrictions: { country: string } },
+    request: { address: string; componentRestrictions?: { country: string } },
     callback: (results: ForwardResult[] | null, status: string) => void,
   ) => void;
 };
@@ -31,7 +31,10 @@ export async function geocodeManualAddress(address: string): Promise<{ latitude:
     const Geocoder = (window as Window & { google?: { maps?: { Geocoder?: new () => ForwardGeocoder } } }).google?.maps?.Geocoder;
     if (!Geocoder) return null;
     results = await new Promise<ForwardResult[] | null>((resolve) => {
-      new Geocoder().geocode({ address: text, componentRestrictions: { country: 'zw' } }, (found, status) => {
+      const request = serviceAreaMode() === 'zimbabwe'
+        ? { address: text, componentRestrictions: { country: 'zw' } }
+        : { address: text };
+      new Geocoder().geocode(request, (found, status) => {
         resolve(status === 'OK' ? found ?? [] : null);
       });
     });

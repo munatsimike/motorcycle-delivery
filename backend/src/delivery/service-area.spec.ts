@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CoordinateSource } from '../generated/prisma/client.js';
 import { readDeliveryDraft, readQuotePins } from './delivery-request.js';
+import { ServiceAreaController } from './service-area.controller.js';
 import {
   OUTSIDE_SERVICE_AREA,
   coordinateIsServable,
@@ -44,6 +45,7 @@ describe('service area', () => {
     });
     expect(pins.pickupLatitude).toBe('52.3676000');
     expect(readDeliveryDraft(deliveryBody(52.3676, 4.9041, 52.35, 4.85)).dropoffLongitude).toBe('4.8500000');
+    expect(new ServiceAreaController().current()).toEqual({ mode: 'worldwide' });
   });
 
   it('rejects an unsupported pickup or drop-off when the Zimbabwe area is restored', () => {
@@ -55,6 +57,7 @@ describe('service area', () => {
     const previous = process.env.SERVICE_AREA;
     process.env.SERVICE_AREA = 'zimbabwe';
     try {
+      expect(new ServiceAreaController().current()).toEqual({ mode: 'zimbabwe' });
       expect(() => readQuotePins({
         pickup: { latitude: 52.3676, longitude: 4.9041 },
         dropoff: { latitude: -17.8292, longitude: 31.0522 },

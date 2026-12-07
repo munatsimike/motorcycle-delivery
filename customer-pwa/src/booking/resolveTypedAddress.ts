@@ -2,7 +2,7 @@ import { applyManualPoint, applyResolvedStop, hasSelectedCoordinates, type StopD
 import {
   createPlaceSessionToken,
   placeSelectionStillCurrent,
-  coordinateInZimbabwe,
+  coordinateInsideCoverage,
   chooseNamedDestinations,
   namedDestinationAgrees,
   resolvedAutomaticPlace,
@@ -70,7 +70,7 @@ export async function resolveTypedAddress(input: ResolveTypedAddressInput): Prom
       const namedLabel = suggestionAddress(choice.suggestion.label);
       const named = choice.suggestion.named === true
         && namedDestinationAgrees(typed, namedLabel, choice.suggestion.types ?? [])
-        && coordinateInZimbabwe(Number(place.latitude), Number(place.longitude));
+        && coordinateInsideCoverage(Number(place.latitude), Number(place.longitude));
       if (named || resolvedAutomaticPlace(typed, place)) {
         const formatted = selectedAddressLabel(choice.suggestion.label, place, choice.suggestion.named === true);
         return {
@@ -112,7 +112,7 @@ async function namedTextSearch(
   if (choice.status !== 'resolve') return null;
   const latitude = Number(choice.place.latitude);
   const longitude = Number(choice.place.longitude);
-  if (!coordinateInZimbabwe(latitude, longitude)) return null;
+  if (!coordinateInsideCoverage(latitude, longitude)) return null;
   return {
     status: 'ready',
     stop: applyResolvedStop(input.stop, {

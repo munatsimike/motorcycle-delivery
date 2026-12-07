@@ -81,6 +81,7 @@ export default defineConfig({
     proxy: {
       '/auth': 'http://127.0.0.1:3000',
       '/customers': 'http://127.0.0.1:3000',
+      '/service-area': 'http://127.0.0.1:3000',
     },
   },
 });

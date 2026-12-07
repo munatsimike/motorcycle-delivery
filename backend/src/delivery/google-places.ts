@@ -1,6 +1,6 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { loadBackendEnv } from '../load-env.js';
-import { serviceAreaMode } from './service-area.js';
+import { coordinateIsServable, serviceAreaMode } from './service-area.js';
 
 const logger = new Logger('GooglePlaces');
 
@@ -83,6 +83,50 @@ export function isPlaceId(value: string): boolean {
   return PLACE_ID.test(value);
 }
 
+export function textSearchBody(
+  text: string,
+  bias?: { latitude: number; longitude: number } | null,
+  regionCodes: readonly string[] | null = null,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    textQuery: text,
+    languageCode: 'en',
+    pageSize: TEXT_SEARCH_PAGE_SIZE,
+  };
+  // Text Search has no country exclusion field. regionCode only ranks results.
+  // Places outside the configured coverage are removed after the response.
+  if (regionCodes && regionCodes.length > 0) {
+    body.regionCode = regionCodes[0]?.toUpperCase();
+  }
+  if (usableBias(bias)) {
+    body.locationBias = biasCircle(bias);
+  }
+  return body;
+}
+
+function usableBias(
+  bias?: { latitude: number; longitude: number } | null,
+): bias is { latitude: number; longitude: number } {
+  return Boolean(
+    bias
+    && Number.isFinite(bias.latitude)
+    && Number.isFinite(bias.longitude)
+    && bias.latitude >= -90
+    && bias.latitude <= 90
+    && bias.longitude >= -180
+    && bias.longitude <= 180,
+  );
+}
+
+function biasCircle(bias: { latitude: number; longitude: number }) {
+  return {
+    circle: {
+      center: { latitude: bias.latitude, longitude: bias.longitude },
+      radius: BIAS_RADIUS_METRES,
+    },
+  };
+}
+
 export function autocompleteBody(
   text: string,
   sessionToken: string,
@@ -97,21 +141,8 @@ export function autocompleteBody(
   if (regionCodes && regionCodes.length > 0) {
     body.includedRegionCodes = [...regionCodes];
   }
-  if (
-    bias
-    && Number.isFinite(bias.latitude)
-    && Number.isFinite(bias.longitude)
-    && bias.latitude >= -90
-    && bias.latitude <= 90
-    && bias.longitude >= -180
-    && bias.longitude <= 180
-  ) {
-    body.locationBias = {
-      circle: {
-        center: { latitude: bias.latitude, longitude: bias.longitude },
-        radius: BIAS_RADIUS_METRES,
-      },
-    };
+  if (usableBias(bias)) {
+    body.locationBias = biasCircle(bias);
   }
   return body;
 }
@@ -295,30 +326,7 @@ export class GooglePlacesClient {
     text: string,
     bias?: { latitude: number; longitude: number } | null,
   ): Promise<{ places: Array<PlaceSuggestion & { latitude: number; longitude: number }>; complete: boolean }> {
-    // regionCode is a ranking preference. It is not includedRegionCodes and
-    // does not exclude places outside Zimbabwe.
-    const body: Record<string, unknown> = {
-      textQuery: text,
-      languageCode: 'en',
-      pageSize: TEXT_SEARCH_PAGE_SIZE,
-      regionCode: 'ZW',
-    };
-    if (
-      bias
-      && Number.isFinite(bias.latitude)
-      && Number.isFinite(bias.longitude)
-      && bias.latitude >= -90
-      && bias.latitude <= 90
-      && bias.longitude >= -180
-      && bias.longitude <= 180
-    ) {
-      body.locationBias = {
-        circle: {
-          center: { latitude: bias.latitude, longitude: bias.longitude },
-          radius: BIAS_RADIUS_METRES,
-        },
-      };
-    }
+    const regionCodes = serviceAreaMode() === 'zimbabwe' ? ['zw'] : null;
     const response = await this.request(TEXT_SEARCH_URL, {
       method: 'POST',
       headers: {
@@ -326,9 +334,10 @@ export class GooglePlacesClient {
         'X-Goog-Api-Key': this.key(),
         'X-Goog-FieldMask': TEXT_SEARCH_FIELDS,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(textSearchBody(text, bias, regionCodes)),
     });
     const page = readTextSearchPlaces(await response.json());
+    page.places = page.places.filter((place) => coordinateIsServable(place.latitude, place.longitude));
     logger.log(`Google Places text search results=${page.places.length} complete=${page.complete}`);
     return page;
   }

@@ -198,7 +198,7 @@ export function selectAutomaticPlace(
     if (!suggestion.latitude || !suggestion.longitude) return true;
     const latitude = Number(suggestion.latitude);
     const longitude = Number(suggestion.longitude);
-    return !Number.isFinite(latitude) || !Number.isFinite(longitude) || coordinateInZimbabwe(latitude, longitude);
+    return !Number.isFinite(latitude) || !Number.isFinite(longitude) || coordinateInsideServiceArea(longitude, latitude);
   });
   if (typedAddress !== undefined && conflictingNamedDestinations(located, typedAddress)) {
     return { status: 'ambiguous' };
@@ -224,7 +224,7 @@ export function resolvedAutomaticPlace(
 ): boolean {
   const latitude = Number(place.latitude);
   const longitude = Number(place.longitude);
-  if (!coordinateInZimbabwe(latitude, longitude)) return false;
+  if (!coordinateInsideServiceArea(longitude, latitude)) return false;
   return typedAddressAgrees(typedAddress, place.label);
 }
 
@@ -285,7 +285,7 @@ export function chooseNamedDestinations<T extends { label: string; types?: strin
     if (place.latitude && place.longitude) {
       const latitude = Number(place.latitude);
       const longitude = Number(place.longitude);
-      if (Number.isFinite(latitude) && Number.isFinite(longitude) && !coordinateInZimbabwe(latitude, longitude)) continue;
+      if (Number.isFinite(latitude) && Number.isFinite(longitude) && !coordinateInsideServiceArea(longitude, latitude)) continue;
     }
     seen.add(key);
     unique.push(place);
@@ -297,7 +297,10 @@ export function chooseNamedDestinations<T extends { label: string; types?: strin
   if (!complete && (strict.length > 0 || plausible.length > 0)) return { status: 'ambiguous' };
   if (strict.length > 1 || (strict.length === 0 && plausible.length > 1)) return { status: 'ambiguous' };
   const only = strict[0];
-  if (strict.length === 1 && only && coordinateInZimbabwe(Number(only.place.latitude), Number(only.place.longitude))) {
+  const latitude = Number(only?.place.latitude);
+  const longitude = Number(only?.place.longitude);
+  const present = Boolean(only?.place.latitude) && Boolean(only?.place.longitude);
+  if (strict.length === 1 && only && present && coordinateInsideServiceArea(longitude, latitude)) {
     return { status: 'resolve', place: only.place };
   }
   return { status: 'none' };
@@ -472,7 +475,7 @@ function geocodedAddressAgrees(candidate: ManualGeocodeCandidate, typedAddress?:
 
 function isReliableManualGeocode(candidate: ManualGeocodeCandidate): boolean {
   if (candidate.partialMatch) return false;
-  if (!coordinateInZimbabwe(candidate.latitude, candidate.longitude)) return false;
+  if (!coordinateInsideServiceArea(candidate.longitude, candidate.latitude)) return false;
   if (candidate.locationType === 'ROOFTOP' || candidate.locationType === 'RANGE_INTERPOLATED') return true;
   if (candidate.locationType !== 'GEOMETRIC_CENTER') return false;
   const span = viewportSpanMetres(candidate);
@@ -588,14 +591,30 @@ export function readReverseGeocodeBody(value: unknown): { status: string; result
 
 export type ServiceAreaMode = 'worldwide' | 'zimbabwe';
 
-// Worldwide is the temporary testing default. Set this back to 'zimbabwe' to restore the polygon.
-export const SERVICE_AREA_MODE: ServiceAreaMode = 'worldwide';
+let runtimeServiceArea: ServiceAreaMode | null = null;
+
+// Worldwide is the testing default. VITE_SERVICE_AREA=zimbabwe or the
+// backend /service-area response restores the polygon without changing this logic.
+export function serviceAreaMode(): ServiceAreaMode {
+  if (runtimeServiceArea) return runtimeServiceArea;
+  const configured = import.meta.env?.VITE_SERVICE_AREA;
+  return typeof configured === 'string' && configured.trim().toLowerCase() === 'zimbabwe' ? 'zimbabwe' : 'worldwide';
+}
+
+export function applyServiceAreaMode(mode: string | null): void {
+  const value = mode?.trim().toLowerCase();
+  runtimeServiceArea = value === 'zimbabwe' || value === 'worldwide' ? value : null;
+}
 
 function coordinateInsideServiceArea(longitude: number, latitude: number): boolean {
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return false;
   if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return false;
-  if (SERVICE_AREA_MODE === 'worldwide') return true;
+  if (serviceAreaMode() === 'worldwide') return true;
   return pointInRing(longitude, latitude, ZIMBABWE_EXTENT);
+}
+
+export function coordinateInsideCoverage(latitude: number, longitude: number): boolean {
+  return coordinateInsideServiceArea(longitude, latitude);
 }
 
 export type PickupAutofillRejection = 'denied' | 'invalid-accuracy' | 'stale-location' | 'outside-area';

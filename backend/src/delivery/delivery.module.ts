@@ -28,6 +28,7 @@ import { NearbyRidersController } from './nearby-riders.controller.js';
 import { NearbyRidersService } from './nearby-riders.service.js';
 import { AccountPlacesLimiter } from './account-places-limit.js';
 import { PlacesController } from './places.controller.js';
+import { ServiceAreaController } from './service-area.controller.js';
 import { RegistrationAddressController } from './registration-address.controller.js';
 import { RegistrationPlaceLimiter } from './registration-address-limit.js';
 import { RegistrationPlacesController } from './registration-places.controller.js';
@@ -40,7 +41,7 @@ import { RiderDeliveryController } from './rider-delivery.controller.js';
 
 @Module({
   imports: [AuthModule],
-  controllers: [AdminDeliveryController, AdminNoticeController, BookingAttemptController, CustomerBidController, DeliveryController, DeliveryPricingController, DispatchConfigController, ExchangeRateController, NearbyRidersController, PlacesController, RegistrationAddressController, RegistrationPlacesController, RiderAssignmentController, RiderAvailabilityAlertController, RiderBidController, RiderDeliveryController],
+  controllers: [AdminDeliveryController, AdminNoticeController, BookingAttemptController, CustomerBidController, DeliveryController, DeliveryPricingController, DispatchConfigController, ExchangeRateController, NearbyRidersController, PlacesController, ServiceAreaController, RegistrationAddressController, RegistrationPlacesController, RiderAssignmentController, RiderAvailabilityAlertController, RiderBidController, RiderDeliveryController],
   providers: [
     AdminDeliveryListService,
     AdminNoticeService,

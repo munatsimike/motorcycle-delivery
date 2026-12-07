@@ -17,6 +17,7 @@ test('the enforced policy allows the theme script and the map resources it needs
     headers: { source: string; headers: { key: string; value: string }[] }[];
   };
   assert.equal(config.rewrites[0]?.destination.includes('motorcycle-delivery-production.up.railway.app'), true);
+  assert.equal(config.rewrites.some((rule) => rule.source === '/service-area' && rule.destination.endsWith('/service-area')), true);
   assert.equal(config.rewrites.some((rule) => rule.destination === '/index.html'), true);
   const policy = config.headers.flatMap((group) => group.headers)
     .find((header) => header.key === 'Content-Security-Policy');

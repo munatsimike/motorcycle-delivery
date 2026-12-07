@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   autocompleteBody,
+  textSearchBody,
   GooglePlacesClient,
   isPlaceId,
   isSessionToken,
@@ -115,6 +116,54 @@ describe('Google Places autocomplete', () => {
     expect(JSON.parse(body).locationBias.circle.center).toEqual({ latitude: -17.88, longitude: 30.93 });
     await client.autocomplete('Amsterdam', TOKEN, null, 'service-area');
     expect(JSON.parse(body).includedRegionCodes).toBeUndefined();
+    expect(textSearchBody('Damrak', null, null).regionCode).toBeUndefined();
+    expect(textSearchBody('Damrak', null, null).includedRegionCodes).toBeUndefined();
+    expect(textSearchBody('Mufakose High', { latitude: -17.88, longitude: 30.93 }, ['zw'])).toMatchObject({
+      regionCode: 'ZW',
+      locationBias: { circle: { center: { latitude: -17.88, longitude: 30.93 } } },
+    });
+    const previous = process.env.SERVICE_AREA;
+    process.env.SERVICE_AREA = 'zimbabwe';
+    try {
+      await client.autocomplete('Amsterdam', TOKEN, null, 'service-area');
+      expect(JSON.parse(body).includedRegionCodes).toEqual(['zw']);
+    } finally {
+      if (previous === undefined) delete process.env.SERVICE_AREA;
+      else process.env.SERVICE_AREA = previous;
+    }
+  });
+
+  it('keeps foreign text-search places worldwide and removes them in Zimbabwe coverage', async () => {
+    const payload = {
+      places: [
+        {
+          id: 'ChIJdamrak0001',
+          displayName: { text: 'Damrak' },
+          formattedAddress: 'Amsterdam, Netherlands',
+          types: ['school'],
+          location: { latitude: 52.3731, longitude: 4.8922 },
+        },
+        {
+          id: 'ChIJharare0001',
+          displayName: { text: 'Mufakose 1' },
+          formattedAddress: 'Harare, Zimbabwe',
+          types: ['school'],
+          location: { latitude: -17.8733, longitude: 30.9299 },
+        },
+      ],
+    };
+    const client = new GooglePlacesClient('test-maps-key', async () => new Response(JSON.stringify(payload)));
+    const worldwide = await client.textSearch('school');
+    expect(worldwide.places.map((place) => place.placeId)).toEqual(['ChIJdamrak0001', 'ChIJharare0001']);
+    const previous = process.env.SERVICE_AREA;
+    process.env.SERVICE_AREA = 'zimbabwe';
+    try {
+      const limited = await client.textSearch('school');
+      expect(limited.places.map((place) => place.placeId)).toEqual(['ChIJharare0001']);
+    } finally {
+      if (previous === undefined) delete process.env.SERVICE_AREA;
+      else process.env.SERVICE_AREA = previous;
+    }
   });
 
   it('reads a Zimbabwe text search without a second place details call', () => {

@@ -1,0 +1,28 @@
+import { apiBaseUrl } from './env';
+import { applyServiceAreaMode } from '../booking/places';
+
+export async function loadServiceAreaMode(): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch(`${apiBaseUrl()}/service-area`, {
+      signal: controller.signal,
+      headers: { accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!response.ok) return;
+    const body: unknown = await response.json();
+    if (isCoverage(body)) applyServiceAreaMode(body.mode);
+  } catch {
+    // Keep the build default when the coverage endpoint is unreachable.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isCoverage(value: unknown): value is { mode: 'worldwide' | 'zimbabwe' } {
+  return typeof value === 'object'
+    && value !== null
+    && 'mode' in value
+    && (value.mode === 'worldwide' || value.mode === 'zimbabwe');
+}

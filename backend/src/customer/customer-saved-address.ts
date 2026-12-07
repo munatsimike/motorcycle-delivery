@@ -3,6 +3,7 @@ import { CoordinateSource, CustomerSavedAddressLabel } from '../generated/prisma
 import { hasGivenNameAndSurname, InvalidPersonNameError, normalizePersonName } from '../auth/person-name.js';
 import { InvalidPhoneNumberError, normalizeZimbabweMobile } from '../auth/phone-number.js';
 import { isPlaceId } from '../delivery/google-places.js';
+import { assertServiceCoordinates } from '../delivery/service-area.js';
 
 export type SavedAddressInput = {
   label: CustomerSavedAddressLabel;
@@ -25,8 +26,7 @@ export function readSavedAddress(body: unknown): SavedAddressInput {
     label,
     customLabel: readCustomLabel(label, record.customLabel),
     address: readRequiredText(record.address, 500, 'Enter the address'),
-    latitude: readCoordinate(record.latitude, 90),
-    longitude: readCoordinate(record.longitude, 180),
+    ...readServicePoint(record.latitude, record.longitude),
     ...readSource(record.placeId, record.coordinateSource),
     contactName: readPerson(record.contactName),
     contactPhone: readPhone(record.contactPhone),
@@ -47,8 +47,10 @@ export function readSavedAddressPatch(body: unknown, current: SavedAddressInput)
     label,
     customLabel: readCustomLabel(label, customLabel),
     address: record.address === undefined ? current.address : readRequiredText(record.address, 500, 'Enter the address'),
-    latitude: record.latitude === undefined ? current.latitude : readCoordinate(record.latitude, 90),
-    longitude: record.longitude === undefined ? current.longitude : readCoordinate(record.longitude, 180),
+    ...readServicePoint(
+      record.latitude === undefined ? current.latitude : record.latitude,
+      record.longitude === undefined ? current.longitude : record.longitude,
+    ),
     ...readSource(
       record.placeId === undefined && record.coordinateSource === undefined ? current.placeId : record.placeId,
       record.coordinateSource === undefined && record.placeId === undefined ? current.coordinateSource : record.coordinateSource,
@@ -102,6 +104,15 @@ function readPlace(value: unknown): string | null {
     throw new BadRequestException('Enter a valid location');
   }
   return value.trim();
+}
+
+function readServicePoint(latitude: unknown, longitude: unknown): { latitude: string; longitude: string } {
+  const point = {
+    latitude: readCoordinate(latitude, 90),
+    longitude: readCoordinate(longitude, 180),
+  };
+  assertServiceCoordinates(point.latitude, point.longitude);
+  return point;
 }
 
 function readCoordinate(value: unknown, limit: number): string {

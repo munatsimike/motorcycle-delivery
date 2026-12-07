@@ -55,7 +55,7 @@ import {
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
-import { ADDRESS_NOT_LOCATED, acceptSearchResult, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
+import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
@@ -140,6 +140,19 @@ test('address resolution keeps exact places and ignores a stale search', () => {
   assert.deepEqual(acceptSearchResult(2, 2, ['current']), ['current']);
 });
 
+test('Zimbabwe coverage still rejects a Netherlands coordinate', () => {
+  applyServiceAreaMode('zimbabwe');
+  try {
+    assert.equal(selectManualGeocode([rooftop(52.3731, 4.8922)]), null);
+    assert.equal(selectManualGeocode([rooftop(-17.8292, 31.0522), rooftop(52.3731, 4.8922)])?.latitude, '-17.8292000');
+    assert.equal(resolvedAutomaticPlace('12 Samora Machel', { label: '12 Samora Machel, Amsterdam', latitude: '52.3731000', longitude: '4.8922000' }), false);
+    assert.equal(pickupAutofillRejection({ permission: 'granted', latitude: 52.37, longitude: 4.89, accuracyMetres: 12, capturedAt: Date.now(), now: Date.now() }), 'outside-area');
+    assert.equal(selectManualGeocode([rooftop(-17.8292, 31.0522)])?.latitude, '-17.8292000');
+  } finally {
+    applyServiceAreaMode('worldwide');
+  }
+});
+
 test('manual geocoding accepts one precise Zimbabwe result and rejects the rest', () => {
   const reliable = selectManualGeocode([rooftop(-17.8292, 31.0522)]);
   assert.deepEqual(reliable, { latitude: '-17.8292000', longitude: '31.0522000' });
@@ -149,8 +162,8 @@ test('manual geocoding accepts one precise Zimbabwe result and rejects the rest'
   assert.equal(selectManualGeocode([geometricCenter(-17.8292, 31.0522, 0.08)]), null);
   assert.equal(selectManualGeocode([{ latitude: -17.8292, longitude: 31.0522, locationType: 'APPROXIMATE' }]), null);
   assert.equal(selectManualGeocode([rooftop(-17.8292, 31.0522), rooftop(-17.8301, 31.0522)]), null);
-  assert.equal(selectManualGeocode([rooftop(52.3731, 4.8922)]), null);
-  assert.equal(selectManualGeocode([rooftop(-17.8292, 31.0522), rooftop(52.3731, 4.8922)])?.latitude, '-17.8292000');
+  assert.deepEqual(selectManualGeocode([rooftop(52.3731, 4.8922)]), { latitude: '52.3731000', longitude: '4.8922000' });
+  assert.equal(selectManualGeocode([rooftop(-17.8292, 31.0522), rooftop(52.3731, 4.8922)]), null);
   assert.equal(selectManualGeocode([{ ...rooftop(-17.8292, 31.0522), partialMatch: true }]), null);
   assert.equal(selectManualGeocode([{ ...interpolated(-17.8292, 31.0522), partialMatch: true }]), null);
 });
@@ -224,8 +237,9 @@ test('a typed address uses one exact Zimbabwe place and otherwise keeps the manu
     resolve: async () => ({ label: '12 Samora Machel, Amsterdam', latitude: '52.3731000', longitude: '4.8922000' }),
     geocode: async () => null,
   });
-  assert.equal(foreign.status, 'failed');
-  assert.equal(resolvedAutomaticPlace('12 Samora Machel', { label: '12 Samora Machel, Amsterdam', latitude: '52.3731000', longitude: '4.8922000' }), false);
+  assert.equal(foreign.status, 'ready');
+  if (foreign.status === 'ready') assert.equal(foreign.stop.latitude, '52.3731000');
+  assert.equal(resolvedAutomaticPlace('12 Samora Machel', { label: '12 Samora Machel, Amsterdam', latitude: '52.3731000', longitude: '4.8922000' }), true);
 
   let address = typed.address;
   const edited = await resolveTypedAddress({
@@ -405,7 +419,8 @@ test('a typed named destination resolves one Zimbabwe place and keeps the establ
     resolve: async () => ({ label: 'Mufakose High 1 School, Amsterdam', latitude: '52.3731000', longitude: '4.8922000' }),
     geocode: async () => null,
   });
-  assert.equal(abroad.status, 'failed');
+  assert.equal(abroad.status, 'ready');
+  if (abroad.status === 'ready') assert.equal(abroad.stop.latitude, '52.3731000');
 
   const kept = { ...located.stop, address: 'Mufakose High 1 School, Mufakose' };
   let repeated = 0;
@@ -606,7 +621,8 @@ test('recorded Zimbabwe places match by name and type, then fall back to one tex
     textSearch: async () => ({ places: [{ ...mufakose1, latitude: '52.3731000', longitude: '4.8922000' }], complete: true }),
     geocode: async () => null,
   });
-  assert.equal(foreign.status, 'failed');
+  assert.equal(foreign.status, 'ready');
+  if (foreign.status === 'ready') assert.equal(foreign.stop.latitude, '52.3731000');
 
   let ambiguousSearches = 0;
   let ambiguousGeocodes = 0;

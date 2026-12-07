@@ -38,7 +38,6 @@ export class PlacesController {
       typeof text === 'string' ? text : '',
       readSearchBias(latitude, longitude),
       typeof sessionToken === 'string' ? sessionToken : '',
-      'zimbabwe',
     );
   }
 
@@ -47,7 +46,7 @@ export class PlacesController {
   @ApiQuery({ name: 'text', required: true, schema: { type: 'string' } })
   @ApiQuery({ name: 'latitude', required: false, schema: { type: 'string' } })
   @ApiQuery({ name: 'longitude', required: false, schema: { type: 'string' } })
-  @ApiOkResponse({ description: 'Text Search places inside Zimbabwe. Not used for each keystroke.' })
+  @ApiOkResponse({ description: 'Text Search places inside the configured coverage. Not used for each keystroke.' })
   text(
     @Req() request: CustomerRequest,
     @Query('text') text: unknown,
