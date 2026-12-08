@@ -78,7 +78,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.R
 import com.riders.rider.feature.availability.LocalLocationAccess
 import com.riders.rider.feature.availability.LocationAccess
-import com.riders.rider.feature.availability.domain.LocationPermissionAction
 import com.riders.rider.core.design.RiderTheme
 import com.riders.rider.core.design.RidersAvailability
 import com.riders.rider.core.design.RidersCard
@@ -203,8 +202,9 @@ fun HomeScreen(
     LaunchedEffect(availability) {
         if (sharing && location.preciseGranted) model.retryLocationSharing()
     }
-    LaunchedEffect(appResumed, homeSelected, location.canRequestNotifications) {
-        if (appResumed && homeSelected && location.canRequestNotifications) {
+    val locationCardVisible = location.showsCard(locationRequired)
+    LaunchedEffect(appResumed, homeSelected, location.canRequestNotifications, locationCardVisible) {
+        if (appResumed && homeSelected && location.canRequestNotifications && !locationCardVisible) {
             location.requestNotifications()
         }
     }
@@ -533,9 +533,6 @@ fun HomeScreen(
                         locationPermission = location.takeIf {
                             homeSelected && it.showsCard(locationRequired)
                         },
-                        onAllowLocation = {
-                            if (location.disclosureAccepted) location.request() else location.acceptDisclosure()
-                        },
                         onSetup = onSetup,
                         includeNavigationBars = !inShell,
                         inShell = inShell,
@@ -637,7 +634,6 @@ private fun HomeDashboard(
     onRefresh: () -> Unit = {},
     onRetry: () -> Unit = {},
     locationPermission: LocationAccess? = null,
-    onAllowLocation: () -> Unit = {},
     onSetup: () -> Unit = {},
     onWallet: () -> Unit = {},
     includeNavigationBars: Boolean = true,
@@ -817,7 +813,6 @@ private fun HomeDashboard(
                             showGoOffline = ui.shift.showGoOffline,
                             onGoOnline = onGoOnline,
                             onGoOffline = onGoOffline,
-                            onAllowLocation = onAllowLocation,
                             onSetup = onSetup,
                         )
                     }
@@ -1145,7 +1140,6 @@ private fun AvailabilityCard(
     showGoOffline: Boolean,
     onGoOnline: () -> Unit,
     onGoOffline: () -> Unit,
-    onAllowLocation: () -> Unit,
     onSetup: () -> Unit,
 ) {
     var heldOnline by remember { mutableStateOf<Boolean?>(null) }
@@ -1163,7 +1157,6 @@ private fun AvailabilityCard(
     val displayGoOffline = (showGoOffline || goingOffline) && !goingOnline
     val onlineNow = !goingOnline &&
         (readiness.availabilityLabel == "Online" || readiness.availabilityLabel == "Available")
-    val locationActionLabel = if (locationPermission?.preciseGranted == true) "Agree to location use" else "Allow location"
     val statusTitle = RidersType.heading.copy(
         fontSize = 20.sp,
         lineHeight = 26.sp,
@@ -1192,19 +1185,12 @@ private fun AvailabilityCard(
                 ) {
                     if (locationPermission != null) {
                         Text(
-                            if (locationPermission.preciseGranted) "Location privacy" else "Enable location",
+                            "Enable location",
                             style = statusTitle,
                             color = RidersColors.text,
                         )
                         Text(
-                            when {
-                                !locationPermission.disclosureAccepted ->
-                                    "Riders collects precise location in the background to match nearby requests. " +
-                                        "Customers see it on your offers and active deliveries. Tap $locationActionLabel to agree."
-                                locationPermission.action == LocationPermissionAction.Settings ->
-                                    "Enable precise location in Android Settings."
-                                else -> "Precise location is needed for nearby requests and delivery tracking."
-                            },
+                            "Precise location is needed for nearby requests and delivery tracking.",
                             style = RidersType.caption,
                             color = RidersColors.textSecondary,
                         )
@@ -1282,13 +1268,13 @@ private fun AvailabilityCard(
             }
             if (locationPermission != null) {
                 RidersPrimaryButton(
-                    label = locationActionLabel,
-                    onClick = onAllowLocation,
+                    label = "Allow location",
+                    onClick = locationPermission.request,
                     enabled = locationPermission.canRequestLocation,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (showViewApplication) {
+            if (showViewApplication && locationPermission == null) {
                 RidersSecondaryButton(
                     label = "View application",
                     onClick = onSetup,
@@ -1299,7 +1285,7 @@ private fun AvailabilityCard(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (showFinishSetup) {
+            if (showFinishSetup && locationPermission == null) {
                 RidersPrimaryButton(
                     label = "Finish setup",
                     onClick = onSetup,
@@ -1337,7 +1323,7 @@ private fun AvailabilityCard(
                         .heightIn(min = 56.dp),
                 )
             }
-            if (displayGoOffline) {
+            if (displayGoOffline && locationPermission == null) {
                 RidersSecondaryButton(
                     label = "Go offline",
                     onClick = onGoOffline,

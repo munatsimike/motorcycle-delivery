@@ -35,13 +35,12 @@ import com.riders.rider.feature.offers.notification.markNotificationPermissionAs
 import com.riders.rider.feature.offers.notification.notificationPermissionWasAsked
 
 internal class LocationAccess(
-    val action: LocationPermissionAction,
+    private val action: LocationPermissionAction,
     val disclosureAccepted: Boolean,
     private val trackingNeedsPermission: Boolean,
     val canRequestLocation: Boolean,
     val canAutomaticallyRequest: Boolean,
     val canRequestNotifications: Boolean,
-    val acceptDisclosure: () -> Unit,
     val request: () -> Unit,
     val requestAutomatically: () -> Unit,
     val requestNotifications: () -> Unit,
@@ -82,6 +81,7 @@ internal fun LocationPermissionHost(
     var disclosureAccepted by rememberSaveable { mutableStateOf(preferences.getBoolean("disclosure_accepted", false)) }
     var automaticRequestHandled by rememberSaveable { mutableStateOf(false) }
     var locationInFlight by rememberSaveable { mutableStateOf(false) }
+    var manualRequestPending by rememberSaveable { mutableStateOf(false) }
     var notificationsInFlight by rememberSaveable { mutableStateOf(false) }
     var trackingRecoveryPending by rememberSaveable { mutableStateOf(false) }
 
@@ -108,8 +108,13 @@ internal fun LocationPermissionHost(
     fun readyForPermission() =
         signedInNow && resumed && !locationInFlight && !notificationsInFlight
 
-    fun requestLocation(allowSettings: Boolean) {
-        if (!readyForPermission() || !disclosureAccepted) return
+    fun requestLocation(allowSettings: Boolean, acceptConsent: Boolean = false) {
+        if (!readyForPermission()) return
+        if (!disclosureAccepted) {
+            if (!acceptConsent) return
+            preferences.edit().putBoolean("disclosure_accepted", true).apply()
+            disclosureAccepted = true
+        }
         refreshPermission()
         if (!allowSettings && !shouldRequestLocationForSharing(action, disclosureAccepted, automaticRequestHandled)) {
             return
@@ -131,6 +136,14 @@ internal fun LocationPermissionHost(
                 }
             }
             LocationPermissionAction.None -> Unit
+        }
+    }
+
+    // Retain a user request until the activity and permission launcher are ready.
+    LaunchedEffect(manualRequestPending, signedIn, resumed, locationInFlight, notificationsInFlight) {
+        if (manualRequestPending && readyForPermission()) {
+            manualRequestPending = false
+            requestLocation(allowSettings = true, acceptConsent = true)
         }
     }
 
@@ -165,22 +178,15 @@ internal fun LocationPermissionHost(
             action = action,
             disclosureAccepted = disclosureAccepted,
             trackingNeedsPermission = trackingNeedsPermission,
-            canRequestLocation = ready,
-            canAutomaticallyRequest = ready && shouldRequestLocationForSharing(action, disclosureAccepted, automaticRequestHandled),
-            canRequestNotifications = ready,
-            acceptDisclosure = {
-                if (readyForPermission() && !disclosureAccepted) {
-                    preferences.edit().putBoolean("disclosure_accepted", true).apply()
-                    disclosureAccepted = true
-                    requestLocation(allowSettings = true)
-                }
-            },
-            request = { requestLocation(allowSettings = true) },
-            requestAutomatically = { requestLocation(allowSettings = false) },
+            canRequestLocation = signedIn && !manualRequestPending && !locationInFlight,
+            canAutomaticallyRequest = ready && !manualRequestPending && shouldRequestLocationForSharing(action, disclosureAccepted, automaticRequestHandled),
+            canRequestNotifications = ready && !manualRequestPending,
+            request = { manualRequestPending = true },
+            requestAutomatically = { if (!manualRequestPending) requestLocation(allowSettings = false) },
             requestNotifications = {
                 val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
                     PackageManager.PERMISSION_GRANTED
-                if (readyForPermission() &&
+                if (readyForPermission() && !manualRequestPending &&
                     shouldAskNotificationPermission(Build.VERSION.SDK_INT, granted, notificationPermissionWasAsked(context))
                 ) {
                     markNotificationPermissionAsked(context)

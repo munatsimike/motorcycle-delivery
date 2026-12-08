@@ -686,10 +686,12 @@ class RiderLocationTest {
     }
 
     @Test
-    fun firstTimeConsentStaysInTheAvailabilityCardBeforeAndroidCanRequestLocation() {
+    fun firstTimeDisclosureGatesTheAutomaticRequestWhileKeepingTheAvailabilityCardVisible() {
         val action = LocationPermissionAction.Request
         assertFalse(shouldRequestLocationForSharing(action, disclosureAccepted = false, automaticRequestHandled = false))
         assertTrue(showsLocationPermissionCard(action, disclosureAccepted = false, permissionNeeded = true))
+        assertTrue(shouldRequestLocationForSharing(action, disclosureAccepted = true, automaticRequestHandled = false))
+        assertTrue(showsLocationPermissionCard(action, disclosureAccepted = true, permissionNeeded = true))
         assertFalse(showsLocationPermissionCard(action, disclosureAccepted = false, permissionNeeded = false))
         assertTrue(showsLocationPermissionCard(LocationPermissionAction.None, disclosureAccepted = false, permissionNeeded = true))
     }
