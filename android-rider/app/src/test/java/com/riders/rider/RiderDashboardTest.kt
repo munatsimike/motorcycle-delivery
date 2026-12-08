@@ -114,22 +114,18 @@ import org.junit.Test
 
 class RiderDashboardTest {
     @Test
-    fun showsOneLocationAccessCardWhenPermissionIsNeededAndClearsItOnGrant() {
-        assertNull(dashboardLocationNotice(null, preciseLocationGranted = false, permissionNeeded = false))
+    fun usesThePermissionFlowForTheCardAndPreservesGpsWarnings() {
+        assertNull(dashboardLocationNotice(null, showPermissionCard = false))
         assertEquals(
             LocationNotice.PermissionMissing,
-            dashboardLocationNotice(null, preciseLocationGranted = false, permissionNeeded = true),
+            dashboardLocationNotice(null, showPermissionCard = true),
         )
-        assertEquals(
-            LocationNotice.PermissionMissing,
-            dashboardLocationNotice(LocationNotice.PermissionMissing, preciseLocationGranted = false, permissionNeeded = false),
-        )
-        assertNull(dashboardLocationNotice(LocationNotice.PermissionMissing, preciseLocationGranted = true, permissionNeeded = true))
+        assertNull(dashboardLocationNotice(LocationNotice.PermissionMissing, showPermissionCard = false))
         assertEquals(
             LocationNotice.LocationDisabled,
-            dashboardLocationNotice(LocationNotice.LocationDisabled, preciseLocationGranted = true, permissionNeeded = true),
+            dashboardLocationNotice(LocationNotice.LocationDisabled, showPermissionCard = false),
         )
-        assertNull(dashboardLocationNotice(LocationNotice.WaitingForFix, preciseLocationGranted = true, permissionNeeded = true))
+        assertNull(dashboardLocationNotice(LocationNotice.WaitingForFix, showPermissionCard = false))
     }
 
     @Test

@@ -238,6 +238,24 @@ fun locationPermissionAction(
     return LocationPermissionAction.Settings
 }
 
+internal fun shouldRequestLocationAtLaunch(
+    action: LocationPermissionAction,
+    consentAtLaunch: Boolean,
+    startupChecked: Boolean,
+): Boolean = consentAtLaunch && !startupChecked && action == LocationPermissionAction.Request
+
+internal fun showsLocationPermissionCard(
+    action: LocationPermissionAction,
+    disclosureAccepted: Boolean,
+    needsRecovery: Boolean,
+    dialogActive: Boolean,
+    permissionNeeded: Boolean,
+): Boolean = !dialogActive && when (action) {
+    LocationPermissionAction.None -> false
+    LocationPermissionAction.Settings -> true
+    LocationPermissionAction.Request -> needsRecovery || (!disclosureAccepted && permissionNeeded)
+}
+
 fun noticeAfterConnectivityRestored(failure: LocationUploadFailure): LocationUploadFailure {
     return if (failure == LocationUploadFailure.Network) LocationUploadFailure.Recoverable else failure
 }

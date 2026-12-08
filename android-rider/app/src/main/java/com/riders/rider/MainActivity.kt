@@ -18,6 +18,8 @@ import androidx.lifecycle.lifecycleScope
 import com.riders.rider.core.design.AppearanceViewModel
 import com.riders.rider.core.design.RiderTheme
 import com.riders.rider.core.session.SessionStore
+import com.riders.rider.feature.availability.LocationPermissionHost
+import com.riders.rider.feature.availability.data.AvailabilityRepository
 import com.riders.rider.feature.auth.domain.AppEntry
 import com.riders.rider.feature.auth.presentation.SessionViewModel
 import com.riders.rider.feature.bids.data.BidRepository
@@ -41,6 +43,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var bids: BidRepository
     @Inject lateinit var sessions: SessionStore
     @Inject lateinit var assignments: com.riders.rider.feature.delivery.data.AssignmentRepository
+    @Inject lateinit var availability: AvailabilityRepository
 
     @Inject lateinit var cleanup: com.riders.rider.core.session.SessionCleanup
 
@@ -74,20 +77,24 @@ class MainActivity : FragmentActivity() {
                         if (sessions.isCurrent(identity)) offerPush.onHome()
                     }
                 }
-                if (prepared == identity && ui.identity == identity) key(identity) {
-                    // Navigation graph is recreated for a new login, even if a null state was conflated.
-                    val profile: ProfileViewModel = hiltViewModel(key = "session-profile:$identity")
-                    DisposableEffect(identity) { onDispose { if (!sessions.isCurrent(identity)) profile.clearPrivateState() } }
-                    if (sessions.isCurrent(identity) && ui.entry == AppEntry.Home) {
-                        val message by notice.collectAsStateWithLifecycle()
-                        com.riders.rider.core.design.NotificationSnackbarHost(
-                            incoming = message.takeIf { noticeOwner == identity },
-                            onConsumed = { notice.compareAndSet(it, null) },
-                        ) {
-                            RiderNavHost(signedIn = true)
+                val sessionReady = prepared == identity && ui.identity == identity
+                val signedIn = sessionReady && sessions.isCurrent(identity) && ui.entry == AppEntry.Home
+                LocationPermissionHost(signedIn = signedIn, onLocationRestored = availability::retryLocationSharing) {
+                    if (sessionReady) key(identity) {
+                        // Navigation graph is recreated for a new login, even if a null state was conflated.
+                        val profile: ProfileViewModel = hiltViewModel(key = "session-profile:$identity")
+                        DisposableEffect(identity) { onDispose { if (!sessions.isCurrent(identity)) profile.clearPrivateState() } }
+                        if (signedIn) {
+                            val message by notice.collectAsStateWithLifecycle()
+                            com.riders.rider.core.design.NotificationSnackbarHost(
+                                incoming = message.takeIf { noticeOwner == identity },
+                                onConsumed = { notice.compareAndSet(it, null) },
+                            ) {
+                                RiderNavHost(signedIn = true)
+                            }
+                        } else if (!sessions.isCurrent(identity)) {
+                            RiderNavHost(signedIn = false, notice = ui.notice)
                         }
-                    } else if (!sessions.isCurrent(identity)) {
-                        RiderNavHost(signedIn = false, notice = ui.notice)
                     }
                 }
             }

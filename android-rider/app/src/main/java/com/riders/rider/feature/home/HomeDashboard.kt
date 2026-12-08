@@ -1,17 +1,9 @@
 package com.riders.rider.feature.home
 
-import android.Manifest
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.net.Uri
-import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -55,7 +47,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -86,14 +77,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.R
+import com.riders.rider.feature.availability.LocalLocationAccess
 import com.riders.rider.feature.availability.domain.LocationNotice
 import com.riders.rider.feature.availability.domain.SIMULATED_LOCATION_MESSAGE
 import com.riders.rider.feature.availability.domain.LocationPermissionAction
-import com.riders.rider.feature.availability.domain.locationPermissionAction
 import com.riders.rider.core.design.RiderTheme
 import com.riders.rider.core.design.RidersAvailability
 import com.riders.rider.core.design.RidersCard
@@ -156,10 +146,7 @@ import com.riders.rider.feature.bids.domain.marketplaceBidButtonsVisible
 import com.riders.rider.feature.bids.domain.notificationBidRequest
 import com.riders.rider.feature.bids.domain.submittedAmountForRequest
 import com.riders.rider.feature.offers.domain.searchAttemptKey
-import com.riders.rider.feature.offers.domain.shouldAskNotificationPermission
 import com.riders.rider.feature.offers.domain.shouldPollMarketplace
-import com.riders.rider.feature.offers.notification.markNotificationPermissionAsked
-import com.riders.rider.feature.offers.notification.notificationPermissionWasAsked
 import com.riders.rider.feature.onboarding.domain.RiderOnboarding
 import com.riders.rider.feature.onboarding.domain.RiderReadiness
 import com.riders.rider.feature.onboarding.domain.needsOnboarding
@@ -187,16 +174,13 @@ fun HomeScreen(
     val ui by model.ui.collectAsStateWithLifecycle()
     val offersUi by offersModel.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var permissionAction by remember(context) { mutableStateOf(context.currentLocationPermissionAction()) }
+    val location = LocalLocationAccess.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var appResumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    DisposableEffect(lifecycle, context) {
+    DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    permissionAction = context.currentLocationPermissionAction()
-                    appResumed = true
-                }
+                Lifecycle.Event.ON_RESUME -> appResumed = true
                 Lifecycle.Event.ON_PAUSE -> appResumed = false
                 Lifecycle.Event.ON_STOP -> {
                     appResumed = false
@@ -217,54 +201,19 @@ fun HomeScreen(
     var confirmOffline by remember { mutableStateOf(false) }
     val availability = ui.onboarding?.availability
     val sharing = availability == "AVAILABLE" || availability == "BUSY"
-    val sharingNow by rememberUpdatedState(sharing)
     var goOnlineRequested by rememberSaveable { mutableStateOf(false) }
-    var locationRequestInFlight by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        locationRequestInFlight = false
-        // A dismissed dialog can return an empty result without a permission decision.
-        if (granted.isNotEmpty()) markLocationPermissionAsked(context)
-        permissionAction = context.currentLocationPermissionAction()
-        if (permissionAction == LocationPermissionAction.None) {
-            val goOnline = goOnlineRequested
+    LaunchedEffect(location.preciseGranted, goOnlineRequested) {
+        if (location.preciseGranted && goOnlineRequested) {
             goOnlineRequested = false
-            if (!sharingNow) {
-                if (goOnline) model.goOnline() else model.retryLocationSharing()
-            }
+            if (!sharing) model.goOnline()
         }
     }
-    fun requestLocationAccess() {
-        if (locationRequestInFlight) return
-        permissionAction = context.currentLocationPermissionAction()
-        when (permissionAction) {
-            LocationPermissionAction.None -> {
-                val goOnline = goOnlineRequested
-                goOnlineRequested = false
-                if (!sharing) {
-                    if (goOnline) model.goOnline() else model.retryLocationSharing()
-                }
-            }
-            LocationPermissionAction.Request -> {
-                markLocationDisclosureAccepted(context)
-                locationRequestInFlight = true
-                permission.launch(locationPermissions())
-            }
-            LocationPermissionAction.Settings -> {
-                markLocationDisclosureAccepted(context)
-                openAppPermissionSettings(context)
-            }
-        }
+    LaunchedEffect(availability) {
+        if (sharing && location.preciseGranted) model.retryLocationSharing()
     }
-    val preciseLocationGranted = permissionAction == LocationPermissionAction.None
-    LaunchedEffect(availability, preciseLocationGranted) {
-        if (sharing && preciseLocationGranted) model.retryLocationSharing()
-    }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (shouldAskNotificationPermission(Build.VERSION.SDK_INT, granted, notificationPermissionWasAsked(context))) {
-            markNotificationPermissionAsked(context)
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    LaunchedEffect(appResumed, homeSelected, location.canRequestNotifications) {
+        if (appResumed && homeSelected && location.canRequestNotifications) {
+            location.requestNotifications()
         }
     }
     var requestsOpen by rememberSaveable { mutableStateOf(false) }
@@ -536,13 +485,7 @@ fun HomeScreen(
                         profilePhoto = profilePhoto,
                         greeting = ridersGreeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
                         onGoOnline = {
-                            if (!locationRequestInFlight) {
-                                goOnlineRequested = true
-                                permissionAction = context.currentLocationPermissionAction()
-                                if (permissionAction == LocationPermissionAction.None || locationDisclosureAccepted(context)) {
-                                    requestLocationAccess()
-                                }
-                            }
+                            if (location.preciseGranted) model.goOnline() else goOnlineRequested = true
                         },
                         onGoOffline = {
                             val count = activeDeliveryCount(ui.shift.showActiveDelivery, ui.flexibleCount, ui.expressCount)
@@ -595,9 +538,15 @@ fun HomeScreen(
                             model.refresh()
                             if (pollOffers) offersModel.refresh()
                         },
-                        locationNotice = dashboardLocationNotice(ui.locationNotice, preciseLocationGranted, sharing || goOnlineRequested),
-                        locationRequestInFlight = locationRequestInFlight,
-                        onAllowLocation = ::requestLocationAccess,
+                        preciseLocationGranted = location.preciseGranted,
+                        locationNotice = dashboardLocationNotice(
+                            ui.locationNotice,
+                            location.showsCard(sharing || goOnlineRequested || ui.locationNotice == LocationNotice.PermissionMissing),
+                        ),
+                        onAllowLocation = {
+                            if (location.action == LocationPermissionAction.Settings) goOnlineRequested = false
+                            location.request()
+                        },
                         onEnableLocation = { openLocationSettings(context) },
                         onRestartSharing = model::restartLocationSharing,
                         onSetup = onSetup,
@@ -639,7 +588,6 @@ fun HomeScreen(
 @Composable
 private fun LocationSharingPausedNotice(
     notice: LocationNotice,
-    locationRequestInFlight: Boolean,
     restarting: Boolean,
     onAllowLocation: () -> Unit,
     onEnableLocation: () -> Unit,
@@ -671,7 +619,6 @@ private fun LocationSharingPausedNotice(
             LocationNotice.PermissionMissing -> RidersSecondaryButton(
                 label = "Allow location",
                 onClick = onAllowLocation,
-                enabled = !locationRequestInFlight,
                 compact = true,
             )
             LocationNotice.LocationDisabled -> RidersSecondaryButton(
@@ -761,7 +708,7 @@ fun HomeDashboard(
     onRefresh: () -> Unit = {},
     onRetry: () -> Unit = {},
     locationNotice: LocationNotice? = ui.locationNotice,
-    locationRequestInFlight: Boolean = false,
+    preciseLocationGranted: Boolean = true,
     onAllowLocation: () -> Unit = {},
     onEnableLocation: () -> Unit = {},
     onRestartSharing: () -> Unit = {},
@@ -936,6 +883,7 @@ fun HomeDashboard(
                             loading = ui.loading,
                             changingAvailability = ui.changingAvailability,
                             pendingOnline = ui.pendingOnline,
+                            preciseLocationGranted = preciseLocationGranted,
                             walletInsufficient = ui.walletInsufficient,
                             showFinishSetup = ui.onboarding != null && needsOnboarding(ui.onboarding) && !readiness.canGoOnline && !ui.applicationSubmitted,
                             showViewApplication = ui.applicationSubmitted,
@@ -972,7 +920,6 @@ fun HomeDashboard(
                     if (locationNotice != null) {
                         LocationSharingPausedNotice(
                             notice = locationNotice,
-                            locationRequestInFlight = locationRequestInFlight,
                             restarting = ui.restartingLocation,
                             onAllowLocation = onAllowLocation,
                             onEnableLocation = onEnableLocation,
@@ -1273,6 +1220,7 @@ private fun AvailabilityCard(
     loading: Boolean,
     changingAvailability: Boolean,
     pendingOnline: Boolean? = null,
+    preciseLocationGranted: Boolean,
     walletInsufficient: Boolean,
     showFinishSetup: Boolean,
     showViewApplication: Boolean,
@@ -1297,6 +1245,7 @@ private fun AvailabilityCard(
     val displayGoOffline = (showGoOffline || goingOffline) && !goingOnline
     val onlineNow = !goingOnline &&
         (readiness.availabilityLabel == "Online" || readiness.availabilityLabel == "Available")
+    val locationPaused = onlineNow && !preciseLocationGranted
     val statusTitle = RidersType.heading.copy(
         fontSize = 20.sp,
         lineHeight = 26.sp,
@@ -1327,13 +1276,20 @@ private fun AvailabilityCard(
                                 Modifier
                                     .size(12.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF3DAF78)),
+                                    .background(if (locationPaused) RidersColors.textSecondary else Color(0xFF3DAF78)),
                             )
-                            Text("You are online", style = statusTitle, color = RidersColors.text)
+                            Text(
+                                if (locationPaused) "Delivery requests paused" else "You are online",
+                                style = statusTitle,
+                                color = RidersColors.text,
+                            )
                         }
                         Text(
-                            if (walletInsufficient) "Delivery requests are paused."
-                            else "Stay online to receive delivery requests.",
+                            when {
+                                locationPaused -> "Precise location is required for delivery requests."
+                                walletInsufficient -> "Delivery requests are paused."
+                                else -> "Stay online to receive delivery requests."
+                            },
                             style = RidersType.body,
                             color = RidersColors.textSecondary,
                         )
@@ -1606,13 +1562,6 @@ internal fun ridersGreeting(hour: Int): String = when {
     else -> "Good evening"
 }
 
-private fun locationPermissions(): Array<String> {
-    return arrayOf(
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION,
-    )
-}
-
 @Preview(name = "Offline approved", showBackground = true, widthDp = 360)
 @Composable
 private fun PreviewOfflineApproved() {
@@ -1863,58 +1812,6 @@ private fun unverifiedMotorcycle() = RiderReadiness(
     approvalLabel = "Approved",
     message = "You need an active verified motorcycle before you can accept deliveries.",
 )
-
-private const val LOCATION_PERMISSION_PREFS = "rider_location_permission"
-private const val LOCATION_PERMISSION_ASKED = "asked"
-private const val LOCATION_DISCLOSURE_ACCEPTED = "disclosure_accepted"
-
-private fun Context.currentLocationPermissionAction(): LocationPermissionAction = locationPermissionAction(
-    granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
-    asked = locationPermissionWasAsked(this),
-    shouldShowRationale = findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true,
-)
-
-private fun locationDisclosureAccepted(context: Context): Boolean =
-    context.getSharedPreferences(LOCATION_PERMISSION_PREFS, Context.MODE_PRIVATE)
-        .getBoolean(LOCATION_DISCLOSURE_ACCEPTED, false)
-
-private fun markLocationDisclosureAccepted(context: Context) {
-    context.getSharedPreferences(LOCATION_PERMISSION_PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .putBoolean(LOCATION_DISCLOSURE_ACCEPTED, true)
-        .apply()
-}
-
-private fun locationPermissionWasAsked(context: Context): Boolean {
-    return context.getSharedPreferences(LOCATION_PERMISSION_PREFS, Context.MODE_PRIVATE)
-        .getBoolean(LOCATION_PERMISSION_ASKED, false)
-}
-
-private fun markLocationPermissionAsked(context: Context) {
-    context.getSharedPreferences(LOCATION_PERMISSION_PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .putBoolean(LOCATION_PERMISSION_ASKED, true)
-        .apply()
-}
-
-private fun Context.findActivity(): Activity? {
-    var current: Context = this
-    while (current is ContextWrapper) {
-        if (current is Activity) {
-            return current
-        }
-        current = current.baseContext
-    }
-    return null
-}
-
-private fun openAppPermissionSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-        data = Uri.fromParts("package", context.packageName, null)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    context.startActivity(intent)
-}
 
 private fun openLocationSettings(context: Context) {
     val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {

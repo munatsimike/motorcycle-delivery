@@ -12,12 +12,10 @@ const val MARKETPLACE_DISABLED = "Bidding is not available"
 
 fun dashboardLocationNotice(
     notice: LocationNotice?,
-    preciseLocationGranted: Boolean,
-    permissionNeeded: Boolean,
+    showPermissionCard: Boolean,
 ): LocationNotice? = when {
-    !preciseLocationGranted && permissionNeeded -> LocationNotice.PermissionMissing
-    preciseLocationGranted && notice == LocationNotice.PermissionMissing -> null
-    notice == LocationNotice.WaitingForFix -> null
+    showPermissionCard -> LocationNotice.PermissionMissing
+    notice == LocationNotice.PermissionMissing || notice == LocationNotice.WaitingForFix -> null
     else -> notice
 }
 
