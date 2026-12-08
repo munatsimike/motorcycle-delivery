@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { CoordinateSource, DeliveryStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isDispatchAreaTypes } from './dispatch-area.js';
+import { assertServiceCoordinates } from './service-area.js';
 import { createGooglePlacesClient } from './google-places.js';
 import {
   ACTIVE_DELIVERY_STATUSES,
@@ -33,7 +35,15 @@ export class CoordinateRetentionService {
       const places = createGooglePlacesClient();
       return await runRetention(
         new PrismaRetentionStore(this.prisma),
-        (placeId) => places.location(placeId),
+        async (placeId, side) => {
+          if (side === 'pickup' || side === 'dropoff') return places.location(placeId);
+          const area = await places.areaDetails(placeId);
+          if (!area || area.placeId !== placeId || !isDispatchAreaTypes(area.types)) {
+            throw new Error('Confirmed area unavailable');
+          }
+          assertServiceCoordinates(area.latitude.toFixed(7), area.longitude.toFixed(7));
+          return area;
+        },
         now,
         () => new Date(),
         (message) => this.logger.log(message),
@@ -61,6 +71,16 @@ type DeliveryRow = {
   dropoffLongitude: { toFixed(digits: number): string } | string | null;
   dropoffCoordinateRetrievedAt: Date | null;
   dropoffCoordinateRefreshAttemptedAt: Date | null;
+  dispatchLatitude: DeliveryRow['pickupLatitude'];
+  dispatchLongitude: DeliveryRow['pickupLongitude'];
+  dispatchAreaPlaceId: string | null;
+  dispatchAreaRetrievedAt: Date | null;
+  dispatchAreaRefreshAttemptedAt: Date | null;
+  dropoffAreaLatitude: DeliveryRow['dropoffLatitude'];
+  dropoffAreaLongitude: DeliveryRow['dropoffLongitude'];
+  dropoffAreaPlaceId: string | null;
+  dropoffAreaRetrievedAt: Date | null;
+  dropoffAreaRefreshAttemptedAt: Date | null;
 };
 
 export class PrismaRetentionStore implements RetentionStore {
@@ -102,6 +122,8 @@ export class PrismaRetentionStore implements RetentionStore {
           googleDue('dropoff', expiry, horizon),
           unreviewedDue('pickup', expiry),
           unreviewedDue('dropoff', expiry),
+          areaDue('pickupArea', expiry, horizon),
+          areaDue('dropoffArea', expiry, horizon),
         ],
       },
       orderBy: { createdAt: 'asc' },
@@ -122,17 +144,25 @@ export class PrismaRetentionStore implements RetentionStore {
         dropoffLongitude: true,
         dropoffCoordinateRetrievedAt: true,
         dropoffCoordinateRefreshAttemptedAt: true,
+        dispatchLatitude: true,
+        dispatchLongitude: true,
+        dispatchAreaPlaceId: true,
+        dispatchAreaRetrievedAt: true,
+        dispatchAreaRefreshAttemptedAt: true,
+        dropoffAreaLatitude: true,
+        dropoffAreaLongitude: true,
+        dropoffAreaPlaceId: true,
+        dropoffAreaRetrievedAt: true,
+        dropoffAreaRefreshAttemptedAt: true,
       },
     });
     return rows.map(toDelivery);
   }
 
-  async clearCoordinates(id: string, side: StopSide, expected: StoredStop): Promise<boolean> {
+  async clearCoordinates(id: string, side: StopSide, expected: StoredStop, clearedAt: Date): Promise<boolean> {
     const cleared = await this.prisma.delivery.updateMany({
       where: stopWhere(id, side, expected),
-      data: side === 'pickup'
-        ? { pickupLatitude: null, pickupLongitude: null }
-        : { dropoffLatitude: null, dropoffLongitude: null },
+      data: clearData(side, clearedAt),
     });
     return cleared.count === 1;
   }
@@ -141,13 +171,9 @@ export class PrismaRetentionStore implements RetentionStore {
     const recorded = await this.prisma.delivery.updateMany({
       where: {
         ...stopWhere(id, side, expected),
-        ...(side === 'pickup'
-          ? { pickupCoordinateRefreshAttemptedAt: null }
-          : { dropoffCoordinateRefreshAttemptedAt: null }),
+        [pointFields(side).attempted]: null,
       },
-      data: side === 'pickup'
-        ? { pickupCoordinateRefreshAttemptedAt: attemptedAt }
-        : { dropoffCoordinateRefreshAttemptedAt: attemptedAt },
+      data: { [pointFields(side).attempted]: attemptedAt },
     });
     return recorded.count === 1;
   }
@@ -162,25 +188,82 @@ export class PrismaRetentionStore implements RetentionStore {
   ): Promise<boolean> {
     const saved = await this.prisma.delivery.updateMany({
       where: stopWhere(id, side, expected),
-      data: side === 'pickup'
-        ? {
-          pickupLatitude: latitude,
-          pickupLongitude: longitude,
-          pickupCoordinateRetrievedAt: retrievedAt,
-          pickupCoordinateRefreshAttemptedAt: null,
-        }
-        : {
-          dropoffLatitude: latitude,
-          dropoffLongitude: longitude,
-          dropoffCoordinateRetrievedAt: retrievedAt,
-          dropoffCoordinateRefreshAttemptedAt: null,
-        },
+      data: {
+        [pointFields(side).latitude]: latitude,
+        [pointFields(side).longitude]: longitude,
+        [pointFields(side).retrieved]: retrievedAt,
+        [pointFields(side).attempted]: null,
+      },
     });
     return saved.count === 1;
   }
 }
 
-function googleDue(side: StopSide, expiry: Date, horizon: Date): Prisma.DeliveryWhereInput {
+type ExactSide = 'pickup' | 'dropoff';
+type AreaSide = 'pickupArea' | 'dropoffArea';
+
+const points = {
+  pickup: {
+    latitude: 'pickupLatitude', longitude: 'pickupLongitude', placeId: 'pickupPlaceId',
+    retrieved: 'pickupCoordinateRetrievedAt', attempted: 'pickupCoordinateRefreshAttemptedAt',
+  },
+  dropoff: {
+    latitude: 'dropoffLatitude', longitude: 'dropoffLongitude', placeId: 'dropoffPlaceId',
+    retrieved: 'dropoffCoordinateRetrievedAt', attempted: 'dropoffCoordinateRefreshAttemptedAt',
+  },
+  pickupArea: {
+    latitude: 'dispatchLatitude', longitude: 'dispatchLongitude', placeId: 'dispatchAreaPlaceId',
+    retrieved: 'dispatchAreaRetrievedAt', attempted: 'dispatchAreaRefreshAttemptedAt',
+  },
+  dropoffArea: {
+    latitude: 'dropoffAreaLatitude', longitude: 'dropoffAreaLongitude', placeId: 'dropoffAreaPlaceId',
+    retrieved: 'dropoffAreaRetrievedAt', attempted: 'dropoffAreaRefreshAttemptedAt',
+  },
+} as const;
+
+function pointFields(side: StopSide) {
+  return points[side];
+}
+
+function clearData(side: StopSide, clearedAt: Date): Prisma.DeliveryUpdateManyMutationInput {
+  const { latitude, longitude } = pointFields(side);
+  return {
+    [latitude]: null,
+    [longitude]: null,
+    ...(side === 'pickup' || side === 'pickupArea' ? { pickupLocationClearedAt: clearedAt } : {}),
+  };
+}
+
+function areaDue(side: AreaSide, expiry: Date, horizon: Date): Prisma.DeliveryWhereInput {
+  const point = pointFields(side);
+  return {
+    [point.latitude]: { not: null },
+    OR: [
+      { [point.retrieved]: null, createdAt: { lte: expiry } },
+      { [point.retrieved]: { lte: expiry } },
+      {
+        [point.retrieved]: { lte: horizon },
+        [point.attempted]: null,
+        status: { in: [...ACTIVE_DELIVERY_STATUSES] },
+      },
+    ],
+  };
+}
+
+function toArea(row: DeliveryRow, side: AreaSide): StoredStop {
+  const point = pointFields(side);
+  const retrievedAt = row[point.retrieved] ?? null;
+  return {
+    source: retrievedAt ? CoordinateSource.GOOGLE_PLACES : CoordinateSource.UNREVIEWED,
+    placeId: row[point.placeId] ?? null,
+    latitude: coordinateText(row[point.latitude]),
+    longitude: coordinateText(row[point.longitude]),
+    retrievedAt,
+    refreshAttemptedAt: row[point.attempted] ?? null,
+  };
+}
+
+function googleDue(side: ExactSide, expiry: Date, horizon: Date): Prisma.DeliveryWhereInput {
   const source = side === 'pickup' ? 'pickupCoordinateSource' : 'dropoffCoordinateSource';
   const latitude = side === 'pickup' ? 'pickupLatitude' : 'dropoffLatitude';
   const longitude = side === 'pickup' ? 'pickupLongitude' : 'dropoffLongitude';
@@ -203,7 +286,7 @@ function googleDue(side: StopSide, expiry: Date, horizon: Date): Prisma.Delivery
   };
 }
 
-function unreviewedDue(side: StopSide, expiry: Date): Prisma.DeliveryWhereInput {
+function unreviewedDue(side: ExactSide, expiry: Date): Prisma.DeliveryWhereInput {
   const source = side === 'pickup' ? 'pickupCoordinateSource' : 'dropoffCoordinateSource';
   const latitude = side === 'pickup' ? 'pickupLatitude' : 'dropoffLatitude';
   const longitude = side === 'pickup' ? 'pickupLongitude' : 'dropoffLongitude';
@@ -221,15 +304,16 @@ function unreviewedDue(side: StopSide, expiry: Date): Prisma.DeliveryWhereInput 
 }
 
 function stopWhere(id: string, side: StopSide, expected: StoredStop): Prisma.DeliveryWhereInput {
-  const latitude = side === 'pickup' ? 'pickupLatitude' : 'dropoffLatitude';
-  const longitude = side === 'pickup' ? 'pickupLongitude' : 'dropoffLongitude';
-  const source = side === 'pickup' ? 'pickupCoordinateSource' : 'dropoffCoordinateSource';
-  const retrievedAt = side === 'pickup' ? 'pickupCoordinateRetrievedAt' : 'dropoffCoordinateRetrievedAt';
+  const point = pointFields(side);
   return {
     id,
-    [source]: expected.source,
-    [retrievedAt]: expected.retrievedAt,
-    OR: [{ [latitude]: { not: null } }, { [longitude]: { not: null } }],
+    ...(side === 'pickup' ? { pickupCoordinateSource: expected.source }
+      : side === 'dropoff' ? { dropoffCoordinateSource: expected.source } : {}),
+    [point.retrieved]: expected.retrievedAt,
+    [point.placeId]: expected.placeId,
+    [point.latitude]: expected.latitude,
+    [point.longitude]: expected.longitude,
+    OR: [{ [point.latitude]: { not: null } }, { [point.longitude]: { not: null } }],
   };
 }
 
@@ -240,10 +324,12 @@ function toDelivery(row: DeliveryRow): StoredRetentionDelivery {
     createdAt: row.createdAt,
     pickup: toStop(row, 'pickup'),
     dropoff: toStop(row, 'dropoff'),
+    pickupArea: toArea(row, 'pickupArea'),
+    dropoffArea: toArea(row, 'dropoffArea'),
   };
 }
 
-function toStop(row: DeliveryRow, side: StopSide): StoredStop {
+function toStop(row: DeliveryRow, side: ExactSide): StoredStop {
   if (side === 'pickup') {
     return {
       source: row.pickupCoordinateSource,
@@ -264,7 +350,7 @@ function toStop(row: DeliveryRow, side: StopSide): StoredStop {
   };
 }
 
-function coordinateText(value: { toFixed(digits: number): string } | string | null): string | null {
+function coordinateText(value: { toFixed(digits: number): string } | string | null | undefined): string | null {
   if (value == null) {
     return null;
   }

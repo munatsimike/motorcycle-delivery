@@ -549,11 +549,14 @@ model Delivery {
   // Google Places area provenance. Historical pickup areas can lack it.
   dispatchAreaPlaceId  String?        @map("dispatch_area_place_id") @db.VarChar(255)
   dispatchAreaRetrievedAt DateTime?   @map("dispatch_area_retrieved_at") @db.Timestamptz(6)
+  dispatchAreaRefreshAttemptedAt DateTime? @map("dispatch_area_refresh_attempted_at") @db.Timestamptz(6)
+  pickupLocationClearedAt DateTime?   @map("pickup_location_cleared_at") @db.Timestamptz(6)
   dropoffAreaLatitude  Decimal?       @map("dropoff_area_latitude") @db.Decimal(10, 7)
   dropoffAreaLongitude Decimal?       @map("dropoff_area_longitude") @db.Decimal(10, 7)
   dropoffAreaLabel     String?        @map("dropoff_area_label") @db.VarChar(120)
   dropoffAreaPlaceId   String?        @map("dropoff_area_place_id") @db.VarChar(255)
   dropoffAreaRetrievedAt DateTime?    @map("dropoff_area_retrieved_at") @db.Timestamptz(6)
+  dropoffAreaRefreshAttemptedAt DateTime? @map("dropoff_area_refresh_attempted_at") @db.Timestamptz(6)
   // Null on a V2 request. V1 create still writes both. V2 pricing does not read them.
   payer                DeliveryPayer?
   currency             Currency       @default(USD)

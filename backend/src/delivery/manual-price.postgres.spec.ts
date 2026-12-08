@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BidAcceptanceService } from './bid-acceptance.service.js';
 import { BidService } from './bid.service.js';
 import { commissionCents } from './commission-calculator.js';
+import { PrismaRetentionStore } from './coordinate-retention.service.js';
+import { runRetention } from './coordinate-retention.js';
 import { DispatchService } from './dispatch.service.js';
 import { DeliveryService } from './delivery.service.js';
 import { confirmDispatchArea, type DispatchAreaInput, type DispatchAreaPlace } from './dispatch-area.js';
@@ -620,6 +622,94 @@ it('restarts a confirmed-area search without copying the area onto the pickup', 
   expect(retried.pickupAddress).toBe('Retry plot, Mufakose');
   expect(retried.dispatchAreaLabel).toBe('Mufakose');
   expect(retried.searchStartedAt).toEqual(later);
+});
+
+it('refreshes active areas before expiry and purges failed and historical area points without losing search history', async () => {
+  const request = await bookings().create(customer, body({
+    pickup: unresolved('Retention pickup near the shop'),
+    dispatchArea: mufakoseArea(),
+    dropoff: unresolved('Retention drop-off near the canal'),
+    dropoffArea: amsterdamArea(),
+    estimateRequested: true,
+  }), 'retention-estimated-areas');
+  const legacy = await bookings().create(customer, body({
+    pickup: unresolved('Legacy pickup without an area place ID'),
+    dispatchArea: mufakoseArea(),
+  }), 'retention-legacy-area');
+  const mixed = await bookings().create(other, body({
+    dropoff: unresolved('Retention mixed estimate drop-off'),
+    dropoffArea: mufakoseArea(),
+    estimateRequested: true,
+  }), 'retention-mixed');
+  const old = new Date(NOW.getTime() - 29.5 * 24 * 60 * 60 * 1_000);
+  await prisma.delivery.update({ where: { id: request.id }, data: {
+    dispatchAreaRetrievedAt: old,
+    dropoffAreaRetrievedAt: old,
+  } });
+  const fresh = new Date(NOW.getTime() + 24 * 60 * 60 * 1_000);
+  await prisma.delivery.update({ where: { id: mixed.id }, data: {
+    pickupCoordinateRetrievedAt: fresh,
+    dropoffAreaRetrievedAt: fresh,
+  } });
+  await prisma.delivery.update({ where: { id: legacy.id }, data: {
+    dropoffCoordinateRetrievedAt: fresh,
+    createdAt: new Date(NOW.getTime() - 31 * 24 * 60 * 60 * 1_000),
+    dispatchAreaPlaceId: null,
+    dispatchAreaRetrievedAt: null,
+  } });
+
+  const store = new PrismaRetentionStore(prisma);
+  const candidates = store.listCandidates.bind(store);
+  store.listCandidates = async (now) => (await candidates(now)).filter((row) => [request.id, legacy.id, mixed.id].includes(row.id));
+  const refreshes: string[] = [];
+  const first = await runRetention(store, async (placeId, side) => {
+    refreshes.push(`${side}:${placeId}`);
+    return side === 'pickupArea' ? { latitude: -17.8829, longitude: 30.9901 } : { latitude: 52.3732, longitude: 4.8923 };
+  }, NOW);
+  expect(first).toMatchObject({ refreshed: 2, cleared: 1, refreshFailed: 0 });
+  expect(refreshes).toEqual(['pickupArea:place-mufakose', 'dropoffArea:place-amsterdam']);
+  const oldPickup = await prisma.delivery.findUniqueOrThrow({ where: { id: legacy.id } });
+  expect(oldPickup).toMatchObject({ dispatchLatitude: null, dispatchLongitude: null, dispatchAreaLabel: 'Mufakose', searchStartedAt: NOW });
+
+  const rider = await fundedRider();
+  await locate(rider.riderProfileId, -17.8829, 30.9901, NOW);
+  const capabilities = new Set([MANUAL_PRICE_CAPABILITY]);
+  const bids = new BidService(prisma);
+  const open = await bids.listOpenRequests(rider, NOW, capabilities);
+  expect(open.map((row) => row.id)).toContain(request.id);
+  expect(open.map((row) => row.id)).not.toContain(legacy.id);
+  const bid = await bids.submit(rider, { deliveryId: request.id, amountCents: 1_200, currency: 'USD' }, 'retention-area-bid', NOW, capabilities);
+  await new BidAcceptanceService(prisma).accept(customer, request.id, bid.id, 'retention-area-accept', NOW);
+  const dispatch = new DispatchService(prisma);
+  const active = await dispatch.activeAssignment(rider, NOW);
+  expect(active.assignment).toMatchObject({
+    pickup: { latitude: null, approximateArea: { latitude: '-17.8829000' } },
+    dropoff: { latitude: null, approximateArea: { latitude: '52.3732000' } },
+    estimate: request.estimate,
+  });
+
+  const beforeDeadline = new Date(NOW.getTime() + 29.5 * 24 * 60 * 60 * 1_000);
+  const failed = await runRetention(store, async () => { throw new Error('Places unavailable'); }, beforeDeadline);
+  expect(failed.refreshFailed).toBe(2);
+  expect((await dispatch.activeAssignment(rider, beforeDeadline)).assignment?.pickup.approximateArea).toBeDefined();
+  const expired = new Date(fresh.getTime() + 31 * 24 * 60 * 60 * 1_000);
+  const purged = await runRetention(store, async () => { throw new Error('Expired points must not be refreshed'); }, expired);
+  expect(purged).toMatchObject({ cleared: 5, refreshed: 0, refreshFailed: 0 });
+  expect((await prisma.delivery.findUniqueOrThrow({ where: { id: legacy.id } })).dropoffLatitude).toBeNull();
+  const retained = await prisma.delivery.findUniqueOrThrow({ where: { id: request.id } });
+  expect(retained).toMatchObject({
+    searchStartedAt: NOW, dispatchLatitude: null, dispatchLongitude: null, dispatchAreaLabel: 'Mufakose',
+    dropoffAreaLatitude: null, dropoffAreaLongitude: null, dropoffAreaLabel: 'Amsterdam',
+    estimatedDistanceMeters: request.estimate?.distanceMeters,
+  });
+  const mixedRow = await prisma.delivery.findUniqueOrThrow({ where: { id: mixed.id } });
+  expect(mixedRow).toMatchObject({ pickupLatitude: null, pickupLongitude: null, searchStartedAt: NOW, dropoffAreaLatitude: null, dropoffAreaLongitude: null });
+  expect(mixedRow.pickupLocationClearedAt).toEqual(expired);
+  const after = await dispatch.activeAssignment(rider, expired);
+  expect(after.assignment).toMatchObject({ estimate: request.estimate, pickup: { unresolvedAddress: true } });
+  expect(after.assignment?.pickup.approximateArea).toBeUndefined();
+  expect(after.assignment?.dropoff.approximateArea).toBeUndefined();
+  expect(await runRetention(store, async () => { throw new Error('Points already cleared'); }, expired)).toMatchObject({ cleared: 0 });
 });
 
 async function applyMigrations(): Promise<void> {

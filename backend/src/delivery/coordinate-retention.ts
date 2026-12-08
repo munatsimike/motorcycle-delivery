@@ -42,7 +42,8 @@ export const TERMINAL_DELIVERY_STATUSES: readonly DeliveryStatus[] = [
 
 const ACTIVE = new Set<DeliveryStatus>(ACTIVE_DELIVERY_STATUSES);
 
-export type StopSide = 'pickup' | 'dropoff';
+const RETENTION_SIDES = ['pickup', 'dropoff', 'pickupArea', 'dropoffArea'] as const;
+export type StopSide = (typeof RETENTION_SIDES)[number];
 
 export type StoredStop = {
   source: CoordinateSource;
@@ -59,6 +60,8 @@ export type StoredRetentionDelivery = {
   createdAt: Date;
   pickup: StoredStop;
   dropoff: StoredStop;
+  pickupArea?: StoredStop;
+  dropoffArea?: StoredStop;
 };
 
 export type StopDecision = 'skip' | 'refresh' | 'exhaust' | 'clear';
@@ -165,8 +168,10 @@ export function decideStop(
 }
 
 export function isActionable(delivery: StoredRetentionDelivery, now: Date): boolean {
-  return decideStop(delivery.status, delivery.createdAt, delivery.pickup, now) !== 'skip'
-    || decideStop(delivery.status, delivery.createdAt, delivery.dropoff, now) !== 'skip';
+  return RETENTION_SIDES.some((side) => {
+    const stop = delivery[side];
+    return stop !== undefined && decideStop(delivery.status, delivery.createdAt, stop, now) !== 'skip';
+  });
 }
 
 export interface RetentionStore {
@@ -174,7 +179,7 @@ export interface RetentionStore {
   renew(owner: string, now: Date, leaseMs: number): Promise<boolean>;
   release(owner: string): Promise<void>;
   listCandidates(now: Date): Promise<StoredRetentionDelivery[]>;
-  clearCoordinates(id: string, side: StopSide, expected: StoredStop): Promise<boolean>;
+  clearCoordinates(id: string, side: StopSide, expected: StoredStop, clearedAt: Date): Promise<boolean>;
   recordRefreshFailure(id: string, side: StopSide, expected: StoredStop, attemptedAt: Date): Promise<boolean>;
   saveRefresh(
     id: string,
@@ -186,9 +191,11 @@ export interface RetentionStore {
   ): Promise<boolean>;
 }
 
+type RefreshLocation = (placeId: string, side: StopSide) => Promise<{ latitude: number; longitude: number }>;
+
 export async function runRetention(
   store: RetentionStore,
-  refreshLocation: (placeId: string) => Promise<{ latitude: number; longitude: number }>,
+  refreshLocation: RefreshLocation,
   now: Date,
   clock: () => Date = () => now,
   log: (message: string) => void = () => undefined,
@@ -211,7 +218,7 @@ export async function runRetention(
           log('Coordinate retention stopped because the lock lease was lost');
           return result;
         }
-        for (const side of ['pickup', 'dropoff'] as const) {
+        for (const side of RETENTION_SIDES) {
           const outcome = await applyStop(store, refreshLocation, delivery, side, now, clock, log);
           result.refreshed += outcome.refreshed;
           result.cleared += outcome.cleared;
@@ -236,7 +243,7 @@ export async function runRetention(
 
 async function applyStop(
   store: RetentionStore,
-  refreshLocation: (placeId: string) => Promise<{ latitude: number; longitude: number }>,
+  refreshLocation: RefreshLocation,
   delivery: StoredRetentionDelivery,
   side: StopSide,
   now: Date,
@@ -244,12 +251,13 @@ async function applyStop(
   log: (message: string) => void,
 ): Promise<Pick<RetentionRunResult, 'refreshed' | 'cleared' | 'refreshFailed'>> {
   const stop = delivery[side];
+  if (!stop) return { refreshed: 0, cleared: 0, refreshFailed: 0 };
   const decision = decideStop(delivery.status, delivery.createdAt, stop, now);
   if (decision === 'skip') {
     return { refreshed: 0, cleared: 0, refreshFailed: 0 };
   }
   if (decision === 'clear') {
-    const cleared = await store.clearCoordinates(delivery.id, side, stop);
+    const cleared = await store.clearCoordinates(delivery.id, side, stop, clock());
     if (cleared) {
       log(`Coordinate retention cleared deliveryId=${delivery.id} stop=${side}`);
     }
@@ -264,7 +272,7 @@ async function applyStop(
   }
   const deadline = stop.retrievedAt ? storageDeadline(stop.retrievedAt) : now.getTime();
   if (clock().getTime() >= deadline) {
-    const cleared = await store.clearCoordinates(delivery.id, side, stop);
+    const cleared = await store.clearCoordinates(delivery.id, side, stop, clock());
     if (cleared) {
       log(`Coordinate retention cleared deliveryId=${delivery.id} stop=${side}`);
     }
@@ -272,9 +280,9 @@ async function applyStop(
   }
   try {
     const placeId = stop.placeId ?? '';
-    const point = await refreshLocation(placeId);
+    const point = await refreshLocation(placeId, side);
     if (clock().getTime() >= deadline) {
-      const cleared = await store.clearCoordinates(delivery.id, side, stop);
+      const cleared = await store.clearCoordinates(delivery.id, side, stop, clock());
       if (cleared) {
         log(`Coordinate retention cleared deliveryId=${delivery.id} stop=${side}`);
       }
@@ -296,7 +304,7 @@ async function applyStop(
   } catch (error) {
     const reason = error instanceof Error ? error.name : 'Error';
     if (clock().getTime() >= deadline) {
-      const cleared = await store.clearCoordinates(delivery.id, side, stop);
+      const cleared = await store.clearCoordinates(delivery.id, side, stop, clock());
       if (cleared) {
         log(`Coordinate retention cleared deliveryId=${delivery.id} stop=${side}`);
       }
