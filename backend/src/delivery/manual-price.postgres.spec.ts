@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -21,8 +20,6 @@ import { OUTSIDE_SERVICE_AREA } from './service-area.js';
 import { restartV2Search } from './v2-search.js';
 
 const exec = promisify(execFile);
-const require = createRequire(import.meta.url);
-const PRISMA_CLI = require.resolve('prisma/build/index.js');
 const HOST = '127.0.0.1';
 const PORT = 54379;
 const DATABASE = 'manual_price_m2';
@@ -102,6 +99,40 @@ afterAll(async () => {
   restore('DATABASE_SSL_CA', previousSsl);
   restore('SERVICE_AREA', previousArea);
 }, 60_000);
+
+it('enforces suburb area provenance and keeps estimates separate from exact pricing', async () => {
+  const service = bookings({ metres: async () => 1_500 });
+  const manual = await service.create(customer, body({ dropoff: unresolved('Schema test drop-off') }), 'schema-manual');
+  const exact = await service.create(customer, body(), 'schema-exact');
+  const client = new pg.Client({ connectionString: DISPOSABLE_URL });
+  await client.connect();
+  try {
+    const update = (id: string, assignment: string) =>
+      client.query(`UPDATE deliveries SET ${assignment} WHERE id = $1`, [id]);
+    const estimate = "estimated_distance_meters = 1500, estimated_suggested_price = 3.00, estimated_pricing_version = 1";
+    const area = "dropoff_area_latitude = -17.8, dropoff_area_longitude = 31, dropoff_area_label = 'Area', dropoff_area_place_id = 'google-area-id', dropoff_area_retrieved_at = now()";
+    await expect(update(manual.id, 'estimated_distance_meters = 1500')).rejects.toMatchObject({ constraint: 'deliveries_estimate_snapshot_chk' });
+    await expect(update(manual.id, estimate.replace('1500', '0'))).rejects.toMatchObject({ constraint: 'deliveries_estimate_snapshot_chk' });
+    await expect(update(exact.id, estimate)).rejects.toMatchObject({ constraint: 'deliveries_estimate_snapshot_chk' });
+    await expect(update(manual.id, 'dropoff_area_latitude = -17.8')).rejects.toMatchObject({ constraint: 'deliveries_dropoff_area_chk' });
+    await expect(update(manual.id, area.replace('-17.8', '91'))).rejects.toMatchObject({ constraint: 'deliveries_dropoff_area_chk' });
+    await expect(update(exact.id, area)).rejects.toMatchObject({ constraint: 'deliveries_dropoff_area_chk' });
+    await expect(update(manual.id, "dispatch_area_place_id = 'google-area-id'")).rejects.toMatchObject({ constraint: 'deliveries_dispatch_area_provenance_chk' });
+    await expect(update(manual.id, `${area}, ${estimate}`)).resolves.toMatchObject({ rowCount: 1 });
+    const row = await prisma.delivery.findUniqueOrThrow({ where: { id: manual.id } });
+    expect(row).toMatchObject({
+      dropoffAddress: 'Schema test drop-off',
+      dropoffLatitude: null,
+      distanceMeters: null,
+      suggestedPrice: null,
+      pricingVersion: null,
+      estimatedDistanceMeters: 1500,
+      estimatedPricingVersion: 1,
+    });
+  } finally {
+    await client.end();
+  }
+});
 
 it('keeps a resolved booking on the road tariff and the existing search', async () => {
   let calls = 0;
@@ -472,12 +503,6 @@ async function applyMigrations(): Promise<void> {
     } finally {
       await client.end();
     }
-    await exec(process.execPath, [PRISMA_CLI, 'migrate', 'resolve', '--applied', name], {
-      cwd: process.cwd(),
-      env: process.env,
-      windowsHide: true,
-      maxBuffer: 20 * 1024 * 1024,
-    });
   }
 }
 

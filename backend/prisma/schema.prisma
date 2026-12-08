@@ -539,11 +539,21 @@ model Delivery {
   distanceMeters       Int?           @map("distance_meters")
   // Null on a manual-price booking, which does not snapshot a distance tariff.
   pricingVersion       Int?           @map("pricing_version")
-  // Approximate point used only to place an unresolved pickup inside the dispatch radii.
-  // It is never copied into the exact pickup coordinates and is never used for navigation.
+  estimatedDistanceMeters Int?      @map("estimated_distance_meters")
+  estimatedSuggestedPrice Decimal?  @map("estimated_suggested_price") @db.Decimal(12, 2)
+  estimatedPricingVersion Int?      @map("estimated_pricing_version")
+  // The confirmed pickup area remains the dispatch anchor for an unresolved pickup.
   dispatchLatitude     Decimal?       @map("dispatch_latitude") @db.Decimal(10, 7)
   dispatchLongitude    Decimal?       @map("dispatch_longitude") @db.Decimal(10, 7)
   dispatchAreaLabel    String?        @map("dispatch_area_label") @db.VarChar(120)
+  // Google Places area provenance. Historical pickup areas can lack it.
+  dispatchAreaPlaceId  String?        @map("dispatch_area_place_id") @db.VarChar(255)
+  dispatchAreaRetrievedAt DateTime?   @map("dispatch_area_retrieved_at") @db.Timestamptz(6)
+  dropoffAreaLatitude  Decimal?       @map("dropoff_area_latitude") @db.Decimal(10, 7)
+  dropoffAreaLongitude Decimal?       @map("dropoff_area_longitude") @db.Decimal(10, 7)
+  dropoffAreaLabel     String?        @map("dropoff_area_label") @db.VarChar(120)
+  dropoffAreaPlaceId   String?        @map("dropoff_area_place_id") @db.VarChar(255)
+  dropoffAreaRetrievedAt DateTime?    @map("dropoff_area_retrieved_at") @db.Timestamptz(6)
   // Null on a V2 request. V1 create still writes both. V2 pricing does not read them.
   payer                DeliveryPayer?
   currency             Currency       @default(USD)
