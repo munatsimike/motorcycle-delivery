@@ -232,11 +232,10 @@ fun deliveryCategoryTitle(description: String): String = when (description.trim(
     else -> "Parcel delivery"
 }
 
-fun visibleOfferDistance(meters: Int?): String? {
-    if (meters == null || meters < 0) {
-        return null
-    }
-    return offerDistanceLabel(meters)
+fun deliveryDistanceLabel(exactMeters: Int?, estimatedMeters: Int?): String = when {
+    exactMeters != null && exactMeters >= 0 -> offerDistanceLabel(exactMeters)
+    estimatedMeters != null && estimatedMeters >= 0 -> "~${offerDistanceLabel(estimatedMeters)}"
+    else -> "Unknown"
 }
 
 fun offerDistanceLabel(meters: Int): String {

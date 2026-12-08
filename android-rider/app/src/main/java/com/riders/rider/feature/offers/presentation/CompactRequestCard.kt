@@ -1,10 +1,8 @@
 package com.riders.rider.feature.offers.presentation
 
-import com.riders.rider.feature.delivery.presentation.DeliveryEstimateLabels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,11 +17,12 @@ import com.riders.rider.core.design.*
 import com.riders.rider.core.network.OfferResponse
 import com.riders.rider.feature.delivery.presentation.ContentIcon
 import com.riders.rider.feature.delivery.presentation.ContentLabel
+import com.riders.rider.feature.delivery.presentation.DeliveryDistancePrice
+import com.riders.rider.feature.delivery.presentation.DeliveryEstimatedPrice
 import com.riders.rider.feature.delivery.presentation.ServiceClassLabel
 import com.riders.rider.feature.offers.domain.actionableRequestCards
 import com.riders.rider.feature.offers.domain.compactRequestTimerLabel
 import com.riders.rider.feature.offers.domain.riderExpiryDisplay
-import com.riders.rider.feature.offers.domain.visibleOfferDistance
 import com.riders.rider.feature.offers.domain.requestAmountLabel
 
 internal fun compactAvailableRequests(ui: OfferUi): List<OfferResponse> = actionableRequestCards(
@@ -63,20 +62,12 @@ fun CompactRequestCard(offer: OfferResponse, nowMillis: Long, onOpen: () -> Unit
                 )
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            visibleOfferDistance(offer.distanceMeters)?.let { distance ->
-                Column {
-                    Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
-                    Text(distance, style = RidersType.heading, color = RidersColors.text)
-                }
-            }
-            if (offer.offeredPrice.isNotBlank()) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Price", style = RidersType.caption, color = RidersColors.textSecondary)
-                    Text(requestAmountLabel(offer.currency, offer.offeredPrice), style = RidersType.heading, color = RidersColors.text)
-                }
-            }
-        }
-        DeliveryEstimateLabels(offer.estimate, offer.currency)
+        DeliveryDistancePrice(
+            distanceMeters = offer.distanceMeters,
+            estimatedDistanceMeters = offer.estimate?.distanceMeters,
+            amount = offer.offeredPrice.takeIf(String::isNotBlank)?.let { requestAmountLabel(offer.currency, it) },
+            verticalSpacing = 0.dp,
+        )
+        DeliveryEstimatedPrice(offer.estimate, offer.currency)
     }
 }

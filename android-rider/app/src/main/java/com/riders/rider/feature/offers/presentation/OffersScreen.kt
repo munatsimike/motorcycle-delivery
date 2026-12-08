@@ -1,6 +1,7 @@
 package com.riders.rider.feature.offers.presentation
 
-import com.riders.rider.feature.delivery.presentation.DeliveryEstimateLabels
+import com.riders.rider.feature.delivery.presentation.DeliveryDistancePrice
+import com.riders.rider.feature.delivery.presentation.DeliveryEstimatedPrice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,7 +80,6 @@ import com.riders.rider.feature.delivery.presentation.deliveryContentMatches
 import com.riders.rider.feature.delivery.presentation.filteredContentTitle
 import com.riders.rider.feature.offers.domain.offerIsExpired
 import com.riders.rider.feature.offers.domain.requestCountdownExpired
-import com.riders.rider.feature.offers.domain.visibleOfferDistance
 import com.riders.rider.feature.offers.domain.CustomOfferDialogState
 import com.riders.rider.feature.offers.domain.DECLINE_REQUEST
 import com.riders.rider.feature.offers.domain.OFFER_YOUR_PRICE
@@ -565,18 +565,14 @@ private fun SentOfferCard(offer: OfferResponse, amount: String) {
         SentOfferHeading()
         SentOfferNote(offer, amount)
         Spacer(Modifier.height(RidersSpacing.md))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Your offer", style = RidersType.body, color = RidersColors.textSecondary)
-            Text(
-                requestAmountLabel(offer.currency, amount),
-                style = RidersType.bodyStrong,
-                color = RidersColors.text,
-            )
-        }
+        DeliveryDistancePrice(
+            distanceMeters = offer.distanceMeters,
+            estimatedDistanceMeters = offer.estimate?.distanceMeters,
+            amount = requestAmountLabel(offer.currency, amount),
+            priceCaption = "Your offer",
+            valueStyle = RidersType.bodyStrong,
+            captionStyle = RidersType.body,
+        )
     }
 }
 
@@ -727,36 +723,13 @@ private fun OfferSummary(offer: OfferResponse, nowMillis: Long, detailed: Boolea
         }
     }
     Spacer(Modifier.height(RidersSpacing.md))
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        visibleOfferDistance(offer.distanceMeters)?.let { distance ->
-            Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
-                Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
-                Text(distance, style = RidersType.heading, color = RidersColors.text)
-            }
-        }
-        if (offer.offeredPrice.isNotBlank()) {
-            Column(
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
-            ) {
-                Text("Price", style = RidersType.caption, color = RidersColors.textSecondary)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
-                ) {
-                    Text(requestAmountLabel(offer.currency, offer.offeredPrice), style = RidersType.heading, color = RidersColors.text)
-                    RequestPaymentMark(offer.paymentMethod)
-                }
-            }
-        } else {
-            RequestPaymentMark(offer.paymentMethod)
-        }
-    }
-    DeliveryEstimateLabels(offer.estimate, offer.currency)
+    DeliveryDistancePrice(
+        distanceMeters = offer.distanceMeters,
+        estimatedDistanceMeters = offer.estimate?.distanceMeters,
+        amount = offer.offeredPrice.takeIf(String::isNotBlank)?.let { requestAmountLabel(offer.currency, it) },
+        paymentMethod = offer.paymentMethod,
+    )
+    DeliveryEstimatedPrice(offer.estimate, offer.currency)
 }
 
 @Composable

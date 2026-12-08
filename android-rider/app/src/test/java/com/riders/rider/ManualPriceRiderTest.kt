@@ -9,8 +9,7 @@ import com.riders.rider.feature.bids.domain.OpenBidRequest
 import com.riders.rider.feature.bids.domain.bidRequestOffer
 import com.riders.rider.feature.delivery.domain.DeliveryContacts
 import com.riders.rider.feature.delivery.domain.navigationTarget
-import com.riders.rider.feature.offers.domain.offerDistanceLabel
-import com.riders.rider.feature.offers.domain.visibleOfferDistance
+import com.riders.rider.feature.offers.domain.deliveryDistanceLabel
 import kotlinx.serialization.serializer
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -37,9 +36,6 @@ class ManualPriceRiderTest {
         assertEquals("Blue gate", offer?.dropoff?.landmark)
         assertEquals("CASH", offer?.paymentMethod)
         assertEquals("EXPRESS", offer?.serviceClass)
-        assertNull(visibleOfferDistance(null))
-        assertEquals("0 m", offerDistanceLabel(0))
-        assertEquals("1.5 km", visibleOfferDistance(1_500))
         val unresolved = bidRequestOffer(
             request(parsed).copy(id = "delivery-2", offeredPrice = null, suggestedPrice = null, distanceMeters = null),
         )
@@ -55,6 +51,18 @@ class ManualPriceRiderTest {
         assertNull(stored.pickup.latitude)
         assertEquals("-17.7800000", stored.dropoff.latitude)
         assertEquals("12.00", stored.offeredPrice)
+    }
+
+    @Test
+    fun distanceDisplayPrefersExactValuesAndLabelsEstimatesAndMissingDistances() {
+        assertEquals("2.0 km", deliveryDistanceLabel(2_000, null))
+        assertEquals("2.0 km", deliveryDistanceLabel(2_000, 3_000))
+        assertEquals("~2.0 km", deliveryDistanceLabel(null, 2_000))
+        assertEquals("~2.0 km", deliveryDistanceLabel(-1, 2_000))
+        assertEquals("Unknown", deliveryDistanceLabel(null, null))
+        assertEquals("Unknown", deliveryDistanceLabel(null, -1))
+        assertEquals("0 m", deliveryDistanceLabel(0, null))
+        assertEquals("1.5 km", deliveryDistanceLabel(1_500, null))
     }
 
     @Test

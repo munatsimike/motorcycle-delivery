@@ -55,7 +55,7 @@ import com.riders.rider.feature.delivery.domain.deliveryStatusLabel
 import com.riders.rider.feature.delivery.domain.deliveryWhenLabel
 import com.riders.rider.feature.delivery.domain.serviceClassLabel
 import com.riders.rider.feature.delivery.domain.shortDeliveryReference
-import com.riders.rider.feature.offers.domain.visibleOfferDistance
+import com.riders.rider.feature.offers.domain.deliveryDistanceLabel
 
 private val markColor = RidersColors.text
 private val markSize = 18.dp
@@ -218,6 +218,10 @@ fun DeliverySummaryCard(
     pickup: String,
     dropoff: String,
     onClick: () -> Unit,
+    distanceMeters: Int?,
+    estimate: DeliveryEstimate?,
+    price: String?,
+    currency: String,
     modifier: Modifier = Modifier,
     details: List<String> = emptyList(),
     listBadge: Boolean = false,
@@ -275,6 +279,9 @@ fun DeliverySummaryCard(
                     constantSpacing = true,
                     addressFontSize = 16.sp,
                     addressLineHeight = 21.sp,
+                )
+                DeliveryDistancePrice(
+                    distanceMeters, estimate?.distanceMeters, deliveryPriceLabel(price, currency),
                 )
             }
             RidersChangingText(
@@ -482,56 +489,70 @@ fun DeliveryDetailsSummary(
         }
         if (parcelSheet && !spacious) {
             Column(Modifier.fillMaxWidth()) {
-                DistancePrice(distanceMeters, price, currency, paymentMethod, priceCaption)
+                DeliveryDistancePrice(
+                    distanceMeters, estimate?.distanceMeters, deliveryPriceLabel(price, currency), paymentMethod, priceCaption,
+                )
             }
         } else {
             if (customerSender || !spacious) {
                 Spacer(Modifier.height(RidersSpacing.md))
             }
-            DistancePrice(distanceMeters, price, currency, paymentMethod, priceCaption)
+            DeliveryDistancePrice(
+                distanceMeters, estimate?.distanceMeters, deliveryPriceLabel(price, currency), paymentMethod, priceCaption,
+            )
         }
-        DeliveryEstimateLabels(estimate, currency)
+        DeliveryEstimatedPrice(estimate, currency)
     }
 }
 
 @Composable
-internal fun DeliveryEstimateLabels(estimate: DeliveryEstimate?, currency: String) {
-    val distance = estimate?.let { visibleOfferDistance(it.distanceMeters) } ?: return
-    val price = deliveryPriceLabel(estimate.suggestedPrice, currency) ?: return
-    Column(Modifier.fillMaxWidth().padding(vertical = RidersSpacing.xs)) {
-        Text("Estimated distance $distance", style = RidersType.caption, color = RidersColors.textSecondary)
-        Text("Estimated price $price", style = RidersType.caption, color = RidersColors.textSecondary)
-    }
+internal fun DeliveryEstimatedPrice(estimate: DeliveryEstimate?, currency: String) {
+    val price = deliveryPriceLabel(estimate?.suggestedPrice, currency) ?: return
+    Text(
+        "Estimated price $price",
+        modifier = Modifier.fillMaxWidth().padding(vertical = RidersSpacing.xs),
+        style = RidersType.caption,
+        color = RidersColors.textSecondary,
+    )
 }
 
 @Composable
-private fun DistancePrice(distanceMeters: Int?, price: String?, currency: String, paymentMethod: String?, priceCaption: String) {
+internal fun DeliveryDistancePrice(
+    distanceMeters: Int?,
+    estimatedDistanceMeters: Int?,
+    amount: String?,
+    paymentMethod: String? = null,
+    priceCaption: String = "Price",
+    verticalSpacing: Dp = RidersSpacing.xs,
+    valueStyle: TextStyle = RidersType.heading,
+    captionStyle: TextStyle = RidersType.caption,
+) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        visibleOfferDistance(distanceMeters)?.let { distance ->
-            Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
-                Text("Distance", style = RidersType.caption, color = RidersColors.textSecondary)
-                Text(distance, style = RidersType.heading, color = RidersColors.text)
-            }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(verticalSpacing)) {
+            Text("Distance", style = captionStyle, color = RidersColors.textSecondary)
+            Text(deliveryDistanceLabel(distanceMeters, estimatedDistanceMeters), style = valueStyle, color = RidersColors.text)
         }
-        deliveryPriceLabel(price, currency)?.let { amount ->
+        if (amount != null) {
             Column(
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                Text(priceCaption, style = RidersType.caption, color = RidersColors.textSecondary)
+                Text(priceCaption, style = captionStyle, color = RidersColors.textSecondary, textAlign = TextAlign.End)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
                 ) {
-                    Text(amount, style = RidersType.heading, color = RidersColors.text)
+                    Text(amount, style = valueStyle, color = RidersColors.text, textAlign = TextAlign.End)
                     RequestPaymentMark(paymentMethod)
                 }
             }
-        } ?: RequestPaymentMark(paymentMethod)
+        } else {
+            RequestPaymentMark(paymentMethod)
+        }
     }
 }
 

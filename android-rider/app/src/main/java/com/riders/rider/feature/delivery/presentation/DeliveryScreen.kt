@@ -111,6 +111,7 @@ import com.riders.rider.feature.delivery.domain.riderDetailsHeading
 import com.riders.rider.feature.delivery.domain.parseGeoPoint
 import com.riders.rider.feature.delivery.domain.deliveryActionLoadingLabel
 import com.riders.rider.feature.delivery.domain.deliveryCardAddress
+import com.riders.rider.feature.delivery.domain.deliveryPriceLabel
 import com.riders.rider.feature.delivery.domain.deliveryWhenLabel
 import com.riders.rider.feature.delivery.domain.historyStopLines
 import com.riders.rider.feature.delivery.domain.showsDeliveredConfirmation
@@ -780,8 +781,14 @@ private fun DeliveryActionBlock(
                     plain = compact || readyForCollection(ui.status) || collected || ui.status == "PICKED_UP",
                 )
             }
+            DeliveryDistancePrice(
+                distanceMeters = ui.distanceMeters,
+                estimatedDistanceMeters = ui.estimate?.distanceMeters,
+                amount = deliveryPriceLabel(ui.agreedPrice, ui.currency),
+                paymentMethod = ui.paymentMethod,
+            )
+            DeliveryEstimatedPrice(ui.estimate, ui.currency)
         }
-        DeliveryEstimateLabels(ui.estimate, ui.currency)
         if (compact && collecting && canConfirmPickup) {
             RidersPrimaryButton(
                 label = "Confirm pickup",
@@ -1477,7 +1484,13 @@ private fun CollectedPage(
                             if (!ui.error.isNullOrBlank() && deliveryErrorNeedsInline(ui)) {
                                 RidersFailureNotice(message = ui.error, onRetry = { model.load(deliveryId, completed = completed) })
                             }
-                            DeliveryEstimateLabels(ui.estimate, ui.currency)
+                            DeliveryDistancePrice(
+                                distanceMeters = ui.distanceMeters,
+                                estimatedDistanceMeters = ui.estimate?.distanceMeters,
+                                amount = deliveryPriceLabel(ui.agreedPrice, ui.currency),
+                                paymentMethod = ui.paymentMethod,
+                            )
+                            DeliveryEstimatedPrice(ui.estimate, ui.currency)
                             if (canFinish) {
                                 RidersPrimaryButton(
                                     label = "Mark as delivered",

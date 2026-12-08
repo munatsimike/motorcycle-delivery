@@ -1,11 +1,11 @@
 package com.riders.rider.feature.bids.presentation
 
-import com.riders.rider.feature.delivery.presentation.DeliveryEstimateLabels
+import com.riders.rider.feature.delivery.presentation.DeliveryDistancePrice
+import com.riders.rider.feature.delivery.presentation.DeliveryEstimatedPrice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -221,16 +221,6 @@ private fun OwnBidRow(
             ContentIcon(bid.parcelDescription, size = 15.dp, muted = true)
             ContentLabel(bid.parcelDescription, compact = true)
             ServiceClassLabel(bid.serviceClass)
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Your offer", style = RidersType.caption, color = RidersColors.textSecondary, maxLines = 1)
-                Text(
-                    offerPriceLabel(bid.currency, bid.amount),
-                    style = RidersType.bodyStrong,
-                    color = RidersColors.text,
-                    maxLines = 1,
-                )
-            }
         }
         DeliveryRoute(
             offerStopLine(bid.pickupAddress, bid.pickupLandmark),
@@ -240,7 +230,15 @@ private fun OwnBidRow(
             addressFontSize = 16.sp,
             addressLineHeight = 21.sp,
         )
-        DeliveryEstimateLabels(bid.estimate, bid.currency)
+        DeliveryDistancePrice(
+            distanceMeters = bid.distanceMeters,
+            estimatedDistanceMeters = bid.estimate?.distanceMeters,
+            amount = offerPriceLabel(bid.currency, bid.amount),
+            priceCaption = "Your offer",
+            verticalSpacing = 2.dp,
+            valueStyle = RidersType.bodyStrong,
+        )
+        DeliveryEstimatedPrice(bid.estimate, bid.currency)
         if (bidCanWithdraw(bid.status)) {
             WithdrawAction(withdrawing, onWithdraw)
         }
