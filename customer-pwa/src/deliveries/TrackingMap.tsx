@@ -8,6 +8,7 @@ import { DIRECTIONAL_MOTORCYCLE_ICONS, directionalMotorcycleUrl, preloadMapMotor
 import { squareMotorcycleMarkerIcon } from "../home/motorcycleMarker";
 import { motorcycleDirection, type MotorcycleDirection } from "./motorcycleDirection";
 import { loadGoogleMaps } from "../home/googleMap";
+import { interpolateLiveCamera, liveTrackingCamera, liveTrackingViewport } from "./liveTrackingCamera";
 import {
   SEARCH_PULSE_FRAME_MS,
   SEARCH_PULSE_MS,
@@ -32,6 +33,8 @@ import {
   TRACKING_MAP_HEIGHT,
   TRACKING_MARKER_CLEARANCE,
   TRACKING_SHEET_OVERLAP,
+  TRACKING_TAG_CLEARANCE,
+  TRACKING_TOP_CHROME,
   TRACKING_ZOOM_DELTA,
   MAP_AREA_RADIUS_METRES,
   mapAreaBounds,
@@ -44,6 +47,8 @@ import { bindMapTheme } from "../theme/mapStyle";
 /** 72% of the previous 90px marker, matching the rider app. Rounded to 65px when drawn. */
 const TRACKING_MOTORCYCLE_WIDTH = 64.8;
 const EMPTY_ROUTE: RoutePoint[] = [];
+const LIVE_CAMERA_DURATION_MS = 280;
+type MapFrame = OffersMapFrame & { zoom?: number };
 
 type Listener = { remove: () => void };
 type Marker = {
@@ -68,6 +73,8 @@ type GoogleMap = {
   setCenter: (position: { lat: number; lng: number }) => void;
   setZoom: (zoom: number) => void;
   getZoom: () => number | undefined;
+  getCenter: () => { lat: () => number; lng: () => number } | undefined;
+  moveCamera: (options: { center: { lat: number; lng: number }; zoom: number }) => void;
   setOptions: (options: Record<string, unknown>) => void;
 };
 type Maps = {
@@ -96,6 +103,7 @@ export function TrackingMap({
   live,
   rider,
   stop,
+  activeDestination = stop,
   headingToDropoff,
   line,
   estimatedLine = EMPTY_ROUTE,
@@ -105,6 +113,7 @@ export function TrackingMap({
   pickup = null,
   interactive = true,
   stroke = "#17211D",
+  deliveredCallout = null,
   neighborhood = false,
   pickupLabel = null,
   areaStops = null,
@@ -113,6 +122,7 @@ export function TrackingMap({
   live: boolean;
   rider: RiderMarkerPoint | null;
   stop: RoutePoint | null;
+  activeDestination?: RoutePoint | null;
   headingToDropoff: boolean;
   line: RoutePoint[];
   estimatedLine?: RoutePoint[];
@@ -122,6 +132,7 @@ export function TrackingMap({
   pickup?: RoutePoint | null;
   interactive?: boolean;
   stroke?: string;
+  deliveredCallout?: DeliveredCallout | null;
   neighborhood?: boolean;
   pickupLabel?: string | null;
   areaStops?: { pickupAreaLabel: string | null; dropoffAreaLabel: string | null } | null;
@@ -137,6 +148,8 @@ export function TrackingMap({
   const estimatedLineRef = useRef<Polyline | null>(null);
   const gestured = useRef(false);
   const programmatic = useRef(false);
+  const cameraAnimation = useRef<number | null>(null);
+  const fractionalZoom = useRef(false);
   const offerOverlay = useRef<ReturnType<typeof createHomeMarkerOverlay> | null>(null);
   const pulseCircles = useRef<Circle[]>([]);
   const pickupAreaCircle = useRef<Circle | null>(null);
@@ -148,6 +161,7 @@ export function TrackingMap({
   const syncPulseRef = useRef<() => void>(() => undefined);
   const pickupMarker = useRef<Marker | null>(null);
   const labelMarker = useRef<Marker | null>(null);
+  const deliveredMarker = useRef<Marker | null>(null);
   const headingTrack = useRef<MotorcycleHeading>({
     heading: null,
     anchor: null,
@@ -164,7 +178,7 @@ export function TrackingMap({
     width: number;
     height: number;
     bottom: number;
-    frame: OffersMapFrame;
+    frame: MapFrame;
   } | null>(null);
   const framedIdentity = useRef("");
   const props = useRef({
@@ -172,6 +186,7 @@ export function TrackingMap({
     live,
     rider,
     stop,
+    activeDestination,
     headingToDropoff,
     line,
     estimatedLine,
@@ -181,6 +196,7 @@ export function TrackingMap({
     pickup,
     interactive,
     stroke,
+    deliveredCallout,
     neighborhood,
     pickupLabel,
     areaStops,
@@ -190,6 +206,7 @@ export function TrackingMap({
     live,
     rider,
     stop,
+    activeDestination,
     headingToDropoff,
     line,
     estimatedLine,
@@ -199,6 +216,7 @@ export function TrackingMap({
     pickup,
     interactive,
     stroke,
+    deliveredCallout,
     neighborhood,
     pickupLabel,
     areaStops,
@@ -211,17 +229,19 @@ export function TrackingMap({
     .join("|");
   const routeKey = trackingRouteKey(line);
   const estimatedRouteKey = trackingRouteKey(estimatedLine);
-  const stopKey = areaStops ? JSON.stringify([pickup, stop, areaStops.pickupAreaLabel, areaStops.dropoffAreaLabel])
+  const stopKey = live && activeDestination ? JSON.stringify(activeDestination)
+    : areaStops ? JSON.stringify([pickup, stop, areaStops.pickupAreaLabel, areaStops.dropoffAreaLabel])
     : stop ? `${stop.latitude.toFixed(5)}:${stop.longitude.toFixed(5)}` : "";
   const riderShown = rider !== null;
   const tagShown = Boolean(live && rider && summary);
   const stopKeyRef = useRef(stopKey);
   const frameRef = useRef(frame);
   const drawRef = useRef(draw);
-  const zoomForFrameRef = useRef<(next: { latitudeDelta: number; longitudeDelta: number }) => number>(() => 0);
+  const zoomForFrameRef = useRef(zoomForFrame);
   const rememberOffersRef = useRef<(frame: OffersMapFrame) => void>(() => undefined);
-  const rememberRouteRef = useRef<(frame: OffersMapFrame) => void>(() => undefined);
-  const applyCameraRef = useRef<(next: OffersMapFrame) => void>(() => undefined);
+  const rememberRouteRef = useRef<(frame: MapFrame) => void>(() => undefined);
+  const applyCameraRef = useRef<(next: MapFrame, animate?: boolean) => void>(() => undefined);
+  const liveFrameRef = useRef(liveFrame);
   const followsActiveRouteRef = useRef<() => boolean>(() => false);
   const measuredMapRef = useRef<() => { width: number; height: number } | null>(() => null);
   const sheetOverlapRef = useRef<() => number>(() => 0);
@@ -229,6 +249,7 @@ export function TrackingMap({
   const cameraOptionsRef = useRef<() => { includeRider: boolean; includeTag: boolean }>(() => ({ includeRider: false, includeTag: false }));
   const stopSearchPulseRef = useRef<() => void>(() => undefined);
   frameRef.current = frame;
+  liveFrameRef.current = liveFrame;
   drawRef.current = draw;
 
   useEffect(() => {
@@ -246,9 +267,11 @@ export function TrackingMap({
         if (!maps) return;
         mapsRef.current = maps;
         const initial = frameRef.current();
+        fractionalZoom.current = initial.zoom !== undefined;
         const map = new maps.Map(node.current, {
           center: { lat: initial.latitude, lng: initial.longitude },
           zoom: zoomForFrameRef.current(initial),
+          ...(fractionalZoom.current ? { isFractionalZoomEnabled: true } : {}),
           disableDefaultUI: true,
           clickableIcons: false,
           gestureHandling: props.current.interactive ? "greedy" : "none",
@@ -274,17 +297,33 @@ export function TrackingMap({
         listeners.push(
           maps.event.addListener(map, "dragstart", () => {
             gestured.current = true;
+            cancelCameraAnimation();
             offerOverlay.current?.closeDetails();
           }),
           maps.event.addListener(map, "zoom_changed", () => {
-            if (!programmatic.current) gestured.current = true;
+            if (!programmatic.current) {
+              gestured.current = true;
+              cancelCameraAnimation();
+            }
           }),
         );
         rememberOffersRef.current(initial);
         rememberRouteRef.current(initial);
-        const resize = new ResizeObserver(() => {
+        const resize = new ResizeObserver((entries) => {
           if (!mapRef.current || gestured.current) return;
           const current = props.current;
+          if (current.deliveredCallout) {
+            if (!entries.some(({ target }) => target === element)) return;
+            applyCameraRef.current(frameRef.current());
+            drawRef.current();
+            return;
+          }
+          const previous = heldRoute.current?.frame;
+          const liveTarget = liveFrameRef.current(previous);
+          if (liveTarget) {
+            if (liveTarget !== previous) applyCameraRef.current(liveTarget);
+            return;
+          }
           if (!current.neighborhood && !followsActiveRouteRef.current()) return;
           const size = measuredMapRef.current();
           if (!size) return;
@@ -299,6 +338,10 @@ export function TrackingMap({
           drawRef.current();
         });
         resize.observe(element);
+        const track = element.closest(".track");
+        const sheet = track?.querySelector(".track-sheet");
+        if (track) resize.observe(track);
+        if (sheet) resize.observe(sheet);
         listeners.push({ remove: () => resize.disconnect() });
         drawRef.current();
       })
@@ -310,6 +353,7 @@ export function TrackingMap({
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
+      cancelCameraAnimation();
       document.removeEventListener("visibilitychange", onVisibility);
       for (const listener of listeners) listener.remove();
       listeners.length = 0;
@@ -320,6 +364,7 @@ export function TrackingMap({
         riderMarkerRef.current,
         pickupMarker.current,
         labelMarker.current,
+        deliveredMarker.current,
         stopMarkerRef.current,
         pickupAreaCircle.current,
         dropoffAreaCircle.current,
@@ -329,6 +374,7 @@ export function TrackingMap({
       riderMarkerRef.current = null;
       pickupMarker.current = null;
       labelMarker.current = null;
+      deliveredMarker.current = null;
       stopMarkerRef.current = null;
       pickupAreaCircle.current = null;
       dropoffAreaCircle.current = null;
@@ -363,16 +409,27 @@ export function TrackingMap({
         drawRef.current();
         return;
       }
+      const previous = !identityChanged && !destinationChanged ? heldRoute.current?.frame : undefined;
+      const liveTarget = liveFrameRef.current(previous);
+      if (liveTarget) {
+        if (liveTarget !== previous) applyCameraRef.current(liveTarget, previous?.zoom !== undefined);
+        drawRef.current();
+        return;
+      }
+      const current = props.current;
+      const size = measuredMapRef.current();
+      const bottom = sheetOverlapRef.current();
+      const held = heldRoute.current;
+      const points = activeRoutePointsRef.current();
+      const padding = cameraOptionsRef.current();
       if (
-        props.current.hideRoute && !props.current.areaStops &&
-        keepArrivalCamera(framedIdentity.current === deliveryId && heldRoute.current !== null)
+        current.hideRoute && !current.areaStops && held &&
+        keepArrivalCamera(!identityChanged) &&
+        (!current.headingToDropoff || (size && trackingFrameHolds(points, held.frame, size.width, size.height, bottom, padding)))
       ) {
         drawRef.current();
         return;
       }
-      const size = measuredMapRef.current();
-      const bottom = sheetOverlapRef.current();
-      const held = heldRoute.current;
       const sameSize =
         size !== null &&
         held !== null &&
@@ -384,7 +441,7 @@ export function TrackingMap({
         !destinationChanged &&
         sameSize &&
         size &&
-        trackingFrameHolds(activeRoutePointsRef.current(), held.frame, size.width, size.height, bottom, cameraOptionsRef.current())
+        trackingFrameHolds(points, held.frame, size.width, size.height, bottom, padding)
       ) {
         drawRef.current();
         return;
@@ -429,7 +486,8 @@ export function TrackingMap({
     }
     applyCameraRef.current(frameRef.current());
     drawRef.current();
-  }, [deliveryId, live, stopKey, markerKey, neighborhood, routeKey, estimatedRouteKey, riderShown, tagShown]);
+  }, [deliveryId, live, stopKey, markerKey, neighborhood, routeKey, estimatedRouteKey, riderShown, tagShown,
+    live ? rider?.latitude : null, live ? rider?.longitude : null, live ? summary : null, hideRoute]);
 
   useEffect(() => {
     const point = props.current.rider;
@@ -449,15 +507,18 @@ export function TrackingMap({
     offerMarkers.length,
     pickup?.latitude,
     pickup?.longitude,
+    deliveredCallout?.name,
+    deliveredCallout?.address,
+    deliveredCallout?.when,
     pickupLabel,
   ]);
 
-  function zoomForFrame(next: {
-    latitudeDelta: number;
-    longitudeDelta: number;
-  }) {
-    const height = node.current?.clientHeight || 480;
+  function zoomForFrame(next: MapFrame) {
+    if (next.zoom !== undefined) return next.zoom;
+    const callout = props.current.deliveredCallout;
+    const height = node.current?.clientHeight || (callout ? deliveredMapMinHeight(callout) : 480);
     const width = node.current?.clientWidth || height;
+    if (callout) return deliveredZoom(next.latitudeDelta, height);
     const fitRoute = Boolean(props.current.pickup) && !props.current.live;
     if (!props.current.neighborhood && !fitRoute && !followsActiveRoute())
       return zoomForSpan(next.latitudeDelta, height);
@@ -484,7 +545,7 @@ export function TrackingMap({
     heldOffers.current = { width: size.width, height: size.height, frame };
   }
 
-  function rememberRoute(frame: OffersMapFrame) {
+  function rememberRoute(frame: MapFrame) {
     if (!followsActiveRoute()) {
       heldRoute.current = null;
       return;
@@ -517,7 +578,7 @@ export function TrackingMap({
   function followsActiveRoute(): boolean {
     const current = props.current;
     if (current.areaStops) return true;
-    if (current.neighborhood) return false;
+    if (current.neighborhood || current.deliveredCallout) return false;
     if (!current.live && current.pickup && current.stop) return false;
     return current.live || current.rider !== null || (current.line.length > 1 && current.stop !== null);
   }
@@ -544,19 +605,87 @@ export function TrackingMap({
     return current.areaStops.pickupAreaLabel ? null : current.pickup;
   }
 
-  function applyCamera(next: OffersMapFrame) {
+  function liveFrame(previous?: MapFrame): MapFrame | null {
+    const current = props.current;
+    const canvas = node.current;
+    const track = canvas?.closest<HTMLElement>(".track-live");
+    const sheet = track?.querySelector(".track-sheet");
+    if (!current.live || current.hideRoute || !current.rider || !current.activeDestination || !canvas || !track || !sheet) return null;
+
+    const canvasBounds = canvas.getBoundingClientRect();
+    const trackTop = track.getBoundingClientRect().top;
+    const viewport = liveTrackingViewport(canvasBounds, {
+      top: Math.max(0, trackTop),
+      bottom: Math.min(window.innerHeight, trackTop + track.clientHeight),
+    }, sheet.getBoundingClientRect().top);
+    const motorcycleHalfSize = Math.ceil(TRACKING_MOTORCYCLE_WIDTH / 2);
+    const riderHalfWidth = current.summary ? Math.max(motorcycleHalfSize, summaryWidth(current.summary) / 2) : motorcycleHalfSize;
+    const previousCamera = previous?.zoom === undefined ? undefined : { ...previous, zoom: previous.zoom };
+    const camera = liveTrackingCamera(current.line, [
+      { point: current.rider, padding: { left: riderHalfWidth, right: riderHalfWidth,
+        top: current.summary ? TRACKING_TAG_CLEARANCE : motorcycleHalfSize, bottom: motorcycleHalfSize } },
+      { point: current.activeDestination, padding: { left: 23, right: 23, top: 36, bottom: 10 } },
+    ], viewport, Math.max(TRACKING_TOP_CHROME, cameraOptions().topInset), previousCamera);
+    if (!camera) return null;
+    if (camera === previousCamera && previous) return previous;
+    const degreesPerPixel = 360 / (256 * 2 ** camera.zoom);
+    return { ...camera, latitudeDelta: viewport.height * degreesPerPixel, longitudeDelta: viewport.width * degreesPerPixel };
+  }
+
+  function cancelCameraAnimation() {
+    if (cameraAnimation.current !== null) cancelAnimationFrame(cameraAnimation.current);
+    cameraAnimation.current = null;
+  }
+
+  function applyCamera(next: MapFrame, animate = false) {
     const map = mapRef.current;
     if (!map) return;
-    programmatic.current = true;
-    map.setCenter({ lat: next.latitude, lng: next.longitude });
-    map.setZoom(zoomForFrame(next));
-    programmatic.current = false;
+    cancelCameraAnimation();
+    if (next.zoom === undefined) {
+      programmatic.current = true;
+      map.setCenter({ lat: next.latitude, lng: next.longitude });
+      map.setZoom(zoomForFrame(next));
+      programmatic.current = false;
+    } else {
+      programmatic.current = true;
+      if (!fractionalZoom.current) {
+        map.setOptions({ isFractionalZoomEnabled: true });
+        fractionalZoom.current = true;
+      }
+      programmatic.current = false;
+      const target = { latitude: next.latitude, longitude: next.longitude, zoom: next.zoom };
+      const setCamera = (camera: typeof target) => {
+        programmatic.current = true;
+        map.moveCamera({ center: { lat: camera.latitude, lng: camera.longitude }, zoom: camera.zoom });
+        programmatic.current = false;
+      };
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+      if (animate && center && zoom !== undefined && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const from = { latitude: center.lat(), longitude: center.lng(), zoom };
+        const start = performance.now();
+        const step = (now: number) => {
+          const progress = Math.min(1, (now - start) / LIVE_CAMERA_DURATION_MS);
+          setCamera(progress === 1 ? target : interpolateLiveCamera(from, target, 1 - (1 - progress) ** 3));
+          cameraAnimation.current = progress < 1 ? requestAnimationFrame(step) : null;
+        };
+        cameraAnimation.current = requestAnimationFrame(step);
+      } else {
+        setCamera(target);
+      }
+    }
     rememberOffers(next);
     rememberRoute(next);
   }
 
-  function frame() {
+  function frame(): MapFrame {
     const current = props.current;
+    const liveTarget = liveFrame();
+    if (liveTarget) return liveTarget;
+    if (current.deliveredCallout && current.stop) {
+      const height = node.current?.clientHeight || deliveredMapMinHeight(current.deliveredCallout);
+      return deliveredCameraRegion(current.stop, current.deliveredCallout, height, sheetOverlap());
+    }
     if (current.neighborhood && current.stop) {
       const size = measuredMap() ?? { width: 360, height: 280 };
       return offersMapCamera(
@@ -595,12 +724,6 @@ export function TrackingMap({
       latitudeDelta: 0.07,
       longitudeDelta: 0.07,
     };
-  }
-
-  function move(animated: boolean) {
-    if (!mapRef.current || (gestured.current && !animated)) return;
-    applyCamera(frame());
-    void animated;
   }
 
   function draw() {
@@ -643,13 +766,14 @@ export function TrackingMap({
     drawPin(maps, map, pickupMarker, current.pickup, pickupTitle, pickupIcon);
     drawArea(maps, map, pickupAreaCircle, pickupArea ? current.pickup : null, "#169B62");
     drawArea(maps, map, dropoffAreaCircle, dropoffArea && !(colocated && pickupArea) ? current.stop : null, "#1A73E8");
+    const callout = current.deliveredCallout;
     const pickupStop = !current.headingToDropoff;
     const stopIcon = pickupStop
       ? pickupPinIcon(maps, null)
       : pinIcon("#1A73E8", colocated ? -13 : 0);
     const iconKey = `${stopMarkerIconKey(current.headingToDropoff)}:${colocated}`;
     const stopTitle = pickupStop ? (current.pickupLabel ?? "Pickup") : dropoffArea ? `Approximate drop-off: ${dropoffArea}` : "Drop-off";
-    if (!current.stop) {
+    if (!current.stop || callout) {
       stopMarkerRef.current?.setMap(null);
       stopMarkerRef.current = null;
       stopIconKey.current = null;
@@ -672,6 +796,26 @@ export function TrackingMap({
         stopIconKey.current = iconKey;
         stopMarkerRef.current.setIcon(stopIcon);
       }
+    }
+    if (!callout || !current.stop) {
+      deliveredMarker.current?.setMap(null);
+      deliveredMarker.current = null;
+    } else if (!deliveredMarker.current) {
+      deliveredMarker.current = new maps.Marker({
+        map,
+        position: { lat: current.stop.latitude, lng: current.stop.longitude },
+        title: "Delivered",
+        clickable: false,
+        zIndex: 4,
+        icon: deliveredMarkerIcon(maps, callout),
+      });
+    } else {
+      deliveredMarker.current.setPosition({
+        lat: current.stop.latitude,
+        lng: current.stop.longitude,
+      });
+      deliveredMarker.current.setIcon(deliveredMarkerIcon(maps, callout));
+      deliveredMarker.current.setMap(map);
     }
     const label = current.live && current.rider ? current.summary : null;
     const labelKey = label == null ? null : `${document.documentElement.dataset.theme === "dark" ? "dark" : "light"}:${label}`;
@@ -889,7 +1033,7 @@ export function TrackingMap({
   }
 
   return (
-    <div className="track-map">
+    <div className="track-map" style={deliveredCallout ? { minHeight: deliveredMapMinHeight(deliveredCallout) } : undefined}>
       <div ref={node} className="track-map-canvas" />
       {areaStops && (areaStops.pickupAreaLabel || areaStops.dropoffAreaLabel) ? (
         <div ref={areaLegend} className="track-area-legend" aria-label="Map legend">
@@ -904,13 +1048,101 @@ export function TrackingMap({
         aria-label="Recenter map"
         onClick={() => {
           gestured.current = false;
-          move(true);
+          applyCamera(frame(), true);
         }}
       >
         <CrosshairIcon />
       </button>
     </div>
   );
+}
+
+type DeliveredCallout = { name: string; address: string; when: string };
+
+const DELIVERED_TOP_CLEARANCE = 80;
+const DELIVERED_BOTTOM_CLEARANCE = 16;
+
+function deliveredMarkerLayout(callout: DeliveredCallout) {
+  const padX = 16;
+  const lineH = 22;
+  const nameLines = wrapDeliveredAddress(callout.name, 27);
+  const addressLines = wrapDeliveredAddress(callout.address, 27);
+  const details = [
+    ...nameLines.map((value) => ({ value, bold: true })),
+    ...addressLines.map((value) => ({ value, bold: false })),
+    ...(callout.when ? [{ value: callout.when, bold: false }] : []),
+  ];
+  // Size the card to its contents, keeping matching horizontal padding.
+  const maxLineLength = Math.max(20, ...details.map(({ value }) => value.length));
+  const width = Math.max(205, Math.min(280, Math.ceil(maxLineLength * 7.5) + padX * 2));
+  const detailStartY = 57;
+  const cardH = detailStartY + Math.max(0, details.length - 1) * lineH + 18;
+  const pin = 46;
+  const pointerHeight = 12;
+  const pinOffset = 14; // The blue artwork starts 4.2px into its viewport: about 6px of visible gap.
+  const height = cardH + pinOffset + pin;
+  return { padX, lineH, details, width, detailStartY, cardH, pin, pointerHeight, pinOffset, height, anchorY: height - 10 };
+}
+
+function deliveredMapMinHeight(callout: DeliveredCallout): number {
+  return Math.max(360, deliveredMarkerLayout(callout).height + DELIVERED_TOP_CLEARANCE + TRACKING_SHEET_OVERLAP + DELIVERED_BOTTOM_CLEARANCE);
+}
+
+function deliveredZoom(span: number, height: number): number {
+  // Use the same integer zoom for the marker framing and the map camera.
+  return Math.round(zoomForSpan(span, height));
+}
+
+function deliveredCameraRegion(stop: RoutePoint, callout: DeliveredCallout, height: number, bottomOverlap: number) {
+  const base = trackingCameraRegion(stop, null);
+  const { height: markerHeight, anchorY } = deliveredMarkerLayout(callout);
+  // Center the entire board and pin in the usable area below Back and above the sheet.
+  const free = Math.max(0, height - bottomOverlap - DELIVERED_BOTTOM_CLEARANCE - DELIVERED_TOP_CLEARANCE - markerHeight);
+  const pinY = DELIVERED_TOP_CLEARANCE + free / 2 + anchorY;
+  const offsetY = pinY - height / 2;
+  const worldSize = 256 * 2 ** deliveredZoom(base.latitudeDelta, height);
+  // Mercator coordinates keep this a pixel offset even at higher latitudes.
+  const lat = Math.max(-85.05112878, Math.min(85.05112878, stop.latitude));
+  const projected = Math.asinh(Math.tan(lat * Math.PI / 180));
+  const latitude = Math.atan(Math.sinh(projected + offsetY * 2 * Math.PI / worldSize)) * 180 / Math.PI;
+  return { ...base, latitude };
+}
+
+function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
+  const { padX, lineH, details, width, detailStartY, cardH, pin, pointerHeight, pinOffset, height, anchorY } = deliveredMarkerLayout(callout);
+  const text = [
+    `<circle cx="${padX + 12}" cy="25" r="11" fill="#ffffff"/>`,
+    `<path d="M${padX + 6} 25l4 4 8-9" fill="none" stroke="#169B62" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<text x="${padX + 32}" y="31" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">Delivered</text>`,
+  ];
+  details.forEach(({ value, bold }, index) => {
+    text.push(`<text x="${padX}" y="${detailStartY + index * lineH}" font-family="Arial, sans-serif" font-size="16" font-weight="${bold ? '600' : '400'}" fill="#ffffff">${escapeXml(value)}</text>`);
+  });
+  // Reuse the existing destination pin artwork and its 46px size.
+  const destinationPin = `<path fill="#1A73E8" d="M12 2.2a6.2 6.2 0 0 0-6.2 6.2c0 4.2 6.2 10.2 6.2 10.2s6.2-6 6.2-10.2A6.2 6.2 0 0 0 12 2.2z"/><text x="12" y="11.7" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="700" fill="#ffffff">2</text>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${cardH}" rx="18" fill="#169B62"/><path d="M${width / 2 - 12} ${cardH - 1}H${width / 2 + 12}L${width / 2} ${cardH + pointerHeight}Z" fill="#169B62"/>${text.join('')}<svg x="${(width - pin) / 2}" y="${cardH + pinOffset}" width="${pin}" height="${pin}" viewBox="0 0 24 24">${destinationPin}</svg></svg>`;
+  return {
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    scaledSize: new maps.Size(width, height),
+    anchor: new maps.Point(width / 2, anchorY),
+  };
+}
+
+function wrapDeliveredAddress(value: string, maxCharacters: number): string[] {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length > maxCharacters && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
 }
 
 function trackingRoute(line: RoutePoint[]): RoutePoint[] {
@@ -952,12 +1184,16 @@ function routeCamera(points: RoutePoint[]) {
   };
 }
 
+function summaryWidth(text: string): number {
+  return Math.min(220, Math.max(72, Math.round(text.length * 7.2) + 16));
+}
+
 function summaryIcon(maps: Maps, text: string) {
   const arrived = text === PICKUP_ARRIVED_TAG;
   const dark = document.documentElement.dataset.theme === "dark";
   const fill = arrived ? "#169B62" : dark ? "#101614" : "#ffffff";
   const ink = arrived ? "#ffffff" : dark ? "#F3F7F5" : "#17211D";
-  const width = Math.min(220, Math.max(72, Math.round(text.length * 7.2) + 16));
+  const width = summaryWidth(text);
   const pillHeight = 24;
   const pointerHeight = arrived ? 6 : 0;
   const height = pillHeight + pointerHeight;

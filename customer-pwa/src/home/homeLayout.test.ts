@@ -44,6 +44,37 @@ test('the home map keeps its height above the rider card in portrait and landsca
   assert.ok(tracking.screenHeight >= tracking.viewportHeight);
 });
 
+test('drop-off arrival keeps the live map at full size behind the bottom sheet', async () => {
+  assert.ok(browsers[0], 'Chrome or Edge is required to measure live tracking');
+  for (const [width, height] of [[390, 900], [900, 420], [900, 620], [1280, 900]]) {
+    const layout = await render(browsers[0], width, height, liveTrackingMarkup());
+    assert.ok(layout.arrival);
+    const { before, after } = layout.arrival;
+    assert.notEqual(after.sheetHeight, before.sheetHeight, 'the arrival copy should change the sheet height');
+    assert.deepEqual(after.canvas, before.canvas);
+    assert.equal(after.canvas.width, after.screenWidth);
+    assert.ok(after.canvas.height >= layout.viewportHeight);
+    assert.ok(after.canvas.bottom > after.sheetTop);
+    assert.deepEqual(after.back, before.back);
+    assert.equal(after.recenter.left, before.recenter.left);
+    assert.equal(after.sheetTop - after.recenter.bottom, before.sheetTop - before.recenter.bottom);
+    assert.ok(after.mapReceivesInput);
+    assert.ok(after.sheetReceivesInput);
+  }
+});
+
+type Box = { height: number; bottom: number; top: number; width: number; left: number };
+type LiveTrackingMeasurement = {
+  canvas: Box;
+  back: Box;
+  recenter: Box;
+  screenWidth: number;
+  sheetTop: number;
+  sheetHeight: number;
+  mapReceivesInput: boolean;
+  sheetReceivesInput: boolean;
+};
+
 type Measurement = {
   appWidth: number;
   appLeft: number;
@@ -59,6 +90,7 @@ type Measurement = {
   screenHeight: number;
   viewportWidth: number;
   viewportHeight: number;
+  arrival?: { before: LiveTrackingMeasurement; after: LiveTrackingMeasurement };
 };
 
 async function render(browser: string, width: number, height: number, body: string): Promise<Measurement> {
@@ -78,6 +110,33 @@ async function render(browser: string, width: number, height: number, body: stri
       const nav = box('.shell-nav');
       const screen = box('.track, .auth-screen');
       const app = document.querySelector('.customer-app');
+      const liveSheet = document.querySelector('.track-live > .track-sheet');
+      let arrival;
+      if (liveSheet) {
+        const measureLiveTracking = () => {
+          const sheet = box('.track-sheet');
+          const canvas = box('.track-map-canvas');
+          const hit = (y) => document.elementFromPoint(canvas.left + canvas.width / 2, y);
+          const measurement = {
+            canvas,
+            back: box('.fullscreen-back'),
+            recenter: box('.track-recenter'),
+            screenWidth: liveSheet.parentElement.clientWidth,
+            sheetTop: sheet.top,
+            sheetHeight: sheet.height,
+            mapReceivesInput: hit(canvas.top + 60)?.matches('.track-map-canvas'),
+          };
+          if (sheet.top + 20 >= innerHeight) liveSheet.scrollIntoView({ block: 'end' });
+          const sheetReceivesInput = liveSheet.contains(hit(box('.track-sheet').top + 20));
+          liveSheet.parentElement.scrollTop = 0;
+          window.scrollTo(0, 0);
+          return { ...measurement, sheetReceivesInput };
+        };
+        const before = measureLiveTracking();
+        liveSheet.querySelector('h1').textContent = 'Rider has arrived';
+        liveSheet.querySelector('p').textContent = 'Waiting for the rider to confirm delivery.';
+        arrival = { before, after: measureLiveTracking() };
+      }
       document.documentElement.dataset.layout = JSON.stringify({
         appWidth: box('.customer-app').width,
         appLeft: box('.customer-app').left,
@@ -93,6 +152,7 @@ async function render(browser: string, width: number, height: number, body: stri
         screenHeight: screen.height,
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
+        arrival,
       });
     });
   </script></body></html>`);
@@ -140,4 +200,12 @@ function signedOutMarkup(): string {
 
 function trackingMarkup(): string {
   return `<div id="root"><div class="customer-app"><main class="track"><div class="track-map"><div class="track-map-canvas"></div></div></main></div></div>`;
+}
+
+function liveTrackingMarkup(): string {
+  return `<div id="root"><div class="customer-app"><main class="track track-live">
+    <a class="fullscreen-back" href="#deliveries" aria-label="Back"></a>
+    <div class="track-map"><div class="track-map-canvas"></div><button class="track-recenter" aria-label="Recenter map"></button></div>
+    <section class="track-sheet" aria-label="Delivery details"><div class="track-title-row"><h1>Parcel collected</h1></div><p>On its way to 4 Jason Moyo Street, the entrance past the courtyard next to the market on the corner of Fourth Street and Central Avenue.</p></section>
+  </main></div></div>`;
 }

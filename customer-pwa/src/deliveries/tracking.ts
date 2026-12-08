@@ -178,7 +178,8 @@ export function riderMarkerForMap(view: TrackingMapView): RoutePoint | null {
 }
 
 export function unresolvedStopMap(delivery: CustomerDeliveryDetail, now: number) {
-  if (!delivery.hasUnresolvedStops || delivery.status === 'NO_RIDER_FOUND' || deliveryGroup(delivery.status) === 'history') return null;
+  if (!delivery.hasUnresolvedStops || delivery.status === 'NO_RIDER_FOUND'
+    || (delivery.status !== 'DELIVERED' && deliveryGroup(delivery.status) === 'history')) return null;
   const exactPickup = coordinate(delivery.pickupLatitude, delivery.pickupLongitude);
   const exactDropoff = coordinate(delivery.dropoffLatitude, delivery.dropoffLongitude);
   const pickupArea = !exactPickup && delivery.pickupArea && now < Date.parse(delivery.pickupArea.availableUntil)
@@ -501,6 +502,10 @@ export function showsCompletedRoute(delivery: CustomerDeliveryDetail): boolean {
     && delivery.pickupLongitude !== null
     && delivery.dropoffLatitude !== null
     && delivery.dropoffLongitude !== null;
+}
+
+export function showsDeliveredDestination(delivery: CustomerDeliveryDetail): boolean {
+  return delivery.status === 'DELIVERED' && delivery.dropoffLatitude !== null && delivery.dropoffLongitude !== null;
 }
 
 export function shouldShowRiderConfirmed(acceptedDeliveryId: string | null, deliveryId: string, dismissed: boolean): boolean {

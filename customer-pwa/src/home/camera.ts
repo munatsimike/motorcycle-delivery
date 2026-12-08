@@ -54,7 +54,7 @@ export function mercatorNorthing(latitude: number): number {
   return Math.asinh(Math.tan(radians)) * 180 / Math.PI;
 }
 
-function latitudeFromNorthing(northing: number): number {
+export function latitudeFromNorthing(northing: number): number {
   return Math.atan(Math.sinh(Math.max(-180, Math.min(180, northing)) * Math.PI / 180)) * 180 / Math.PI;
 }
 

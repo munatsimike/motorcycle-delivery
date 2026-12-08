@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { moneyLabel } from './rules.ts';
-import { zoomForSpan } from '../home/camera.ts';
+import { mercatorNorthing, zoomForSpan } from '../home/camera.ts';
+import { interpolateLiveCamera, liveTrackingCamera, liveTrackingViewport } from './liveTrackingCamera.ts';
 import {
   customerCanCancelDelivery,
   customerOfferForBooking,
@@ -43,6 +44,7 @@ import {
   shouldPollDelivery,
   shouldShowRiderConfirmed,
   showsCompletedRoute,
+  showsDeliveredDestination,
   showsRiderOffers,
   sortRiderOffers,
   showsTrackingRoute,
@@ -112,12 +114,76 @@ function detail(overrides: Partial<CustomerDeliveryDetail> = {}): CustomerDelive
   };
 }
 
-test('confirmed suburbs supply map pins during search and active delivery without resolving either address', () => {
+const liveRider = { latitude: -17.849, longitude: 31.011 };
+const liveDestination = { latitude: -17.82, longitude: 31.079 };
+const liveRoute = [liveRider, { latitude: -17.876, longitude: 31.044 }, { latitude: -17.841, longitude: 31.069 }, liveDestination];
+const liveMarkerBounds = [
+  { point: liveRider, padding: { left: 80, right: 80, top: 94, bottom: 33 } },
+  { point: liveDestination, padding: { left: 23, right: 23, top: 36, bottom: 10 } },
+];
+
+test('live tracking maximizes zoom while fitting the winding route and marker artwork above the sheet', () => {
+  for (const [width, height, sheetTop, screenBottom] of [
+    [320, 568, 376, 568], [390, 844, 585, 844], [430, 932, 670, 932], [760, 480, 408, 328],
+  ]) {
+    const viewport = liveTrackingViewport({ width, height, top: 4, bottom: height + 4 }, { top: 0, bottom: screenBottom }, sheetTop);
+    assert.equal(viewport.bottom, Math.min(sheetTop, screenBottom) - 4);
+    const camera = liveTrackingCamera(liveRoute, liveMarkerBounds, viewport, 56);
+    assert.ok(camera);
+    const scale = 256 * 2 ** camera.zoom / 360;
+    const boxes = [
+      ...liveRoute.map((point) => ({ point, padding: { left: 0, right: 0, top: 0, bottom: 0 } })),
+      ...liveMarkerBounds,
+    ].map(({ point, padding }) => {
+      const x = width / 2 + (point.longitude - camera.longitude) * scale;
+      const y = height / 2 - (mercatorNorthing(point.latitude) - mercatorNorthing(camera.latitude)) * scale;
+      return { x, y, padding };
+    });
+    assert.ok(Math.min(...boxes.map(({ x, padding }) => x - padding.left)) >= 15.99);
+    assert.ok(Math.max(...boxes.map(({ x, padding }) => x + padding.right)) <= width - 15.99);
+    assert.ok(Math.min(...boxes.map(({ y, padding }) => y - padding.top)) >= 71.99);
+    assert.ok(Math.max(...boxes.map(({ y, padding }) => y + padding.bottom)) <= viewport.bottom - 15.99);
+
+    // At the next larger zoom, the content would exceed at least one dimension regardless of center.
+    const factor = 2 ** 0.01;
+    const largerWidth = Math.max(...boxes.map(({ x, padding }) => x * factor + padding.right))
+      - Math.min(...boxes.map(({ x, padding }) => x * factor - padding.left));
+    const largerHeight = Math.max(...boxes.map(({ y, padding }) => y * factor + padding.bottom))
+      - Math.min(...boxes.map(({ y, padding }) => y * factor - padding.top));
+    assert.ok(largerWidth > width - 32 || largerHeight > viewport.bottom - 56 - 32);
+  }
+});
+
+test('live tracking lifts the camera above a taller sheet and zooms in as the remaining route shortens', () => {
+  const viewport = { width: 390, height: 844, top: 0, bottom: 595 };
+  const initial = liveTrackingCamera(liveRoute, liveMarkerBounds, viewport, 56);
+  assert.ok(initial);
+  const tallerSheet = liveTrackingCamera(liveRoute, liveMarkerBounds, { ...viewport, bottom: 405 }, 56);
+  assert.ok(tallerSheet);
+  assert.ok(tallerSheet.latitude < initial.latitude, 'move the map center south to lift the route on screen');
+
+  const jitter = { ...liveRider, longitude: liveRider.longitude - 0.000002 };
+  assert.equal(liveTrackingCamera([jitter, ...liveRoute.slice(1)], [
+    { ...liveMarkerBounds[0], point: jitter }, liveMarkerBounds[1],
+  ], viewport, 56, initial), initial);
+
+  const nearerRider = liveRoute[2];
+  const shorter = liveTrackingCamera(liveRoute.slice(2), [
+    { ...liveMarkerBounds[0], point: nearerRider }, liveMarkerBounds[1],
+  ], viewport, 56, initial);
+  assert.ok(shorter);
+  assert.ok(shorter.zoom > initial.zoom + 1);
+  const intermediate = interpolateLiveCamera(initial, shorter, 0.5);
+  assert.ok(intermediate.zoom > initial.zoom && intermediate.zoom < shorter.zoom);
+  assert.ok(intermediate.longitude > initial.longitude && intermediate.longitude < shorter.longitude);
+});
+
+test('confirmed suburbs supply map pins during search, active delivery and completed delivery', () => {
   const availableUntil = new Date(NOW + 1000).toISOString();
   const pickup = { latitude: -17.82, longitude: 31.05, label: 'Pickup suburb', availableUntil };
   const dropoff = { latitude: -17.83, longitude: 31.06, label: 'Drop-off suburb', availableUntil };
 
-  for (const status of ['CREATED', 'SEARCHING', 'RIDER_ASSIGNED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY']) {
+  for (const status of ['CREATED', 'SEARCHING', 'RIDER_ASSIGNED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED']) {
     const delivery = readCustomerDeliveryDetail({
       id: 'delivery-1', status, currency: 'USD', serviceClass: 'EXPRESS',
       pickup: { address: 'Original pickup', approximateArea: pickup },
@@ -140,12 +206,22 @@ test('confirmed suburbs supply map pins during search and active delivery withou
   }
 });
 
-test('inactive outcomes have no map or route even when both stops are available', () => {
+test('a delivered outcome shows the destination when it has exact drop-off coordinates', () => {
+  const delivery = detail({ status: 'DELIVERED' });
+  assert.equal(deliveryScreen(delivery), 'outcome');
+  assert.equal(showsDeliveredDestination(delivery), true);
+  assert.equal(showsDeliveredDestination({ ...delivery, dropoffLatitude: null }), false);
+  assert.equal(showsDeliveredDestination({ ...delivery, dropoffLongitude: null }), false);
+  assert.equal(showsCompletedRoute(delivery), false);
+  assert.equal(trackingMapView(delivery, NOW).kind, 'hidden');
+});
+
+test('unsuccessful outcomes have no map or route even when both stops are available', () => {
   const availableUntil = new Date(NOW + 1000).toISOString();
   const pickupArea = { latitude: -17.82, longitude: 31.05, label: 'Pickup suburb', availableUntil };
   const dropoffArea = { latitude: -17.83, longitude: 31.06, label: 'Drop-off suburb', availableUntil };
 
-  for (const status of ['DELIVERED', 'CANCELLED', 'NO_RIDER_FOUND', 'FAILED'] as const) {
+  for (const status of ['CANCELLED', 'NO_RIDER_FOUND', 'FAILED'] as const) {
     const exact = detail({ status });
     const unresolved = detail({
       status, hasUnresolvedStops: true, pickupArea, dropoffArea,
@@ -155,6 +231,7 @@ test('inactive outcomes have no map or route even when both stops are available'
       assert.equal(deliveryScreen(delivery), 'outcome');
       assert.equal(showsRiderOffers(delivery), false);
       assert.equal(showsCompletedRoute(delivery), false);
+      assert.equal(showsDeliveredDestination(delivery), false);
       assert.equal(trackingMapView(delivery, NOW).kind, 'hidden');
       assert.equal(unresolvedStopMap(delivery, NOW), null);
     }

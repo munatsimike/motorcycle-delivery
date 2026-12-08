@@ -1853,6 +1853,7 @@ button.home-status:disabled {
 
 .track-live {
   position: relative;
+  scrollbar-gutter: stable;
 }
 
 .track-live .fullscreen-back {
@@ -1892,6 +1893,14 @@ button.home-status:disabled {
 .track-map-canvas {
   position: absolute;
   inset: 0;
+}
+
+.track-live .track-map-canvas {
+  /* Keep the map behind the sheet without tying its height to the sheet's content. */
+  bottom: auto;
+  height: calc(100dvh - env(safe-area-inset-top));
+  min-height: 100%;
+  z-index: 0;
 }
 
 .track-area-legend {
