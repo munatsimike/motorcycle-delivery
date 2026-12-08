@@ -193,6 +193,9 @@ export type DeliveryDetail = Omit<DeliveryRow, 'price'> & {
   suggestedPrice: string | null;
   distanceMeters: number | null;
   pricingVersion: number | null;
+  estimate?: { distanceMeters: number; suggestedPrice: string; pricingVersion: number };
+  pickupAreaLabel?: string;
+  dropoffAreaLabel?: string;
   payer: string | null;
   serviceClass: string | null;
   deliverBy: string | null;

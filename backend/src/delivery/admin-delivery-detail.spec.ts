@@ -390,3 +390,24 @@ describe('admin delivery detail', () => {
     expect(detail.statusTimeline).toEqual([]);
   });
 });
+
+it('reports estimated pricing and confirmed area labels separately from exact values', () => {
+  const detail = toAdminDeliveryDetail(source({
+    distanceMeters: null,
+    suggestedPrice: null,
+    pricingVersion: null,
+    estimatedDistanceMeters: 2520,
+    estimatedSuggestedPrice: '4.00',
+    estimatedPricingVersion: 12,
+    dispatchAreaLabel: 'Mufakose',
+    dropoffAreaLabel: 'Central Harare',
+  }));
+  expect(detail).toMatchObject({
+    distanceMeters: null,
+    suggestedPrice: null,
+    pricingVersion: null,
+    estimate: { distanceMeters: 2520, suggestedPrice: '4.00', pricingVersion: 12 },
+    pickupAreaLabel: 'Mufakose',
+    dropoffAreaLabel: 'Central Harare',
+  });
+});

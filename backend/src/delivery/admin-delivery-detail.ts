@@ -1,3 +1,4 @@
+import { deliveryEstimate, type StoredDeliveryEstimate } from './delivery-view.js';
 import { centsFromDecimal, formatCents } from './money.js';
 
 export type AdminCommissionState =
@@ -52,7 +53,9 @@ type ReservationSource = {
   capturedAt: Date | null;
 };
 
-export type AdminDeliverySource = {
+export type AdminDeliverySource = StoredDeliveryEstimate & {
+  dispatchAreaLabel?: string | null;
+  dropoffAreaLabel?: string | null;
   id: string;
   deliveryType: string;
   status: string;
@@ -93,6 +96,11 @@ export const ADMIN_DELIVERY_DETAIL_SELECT = {
   suggestedPrice: true,
   distanceMeters: true,
   pricingVersion: true,
+  estimatedDistanceMeters: true,
+  estimatedSuggestedPrice: true,
+  estimatedPricingVersion: true,
+  dispatchAreaLabel: true,
+  dropoffAreaLabel: true,
   payer: true,
   currency: true,
   paymentMethod: true,
@@ -222,6 +230,9 @@ export function toAdminDeliveryDetail(delivery: AdminDeliverySource) {
     suggestedPrice: delivery.suggestedPrice,
     distanceMeters: delivery.distanceMeters,
     pricingVersion: delivery.pricingVersion,
+    ...deliveryEstimate(delivery),
+    ...(delivery.dispatchAreaLabel ? { pickupAreaLabel: delivery.dispatchAreaLabel } : {}),
+    ...(delivery.dropoffAreaLabel ? { dropoffAreaLabel: delivery.dropoffAreaLabel } : {}),
     payer: delivery.payer,
     currency: delivery.currency,
     paymentMethod: delivery.paymentMethod,

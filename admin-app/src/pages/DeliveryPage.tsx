@@ -85,14 +85,26 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
               {trip.paymentMethod ? <span className={`pill ${trip.paymentMethod === 'CASH' ? 'good' : trip.paymentMethod === 'ECOCASH' ? 'info' : ''}`}>{label(trip.paymentMethod)}</span> : null}
             </div>
           </article>
-          <article className="kpi"><span>Suggested price</span><b>{trip.suggestedPrice ? deliveryMoney(trip.currency, trip.suggestedPrice) : '—'}</b></article>
-          <article className="kpi"><span>Distance</span><b>{trip.distanceMeters === null ? '—' : `${trip.distanceMeters} m`}</b></article>
+          <article className="kpi"><span>Exact-route suggested price</span><b>{trip.suggestedPrice ? deliveryMoney(trip.currency, trip.suggestedPrice) : '—'}</b></article>
+          <article className="kpi"><span>Exact route distance</span><b>{trip.distanceMeters === null ? '—' : `${trip.distanceMeters} m`}</b></article>
         </section>
+        {trip.estimate ? (
+          <section className="panel" aria-label="Suburb estimate">
+            <h2>Suburb estimate</h2>
+            <DetailFields>
+              <DetailField label="Estimated distance">{trip.estimate.distanceMeters} m</DetailField>
+              <DetailField label="Estimated price">{deliveryMoney(trip.currency, trip.estimate.suggestedPrice)}</DetailField>
+              <DetailField label="Estimate tariff version">{trip.estimate.pricingVersion}</DetailField>
+            </DetailFields>
+          </section>
+        ) : null}
         <section className="panel">
           <h2>Stops</h2>
           <DetailFields>
             <DetailField label="Pickup">{trip.pickupAddress}</DetailField>
             <DetailField label="Drop-off">{trip.dropoffAddress}</DetailField>
+            {trip.pickupAreaLabel ? <DetailField label="Confirmed pickup area (approximate)">{trip.pickupAreaLabel}</DetailField> : null}
+            {trip.dropoffAreaLabel ? <DetailField label="Confirmed drop-off area (approximate)">{trip.dropoffAreaLabel}</DetailField> : null}
             {trip.deliverBy ? <DetailField label="Deliver by">{when(trip.deliverBy)}</DetailField> : null}
           </DetailFields>
         </section>

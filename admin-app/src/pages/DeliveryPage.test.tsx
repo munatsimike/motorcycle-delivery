@@ -78,6 +78,30 @@ function detail(patch: Partial<DeliveryDetail> = {}): DeliveryDetail {
 }
 
 describe('DeliveryPage', () => {
+  it('shows the estimated tariff and confirmed areas alongside the original addresses', async () => {
+    request.mockResolvedValue(detail({
+      pickupAddress: 'Blue gate next to the shop',
+      dropoffAddress: 'Door next to the canal',
+      distanceMeters: null,
+      suggestedPrice: null,
+      pricingVersion: null,
+      estimate: { distanceMeters: 2520, suggestedPrice: '4.00', pricingVersion: 12 },
+      pickupAreaLabel: 'Mufakose',
+      dropoffAreaLabel: 'Central Harare',
+    }));
+    renderPage();
+    const estimate = await screen.findByRole('region', { name: 'Suburb estimate' });
+    expect(within(estimate).getByText('Estimated distance')).toBeTruthy();
+    expect(within(estimate).getByText('2520 m')).toBeTruthy();
+    expect(within(estimate).getByText('Estimated price')).toBeTruthy();
+    expect(within(estimate).getByText('Estimate tariff version')).toBeTruthy();
+    expect(within(estimate).getByText('12')).toBeTruthy();
+    expect(screen.getByText('Mufakose')).toBeTruthy();
+    expect(screen.getByText('Central Harare')).toBeTruthy();
+    expect(screen.getByText('Blue gate next to the shop')).toBeTruthy();
+    expect(screen.getByText('Door next to the canal')).toBeTruthy();
+  });
+
   it('shows a loading state', () => {
     request.mockReturnValue(new Promise(() => undefined));
     renderPage();
