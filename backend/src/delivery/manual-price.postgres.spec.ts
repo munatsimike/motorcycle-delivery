@@ -26,6 +26,8 @@ const DATABASE = 'manual_price_m2';
 const CONTAINER = 'riders-m2-manual-price-pg';
 const DISPOSABLE_URL = `postgresql://postgres:postgres@${HOST}:${PORT}/${DATABASE}`;
 const NOW = new Date('2026-12-07T12:00:00.000Z');
+const LEGACY_EXACT_ID = '00000000-0000-7000-8000-00000000e102';
+const LEGACY_MANUAL_ID = '00000000-0000-7000-8000-00000000e103';
 
 let prisma: PrismaService;
 let customer: { userId: string; role: typeof UserRole.CUSTOMER; customerAccountId: string };
@@ -99,6 +101,74 @@ afterAll(async () => {
   restore('DATABASE_SSL_CA', previousSsl);
   restore('SERVICE_AREA', previousArea);
 }, 60_000);
+
+it('preserves exact pricing and legacy pickup dispatch areas across the estimate migration', async () => {
+  const prior = await prisma.delivery.findMany({
+    where: { id: { in: [LEGACY_EXACT_ID, LEGACY_MANUAL_ID] } },
+    orderBy: { id: 'asc' },
+  });
+  expect(prior).toHaveLength(2);
+  const [exact, manual] = prior;
+  expect(exact).toMatchObject({
+    pickupAddress: 'Exact historical pickup',
+    dropoffAddress: 'Historical drop-off',
+    distanceMeters: 1200,
+    pricingVersion: 7,
+    pickupLandmark: 'Blue gate',
+    dropoffInstructions: 'Ring bell',
+  });
+  expect(exact?.suggestedPrice?.toFixed(2)).toBe('5.00');
+  expect(exact?.pickupLatitude?.toFixed(2)).toBe('-17.82');
+  expect(manual?.pickupLatitude).toBeNull();
+  expect(manual?.dispatchLatitude?.toFixed(2)).toBe('-17.88');
+  expect(manual?.dispatchAreaLabel).toBe('Mufakose');
+  for (const previous of prior) {
+    expect(previous).toMatchObject({
+      estimatedDistanceMeters: null, estimatedSuggestedPrice: null, estimatedPricingVersion: null,
+      dispatchAreaPlaceId: null, dispatchAreaRetrievedAt: null, dropoffAreaLatitude: null,
+    });
+  }
+});
+
+it('carries an estimate through capable-rider bidding and delivery while charging commission on the bid', async () => {
+  const service = bookings();
+  const created = await service.create(customer, body({
+    pickup: unresolved('Estimate lifecycle pickup'),
+    dispatchArea: mufakoseArea(),
+    dropoff: unresolved('Estimate lifecycle drop-off'),
+    dropoffArea: amsterdamArea(),
+    estimateRequested: true,
+  }), 'estimate-lifecycle');
+  const rider = await fundedRider();
+  await locate(rider.riderProfileId, -17.883, 30.99, NOW);
+  const capabilities = new Set([MANUAL_PRICE_CAPABILITY]);
+  const bids = new BidService(prisma);
+  expect((await bids.listOpenRequests(rider, NOW)).map(row => row.id)).not.toContain(created.id);
+  const visible = (await bids.listOpenRequests(rider, NOW, capabilities)).find(row => row.id === created.id);
+  expect(visible).toMatchObject({ estimate: created.estimate, offeredPrice: '4.50', suggestedPrice: null, distanceMeters: null });
+  const bid = await bids.submit(rider, { deliveryId: created.id, amountCents: 1_200, currency: 'USD' }, 'estimate-lifecycle-bid', NOW, capabilities);
+  const accepted = await new BidAcceptanceService(prisma).accept(customer, created.id, bid.id, 'estimate-lifecycle-accept', NOW);
+  expect(accepted.reserved).toBe(true);
+  const dispatch = new DispatchService(prisma);
+  const active = await dispatch.activeAssignment(rider, NOW);
+  expect(active.assignment).toMatchObject({
+    estimate: created.estimate,
+    agreedPrice: '12.00',
+    pickup: { latitude: null, unresolvedAddress: true, approximateArea: { label: 'Mufakose' } },
+    dropoff: { latitude: null, approximateArea: { label: 'Amsterdam' } },
+  });
+  const afterRetention = new Date(Date.now() + 31 * 24 * 60 * 60 * 1_000);
+  const expiredAreas = await dispatch.activeAssignment(rider, afterRetention);
+  expect(expiredAreas.assignment).toMatchObject({ estimate: created.estimate });
+  expect(expiredAreas.assignment?.pickup.approximateArea).toBeUndefined();
+  expect(expiredAreas.assignment?.dropoff.approximateArea).toBeUndefined();
+
+  expect((await dispatch.progress(rider, created.id, { status: 'COLLECTED' }, NOW, 'estimate-lifecycle-collect')).status).toBe('COLLECTED');
+  expect((await dispatch.progress(rider, created.id, { status: 'DELIVERED' }, NOW, 'estimate-lifecycle-deliver')).status).toBe('DELIVERED');
+  const wallet = await prisma.riderWallet.findFirstOrThrow({ where: { riderProfileId: rider.riderProfileId, currency: 'USD' } });
+  const fees = await prisma.riderWalletEntry.findMany({ where: { riderWalletId: wallet.id, entryType: 'PLATFORM_FEE' } });
+  expect(fees.map(fee => signedCentsFromDecimal(fee.amount))).toEqual([-commissionCents(1_200, 1_000)]);
+});
 
 it('enforces suburb area provenance and keeps estimates separate from exact pricing', async () => {
   const service = bookings({ metres: async () => 1_500 });
@@ -563,11 +633,41 @@ async function applyMigrations(): Promise<void> {
     const client = new pg.Client({ connectionString: DISPOSABLE_URL });
     await client.connect();
     try {
+      if (name === '20261208120000_suburb_estimates') await seedPreEstimateBookings(client);
       for (const statement of sqlStatements(sql)) await client.query(statement);
     } finally {
       await client.end();
     }
   }
+}
+
+async function seedPreEstimateBookings(client: pg.Client) {
+  const user = '00000000-0000-7000-8000-00000000e100';
+  const account = '00000000-0000-7000-8000-00000000e101';
+  await client.query(
+    "INSERT INTO users (id, full_name, phone, role, updated_at) VALUES ($1, 'Historical customer', '+263788889900', 'CUSTOMER', now())",
+    [user],
+  );
+  await client.query(
+    "INSERT INTO customer_accounts (id, user_id, kind, name, address, updated_at) VALUES ($1, $2, 'INDIVIDUAL', 'Historical customer', 'Historical address', now())",
+    [account, user],
+  );
+  await client.query(`
+    INSERT INTO deliveries (
+      id, customer_id, pickup_address, pickup_latitude, pickup_longitude, pickup_coordinate_source,
+      pickup_contact_name, pickup_contact_phone, pickup_landmark,
+      dropoff_address, dropoff_latitude, dropoff_longitude, dropoff_coordinate_source, dropoff_instructions,
+      parcel_description, parcel_size, recipient_name, recipient_phone, updated_at,
+      distance_meters, suggested_price, pricing_version,
+      dispatch_latitude, dispatch_longitude, dispatch_area_label
+    ) VALUES
+      ($1, $3, 'Exact historical pickup', -17.82, 31.04, 'UNREVIEWED', 'Sender', '+263788889901', 'Blue gate',
+       'Historical drop-off', -17.80, 31.06, 'UNREVIEWED', 'Ring bell',
+       'Documents', 'SMALL', 'Recipient', '+263788889902', now(), 1200, 5.00, 7, NULL, NULL, NULL),
+      ($2, $3, 'Manual historical pickup', NULL, NULL, 'CUSTOMER_ENTERED', 'Sender', '+263788889901', 'Blue gate',
+       'Historical drop-off', -17.80, 31.06, 'UNREVIEWED', 'Ring bell',
+       'Documents', 'SMALL', 'Recipient', '+263788889902', now(), NULL, NULL, NULL, -17.88, 30.99, 'Mufakose')
+  `, [LEGACY_EXACT_ID, LEGACY_MANUAL_ID, account]);
 }
 
 function sqlStatements(sql: string): string[] {
