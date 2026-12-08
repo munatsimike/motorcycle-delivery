@@ -1,6 +1,5 @@
 package com.riders.rider.feature.wallet.domain
 
-import com.riders.rider.core.money.currencyMark
 import com.riders.rider.core.money.moneyLabel
 import kotlinx.coroutines.sync.Mutex
 import java.time.Instant
@@ -176,9 +175,7 @@ fun statementAmount(currency: String, type: String, amount: String): String {
         "TOP_UP", "WELCOME_BONUS", "PROMOTIONAL_CREDIT", "PLATFORM_FEE_REFUND", "PLATFORM_FEE_RELEASE" -> true
         else -> !amount.trim().startsWith("-")
     }
-    val mark = currencyMark(currency)
-    val gap = if (mark == "US$") "" else " "
-    return if (credit) "+$mark$gap$digits" else "−$mark$gap$digits"
+    return moneyLabel(currency, if (credit) "+$digits" else "-$digits")
 }
 
 fun statementReference(receipt: String?, reason: String?): String? {

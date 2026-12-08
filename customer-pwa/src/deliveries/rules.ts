@@ -200,21 +200,27 @@ export function deliveryDistanceLabel(meters: number): string {
   return `${text} km`;
 }
 
-export function displayMoneyAmount(amount: string): string {
-  const match = /^(\d{1,10})\.(\d{2})$/.exec(amount.trim());
-  if (!match) return amount.trim();
+function displayMoneyAmount(amount: string): string {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(amount);
+  if (!match) return amount;
   const whole = match[1].replace(/^0+(?=\d)/, '');
-  if (match[2] === '00') return whole;
-  if (match[2] === '50') return `${whole}.50`;
-  return `${whole}.${match[2]}`;
+  const fraction = (match[2] ?? '').replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction.padEnd(2, '0')}` : whole;
+}
+
+export function currencyMark(currency: string | null | undefined): string {
+  const code = (currency ?? 'USD').trim().toUpperCase();
+  if (code === 'USD') return '$';
+  if (code === 'ZWG') return 'ZiG';
+  return code;
 }
 
 export function moneyLabel(currency: string | null | undefined, amount: string): string {
-  const code = (currency ?? 'USD').trim().toUpperCase();
-  const shown = displayMoneyAmount(amount);
-  if (code === 'USD') return `USD ${shown}`;
-  if (code === 'ZWG') return `ZiG ${shown}`;
-  return `${code} ${shown}`;
+  const mark = currencyMark(currency);
+  const gap = mark === '$' || mark === 'ZiG' ? '' : ' ';
+  const trimmed = amount.trim();
+  const sign = /^[+−-]/.exec(trimmed)?.[0] ?? '';
+  return `${sign === '-' ? '−' : sign}${mark}${gap}${displayMoneyAmount(trimmed.slice(sign.length))}`;
 }
 
 export function paymentBadge(method: string | null | undefined): 'Cash' | 'EcoCash' | null {

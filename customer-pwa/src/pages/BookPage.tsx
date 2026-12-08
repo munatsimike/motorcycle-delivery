@@ -9,7 +9,7 @@ import { beginCriticalMutation } from '../app/criticalMutation';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { loadSessionAccount, loadSessionAddresses } from '../account/sessionDataCache';
 import { offerFieldText } from '../deliveries/tracking';
-import { deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
+import { currencyMark, deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
 import { StopAddressPin } from '../deliveries/DeliveryStopContent';
 import { deliveryErrorMessage, listDeliveries, loadDelivery, searchForRider } from '../deliveries/api';
 import type { CustomerAccount } from '../auth/contracts';
@@ -1255,7 +1255,7 @@ function ReviewForm({
             <label className="book-offer">
               <span>Your offer</span>
               <span className="book-offer-field">
-                <span aria-hidden="true">{quote.currency === 'ZWG' ? 'ZiG' : 'USD'}</span>
+                <span aria-hidden="true">{currencyMark(quote.currency)}</span>
                 <input aria-label={`Your offer (${quote.currency === 'ZWG' ? 'ZiG' : 'USD'})`} inputMode="decimal" maxLength={7} value={offerText} disabled={!editable} placeholder="0.00" onChange={(event) => onOfferChange(event.target.value)} />
                 {editable ? (
                   <svg className="book-offer-edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">

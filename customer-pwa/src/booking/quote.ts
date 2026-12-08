@@ -1,4 +1,4 @@
-import { displayMoneyAmount } from '../deliveries/rules.ts';
+import { moneyLabel as deliveryMoneyLabel } from '../deliveries/rules.ts';
 import { customerOfferForBooking } from '../deliveries/tracking.ts';
 import type { ServiceClass } from './draft.ts';
 
@@ -87,8 +87,7 @@ export function formatDistance(meters: number): string {
 }
 
 export function moneyLabel(amount: string, currency: 'USD' | 'ZWG' = 'USD'): string {
-  const shown = displayMoneyAmount(amount);
-  return currency === 'ZWG' ? `ZiG ${shown}` : `USD ${shown}`;
+  return deliveryMoneyLabel(currency, amount);
 }
 
 export type OpenBidRequest = {

@@ -1,8 +1,10 @@
 package com.riders.rider.core.money
 
-fun currencyMark(currency: String): String {
+private val moneyAmountPattern = Regex("""^(\d+)(?:\.(\d+))?$""")
+
+private fun currencyMark(currency: String): String {
     return when (currency.trim().uppercase()) {
-        "USD" -> "US$"
+        "USD" -> "$"
         "ZWG" -> "ZiG"
         else -> currency.trim()
     }
@@ -10,10 +12,19 @@ fun currencyMark(currency: String): String {
 
 fun moneyLabel(currency: String, amount: String): String {
     val mark = currencyMark(currency)
-    val gap = if (mark == "US$") "" else " "
+    val gap = if (mark == "$" || mark == "ZiG") "" else " "
     val trimmed = amount.trim()
-    if (trimmed.startsWith("-")) {
-        return "−$mark$gap${trimmed.removePrefix("-")}"
+    val sign = when (trimmed.firstOrNull()) {
+        '-', '−' -> "−"
+        '+' -> "+"
+        else -> ""
     }
-    return "$mark$gap$trimmed"
+    return "$sign$mark$gap${displayMoneyAmount(trimmed.drop(sign.length))}"
+}
+
+private fun displayMoneyAmount(amount: String): String {
+    val match = moneyAmountPattern.matchEntire(amount) ?: return amount
+    val whole = match.groupValues[1].trimStart('0').ifEmpty { "0" }
+    val fraction = match.groupValues[2].trimEnd('0')
+    return if (fraction.isEmpty()) whole else "$whole.${fraction.padEnd(2, '0')}"
 }

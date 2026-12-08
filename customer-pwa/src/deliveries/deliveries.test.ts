@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { moneyLabel as bookingMoneyLabel } from '../booking/quote.ts';
 import {
   ACTIVE_LIST_STATUSES,
   HISTORY_FILTERS,
   HISTORY_LIST_STATUSES,
   historyStatuses,
   customerDeliveryListPath,
+  currencyMark,
   deliveryCanSearchAgain,
   deliveryCardAddress,
   deliveryCardStatusLabel,
@@ -66,11 +68,11 @@ test('card status, search again, content, and address follow the native rules', 
   assert.match(deliveryOutcomeSupport('NO_RIDER_FOUND'), /No rider was available/);
   assert.equal(deliveryDistanceLabel(850), '850 m');
   assert.equal(deliveryDistanceLabel(1200), '1.2 km');
-  assert.equal(moneyLabel('USD', '4.50'), 'USD 4.50');
-  assert.equal(moneyLabel('USD', '20.00'), 'USD 20');
-  assert.equal(moneyLabel('USD', '20.05'), 'USD 20.05');
-  assert.equal(moneyLabel('ZWG', '21.00'), 'ZiG 21');
-  assert.equal(moneyLabel('ZWG', '4.50'), 'ZiG 4.50');
+  assert.equal(moneyLabel('USD', '4.50'), '$4.50');
+  assert.equal(moneyLabel('USD', '20.00'), '$20');
+  assert.equal(moneyLabel('USD', '20.05'), '$20.05');
+  assert.equal(moneyLabel('ZWG', '21.00'), 'ZiG21');
+  assert.equal(moneyLabel('ZWG', '4.50'), 'ZiG4.50');
   assert.equal(paymentBadge('CASH'), 'Cash');
   assert.equal(paymentBadge('ECOCASH'), 'EcoCash');
   assert.equal(paymentBadge(null), null);
@@ -78,6 +80,20 @@ test('card status, search again, content, and address follow the native rules', 
   assert.equal(paymentBadge(''), null);
   const when = deliveryWhenLabel('2026-11-13T08:05:00.000Z');
   assert.match(when, /13 Nov 2026 • \d{2}:\d{2}/);
+});
+
+test('formats booking and delivery amounts without changing their precision or sign', () => {
+  assert.equal(currencyMark('USD'), '$');
+  assert.equal(currencyMark('ZWG'), 'ZiG');
+  assert.equal(moneyLabel('USD', '0.00'), '$0');
+  assert.equal(moneyLabel('ZWG', '0'), 'ZiG0');
+  assert.equal(moneyLabel('USD', '10.5'), '$10.50');
+  assert.equal(moneyLabel('USD', '-10.50'), '−$10.50');
+  assert.equal(moneyLabel('ZWG', '+100.50'), '+ZiG100.50');
+  assert.equal(moneyLabel('ZWG', '-100.00'), '−ZiG100');
+  assert.equal(moneyLabel('ZWG', '12345678901234567890.123'), 'ZiG12345678901234567890.123');
+  assert.equal(bookingMoneyLabel('10.00'), '$10');
+  assert.equal(bookingMoneyLabel('100.50', 'ZWG'), 'ZiG100.50');
 });
 
 test('cancelled deliveries name the actor and only rebook before pickup', () => {

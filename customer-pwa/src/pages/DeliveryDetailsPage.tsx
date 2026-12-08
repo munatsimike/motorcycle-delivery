@@ -84,6 +84,7 @@ import {
   deliveryOutcomeTitle,
   deliveryStatusTone,
   deliveryWhenLabel,
+  currencyMark,
   moneyLabel,
   outcomeShowsRider,
   shortDeliveryReference,
@@ -1298,7 +1299,7 @@ export function DeliveryDetailsPage() {
             <label className="book-offer" htmlFor="adjust-price-input">
               <span className="field-control">
               <span className="book-offer-field">
-                <span aria-hidden="true">{delivery.currency === 'ZWG' ? 'ZiG' : 'USD'}</span>
+                <span aria-hidden="true">{currencyMark(delivery.currency)}</span>
                 <input id="adjust-price-input" inputMode="decimal" maxLength={7} value={priceText} aria-invalid={priceError ? true : undefined} aria-describedby={priceError ? 'adjust-price-error' : undefined} onChange={(event) => { setPriceText(offerFieldText(event.target.value)); setPriceError(null); }} />
               </span>
               {priceError ? <ErrorMessage id="adjust-price-error">{priceError}</ErrorMessage> : null}
