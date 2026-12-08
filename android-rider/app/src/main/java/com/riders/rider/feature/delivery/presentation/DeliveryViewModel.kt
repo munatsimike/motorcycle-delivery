@@ -1,5 +1,6 @@
 package com.riders.rider.feature.delivery.presentation
 
+import com.riders.rider.core.network.DeliveryEstimate
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riders.rider.core.network.ApiResult
@@ -88,6 +89,7 @@ data class DeliveryUi(
     val currency: String = "USD",
     val paymentMethod: String? = null,
     val distanceMeters: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val createdAt: String? = null,
     val completedAt: String? = null,
     val cancelledAt: String? = null,
@@ -291,6 +293,7 @@ class DeliveryViewModel @Inject constructor(
             currency = parcel.currency,
             paymentMethod = parcel.paymentMethod,
             distanceMeters = parcel.distanceMeters,
+            estimate = parcel.estimate,
             createdAt = parcel.createdAt,
             completedAt = parcel.completedAt,
             cancelledAt = parcel.cancelledAt,
@@ -605,6 +608,7 @@ class DeliveryViewModel @Inject constructor(
             currency = parcel.currency,
             paymentMethod = parcel.paymentMethod,
             distanceMeters = parcel.distanceMeters,
+            estimate = parcel.estimate,
             createdAt = parcel.createdAt,
             completedAt = parcel.completedAt,
             agreedPriceLabel = agreedPriceLabel(parcel.agreedPrice, parcel.currency),
@@ -647,6 +651,7 @@ class DeliveryViewModel @Inject constructor(
             currency = delivery.currency,
             paymentMethod = delivery.paymentMethod,
             distanceMeters = delivery.distanceMeters,
+            estimate = delivery.estimate,
             createdAt = delivery.createdAt,
             agreedPriceLabel = agreedPriceLabel(delivery.agreedPrice, delivery.currency),
             syncing = syncing,

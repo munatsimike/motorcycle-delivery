@@ -148,7 +148,7 @@ export class RiderAssignmentController {
     const pickupLongitude = finiteCoordinate(match.pickup.longitude, 180);
     const dropoffLatitude = finiteCoordinate(match.dropoff.latitude, 90);
     const dropoffLongitude = finiteCoordinate(match.dropoff.longitude, 180);
-    if (pickupLatitude === null || pickupLongitude === null || dropoffLatitude === null || dropoffLongitude === null) {
+    if (dropoffLatitude === null || dropoffLongitude === null) {
       return { geometry: '', line: [] };
     }
     const riderLatitude = finiteCoordinate(latitude, 90);
@@ -157,6 +157,9 @@ export class RiderAssignmentController {
     const fromRider = riderLatitude !== null
       && riderLongitude !== null
       && (guiding || match.status === 'COLLECTED' || match.status === 'PICKED_UP');
+    if ((pickupLatitude === null || pickupLongitude === null) && (!match.pickup.unresolvedAddress || !fromRider)) {
+      return { geometry: '', line: [] };
+    }
     if (fromRider && this.routes && match.deliveryId) {
       const approach = await this.routes.lookup({
         riderProfileId: rider.riderProfileId,
@@ -175,12 +178,10 @@ export class RiderAssignmentController {
     if (!this.places) {
       return { geometry: '', line: [] };
     }
-    const route = await this.places.deliveryRoute(
-      fromRider && riderLatitude !== null ? riderLatitude : pickupLatitude,
-      fromRider && riderLongitude !== null ? riderLongitude : pickupLongitude,
-      dropoffLatitude,
-      dropoffLongitude,
-    );
+    const originLatitude = fromRider ? riderLatitude : pickupLatitude;
+    const originLongitude = fromRider ? riderLongitude : pickupLongitude;
+    if (originLatitude === null || originLongitude === null) return { geometry: '', line: [] };
+    const route = await this.places.deliveryRoute(originLatitude, originLongitude, dropoffLatitude, dropoffLongitude);
     const line = route.line;
     const drawn = line.length > 1;
     const path = drawn && Array.isArray(route.path) && route.path.length > 1 ? route.path : line;

@@ -1,6 +1,8 @@
 package com.riders.rider
 
 import com.riders.rider.core.network.ActiveAssignmentBody
+import com.riders.rider.core.network.ApiJson
+import com.riders.rider.core.network.ApproximateAreaResponse
 import com.riders.rider.core.network.ApiError
 import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.OfferResponse
@@ -44,6 +46,7 @@ import com.riders.rider.feature.offers.domain.OfferAcceptance
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,7 +54,42 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@Serializable
+private data class LegacyStop(val address: String, val latitude: String? = null, val longitude: String? = null)
+
 class RiderDeliveryTest {
+    @Test
+    fun approximateDirectionsKeepExactMapPointsAndConfirmationSeparate() {
+        val pickup = ApproximateAreaResponse("-17.88", "30.99", "Mufakose")
+        val dropoff = ApproximateAreaResponse("-17.8", "31.1", "East area")
+        val contacts = DeliveryContacts(
+            pickupName = "Sender", pickupPhone = "", dropoffName = "Recipient", dropoffPhone = "",
+            pickupAddressUnresolved = true, pickupArea = pickup, dropoffArea = dropoff,
+        )
+        val target = navigationTarget("RIDER_ASSIGNED", contacts, "Sender address", "Gate", "Recipient address", null)
+        assertEquals("Mufakose", target?.approximateAreaLabel)
+        assertTrue(target?.uri?.contains("Approximate%20area") == true)
+        assertNull(mapPointForStatus("RIDER_ASSIGNED", contacts))
+        assertTrue(pickupConfirmationAvailable(arrived = false, contacts = contacts))
+
+        assertEquals("East area", navigationTarget("COLLECTED", contacts, "", null, "", null)?.approximateAreaLabel)
+        assertNull(mapPointForStatus("COLLECTED", contacts))
+        val exact = contacts.copy(dropoffLatitude = "-17.82", dropoffLongitude = "31.03")
+        val exactTarget = navigationTarget("COLLECTED", exact, "", null, "", null)
+        assertNull(exactTarget?.approximateAreaLabel)
+        assertEquals("geo:-17.82,31.03?q=-17.82,31.03", exactTarget?.uri)
+    }
+
+    @Test
+    fun olderStopDecoderIgnoresApproximateAreaWithoutInventingExactCoordinates() {
+        val old = ApiJson.decodeFromString<LegacyStop>(
+            """{"address":"Blue gate","unresolvedAddress":true,"approximateArea":{"latitude":"-17.88","longitude":"30.99","label":"Mufakose"}}""",
+        )
+        assertEquals("Blue gate", old.address)
+        assertNull(old.latitude)
+        assertNull(old.longitude)
+    }
+
     @Test
     fun onlyAnExplicitlyUnresolvedPickupCanBeConfirmedWithoutArrival() {
         val assignment = Json.decodeFromString<ActiveAssignmentBody>(

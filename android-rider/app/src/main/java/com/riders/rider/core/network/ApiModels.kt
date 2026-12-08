@@ -250,6 +250,12 @@ data class CompletedAssignmentsPageResponse(
 )
 
 @Serializable
+data class ApproximateAreaResponse(val latitude: String, val longitude: String, val label: String)
+
+@Serializable
+data class DeliveryEstimate(val distanceMeters: Int, val suggestedPrice: String, val pricingVersion: Int)
+
+@Serializable
 data class ActiveAssignmentBody(
     val assignmentId: String,
     val deliveryId: String,
@@ -264,6 +270,7 @@ data class ActiveAssignmentBody(
     val paymentMethod: String? = null,
     val distanceMeters: Int? = null,
     val pricingVersion: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val createdAt: String? = null,
     val completedAt: String? = null,
     val cancelledAt: String? = null,
@@ -297,6 +304,7 @@ data class OfferResponse(
     val serviceClass: String? = null,
     val distanceMeters: Int? = null,
     val pricingVersion: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val searchStartedAt: String? = null,
     val dispatchRadiusMetres: Int? = null,
 )
@@ -318,6 +326,7 @@ data class StopResponse(
     val contactName: String,
     val contactPhone: String,
     val unresolvedAddress: Boolean = false,
+    val approximateArea: ApproximateAreaResponse? = null,
 )
 
 @Serializable
@@ -381,6 +390,7 @@ data class BidRequestBody(
     val offeredPrice: String? = null,
     val distanceMeters: Int? = null,
     val pricingVersion: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val pickupAddress: String = "",
     val pickupLandmark: String? = null,
     val dropoffLandmark: String? = null,
@@ -435,6 +445,7 @@ data class OwnBidBody(
     val suggestedPrice: String? = null,
     val distanceMeters: Int? = null,
     val pricingVersion: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val pickupLandmark: String? = null,
     val dropoffLandmark: String? = null,
 )

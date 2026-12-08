@@ -1,5 +1,6 @@
 package com.riders.rider.feature.delivery.domain
 
+import com.riders.rider.core.network.DeliveryEstimate
 import com.riders.rider.feature.offers.domain.requestAmountLabel
 import com.riders.rider.core.network.ActiveAssignmentBody
 
@@ -24,6 +25,7 @@ data class CommittedParcel(
     val dropoffInstructions: String? = null,
     val contacts: DeliveryContacts? = null,
     val distanceMeters: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val createdAt: String? = null,
     val completedAt: String? = null,
     val cancelledAt: String? = null,
@@ -53,6 +55,7 @@ fun ActiveAssignmentBody.toCommittedParcel(): CommittedParcel {
         dropoffInstructions = dropoff.instructions,
         contacts = toContacts(),
         distanceMeters = distanceMeters,
+        estimate = estimate,
         createdAt = createdAt,
         completedAt = completedAt,
         cancelledAt = cancelledAt,

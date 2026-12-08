@@ -1,5 +1,6 @@
 package com.riders.rider.feature.offers.presentation
 
+import com.riders.rider.feature.delivery.presentation.DeliveryEstimateLabels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -755,6 +756,7 @@ private fun OfferSummary(offer: OfferResponse, nowMillis: Long, detailed: Boolea
             RequestPaymentMark(offer.paymentMethod)
         }
     }
+    DeliveryEstimateLabels(offer.estimate, offer.currency)
 }
 
 @Composable

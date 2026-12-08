@@ -1,5 +1,6 @@
 package com.riders.rider.feature.bids.domain
 
+import com.riders.rider.core.network.DeliveryEstimate
 import com.riders.rider.core.network.ApiError
 import com.riders.rider.core.network.text
 import java.time.Instant
@@ -49,6 +50,7 @@ data class OpenBidRequest(
     val parcelSize: String,
     val distanceMeters: Int? = null,
     val pricingVersion: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val currency: String? = null,
     val paymentMethod: String? = null,
     val dispatchRadiusMetres: Int? = null,
@@ -70,6 +72,7 @@ data class OwnBid(
     val suggestedPrice: String? = null,
     val distanceMeters: Int? = null,
     val pricingVersion: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val pickupLandmark: String? = null,
     val dropoffLandmark: String? = null,
 )
@@ -303,6 +306,7 @@ fun bidRequestOffer(request: OpenBidRequest): OfferResponse? {
         serviceClass = request.serviceClass,
         distanceMeters = request.distanceMeters,
         pricingVersion = request.pricingVersion,
+        estimate = request.estimate,
         dispatchRadiusMetres = request.dispatchRadiusMetres,
     )
 }

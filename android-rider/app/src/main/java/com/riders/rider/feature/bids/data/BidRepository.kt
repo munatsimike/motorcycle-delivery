@@ -159,6 +159,7 @@ class BidRepository @Inject constructor(
                         parcelSize = request.parcelSize,
                         distanceMeters = request.distanceMeters,
                         pricingVersion = request.pricingVersion,
+                        estimate = request.estimate,
                         currency = request.currency,
                         paymentMethod = request.paymentMethod,
                         dispatchRadiusMetres = request.dispatchRadiusMetres,
@@ -342,6 +343,7 @@ private fun OwnBidsResponse.toPage(): OwnBidPage {
                 suggestedPrice = bid.suggestedPrice,
                 distanceMeters = bid.distanceMeters,
                 pricingVersion = bid.pricingVersion,
+                estimate = bid.estimate,
                 pickupLandmark = bid.pickupLandmark,
                 dropoffLandmark = bid.dropoffLandmark,
             )

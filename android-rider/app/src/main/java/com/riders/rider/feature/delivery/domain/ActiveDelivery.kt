@@ -1,5 +1,7 @@
 package com.riders.rider.feature.delivery.domain
 
+import com.riders.rider.core.network.DeliveryEstimate
+import com.riders.rider.core.network.ApproximateAreaResponse
 import java.util.Locale
 import com.riders.rider.core.network.ActiveAssignmentBody
 import com.riders.rider.core.network.ApiError
@@ -27,6 +29,7 @@ data class ActiveDelivery(
     val dropoffInstructions: String? = null,
     val serviceClass: String? = null,
     val distanceMeters: Int? = null,
+    val estimate: DeliveryEstimate? = null,
     val createdAt: String? = null,
     val agreedPrice: String? = null,
     val currency: String = "USD",
@@ -44,6 +47,8 @@ data class DeliveryContacts(
     val dropoffLatitude: String? = null,
     val dropoffLongitude: String? = null,
     val pickupAddressUnresolved: Boolean = false,
+    val pickupArea: ApproximateAreaResponse? = null,
+    val dropoffArea: ApproximateAreaResponse? = null,
 )
 
 data class MapPoint(val latitude: String, val longitude: String)
@@ -64,6 +69,7 @@ fun OfferResponse.toActiveDelivery(deliveryId: String, assignmentId: String, sta
         dropoffInstructions = dropoff.instructions,
         serviceClass = serviceClass,
         distanceMeters = distanceMeters,
+        estimate = estimate,
         agreedPrice = offeredPrice,
         currency = currency,
         paymentMethod = paymentMethod,
@@ -86,6 +92,7 @@ fun ActiveAssignmentBody.toActiveDelivery(): ActiveDelivery {
         dropoffInstructions = dropoff.instructions,
         serviceClass = serviceClass,
         distanceMeters = distanceMeters,
+        estimate = estimate,
         createdAt = createdAt,
         agreedPrice = agreedPrice,
         currency = currency,
@@ -123,6 +130,8 @@ fun ActiveAssignmentBody.toContacts(): DeliveryContacts {
         dropoffLatitude = dropoff.latitude,
         dropoffLongitude = dropoff.longitude,
         pickupAddressUnresolved = pickup.unresolvedAddress,
+        pickupArea = pickup.approximateArea,
+        dropoffArea = dropoff.approximateArea,
     )
 }
 
@@ -154,7 +163,7 @@ fun mapPointForStatus(status: String, contacts: DeliveryContacts?): MapPoint? {
 
 const val MAPS_UNAVAILABLE = "No maps application is available."
 
-data class NavigationTarget(val uri: String)
+data class NavigationTarget(val uri: String, val approximateAreaLabel: String? = null)
 
 @Suppress("UNUSED_PARAMETER")
 fun navigationTarget(
@@ -165,8 +174,20 @@ fun navigationTarget(
     dropoffAddress: String,
     dropoffLandmark: String?,
 ): NavigationTarget? {
-    val point = mapPointForStatus(status, contacts) ?: return null
-    return NavigationTarget("geo:${point.latitude},${point.longitude}?q=${point.latitude},${point.longitude}")
+    val point = mapPointForStatus(status, contacts)
+    if (point != null) {
+        return NavigationTarget("geo:${point.latitude},${point.longitude}?q=${point.latitude},${point.longitude}")
+    }
+    val area = when (status) {
+        "ASSIGNED", "ARRIVED_AT_PICKUP", "RIDER_ASSIGNED", "COLLECTING" -> contacts?.pickupArea
+        "PICKED_UP", "IN_TRANSIT", "ARRIVED_AT_DROPOFF", "COLLECTED", "OUT_FOR_DELIVERY" -> contacts?.dropoffArea
+        else -> null
+    } ?: return null
+    val areaPoint = parseGeoPoint(area.latitude, area.longitude) ?: return null
+    val label = area.label.trim().takeIf { it.isNotEmpty() } ?: return null
+    val coordinates = "${areaPoint.latitude},${areaPoint.longitude}"
+    val mapLabel = encodeNavigationQuery("Approximate area: $label")
+    return NavigationTarget("geo:$coordinates?q=$coordinates($mapLabel)", approximateAreaLabel = label)
 }
 
 fun showsRecipientOnDelivery(status: String): Boolean = when (status) {

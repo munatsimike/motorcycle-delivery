@@ -1,5 +1,6 @@
 package com.riders.rider.feature.offers.presentation
 
+import com.riders.rider.feature.delivery.presentation.DeliveryEstimateLabels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -76,5 +77,6 @@ fun CompactRequestCard(offer: OfferResponse, nowMillis: Long, onOpen: () -> Unit
                 }
             }
         }
+        DeliveryEstimateLabels(offer.estimate, offer.currency)
     }
 }

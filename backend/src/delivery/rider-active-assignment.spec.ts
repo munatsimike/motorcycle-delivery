@@ -104,6 +104,25 @@ describe('active rider assignment', () => {
     });
   });
 
+  it('guides from a rider fix to an exact drop-off after an unresolved pickup', async () => {
+    const assignment = row('unresolved-pickup', 'profile-1', AssignmentStatus.ACCEPTED, DeliveryStatus.COLLECTED, 'Blue gate', new Date(), { pickupUnresolved: true });
+    const dispatch = serviceFor([assignment]);
+    const calls: number[][] = [];
+    const places = {
+      async deliveryRoute(...coords: number[]) {
+        calls.push(coords);
+        return { line: [] };
+      },
+    } as unknown as PlacesService;
+    const controller = new RiderAssignmentController(dispatch, null, places);
+    const request = { rider: { userId: 'user-1', riderProfileId: 'profile-1' } };
+    expect(await controller.deliveryRoute(request, 'unresolved-pickup')).toEqual({ geometry: '', line: [] });
+    expect(calls).toHaveLength(0);
+    await controller.deliveryRoute(request, 'unresolved-pickup', '-17.83', '31.05', '1');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.slice(0, 2)).toEqual([-17.83, 31.05]);
+  });
+
   it('selects the earliest live assignment using the list order', async () => {
     const service = serviceFor([
       row('later', 'profile-1', AssignmentStatus.ACCEPTED, DeliveryStatus.COLLECTING, 'Later road', FRESH, {}, new Date('2026-10-20T12:00:00.000Z')),

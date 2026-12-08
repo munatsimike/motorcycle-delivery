@@ -103,6 +103,7 @@ import com.riders.rider.feature.delivery.domain.riderCancelReasonChoices
 import com.riders.rider.feature.delivery.domain.navigationActionLabel
 import com.riders.rider.feature.delivery.domain.MAPS_UNAVAILABLE
 import com.riders.rider.feature.delivery.domain.navigationTarget
+import com.riders.rider.feature.delivery.domain.NavigationTarget
 import com.riders.rider.feature.delivery.domain.pickupConfirmationAvailable
 import com.riders.rider.feature.delivery.domain.showsRecipientOnDelivery
 import com.riders.rider.feature.delivery.domain.GeoPoint
@@ -751,7 +752,7 @@ private fun DeliveryActionBlock(
                 collecting = collecting,
                 canConfirmPickup = canConfirmPickup && !compact,
                 blocked = blocked,
-                targetUri = target?.uri,
+                target = target,
                 onConfirm = onConfirm,
                 onNavigate = onNavigate,
                 destinationNote = destinationNote,
@@ -780,6 +781,7 @@ private fun DeliveryActionBlock(
                 )
             }
         }
+        DeliveryEstimateLabels(ui.estimate, ui.currency)
         if (compact && collecting && canConfirmPickup) {
             RidersPrimaryButton(
                 label = "Confirm pickup",
@@ -792,7 +794,9 @@ private fun DeliveryActionBlock(
                     .padding(bottom = RidersSpacing.xl),
             )
         }
-        if (!collecting && ui.marketplaceParcel && ui.nextLabel != null && target != null && !confirmCollected) {
+        if (!collecting && ui.marketplaceParcel && ui.nextLabel != null && target?.approximateAreaLabel != null && !confirmCollected) {
+            PickupDirections(target = target, blocked = blocked, note = destinationNote, onInApp = onNavigate)
+        } else if (!collecting && ui.marketplaceParcel && ui.nextLabel != null && target != null && !confirmCollected) {
             val navigationLabel = navigationActionLabel(ui.status) ?: "Open in maps"
             if (collected) {
                 RidersPrimaryButton(
@@ -878,6 +882,7 @@ private fun DeliveryActionBlock(
                         pickup = ui.pickupAddress,
                         dropoff = ui.dropoffAddress,
                         distanceMeters = ui.distanceMeters,
+                        estimate = ui.estimate,
                         price = ui.agreedPrice,
                 currency = ui.currency,
                 paymentMethod = ui.paymentMethod,
@@ -942,12 +947,14 @@ private fun DeliveryActionBlock(
 
 @Composable
 private fun PickupDirections(
-    targetUri: String?,
+    target: NavigationTarget?,
     blocked: Boolean,
     note: String?,
     onInApp: () -> Unit,
 ) {
     val context = LocalContext.current
+    val targetUri = target?.uri
+    val area = target?.approximateAreaLabel
     var mapsNote by remember(targetUri) { mutableStateOf<String?>(null) }
     Column(
         Modifier
@@ -955,7 +962,7 @@ private fun PickupDirections(
             .padding(bottom = RidersSpacing.md),
     ) {
         Text(
-            "Directions",
+            if (area == null) "Directions" else "Approximate directions to $area",
             style = RidersType.caption.copy(
                 lineHeight = 16.sp,
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
@@ -967,13 +974,15 @@ private fun PickupDirections(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DirectionChoice(
-                label = "In-app map",
-                icon = R.drawable.ic_navigation,
-                tint = RidersColors.primary,
-                enabled = !blocked && targetUri != null,
-                onClick = onInApp,
-            )
+            if (area == null) {
+                DirectionChoice(
+                    label = "In-app map",
+                    icon = R.drawable.ic_navigation,
+                    tint = RidersColors.primary,
+                    enabled = !blocked && targetUri != null,
+                    onClick = onInApp,
+                )
+            }
             DirectionChoice(
                 label = "Google Maps",
                 icon = R.drawable.ic_google_maps,
@@ -1047,14 +1056,14 @@ private fun CollectionActions(
     collecting: Boolean,
     canConfirmPickup: Boolean,
     blocked: Boolean,
-    targetUri: String?,
+    target: NavigationTarget?,
     onConfirm: (String) -> Unit,
     onNavigate: () -> Unit,
     destinationNote: String?,
 ) {
-    if (collecting && targetUri != null) {
+    if (collecting && target != null) {
         PickupDirections(
-            targetUri = targetUri,
+            target = target,
             blocked = blocked,
             note = destinationNote,
             onInApp = onNavigate,
@@ -1097,6 +1106,7 @@ private fun ParcelDetailsSheet(
                 pickup = ui.pickupAddress,
                 dropoff = ui.dropoffAddress,
                 distanceMeters = ui.distanceMeters,
+                estimate = ui.estimate,
                 price = ui.agreedPrice,
                 currency = ui.currency,
                 paymentMethod = ui.paymentMethod,
@@ -1449,7 +1459,7 @@ private fun CollectedPage(
                             )
                             Spacer(Modifier.height(16.dp))
                             PickupDirections(
-                                targetUri = target?.uri,
+                                target = target,
                                 blocked = blocked,
                                 note = destinationNote,
                                 onInApp = onNavigate,
@@ -1467,6 +1477,7 @@ private fun CollectedPage(
                             if (!ui.error.isNullOrBlank() && deliveryErrorNeedsInline(ui)) {
                                 RidersFailureNotice(message = ui.error, onRetry = { model.load(deliveryId, completed = completed) })
                             }
+                            DeliveryEstimateLabels(ui.estimate, ui.currency)
                             if (canFinish) {
                                 RidersPrimaryButton(
                                     label = "Mark as delivered",
@@ -1608,6 +1619,7 @@ private fun DeliveredPage(
                     pickup = ui.pickupAddress,
                     dropoff = "",
                     distanceMeters = ui.distanceMeters,
+                    estimate = ui.estimate,
                     price = ui.agreedPrice,
                 currency = ui.currency,
                 paymentMethod = ui.paymentMethod,
@@ -1713,6 +1725,7 @@ private fun CancelledHistoryPage(
                 pickup = pickup,
                 dropoff = dropoff,
                 distanceMeters = ui.distanceMeters,
+                estimate = ui.estimate,
                 price = ui.agreedPrice,
                 currency = ui.currency,
                 paymentMethod = ui.paymentMethod,

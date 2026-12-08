@@ -1,5 +1,6 @@
 package com.riders.rider.feature.delivery.presentation
 
+import com.riders.rider.core.network.DeliveryEstimate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -359,6 +360,7 @@ fun DeliveryDetailsSummary(
     customerSender: Boolean = false,
     dateFirst: Boolean = false,
     priceCaption: String = "Price",
+    estimate: DeliveryEstimate? = null,
 ) {
     val shape = RoundedCornerShape(RidersRadius.lg)
     val whenLabel = deliveryWhenLabel(createdAt)
@@ -488,6 +490,17 @@ fun DeliveryDetailsSummary(
             }
             DistancePrice(distanceMeters, price, currency, paymentMethod, priceCaption)
         }
+        DeliveryEstimateLabels(estimate, currency)
+    }
+}
+
+@Composable
+internal fun DeliveryEstimateLabels(estimate: DeliveryEstimate?, currency: String) {
+    val distance = estimate?.let { visibleOfferDistance(it.distanceMeters) } ?: return
+    val price = deliveryPriceLabel(estimate.suggestedPrice, currency) ?: return
+    Column(Modifier.fillMaxWidth().padding(vertical = RidersSpacing.xs)) {
+        Text("Estimated distance $distance", style = RidersType.caption, color = RidersColors.textSecondary)
+        Text("Estimated price $price", style = RidersType.caption, color = RidersColors.textSecondary)
     }
 }
 

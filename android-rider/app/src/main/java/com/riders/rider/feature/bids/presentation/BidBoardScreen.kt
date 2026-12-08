@@ -1,5 +1,6 @@
 package com.riders.rider.feature.bids.presentation
 
+import com.riders.rider.feature.delivery.presentation.DeliveryEstimateLabels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -239,6 +240,7 @@ private fun OwnBidRow(
             addressFontSize = 16.sp,
             addressLineHeight = 21.sp,
         )
+        DeliveryEstimateLabels(bid.estimate, bid.currency)
         if (bidCanWithdraw(bid.status)) {
             WithdrawAction(withdrawing, onWithdraw)
         }
