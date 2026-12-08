@@ -21,12 +21,14 @@ export function PickupAreaField({
   searchAreas,
   readArea,
   autoFocus = false,
+  label = 'Pickup area',
 }: {
   confirmed: ConfirmedPickupArea | null;
   onConfirm: (area: ConfirmedPickupArea | null) => void;
   searchAreas: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<PickupAreaSuggestion[]>;
   readArea: (placeId: string, signal?: AbortSignal) => Promise<ConfirmedPickupArea | null>;
   autoFocus?: boolean;
+  label?: string;
 }) {
   const [text, setText] = useState(confirmed?.label ?? '');
   const [areas, setAreas] = useState<PickupAreaSuggestion[]>([]);
@@ -99,7 +101,7 @@ export function PickupAreaField({
       }}
     >
       <label className="field">
-        Pickup area
+        {label}
         <span className="field-control">
           <input
             value={text}
@@ -121,7 +123,7 @@ export function PickupAreaField({
       </label>
       {areas.length > 0 ? (
         <div className="book-suggestions">
-          <ul role="listbox" aria-label="Pickup areas">
+          <ul role="listbox" aria-label={`${label} suggestions`}>
             {areas.map((area) => (
               <li key={area.placeId}>
                 <button type="button" role="option" onPointerDown={(event) => event.preventDefault()} onClick={() => { void choose(area); }}>{area.label}</button>
@@ -136,18 +138,23 @@ export function PickupAreaField({
 
 export function PickupAreaDialog({
   className,
+  side,
+  onSkip,
   searchAreas,
   readArea,
   onCancel,
   onConfirm,
 }: {
   className: string;
+  side: 'pickup' | 'dropoff';
+  onSkip?: () => void;
   searchAreas: (text: string, sessionToken: string, signal?: AbortSignal) => Promise<PickupAreaSuggestion[]>;
   readArea: (placeId: string, signal?: AbortSignal) => Promise<ConfirmedPickupArea | null>;
   onCancel: () => void;
   onConfirm: (area: ConfirmedPickupArea) => void;
 }) {
   const [area, setArea] = useState<ConfirmedPickupArea | null>(null);
+  const pickup = side === 'pickup';
   return (
     <div className={className} onClick={onCancel}>
       <div
@@ -158,13 +165,14 @@ export function PickupAreaDialog({
         aria-describedby="pickup-area-copy"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 id="pickup-area-title">{PICKUP_AREA_DIALOG_TITLE}</h2>
-        <p id="pickup-area-copy">{PICKUP_AREA_DIALOG_MESSAGE}</p>
+        <h2 id="pickup-area-title">{pickup ? PICKUP_AREA_DIALOG_TITLE : 'Confirm drop-off area'}</h2>
+        <p id="pickup-area-copy">{pickup ? PICKUP_AREA_DIALOG_MESSAGE : "We couldn't locate the exact drop-off address. Select its area to estimate the trip."}</p>
         <div className="book-fields book-pickup-area-fields">
-          <PickupAreaField confirmed={area} onConfirm={setArea} searchAreas={searchAreas} readArea={readArea} autoFocus />
+          <PickupAreaField confirmed={area} onConfirm={setArea} searchAreas={searchAreas} readArea={readArea} label={pickup ? 'Pickup area' : 'Drop-off area'} autoFocus />
         </div>
         <div className="confirm-dialog-actions">
           <button type="button" className="confirm-keep confirm-dismiss" onClick={onCancel}>Cancel</button>
+          {onSkip ? <button type="button" className="confirm-keep" onClick={onSkip}>Continue without an area</button> : null}
           <button
             type="button"
             className="confirm-accept"

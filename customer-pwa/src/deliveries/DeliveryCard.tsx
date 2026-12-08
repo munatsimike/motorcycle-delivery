@@ -1,3 +1,4 @@
+import { formatDistance, moneyLabel } from '../booking/quote';
 import { useNavigate } from 'react-router-dom';
 import { beginPageTransition } from '../motion/pageTransition';
 import { DeliveryLabels } from '../components/DeliveryLabels';
@@ -38,6 +39,7 @@ export function DeliveryCard({
           <Pin dropoff />
           <span>{deliveryCardAddress(delivery.dropoffAddress)}</span>
         </span>
+        {delivery.estimate ? <span className="delivery-stop">Estimated distance {formatDistance(delivery.estimate.distanceMeters)}{delivery.currency ? ` · Estimated price ${moneyLabel(delivery.estimate.suggestedPrice, delivery.currency)}` : ''}</span> : null}
       </button>
     </article>
   );

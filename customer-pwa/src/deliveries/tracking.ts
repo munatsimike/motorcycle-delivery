@@ -1,3 +1,4 @@
+import { readDeliveryEstimate, type DeliveryEstimate } from './estimate.ts';
 import { zoomForSpan, cameraFor, nearbyVerticalPadding, homeSpanForPoints, mercatorNorthing } from '../home/camera.ts';
 import { deliveryCardStatusLabel, deliveryCanSearchAgain, isKnownDeliveryStatus, type CustomerDelivery, type DeliveryCancellation, type DeliveryStatus } from './rules.ts';
 
@@ -79,6 +80,7 @@ export type CustomerDeliveryDetail = {
   offerResponseExpired?: boolean;
   distanceMeters: number | null;
   pricingVersion: number | null;
+  estimate?: DeliveryEstimate;
   pickupAddress: string;
   senderName: string | null;
   pickupLatitude: number | null;
@@ -935,6 +937,7 @@ export function readCustomerDeliveryDetail(value: unknown): CustomerDeliveryDeta
   const offeredPrice = moneyOrNull(value.offeredPrice);
   const distanceMeters = value.distanceMeters == null ? null : value.distanceMeters;
   const pricingVersion = value.pricingVersion == null ? null : value.pricingVersion;
+  const estimate = readDeliveryEstimate(value.estimate);
   if (!pickupAddress || !dropoffAddress || !parcelDescription || suggestedPrice === undefined || !currency || offeredPrice === undefined || serviceClass === undefined || deliverBy === undefined || !isNullableDistance(distanceMeters) || !isNullableVersion(pricingVersion)) {
     throw new Error('Delivery details are unavailable.');
   }
@@ -951,7 +954,7 @@ export function readCustomerDeliveryDetail(value: unknown): CustomerDeliveryDeta
     offerResponseExpired: value.offerResponseExpired === true,
     distanceMeters,
     pricingVersion,
-    pickupAddress,
+    ...(estimate ? { estimate } : {}),    pickupAddress,
     senderName: text(value.pickup.contactName),
     pickupLatitude: pickupPoint?.latitude ?? null,
     pickupLongitude: pickupPoint?.longitude ?? null,

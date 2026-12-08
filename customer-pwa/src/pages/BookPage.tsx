@@ -8,7 +8,7 @@ import { isDiscardedRequest } from '../api/client';
 import { beginCriticalMutation } from '../app/criticalMutation';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { loadSessionAccount, loadSessionAddresses } from '../account/sessionDataCache';
-import { customerOfferForBooking, offerFieldText } from '../deliveries/tracking';
+import { offerFieldText } from '../deliveries/tracking';
 import { deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
 import { deliveryErrorMessage, listDeliveries, loadDelivery, searchForRider } from '../deliveries/api';
 import type { CustomerAccount } from '../auth/contracts';
@@ -25,9 +25,9 @@ import { AddressField } from '../booking/AddressField';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
 import { ADDRESS_NOT_LOCATED, manualPriceBookingsEnabled } from '../booking/places';
 import { PickupAreaDialog } from '../booking/PickupAreaField';
-import { MANUAL_PRICE_PROMPT, UNRESOLVED_ADDRESS_SAVE, canConfirmPickupArea, pickupAreaAfterAddressEdit, pickupAreaPromptNeeded, unresolvedPickupForContinue, type ConfirmedPickupArea } from '../booking/pickupArea';
+import { MANUAL_PRICE_PROMPT, UNRESOLVED_ADDRESS_SAVE, canConfirmPickupArea, pickupAreaPromptNeeded, unresolvedPickupForContinue, type ConfirmedPickupArea } from '../booking/pickupArea';
 import { resolveTypedAddressOnce, type AddressResolutionGate } from '../booking/resolveTypedAddress';
-import { abandonBookingAttempt, bookingAttemptStatus, createDelivery, quoteDelivery, readPickupArea, resolvePlace, reverseGeocodePlace, searchPickupAreas, searchPlaces, searchTextPlaces } from '../booking/api';
+import { abandonBookingAttempt, bookingAttemptStatus, createDelivery, estimateDelivery, quoteDelivery, readPickupArea, resolvePlace, reverseGeocodePlace, searchPickupAreas, searchPlaces, searchTextPlaces } from '../booking/api';
 import {
   requestBookingCurrency,
   bookingPhoneDisplay,
@@ -176,7 +176,8 @@ export function BookPage() {
   const [inlineSaveError, setInlineSaveError] = useState<string | null>(null);
   const [inlineSaveOpen, setInlineSaveOpen] = useState<'pickup' | 'dropoff' | null>(null);
   const saveDialog = usePresence(inlineSaveOpen !== null, 150);
-  const [pickupAreaPrompt, setPickupAreaPrompt] = useState<StopDraft | null>(null);
+  const [pickupAreaPrompt, setPickupAreaPrompt] = useState<{ side: 'pickup' | 'dropoff'; stop: StopDraft } | null>(null);
+  const skippedDropoffArea = useRef<string | null>(null);
   const pickupAreaDialog = usePresence(pickupAreaPrompt !== null, 150);
   const saveStopRef = useRef<'pickup' | 'dropoff' | null>(null);
   if (inlineSaveOpen) saveStopRef.current = inlineSaveOpen;
@@ -444,13 +445,13 @@ export function BookPage() {
     if (patch.latitude !== undefined || patch.longitude !== undefined || patch.address !== undefined) {
       quoteRequest.current += 1;
       setQuote(null);
+      setBusy((current) => current === 'quote' ? null : current);
       setOffer({ text: '', edited: false, pinKey: null });
     }
-    setDraft((current) => {
-      const next = replaceBookingStop(current, which, patch);
-      if (which !== 'pickup' || patch.address === undefined) return next;
-      return { ...next, dispatchArea: pickupAreaAfterAddressEdit(current.dispatchArea, current.pickup.address, patch.address) };
-    });
+    if (which === 'dropoff' && patch.address !== undefined && patch.address !== draftRef.current.dropoff.address) {
+      skippedDropoffArea.current = null;
+    }
+    setDraft((current) => replaceBookingStop(current, which, patch));
   }
 
   function updateDraft(patch: Partial<BookingDraft>) {
@@ -480,21 +481,11 @@ export function BookPage() {
     setBusy('quote');
     setError(null);
     try {
-      if (booking.booking.manual) {
-        const current = quoteResultForRequest(request, quoteRequest.current, {
-          distanceMeters: null,
-          pricingVersion: null,
-          currency: booking.booking.currency,
-          suggestedPrice: null,
-          serviceClass: booking.booking.serviceClass,
-        });
-        if (!current) return false;
-        rememberQuote(current, quoteIdentity(booking.booking.pinKey, booking.booking.serviceClass, booking.booking.currency));
-        return true;
-      }
       const token = await accessToken();
       if (!token) throw new Error('Sign in to search for an address.');
-      const next = await quoteDelivery(token, booking.booking);
+      const next = booking.booking.manual
+        ? await estimateDelivery(token, booking.booking)
+        : await quoteDelivery(token, booking.booking);
       const current = quoteResultForRequest(request, quoteRequest.current, next);
       if (!current) return false;
       rememberQuote(current, quoteIdentity(booking.booking.pinKey, booking.booking.serviceClass, booking.booking.currency));
@@ -530,10 +521,12 @@ export function BookPage() {
         side: which,
         manualPriceEnabled: manualPriceBookingsEnabled(),
         coordinateSource: located.coordinateSource,
-        hasDispatchArea: Boolean(draftRef.current.dispatchArea),
+        hasDispatchArea: which === 'pickup'
+          ? Boolean(draftRef.current.dispatchArea)
+          : Boolean(draftRef.current.dropoffArea) || skippedDropoffArea.current === located.address,
       })) {
         setError(null);
-        setPickupAreaPrompt(located);
+        setPickupAreaPrompt({ side: which, stop: located });
         return;
       }
       if (which === 'pickup' && located.coordinateSource === 'CUSTOMER_ENTERED' && !draftRef.current.dispatchArea) {
@@ -628,16 +621,16 @@ export function BookPage() {
     try {
       const token = await accessToken();
       if (!token) throw new Error('Could not book this delivery. Try again.');
-      const fresh = prepared.booking.manual ? quote : await quoteDelivery(token, prepared.booking);
-      const decision = prepared.booking.manual
-        ? manualOfferDecision(quote, identity, offer.text)
-        : confirmQuoteDecision({
-          shown: quote,
-          fresh,
-          shownIdentity: quote.pinKey,
-          identity,
-          offerText: offer.text,
-        });
+      const fresh = prepared.booking.manual
+        ? await estimateDelivery(token, prepared.booking)
+        : await quoteDelivery(token, prepared.booking);
+      const decision = confirmQuoteDecision({
+        shown: quote,
+        fresh,
+        shownIdentity: quote.pinKey,
+        identity,
+        offerText: offer.text,
+      });
       if (decision.action !== 'create') {
         if (decision.action === 'review') rememberQuote(fresh, identity);
         setError(decision.message);
@@ -762,7 +755,7 @@ export function BookPage() {
           side,
           manualPriceEnabled: manualPriceBookingsEnabled(),
           outcome: 'failed',
-          hasDispatchArea: side === 'pickup' && Boolean(draftRef.current.dispatchArea),
+          hasDispatchArea: side === 'pickup' ? Boolean(draftRef.current.dispatchArea) : Boolean(draftRef.current.dropoffArea),
         });
         if (decision === 'reject') {
           setError(ADDRESS_NOT_LOCATED);
@@ -834,24 +827,30 @@ export function BookPage() {
     } finally { savingStopRef.current = false; }
   }
 
-  function confirmPickupArea(area: ConfirmedPickupArea) {
+  function confirmArea(area: ConfirmedPickupArea | null) {
     const pending = pickupAreaPrompt;
-    if (!pending || !canConfirmPickupArea(area)) return;
+    if (!pending || (pending.side === 'pickup' && !area) || (area && !canConfirmPickupArea(area))) return;
+    const { side, stop } = pending;
+    if (draftRef.current[side].address !== stop.address) {
+      setPickupAreaPrompt(null);
+      return;
+    }
     setPickupAreaPrompt(null);
     quoteRequest.current += 1;
     setQuote(null);
     setOffer({ text: '', edited: false, pinKey: null });
+    if (side === 'dropoff') skippedDropoffArea.current = area ? null : stop.address;
     setDraft((current) => ({
-      ...replaceBookingStop(current, 'pickup', pending),
-      dispatchArea: area,
+      ...replaceBookingStop(current, side, stop),
+      [side === 'pickup' ? 'dispatchArea' : 'dropoffArea']: area,
     }));
-    const details = stopEntryError(pending, 'pickup');
+    const details = stopEntryError(stop, side === 'pickup' ? 'pickup' : 'drop-off');
     if (details) {
       setError(details);
       return;
     }
     setError(null);
-    setStep('destination');
+    setStep(side === 'pickup' ? 'destination' : 'parcel');
   }
 
   function chooseSaved(which: 'pickup' | 'dropoff', entry: SavedAddress) {
@@ -1006,11 +1005,14 @@ export function BookPage() {
       ) : null}
       {pickupAreaDialog.mounted && pickupAreaPrompt ? (
         <PickupAreaDialog
+          key={pickupAreaPrompt.side}
+          side={pickupAreaPrompt.side}
+          onSkip={pickupAreaPrompt.side === 'dropoff' ? () => confirmArea(null) : undefined}
           className={motionClass('confirm-dialog-backdrop', 'dialog', pickupAreaDialog.visible)}
           searchAreas={(text, sessionToken, signal) => searchWithAreas(accessToken, text, sessionToken, signal)}
           readArea={(placeId, signal) => areaWithToken(accessToken, placeId, signal)}
           onCancel={() => setPickupAreaPrompt(null)}
-          onConfirm={confirmPickupArea}
+          onConfirm={confirmArea}
         />
       ) : null}
     </section>
@@ -1240,11 +1242,11 @@ function ReviewForm({
             {quote.suggestedPrice != null && quote.distanceMeters != null ? (
               <div className="book-price-row">
                 <div className="book-suggested">
-                  <p className="price-label">Suggested price</p>
+                  <p className="price-label">{quote.estimated ? 'Estimated price' : 'Suggested price'}</p>
                   <strong>{moneyLabel(quote.suggestedPrice, quote.currency)}</strong>
                 </div>
                 <div className="book-distance">
-                  <p>Distance</p>
+                  <p>{quote.estimated ? 'Estimated distance' : 'Distance'}</p>
                   <strong>{formatDistance(quote.distanceMeters)}</strong>
                 </div>
               </div>
@@ -1314,15 +1316,6 @@ function placeBias(latitude: string, longitude: string): { latitude: number; lon
   const lng = Number(longitude);
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) return null;
   return { latitude: lat, longitude: lng };
-}
-
-function manualOfferDecision(shown: { pinKey: string; suggestedPrice: string | null } | null, identity: string, offerText: string) {
-  if (!shown || shown.pinKey !== identity || shown.suggestedPrice !== null) {
-    return { action: 'invalid' as const, message: 'Enter your delivery offer.' };
-  }
-  const submitted = customerOfferForBooking(offerText);
-  if (!('offeredPrice' in submitted)) return { action: 'invalid' as const, message: submitted.error };
-  return { action: 'create' as const, offeredPrice: submitted.offeredPrice };
 }
 
 function locatedPoint(stop: { latitude: number | null; longitude: number | null }): { latitude: number; longitude: number } | null {

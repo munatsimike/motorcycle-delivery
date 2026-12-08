@@ -1413,6 +1413,7 @@ function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
       <p className="delivery-stop"><PinMark dropoff />{stopCopy(delivery.recipientName, delivery.dropoffAddress)}</p>
       <div className="delivery-facts delivery-price">
         {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
+        {delivery.estimate ? <><p><span>Estimated distance</span><strong>{deliveryDistanceLabel(delivery.estimate.distanceMeters)}</strong></p><p><span>Estimated price</span><strong>{moneyLabel(delivery.currency, delivery.estimate.suggestedPrice)}</strong></p></> : null}
         <p className="facts-price">
           <span className="price-label">Price</span>
           <strong>
@@ -1468,6 +1469,7 @@ function DeliveryFacts({
       <p className="delivery-stop"><PinMark dropoff />{stopCopy(showContacts ? delivery.recipientName : null, delivery.dropoffAddress)}</p>
       <div className={`delivery-facts${onAdjust ? ' delivery-facts-editable' : ''}`}>
         {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
+        {delivery.estimate ? <><p><span>Estimated distance</span><strong>{deliveryDistanceLabel(delivery.estimate.distanceMeters)}</strong></p><p><span>Estimated price</span><strong>{moneyLabel(delivery.currency, delivery.estimate.suggestedPrice)}</strong></p></> : null}
         <p className="facts-price">
           <span className="price-label">{customerOffer ? 'Your offer' : 'Price'}</span>
           <strong>

@@ -53,15 +53,14 @@ export function canConfirmPickupArea(area: ConfirmedPickupArea | null): area is 
   return area !== null && Boolean(area.placeId.trim() && area.label.trim() && area.latitude.trim() && area.longitude.trim());
 }
 
-/** Continue opens the area dialog only after pickup resolution genuinely fails. */
+/** Continue opens the area dialog only after address resolution genuinely fails. */
 export function pickupAreaPromptNeeded(input: {
   side: 'pickup' | 'dropoff';
   manualPriceEnabled: boolean;
   coordinateSource: 'GOOGLE_PLACES' | 'DEVICE_GEOCODER' | 'CUSTOMER_ENTERED' | null;
   hasDispatchArea: boolean;
 }): boolean {
-  return input.side === 'pickup'
-    && input.manualPriceEnabled
+  return input.manualPriceEnabled
     && input.coordinateSource === 'CUSTOMER_ENTERED'
     && !input.hasDispatchArea;
 }
@@ -76,7 +75,7 @@ export function unresolvedPickupForContinue(input: {
     return input.outcome === 'resolved' ? 'apply' : 'reject';
   }
   if (!input.manualPriceEnabled) return 'reject';
-  if (input.side === 'pickup' && !input.hasDispatchArea) return 'dialog';
+  if (!input.hasDispatchArea) return 'dialog';
   return 'apply';
 }
 

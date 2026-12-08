@@ -1,4 +1,4 @@
-import { type ConfirmedPickupArea } from './pickupArea.ts';
+import { pickupAreaAfterAddressEdit, type ConfirmedPickupArea } from './pickupArea.ts';
 import { ADDRESS_NOT_LOCATED, manualPriceBookingsEnabled } from './places.ts';
 
 export const SERVICE_CLASSES = ['EXPRESS', 'FLEXIBLE'] as const;
@@ -38,6 +38,7 @@ export type BookingDraft = {
   serviceClass: ServiceClass | null;
   currency: BookingCurrency;
   dispatchArea: ConfirmedPickupArea | null;
+  dropoffArea: ConfirmedPickupArea | null;
 };
 
 export type PreparedStop = {
@@ -62,6 +63,7 @@ export type PreparedBooking = {
   pinKey: string;
   manual: boolean;
   dispatchArea: ConfirmedPickupArea | null;
+  dropoffArea: ConfirmedPickupArea | null;
 };
 
 const ZIMBABWE_MOBILE = /^\+2637\d{8}$/;
@@ -85,7 +87,15 @@ export function emptyStop(): StopDraft {
 }
 
 export function replaceBookingStop(draft: BookingDraft, side: 'pickup' | 'dropoff', patch: Partial<StopDraft>): BookingDraft {
-  return { ...draft, [side]: { ...draft[side], ...patch } };
+  const area = side === 'pickup' ? 'dispatchArea' : 'dropoffArea';
+  const next = { ...draft[side], ...patch };
+  return {
+    ...draft,
+    [side]: next,
+    [area]: next.coordinateSource === 'CUSTOMER_ENTERED'
+      ? pickupAreaAfterAddressEdit(draft[area], draft[side].address, next.address)
+      : null,
+  };
 }
 
 export function bookingDraftFromDelivery(source: {
@@ -120,6 +130,7 @@ export function bookingDraftFromDelivery(source: {
     serviceClass: source.serviceClass ?? 'FLEXIBLE',
     currency: source.currency === 'ZWG' ? 'ZWG' : 'USD',
     dispatchArea: null,
+    dropoffArea: null,
   };
 }
 
@@ -139,6 +150,7 @@ export function bookingDraftFromLocation(state: unknown): BookingDraft {
     pickup: { ...emptyStop(), ...draft.pickup },
     dropoff: { ...emptyStop(), ...draft.dropoff },
     dispatchArea: readStoredDispatchArea(draft.dispatchArea),
+    dropoffArea: readStoredDispatchArea(draft.dropoffArea),
   };
 }
 
@@ -202,6 +214,7 @@ export function emptyBookingDraft(): BookingDraft {
     serviceClass: 'FLEXIBLE',
     currency: 'USD',
     dispatchArea: null,
+    dropoffArea: null,
   };
 }
 
@@ -302,6 +315,9 @@ export function prepareBooking(draft: BookingDraft): { ok: true; booking: Prepar
   if (pickup.stop.coordinateSource === 'CUSTOMER_ENTERED' && !draft.dispatchArea) {
     return { ok: false, error: 'Confirm the pickup area' };
   }
+  const dispatchArea = pickup.stop.coordinateSource === 'CUSTOMER_ENTERED' ? draft.dispatchArea : null;
+  const dropoffArea = dropoff.stop.coordinateSource === 'CUSTOMER_ENTERED' ? draft.dropoffArea : null;
+  const pinKey = [stopPin(pickup.stop, dispatchArea), stopPin(dropoff.stop, dropoffArea)].join('|');
   return {
     ok: true,
     booking: {
@@ -311,9 +327,10 @@ export function prepareBooking(draft: BookingDraft): { ok: true; booking: Prepar
       paymentMethod: draft.paymentMethod,
       serviceClass: draft.serviceClass,
       currency: requestBookingCurrency(draft.currency),
-      pinKey: `${stopPin(pickup.stop)}|${stopPin(dropoff.stop)}`,
+      pinKey,
       manual: pickup.stop.coordinateSource === 'CUSTOMER_ENTERED' || dropoff.stop.coordinateSource === 'CUSTOMER_ENTERED',
-      dispatchArea: pickup.stop.coordinateSource === 'CUSTOMER_ENTERED' ? draft.dispatchArea : null,
+      dispatchArea,
+      dropoffArea,
     },
   };
 }
@@ -335,6 +352,21 @@ export function quoteBody(booking: PreparedBooking) {
   };
 }
 
+function areaBody(area: ConfirmedPickupArea) {
+  return { ...area, latitude: Number(area.latitude), longitude: Number(area.longitude) };
+}
+
+export function estimateBody(booking: PreparedBooking) {
+  return {
+    pickup: { latitude: booking.pickup.latitude, longitude: booking.pickup.longitude },
+    dropoff: { latitude: booking.dropoff.latitude, longitude: booking.dropoff.longitude },
+    dispatchArea: booking.dispatchArea ? areaBody(booking.dispatchArea) : null,
+    dropoffArea: booking.dropoffArea ? areaBody(booking.dropoffArea) : null,
+    serviceClass: booking.serviceClass,
+    currency: requestBookingCurrency(booking.currency),
+  };
+}
+
 export function v2CreateBody(booking: PreparedBooking, offeredPrice: string) {
   const body = {
     pickup: stopBody(booking.pickup),
@@ -344,17 +376,12 @@ export function v2CreateBody(booking: PreparedBooking, offeredPrice: string) {
     offeredPrice,
     currency: requestBookingCurrency(booking.currency),
   };
-  const withArea = booking.dispatchArea
-    ? {
-      ...body,
-      dispatchArea: {
-        placeId: booking.dispatchArea.placeId,
-        label: booking.dispatchArea.label,
-        latitude: Number(booking.dispatchArea.latitude),
-        longitude: Number(booking.dispatchArea.longitude),
-      },
-    }
-    : body;
+  const withArea = {
+    ...body,
+    ...(booking.dispatchArea ? { dispatchArea: areaBody(booking.dispatchArea) } : {}),
+    ...(booking.dropoffArea ? { dropoffArea: areaBody(booking.dropoffArea) } : {}),
+    ...(booking.manual && (booking.dispatchArea || booking.dropoffArea) ? { estimateRequested: true } : {}),
+  };
   if (!booking.paymentMethod) return withArea;
   return { ...withArea, paymentMethod: booking.paymentMethod };
 }
@@ -501,8 +528,8 @@ function readStopText(stop: StopDraft, label: 'pickup' | 'drop-off') {
   return { ok: true as const, stop: { address, landmark, instructions, contactName, contactPhone } };
 }
 
-function stopPin(stop: PreparedStop): string {
-  if (stop.coordinateSource === 'CUSTOMER_ENTERED') return `text:${stop.address}`;
+function stopPin(stop: PreparedStop, area: ConfirmedPickupArea | null): string {
+  if (stop.coordinateSource === 'CUSTOMER_ENTERED') return JSON.stringify([stop.address, area?.placeId, area?.latitude, area?.longitude]);
   return `${stop.latitude},${stop.longitude}`;
 }
 

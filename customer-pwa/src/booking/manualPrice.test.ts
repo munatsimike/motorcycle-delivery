@@ -1,3 +1,5 @@
+import { quoteResultForRequest } from './quote.ts';
+import { readDeliveryEstimate } from '../deliveries/estimate.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiError } from '../api/client.ts';
@@ -9,6 +11,7 @@ import {
   emptyStop,
   prepareBooking,
   quoteBody,
+  replaceBookingStop,
   v2CreateBody,
 } from './draft.ts';
 import { applyManualPriceBookings, manualPriceBookingsEnabled } from './places.ts';
@@ -109,12 +112,12 @@ test('pickup area confirmation is explicit and clears when the address changes',
   assert.equal(areaSuggestionsAfterBlur(true, areas).length, 2);
 });
 
-test('the pickup area dialog opens only after a genuine pickup resolution failure', () => {
+test('the area dialog opens for either stop only after a genuine resolution failure', () => {
   assert.equal(PICKUP_AREA_DIALOG_TITLE, 'Confirm pickup area');
   assert.equal(PICKUP_AREA_DIALOG_MESSAGE, "We couldn't locate your exact address. Select your pickup area to find nearby riders.");
   const failed = { side: 'pickup' as const, manualPriceEnabled: true, outcome: 'failed' as const, hasDispatchArea: false };
   assert.equal(unresolvedPickupForContinue(failed), 'dialog');
-  assert.equal(unresolvedPickupForContinue({ ...failed, side: 'dropoff' }), 'apply');
+  assert.equal(unresolvedPickupForContinue({ ...failed, side: 'dropoff' }), 'dialog');
   assert.equal(unresolvedPickupForContinue({ ...failed, manualPriceEnabled: false }), 'reject');
   assert.equal(unresolvedPickupForContinue({ ...failed, outcome: 'unavailable' }), 'reject');
   assert.equal(unresolvedPickupForContinue({ ...failed, outcome: 'stale' }), 'reject');
@@ -131,7 +134,7 @@ test('the pickup area dialog opens only after a genuine pickup resolution failur
     manualPriceEnabled: true,
     coordinateSource: 'CUSTOMER_ENTERED',
     hasDispatchArea: false,
-  }), false);
+  }), true);
   assert.equal(pickupAreaPromptNeeded({
     side: 'pickup',
     manualPriceEnabled: false,
@@ -179,7 +182,23 @@ test('manual bookings skip the road quote and do not invent a price', () => {
     dispatchArea: area,
   });
   assert.equal(both.ok, true);
-  if (both.ok) assert.equal(both.booking.dropoff.latitude, null);
+  if (both.ok) {
+    assert.equal(both.booking.dropoff.latitude, null);
+    const draft = { ...emptyBookingDraft(), pickup, dropoff: {
+      ...applyCustomerEntered({ ...emptyStop(), address: 'Blue gate, Amsterdam', landmark: 'Canal' }), ...contact,
+    }, dispatchArea: area, dropoffArea: { ...area, placeId: 'place-amsterdam', latitude: '52.37' } };
+    const withAreas = prepareBooking(draft);
+    assert.ok(withAreas.ok);
+    assert.notEqual(withAreas.booking.pinKey, both.booking.pinKey);
+    const estimated = v2CreateBody(withAreas.booking, '5.00');
+    assert.equal(estimated.dropoffArea?.placeId, 'place-amsterdam');
+    assert.equal(estimated.estimateRequested, true);
+    assert.equal(estimated.dropoff.landmark, 'Canal');
+    assert.equal(estimated.dropoff.address, 'Blue gate, Amsterdam');
+    const changed = replaceBookingStop(draft, 'dropoff', { address: 'Another gate' });
+    assert.equal(changed.dropoffArea, null);
+    assert.equal(changed.dispatchArea, area);
+  }
   applyManualPriceBookings(false);
 });
 
@@ -236,4 +255,13 @@ test('delivery tracking accepts a null distance and suggested price', () => {
   assert.equal(detail.pickupLatitude, null);
   assert.equal(detail.offeredPrice, '4.50');
   assert.equal(detail.pickupLandmark, 'Opposite the shop');
+});
+
+test('only displays a complete positive estimate and rejects a stale quote response', () => {
+  const estimate = { distanceMeters: 1200, suggestedPrice: '3.50', pricingVersion: 4 };
+  assert.deepEqual(readDeliveryEstimate(estimate), estimate);
+  assert.equal(quoteResultForRequest(1, 2, estimate), null);
+  assert.equal(quoteResultForRequest(2, 2, estimate), estimate);
+  assert.equal(readDeliveryEstimate({ ...estimate, distanceMeters: 0 }), null);
+  assert.equal(readDeliveryEstimate(undefined), null);
 });

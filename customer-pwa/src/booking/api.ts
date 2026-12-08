@@ -1,5 +1,6 @@
-import { apiRequest } from '../api/client';
-import { quoteBody, v2CreateBody, type PreparedBooking } from './draft';
+import { apiRequest, isDiscardedRequest } from '../api/client';
+import { readDeliveryEstimate } from '../deliveries/estimate';
+import { estimateBody, quoteBody, v2CreateBody, type PreparedBooking } from './draft';
 import { readConfirmedPickupArea, readPickupAreas, type ConfirmedPickupArea, type PickupAreaSuggestion } from './pickupArea';
 import { readPlaceSuggestions, readResolvedPlace, readReverseGeocodeBody, readTextSearchPlaces, type PlaceSuggestion, type ResolvedPlace, type TextSearchPage } from './places';
 import { readDeliveryQuote, readOpenBidRequest, type DeliveryQuote, type OpenBidRequest } from './quote';
@@ -70,6 +71,25 @@ export function readPickupArea(accessToken: string, placeId: string, signal?: Ab
 export function resolvePlace(accessToken: string, placeId: string, sessionToken: string, signal?: AbortSignal): Promise<ResolvedPlace> {
   const params = new URLSearchParams({ placeId, sessionToken });
   return apiRequest<unknown>(`/customers/me/places/detail?${params.toString()}`, { accessToken, signal }).then(readResolvedPlace);
+}
+
+export async function estimateDelivery(accessToken: string, booking: PreparedBooking): Promise<DeliveryQuote> {
+  const { currency, serviceClass } = booking;
+  const manual = { distanceMeters: null, pricingVersion: null, suggestedPrice: null, currency, serviceClass, estimated: true };
+  if (!booking.dispatchArea && !booking.dropoffArea) return manual;
+  try {
+    const body = await apiRequest<unknown>('/customers/me/deliveries/estimate', {
+      method: 'POST',
+      body: estimateBody(booking),
+      accessToken,
+    });
+    const estimate = isRecord(body) ? readDeliveryEstimate(body.estimate) : null;
+    return estimate ? { ...manual, ...estimate } : manual;
+  } catch (error) {
+    // Older servers have no estimate endpoint. An unavailable quote still allows a manual offer.
+    if (isDiscardedRequest(error)) throw error;
+    return manual;
+  }
 }
 
 export function quoteDelivery(accessToken: string, booking: PreparedBooking): Promise<DeliveryQuote> {

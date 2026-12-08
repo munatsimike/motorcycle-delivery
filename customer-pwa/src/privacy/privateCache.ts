@@ -1,3 +1,4 @@
+import { readDeliveryEstimate, type DeliveryEstimate } from '../deliveries/estimate.ts';
 import { accountIdFromAccessToken } from '../pwa/pushPolicy.ts';
 import {
   deliveryContentKind,
@@ -42,6 +43,8 @@ type OfflineCard = {
   createdAt: string;
   distanceMeters: number | null;
   offeredPrice: string | null;
+  estimate?: DeliveryEstimate;
+  estimateCurrency?: 'USD' | 'ZWG' | null;
 };
 
 export function customerAccountId(accessToken: string | null | undefined): string | null {
@@ -183,6 +186,7 @@ function offlineCard(delivery: CustomerDelivery): OfflineCard | null {
     createdAt: typeof delivery.createdAt === 'string' ? delivery.createdAt : '',
     distanceMeters: typeof delivery.distanceMeters === 'number' && Number.isFinite(delivery.distanceMeters) ? delivery.distanceMeters : null,
     offeredPrice: price && PRICE.test(price) ? price : null,
+    ...(delivery.estimate ? { estimate: delivery.estimate, estimateCurrency: delivery.currency } : {}),
   };
 }
 
@@ -194,6 +198,8 @@ function readOfflineCard(value: unknown): OfflineCard | null {
   const dropoffAddress = text(value.dropoffAddress);
   if (!id || !status || !isKnownDeliveryStatus(status) || !pickupAddress || !dropoffAddress) return null;
   const kind = value.parcelDescription;
+  const estimate = readDeliveryEstimate(value.estimate);
+  const estimateCurrency = value.estimateCurrency === 'USD' || value.estimateCurrency === 'ZWG' ? value.estimateCurrency : null;
   if (kind !== 'parcel' && kind !== 'document' && kind !== 'food') return null;
   const createdAt = typeof value.createdAt === 'string' ? value.createdAt : '';
   const distance = typeof value.distanceMeters === 'number' && Number.isFinite(value.distanceMeters) ? value.distanceMeters : null;
@@ -213,6 +219,7 @@ function readOfflineCard(value: unknown): OfflineCard | null {
     createdAt,
     distanceMeters: distance,
     offeredPrice,
+    ...(estimate ? { estimate, estimateCurrency } : {}),
   };
 }
 
@@ -225,8 +232,9 @@ function cardToDelivery(card: OfflineCard): CustomerDelivery {
     dropoffAddress: card.dropoffAddress,
     serviceClass: card.serviceClass,
     deliverBy: null,
-    currency: null,
+    currency: card.estimateCurrency ?? null,
     suggestedPrice: null,
+    ...(card.estimate ? { estimate: card.estimate } : {}),
     offeredPrice: card.offeredPrice,
     distanceMeters: card.distanceMeters,
     parcelDescription: card.parcelDescription,

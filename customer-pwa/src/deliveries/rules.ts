@@ -1,3 +1,4 @@
+import { readDeliveryEstimate, type DeliveryEstimate } from './estimate.ts';
 export const DELIVERY_STATUSES = [
   'CREATED',
   'SEARCHING',
@@ -34,6 +35,7 @@ export type CustomerDelivery = {
   suggestedPrice: string | null;
   offeredPrice: string | null;
   distanceMeters: number | null;
+  estimate?: DeliveryEstimate;
   parcelDescription: string | null;
   openBidCount: number;
   offerResponseExpiresAt?: string | null;
@@ -372,6 +374,7 @@ function readCustomerDelivery(value: unknown): CustomerDelivery {
   const offeredPrice = readMoney(value.offeredPrice);
   const currency = readCurrency(value.currency);
   const openBidCount = readOpenBidCount(value.openBidCount);
+  const estimate = readDeliveryEstimate(value.estimate);
   if (serviceClass === undefined || deliverBy === undefined || suggestedPrice === undefined || offeredPrice === undefined || currency === undefined || openBidCount === undefined) {
     throw new Error('Deliveries are unavailable.');
   }
@@ -387,6 +390,7 @@ function readCustomerDelivery(value: unknown): CustomerDelivery {
     suggestedPrice,
     offeredPrice,
     distanceMeters: readDistance(value.distanceMeters),
+    ...(estimate ? { estimate } : {}),
     parcelDescription: readParcelDescription(value.parcel),
     openBidCount,
     offerResponseExpiresAt: readDeadline(value.offerResponseExpiresAt) ?? null,

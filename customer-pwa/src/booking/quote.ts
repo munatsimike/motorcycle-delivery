@@ -10,6 +10,7 @@ export type DeliveryQuote = {
   currency: 'USD' | 'ZWG';
   suggestedPrice: string | null;
   serviceClass: ServiceClass | null;
+  estimated?: boolean;
 };
 
 export function readDeliveryQuote(value: unknown): DeliveryQuote {
@@ -32,7 +33,8 @@ export function readDeliveryQuote(value: unknown): DeliveryQuote {
 }
 
 export function quotesMatch(shown: DeliveryQuote, fresh: DeliveryQuote): boolean {
-  return shown.currency === fresh.currency
+  return Boolean(shown.estimated) === Boolean(fresh.estimated)
+    && shown.currency === fresh.currency
     && shown.suggestedPrice === fresh.suggestedPrice
     && shown.pricingVersion === fresh.pricingVersion
     && shown.distanceMeters === fresh.distanceMeters
