@@ -72,7 +72,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
     onSuccess: async (next) => {
       queryClient.setQueryData(['class-pricing', serviceClass], next);
       setConfirm(null);
-      setSuccess(`Published ${name} version ${next.pricingVersion}.`);
+      setSuccess(`${name} pricing published.`);
       await queryClient.invalidateQueries({ queryKey: ['class-pricing', serviceClass] });
     },
   });
@@ -84,7 +84,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
     onSuccess: async (next) => {
       queryClient.setQueryData(['class-pricing', serviceClass], next);
       setToggle(null);
-      setSuccess(`Published ${name} version ${next.pricingVersion}.`);
+      setSuccess(`${name} pricing published.`);
       await queryClient.invalidateQueries({ queryKey: ['class-pricing', serviceClass] });
     },
   });
@@ -123,7 +123,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
           <button className="button-secondary" type="button" onClick={() => { void tariff.refetch(); }}>Try again</button>
         </div>
       ) : null}
-      {tariff.isSuccess && !saved ? <Empty>{name} pricing has not been published. Enter a tariff to publish the first version. No price is filled in for you.</Empty> : null}
+      {tariff.isSuccess && !saved ? <Empty>{name} pricing has not been published. Enter a tariff to get started.</Empty> : null}
       {formError ? <ErrorNote>{formError}</ErrorNote> : null}
       <form className="stack" autoComplete="off" onSubmit={(event) => {
         event.preventDefault();
@@ -139,7 +139,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
         setFormError(null);
         setConfirm(reviewed.body);
       }}>
-        <p className="muted">{saved ? `Version ${saved.pricingVersion}. ` : ''}Currency USD.</p>
+        <p className="muted">Currency: USD</p>
         <label className="settings-model-field">Pricing model
           <select value={draft.pricingModel} onChange={(event) => change({ ...draft, pricingModel: readModel(event.target.value) })}>
             <option value="">Choose a model</option>
@@ -191,7 +191,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
             ) : null}
             <div className="stack">
               <h3>Pricing windows</h3>
-              <p className="muted">Only one window applies. Night takes priority over Peak, and Peak takes priority over Off-peak. Windows do not stack. The end minute is not included. A published window is turned on or off by publishing the next version, and the previous version stays unchanged.</p>
+              <p className="muted">Only one window applies. Night takes priority over Peak, and Peak over Off-peak. The end minute is excluded. Prices for existing deliveries stay the same.</p>
               {warnings.map((warning, index) => <p className="note" role="status" key={`${warning}-${index}`}>{warning}</p>)}
               {draft.windows.map((window, index) => {
                 const savedWindow = saved?.windows.find((item) => item.id === window.id) ?? null;
@@ -244,7 +244,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
                       />
                       Enabled
                     </label>
-                    {window.id ? <p className="muted">{publishedMatch ? 'This saved window publishes a new version when enabled or disabled.' : 'Unpublished window edits are included when you publish the tariff.'}</p> : <p className="muted">This window is included when you publish the tariff.</p>}
+                    <p className="muted">{publishedMatch ? 'Confirming a change to this window publishes it immediately.' : 'Changes to this window take effect when you publish pricing.'}</p>
                     <div className="settings-editor-actions"><button className="button-secondary" type="button" onClick={() => change({ ...draft, windows: draft.windows.filter((item) => item.key !== window.key) })}>Remove window</button></div>
                   </section>
                 );
@@ -262,7 +262,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
                   percent: '',
                 }],
               })}>Add window</button></div>
-              <p className="muted">Removing a window takes effect on the next published version. Older versions keep their windows.</p>
+              <p className="muted">Removing a window takes effect when you publish pricing.</p>
             </div>
             <div className="settings-form-actions"><button className="button" type="submit" disabled={publish.isPending}>Review pricing</button></div>
           </>
@@ -276,6 +276,7 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
           publishLock.current = true;
           publish.mutate(confirm, { onSettled: () => { publishLock.current = false; } });
         }}>
+          <p>New quotes use this pricing as soon as you publish. Prices for existing deliveries stay the same.</p>
           <PublishSummary serviceClass={serviceClass} body={confirm} />
           {publish.error ? <ErrorNote>{textOf(publish.error)}</ErrorNote> : null}
         </Dialog>
@@ -288,8 +289,8 @@ export function ClassPricingPanel({ serviceClass }: { serviceClass: ServiceClass
           toggleLock.current = true;
           toggleWindow.mutate(toggle, { onSettled: () => { toggleLock.current = false; } });
         }}>
-          <p>Turning this window {toggle.enabled ? 'on' : 'off'} publishes a new {name} tariff version. The previous version stays unchanged, and the new window identifiers replace the saved ones.</p>
-          {hasUnsavedEdits(draft, saved ?? null) ? <p>Other unsaved edits on this form are replaced by the saved tariff.</p> : null}
+          <p>This change applies to new quotes immediately. Prices for existing deliveries stay the same.</p>
+          {hasUnsavedEdits(draft, saved ?? null) ? <p>Confirming discards other unsaved edits on this form.</p> : null}
           {toggleWindow.error ? <ErrorNote>{textOf(toggleWindow.error)}</ErrorNote> : null}
         </Dialog>
       ) : null}

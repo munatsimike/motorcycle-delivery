@@ -745,6 +745,7 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   border-radius: 14px;
   background: #edf1ef;
 }
+.settings-page > .settings-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .settings-page .settings-subtabs { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 360px; }
 .settings-tab {
   border: 1px solid transparent;

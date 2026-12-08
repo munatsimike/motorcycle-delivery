@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/client';
 import { dispatchPreviewKilometres, formatDispatchKilometres } from '../lib/dispatch-radius';
+import { when } from '../lib/labels';
 import type { BorrowingLimitAudit, ClassTariff, DispatchConfig, DispatchConfigAudit, ExchangeRate, ExchangeRateAudit, Page, RiderRow, V2CommissionAudit, V2CommissionRate, WalletConfigAudit } from '../lib/types';
 import { SettingsPage } from './SettingsPage';
 
@@ -178,6 +179,9 @@ describe('admin wallet settings', () => {
       pagination: { page: 1, limit: 8, total: 1, totalPages: 1 },
     };
     await renderReady();
+    expect(await screen.findByText('Currency: USD')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Wallet history' })).toBeTruthy();
+    expect(screen.queryByText(/\bversion\b/i)).toBeNull();
     expect(screen.getByText('Ada Admin')).toBeTruthy();
     expect(screen.getByText('System')).toBeTruthy();
     const rider = screen.getByRole('link', { name: 'Tendai Moyo' });
@@ -294,15 +298,18 @@ describe('admin wallet settings', () => {
 
   it('loads another settings section only after its tab is opened', async () => {
     await renderReady();
-    expect(screen.queryByRole('heading', { name: 'V2 commission percentage' })).toBeNull();
+    const tabs = within(screen.getByRole('tablist', { name: 'Settings' })).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Wallet', 'Pricing', 'Dispatch', 'Commission', 'Exchange rate']);
+    expect(screen.queryByRole('heading', { name: 'Commission percentage' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Exchange rate' })).toBeNull();
     expect(request.mock.calls.some(([path]) => path === '/admin/v2-commission-rate' || path === '/admin/exchange-rate')).toBe(false);
     fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
-    expect(await screen.findByRole('heading', { name: 'V2 commission percentage' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Commission percentage' })).toBeTruthy();
     expect(screen.queryByLabelText('Default negative wallet limit')).toBeNull();
     await waitFor(() => expect(request).toHaveBeenCalledWith('/admin/v2-commission-rate'));
     expect(screen.getByRole('tab', { name: 'Commission' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('heading', { name: 'V2 commission history' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Commission history' })).toBeTruthy();
+    expect(await screen.findByText('No commission changes have been published.')).toBeTruthy();
   });
 });
 
@@ -315,9 +322,9 @@ describe('admin pricing settings', () => {
     expect(screen.getByRole('tab', { name: 'Flexible' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Pricing history' })).toBeNull();
     expect(request.mock.calls.some(([path]) => String(path).includes('/admin/delivery-pricing/audits'))).toBe(false);
-    expect(screen.queryByRole('heading', { name: 'V2 commission percentage' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Commission percentage' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
-    expect(await screen.findByRole('heading', { name: 'V2 commission percentage' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Commission percentage' })).toBeTruthy();
   });
 
   it('keeps Express and Flexible drafts apart', async () => {
@@ -341,7 +348,7 @@ describe('admin pricing settings', () => {
     await renderReady('pricing');
     fireEvent.click(screen.getByRole('tab', { name: 'Express' }));
     const panel = await screen.findByRole('tabpanel', { name: 'Express' });
-    expect(panel.textContent).toContain('No price is filled in for you.');
+    expect(panel.textContent).toContain('Enter a tariff to get started.');
     expect(panel.textContent).not.toContain('Express pricing is not available');
     expect(panel.textContent).not.toContain('0.00');
     expect((within(panel).getByLabelText('Pricing model') as HTMLSelectElement).value).toBe('');
@@ -481,6 +488,8 @@ describe('admin pricing settings', () => {
     await renderReady('pricing');
     fireEvent.click(screen.getByRole('tab', { name: 'Express' }));
     const panel = await screen.findByRole('tabpanel', { name: 'Express' });
+    expect(within(panel).getByText('Currency: USD')).toBeTruthy();
+    expect(within(panel).queryByText(/\bversion\b/i)).toBeNull();
     selectFixed(panel);
     fireEvent.change(within(panel).getByLabelText('Base fee'), { target: { value: '3.50' } });
     fireEvent.change(within(panel).getByLabelText('Minimum trip metres'), { target: { value: '0' } });
@@ -496,6 +505,8 @@ describe('admin pricing settings', () => {
     expect(within(dialog).getByText('Base fee', { selector: 'dt' }).nextElementSibling?.textContent).toBe('USD 3.50');
     expect(dialog.textContent).toContain('crosses midnight');
     expect(dialog.textContent).toContain('-5%');
+    expect(dialog.textContent).toContain('New quotes use this pricing as soon as you publish.');
+    expect(dialog.textContent).toContain('Prices for existing deliveries stay the same.');
     world.express = classTariff('EXPRESS', 3);
     fireEvent.click(screen.getByRole('button', { name: 'Publish pricing' }));
     await waitFor(() => expect(world.posts).toHaveLength(1));
@@ -517,7 +528,7 @@ describe('admin pricing settings', () => {
         }],
       },
     });
-    expect(await screen.findByText('Published Express version 3.')).toBeTruthy();
+    expect(await screen.findByText('Express pricing published.')).toBeTruthy();
     expect(world.puts).toEqual([]);
   });
 
@@ -557,7 +568,7 @@ describe('admin pricing settings', () => {
     fireEvent.click(publish);
     await waitFor(() => expect(world.posts).toHaveLength(1));
     release();
-    await waitFor(() => expect(screen.getByText('Published Express version 2.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Express pricing published.')).toBeTruthy());
     expect(world.posts).toHaveLength(1);
   });
 
@@ -569,9 +580,13 @@ describe('admin pricing settings', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Express' }));
     const panel = await screen.findByRole('tabpanel', { name: 'Express' });
     expect(panel.querySelector('[data-window-id="window-1"]')).toBeTruthy();
+    fireEvent.change(within(panel).getByLabelText('Base fee'), { target: { value: '9.00' } });
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Enabled' }));
-    expect(screen.getByRole('dialog').textContent).toContain('new Express tariff version');
-    expect(screen.getByRole('dialog').textContent).toContain('previous version stays unchanged');
+    const confirmation = screen.getByRole('dialog');
+    expect(confirmation.textContent).toContain('This change applies to new quotes immediately.');
+    expect(confirmation.textContent).toContain('Prices for existing deliveries stay the same.');
+    expect(confirmation.textContent).toContain('Confirming discards other unsaved edits on this form.');
+    expect(confirmation.textContent).not.toMatch(/version|identifier/i);
     world.express = classTariff('EXPRESS', 2, { windows: [windowRow('window-2', false)] });
     fireEvent.click(screen.getByRole('button', { name: 'Disable window' }));
     await waitFor(() => expect(panel.querySelector('[data-window-id="window-2"]')).toBeTruthy());
@@ -599,7 +614,7 @@ describe('admin pricing settings', () => {
   it('shows an unpublished V2 percentage separately from a published 0%', async () => {
     await renderReady('commission');
     const section = v2Section();
-    expect(section.textContent).toContain('No V2 commission percentage has been published.');
+    expect(section.textContent).toContain('No commission percentage has been published.');
     expect(within(section).queryByText(/Version/)).toBeNull();
     world.v2Rate = {
       configured: true,
@@ -613,8 +628,8 @@ describe('admin pricing settings', () => {
     await renderReady('commission');
     const published = v2Section();
     expect(within(published).getByText('Current percentage', { selector: 'dt' }).nextElementSibling?.textContent).toBe('0%');
-    expect(within(published).getByText('Version', { selector: 'dt' }).nextElementSibling?.textContent).toBe('3');
-    expect(published.textContent).not.toContain('No V2 commission percentage has been published.');
+    expect(within(published).queryByText('Version', { selector: 'dt' })).toBeNull();
+    expect(published.textContent).not.toContain('No commission percentage has been published.');
     expect((within(published).getByLabelText('Percentage') as HTMLInputElement).value).toBe('0');
   });
 
@@ -633,11 +648,11 @@ describe('admin pricing settings', () => {
     expect(world.v2Posts).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Publish rate' }));
     await waitFor(() => expect(world.v2Posts).toEqual([{ percentage: '100' }]));
-    expect(screen.getByRole('heading', { name: 'V2 commission percentage' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Commission percentage' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Commission policy' })).toBeNull();
   });
 
-  it('shows V2 commission audit history', async () => {
+  it('shows commission history rates, administrators and timestamps without versions', async () => {
     world.v2Audits = {
       data: [{
         id: 'audit-1',
@@ -654,17 +669,20 @@ describe('admin pricing settings', () => {
       pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
     };
     await renderReady('commission');
-    const history = screen.getByRole('heading', { name: 'V2 commission history' }).closest('section') as HTMLElement;
-    expect(history.textContent).toContain('Ada Admin');
+    const history = screen.getByRole('heading', { name: 'Commission history' }).closest('section') as HTMLElement;
+    expect(within(history).getByRole('columnheader', { name: 'Previous rate' })).toBeTruthy();
+    expect(within(history).getByRole('columnheader', { name: 'New rate' })).toBeTruthy();
     expect(history.textContent).not.toContain('admin-9');
-    expect(history.textContent).toContain('None');
-    expect(history.textContent).toContain('10% · version 1');
+    expect(within(history).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+      when('2026-10-24T07:00:00.000Z'), 'Ada Admin', 'None', '10%',
+    ]);
   });
 
   it('asks before publishing a new internal exchange rate', async () => {
     await renderReady('exchange');
     const section = screen.getByRole('heading', { name: 'Exchange rate' }).closest('section') as HTMLElement;
     expect(section.textContent).toContain('1 USD = 33.0000 ZiG');
+    expect(within(section).queryByText(/\bversion\b/i)).toBeNull();
     fireEvent.change(within(section).getByLabelText('ZiG per 1 USD'), { target: { value: '34.5' } });
     fireEvent.click(within(section).getByRole('button', { name: 'Review exchange rate' }));
     expect(screen.getByRole('dialog').textContent).toContain('1 USD = 34.5 ZiG');
@@ -690,15 +708,16 @@ describe('admin dispatch settings', () => {
     };
     await renderReady('dispatch');
     const form = screen.getByRole('heading', { name: 'Rider dispatch' }).closest('section') as HTMLElement;
-    expect(form.textContent).toContain('Version');
-    expect(form.textContent).toContain('1');
+    expect(within(form).queryByText('Version')).toBeNull();
     expect(form.textContent).toContain('Maximum distance from the pickup location within which riders can receive requests.');
     expect(form.textContent).toContain('Changes apply to new searches and customer retries.');
-    const history = screen.getByRole('heading', { name: 'Dispatch configuration history' }).closest('section') as HTMLElement;
-    expect(within(history).getByRole('columnheader', { name: 'Version' })).toBeTruthy();
-    expect(history.textContent).toContain('System');
-    expect(history.textContent).toContain('None');
-    expect(history.textContent).toContain('10 km');
+    const history = screen.getByRole('heading', { name: 'Dispatch history' }).closest('section') as HTMLElement;
+    expect(within(history).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Previous radius', 'New radius', 'Changed by', 'Date and time',
+    ]);
+    expect(within(history).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+      'None', '10 km', 'System', when('2026-12-07T08:00:00.000Z'),
+    ]);
 
     for (const kilometres of [1, 2, 4, 5, 10, 30]) {
       fireEvent.change(within(form).getByLabelText('Maximum pickup radius (km)'), { target: { value: String(kilometres) } });
@@ -728,7 +747,10 @@ describe('admin dispatch settings', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Publish settings' }));
     await waitFor(() => expect(world.dispatchPuts).toEqual([{ maximumRadiusKilometres: 4, expectedConfigVersion: 1 }]));
     await waitFor(() => expect((within(form).getByLabelText('Maximum pickup radius (km)') as HTMLInputElement).value).toBe('4'));
-    expect(within(form).getByText('Version').nextElementSibling?.textContent).toBe('2');
+    fireEvent.change(within(form).getByLabelText('Maximum pickup radius (km)'), { target: { value: '6' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Review dispatch settings' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Publish settings' }));
+    await waitFor(() => expect(world.dispatchPuts[1]).toEqual({ maximumRadiusKilometres: 6, expectedConfigVersion: 2 }));
   });
 
   it('keeps invalid radii unpublished', async () => {
@@ -783,7 +805,7 @@ describe('admin dispatch settings', () => {
   it('keeps the other settings tabs usable', async () => {
     await renderReady('dispatch');
     fireEvent.click(screen.getByRole('tab', { name: 'Wallet' }));
-    expect(await screen.findByRole('heading', { name: 'Wallet configuration' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Wallet settings' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Pricing' }));
     expect(await screen.findByRole('heading', { name: 'Delivery pricing' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Commission' }));
@@ -794,7 +816,7 @@ describe('admin dispatch settings', () => {
 });
 
 function v2Section() {
-  return screen.getByRole('heading', { name: 'V2 commission percentage' }).closest('section') as HTMLElement;
+  return screen.getByRole('heading', { name: 'Commission percentage' }).closest('section') as HTMLElement;
 }
 
 function renderSettings(tab: 'wallet' | 'pricing' | 'dispatch' | 'commission' | 'exchange' = 'wallet') {
@@ -821,7 +843,7 @@ async function renderReady(tab: 'wallet' | 'pricing' | 'dispatch' | 'commission'
     fireEvent.click(screen.getByRole('tab', { name: tabName }));
   }
   if (tab === 'wallet') {
-    await screen.findByRole('heading', { name: 'Wallet configuration' });
+    await screen.findByRole('heading', { name: 'Wallet settings' });
   }
   if (tab === 'pricing') {
     await screen.findByRole('tab', { name: 'Express' });

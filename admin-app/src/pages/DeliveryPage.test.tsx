@@ -78,7 +78,7 @@ function detail(patch: Partial<DeliveryDetail> = {}): DeliveryDetail {
 }
 
 describe('DeliveryPage', () => {
-  it('shows the estimated tariff and confirmed areas alongside the original addresses', async () => {
+  it('shows estimated pricing and confirmed areas without exposing the tariff version', async () => {
     request.mockResolvedValue(detail({
       pickupAddress: 'Blue gate next to the shop',
       dropoffAddress: 'Door next to the canal',
@@ -94,8 +94,9 @@ describe('DeliveryPage', () => {
     expect(within(estimate).getByText('Estimated distance')).toBeTruthy();
     expect(within(estimate).getByText('2520 m')).toBeTruthy();
     expect(within(estimate).getByText('Estimated price')).toBeTruthy();
-    expect(within(estimate).getByText('Estimate tariff version')).toBeTruthy();
-    expect(within(estimate).getByText('12')).toBeTruthy();
+    expect(within(estimate).getByText('US$ 4.00')).toBeTruthy();
+    expect(within(estimate).queryByText(/version/i)).toBeNull();
+    expect(within(estimate).queryByText('12')).toBeNull();
     expect(screen.getByText('Mufakose')).toBeTruthy();
     expect(screen.getByText('Central Harare')).toBeTruthy();
     expect(screen.getByText('Blue gate next to the shop')).toBeTruthy();

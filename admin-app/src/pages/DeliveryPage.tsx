@@ -94,7 +94,6 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
             <DetailFields>
               <DetailField label="Estimated distance">{trip.estimate.distanceMeters} m</DetailField>
               <DetailField label="Estimated price">{deliveryMoney(trip.currency, trip.estimate.suggestedPrice)}</DetailField>
-              <DetailField label="Estimate tariff version">{trip.estimate.pricingVersion}</DetailField>
             </DetailFields>
           </section>
         ) : null}

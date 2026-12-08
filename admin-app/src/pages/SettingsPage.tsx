@@ -145,9 +145,9 @@ function WalletSettings({ setError, setDraft }: { setError: (value: string | nul
   return (
     <div className="stack">
       <section className="panel">
-        <h2>Wallet configuration</h2>
+        <h2>Wallet settings</h2>
         <p className="muted">Set the default wallet amounts for riders. Review the values before saving.</p>
-        {wallet.isLoading ? <Loading label="Loading wallet configuration" /> : null}
+        {wallet.isLoading ? <Loading label="Loading wallet settings" /> : null}
         {wallet.error ? <ErrorNote>{textOf(wallet.error)}</ErrorNote> : null}
         {wallet.data ? (
           <MoneyForm
@@ -157,7 +157,6 @@ function WalletSettings({ setError, setDraft }: { setError: (value: string | nul
               ['defaultBorrowingLimit', 'Default negative wallet limit', wallet.data.defaultBorrowingLimit],
               ['platformFee', 'Platform fee', wallet.data.platformFee],
             ]}
-            version={`Version ${wallet.data.configVersion}`}
             onSubmit={(values) => {
               setError(null);
               const welcomeBonus = moneyValue(values.welcomeBonus, true);
@@ -259,9 +258,6 @@ function DispatchForm({
         expectedConfigVersion: config.configVersion,
       });
     }}>
-      <DetailFields>
-        <DetailField label="Version">{config.configVersion}</DetailField>
-      </DetailFields>
       <div className="settings-fields settings-fields-single">
         <label>
           Maximum pickup radius (km)
@@ -294,21 +290,20 @@ function DispatchHistory() {
   });
   return (
     <section className="panel">
-      <h2>Dispatch configuration history</h2>
-      {audits.isLoading ? <Loading label="Loading dispatch configuration history" /> : null}
+      <h2>Dispatch history</h2>
+      {audits.isLoading ? <Loading label="Loading dispatch history" /> : null}
       {audits.error ? <ErrorNote>{textOf(audits.error)}</ErrorNote> : null}
-      {audits.data && audits.data.data.length === 0 ? <Empty>No dispatch configuration changes are recorded.</Empty> : null}
+      {audits.data && audits.data.data.length === 0 ? <Empty>No dispatch changes are recorded.</Empty> : null}
       {audits.data && audits.data.data.length > 0 ? (
         <>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
             <table>
               <thead>
-                <tr><th>Version</th><th>Previous radius</th><th>New radius</th><th>Changed by</th><th>Date and time</th></tr>
+                <tr><th>Previous radius</th><th>New radius</th><th>Changed by</th><th>Date and time</th></tr>
               </thead>
               <tbody>
                 {audits.data.data.map((audit) => (
                   <tr key={audit.id}>
-                    <td>{audit.configVersion}</td>
                     <td>{audit.previousMaximumRadiusKilometres === null ? 'None' : formatDispatchKilometres(audit.previousMaximumRadiusKilometres)}</td>
                     <td>{formatDispatchKilometres(audit.newMaximumRadiusKilometres)}</td>
                     <td>{audit.actorType === 'SYSTEM' || !audit.actorId ? 'System' : audit.actorName ?? 'Unavailable'}</td>
@@ -332,9 +327,9 @@ function CommissionSettings({ setError, setDraft }: { setError: (value: string |
   return (
     <div className="stack">
       <section className="panel">
-        <h2>V2 commission percentage</h2>
+        <h2>Commission percentage</h2>
         <p className="muted">One percentage for every Express and Flexible delivery.</p>
-        {v2Commission.isLoading ? <Loading label="Loading V2 commission" /> : null}
+        {v2Commission.isLoading ? <Loading label="Loading commission" /> : null}
         {v2Commission.error ? <ErrorNote>{textOf(v2Commission.error)}</ErrorNote> : null}
         {v2Commission.data ? (
           <form key={v2Commission.data.configured ? v2Commission.data.rateVersion : 'unpublished'} className="stack" onSubmit={(event) => {
@@ -352,10 +347,9 @@ function CommissionSettings({ setError, setDraft }: { setError: (value: string |
             {v2Commission.data.configured ? (
               <DetailFields>
                 <DetailField label="Current percentage">{v2Commission.data.percentage}%</DetailField>
-                <DetailField label="Version">{v2Commission.data.rateVersion}</DetailField>
               </DetailFields>
             ) : (
-              <p>No V2 commission percentage has been published.</p>
+              <p>No commission percentage has been published.</p>
             )}
             <div className="settings-fields settings-fields-single">
               <label>Percentage<input name="percentage" inputMode="decimal" defaultValue={v2Commission.data.configured ? v2Commission.data.percentage : ''} /></label>
@@ -391,7 +385,6 @@ function ExchangeSettings({ setError, setDraft }: { setError: (value: string | n
           }}>
             <DetailFields>
               <DetailField label="Current rate">1 USD = {exchangeRate.data.zigPerUsd} ZiG</DetailField>
-              <DetailField label="Version">{exchangeRate.data.rateVersion}</DetailField>
             </DetailFields>
             <div className="settings-fields settings-fields-single">
               <label>ZiG per 1 USD<input name="zigPerUsd" inputMode="decimal" defaultValue={exchangeRate.data.zigPerUsd} /></label>
@@ -413,11 +406,11 @@ function WalletConfigHistory() {
   });
   return (
     <section className="panel">
-      <h2>Wallet configuration history</h2>
+      <h2>Wallet history</h2>
       <p className="muted">Read-only welcome bonus, default negative wallet limit, and platform fee changes. This list does not change wallet balances.</p>
-      {audits.isLoading ? <Loading label="Loading wallet configuration history" /> : null}
+      {audits.isLoading ? <Loading label="Loading wallet history" /> : null}
       {audits.error ? <ErrorNote>{textOf(audits.error)}</ErrorNote> : null}
-      {audits.data && audits.data.data.length === 0 ? <Empty>No wallet configuration changes are recorded.</Empty> : null}
+      {audits.data && audits.data.data.length === 0 ? <Empty>No wallet settings changes are recorded.</Empty> : null}
       {audits.data && audits.data.data.length > 0 ? (
         <>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
@@ -566,30 +559,29 @@ function V2CommissionHistory() {
   });
   return (
     <section className="panel">
-      <h2>V2 commission history</h2>
-      <p className="muted">Each row shows who published the percentage, the previous version, and the next version.</p>
-      {audits.isLoading ? <Loading label="Loading V2 commission history" /> : null}
+      <h2>Commission history</h2>
+      {audits.isLoading ? <Loading label="Loading commission history" /> : null}
       {audits.error ? (
         <div className="stack">
           <ErrorNote>{textOf(audits.error)}</ErrorNote>
           <button className="button-secondary" type="button" onClick={() => { void audits.refetch(); }}>Try again</button>
         </div>
       ) : null}
-      {audits.data && audits.data.data.length === 0 ? <Empty>No V2 commission changes have been published.</Empty> : null}
+      {audits.data && audits.data.data.length === 0 ? <Empty>No commission changes have been published.</Empty> : null}
       {audits.data && audits.data.data.length > 0 ? (
         <>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable settings history">
             <table>
               <thead>
-                <tr><th>When</th><th>Actor</th><th>Previous</th><th>Next</th></tr>
+                <tr><th>When</th><th>Actor</th><th>Previous rate</th><th>New rate</th></tr>
               </thead>
               <tbody>
                 {audits.data.data.map((audit) => (
                   <tr key={audit.id}>
                     <td>{when(audit.createdAt)}</td>
                     <td>{audit.actorName}</td>
-                    <td>{audit.previousPercentage === null ? 'None' : `${audit.previousPercentage}% · version ${audit.previousVersion}`}</td>
-                    <td>{audit.nextPercentage}% · version {audit.nextVersion}</td>
+                    <td>{audit.previousPercentage === null ? 'None' : `${audit.previousPercentage}%`}</td>
+                    <td>{audit.nextPercentage}%</td>
                   </tr>
                 ))}
               </tbody>
@@ -604,14 +596,14 @@ function V2CommissionHistory() {
   );
 }
 
-function MoneyForm({ fields, version, onSubmit }: { fields: Array<[string, string, string]>; version: string; onSubmit: (values: Record<string, string>) => void }) {
+function MoneyForm({ fields, onSubmit }: { fields: Array<[string, string, string]>; onSubmit: (values: Record<string, string>) => void }) {
   return (
     <form className="stack" onSubmit={(event) => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       onSubmit(Object.fromEntries([...data.entries()].map(([key, value]) => [key, String(value)])));
     }}>
-      <p className="muted">{version}. Currency stays USD.</p>
+      <p className="muted">Currency: USD</p>
       <div className="settings-fields">
         {fields.map(([name, title, value]) => (
           <label key={name}>{title}<input name={name} inputMode="decimal" defaultValue={value} /></label>
