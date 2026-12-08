@@ -108,7 +108,7 @@ fun DeliveriesScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(top = 28.dp)
+                .padding(top = RidersSpacing.md)
                 .clip(sheetShape)
                 .background(RidersColors.background),
         ) {
