@@ -159,7 +159,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 }
 /* Flat menu: only the current page has a persistent fill. */
 .sidebar nav a { display: flex; align-items: center; gap: 12px; color: #fff; background: transparent; font-weight: 600; border-radius: 6px; }
-.sidebar nav a[aria-current="page"] { background: #087a4a; color: #fff; font-weight: 750; }
+.sidebar nav a[aria-current="page"] { background: #E8F8EF; color: #087D50; font-weight: 750; border-radius: 9999px; }
 .admin-icon { width: 20px; height: 20px; display: block; flex: 0 0 auto; }
 .sidebar footer .button-secondary, .menu-button { align-items: center; gap: 8px; }
 .sidebar footer .button-secondary { display: inline-flex; }
@@ -385,14 +385,12 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
 }
 .sidebar nav a:focus-visible {
   outline-color: #fff;
-  background: #087a4a;
 }
-.sidebar nav a[aria-current="page"]:focus-visible { background: #087a4a; }
+.sidebar nav a:not([aria-current="page"]):focus-visible { background: rgb(255 255 255 / 12%); }
 .overview-text-link:focus-visible { text-decoration: underline; }
 
 @media (hover: hover) and (pointer: fine) {
-  .sidebar nav a:hover { background: #087a4a; }
-  .sidebar nav a[aria-current="page"]:hover { background: #076b42; }
+  .sidebar nav a:not([aria-current="page"]):hover { background: rgb(255 255 255 / 12%); }
   .button:hover:not(:disabled) { background: var(--green-dark); }
   .button-secondary:hover:not(:disabled) { background: var(--green-light); }
   .button-danger:hover:not(:disabled) { background: #fee2e2; }
@@ -432,11 +430,13 @@ table tbody .clickable-table-row:focus-within { background: var(--table-row-hove
   .donut-segment:hover circle { stroke-width: 36; }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
   .sidebar nav a {
-    transition: background-color 160ms ease, transform 160ms ease;
+    transition: background-color 160ms ease, color 160ms ease;
   }
-  .sidebar nav a:hover { transform: translateX(2px); }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .button, .button-secondary, .button-danger, .button-cancel, .menu-button {
     transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
   }
