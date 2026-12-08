@@ -20,7 +20,7 @@ import type { CustomerContext } from '../auth/customer-access.service.js';
 import { v2MarketplaceEnabled } from '../auth/v2-flags.js';
 import { activeDispatchMaximumMetres } from './dispatch-config.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { readDeliveryDraft, readQuoteRequest, readV2DeliveryDraft, type QuotePins, type QuoteRequest, type V2DeliveryDraft } from './delivery-request.js';
+import { readDeliveryDraft, readEstimateQuoteRequest, readQuoteRequest, readV2DeliveryDraft, type QuotePins, type QuoteRequest, type V2DeliveryDraft } from './delivery-request.js';
 import { assignedRiderStatus, customerCancellationView, customerRoutesToDropoff, customerSharesRiderLocation, freshRiderPoint, toCustomerDelivery, toCustomerDeliverySummary, withAssignedRider, withCollectingRiderLocation, withCustomerCancellation, withCustomerRating, withPickupApproach, type AssignedRiderView, type PickupApproachView, type RiderPoint, type StoredDelivery } from './delivery-view.js';
 import { shapeCustomerApproach } from './customer-geometry.js';
 import { PICKUP_APPROACH, usableAccuracyMetres, type PickupApproachLookup } from './pickup-approach.js';
@@ -29,6 +29,7 @@ import { lockActiveClassPricing } from './pricing-lock.js';
 import { calculateTariffPrice, PricingCalculationError, type TariffSnapshot } from './pricing-calculator.js';
 import { ROAD_DISTANCE, geoapifyRoadDistance, type RoadDistance } from './geoapify.js';
 import { DISPATCH_AREA, createDispatchAreaLookup, type DispatchAreaLookup } from './dispatch-area.js';
+import type { ConfirmedDispatchArea } from './dispatch-area.js';
 import { manualPriceDelivery } from './manual-price.js';
 import { V2_SEARCH_WINDOW_MS } from './v2-search.js';
 import { IDEMPOTENCY_CONFLICT } from '../rider/wallet-ledger.js';
@@ -366,6 +367,9 @@ export class DeliveryService {
           offerResponseExpiresAt: true,
           currency: true,
           suggestedPrice: true,
+          estimatedDistanceMeters: true,
+          estimatedSuggestedPrice: true,
+          estimatedPricingVersion: true,
           price: true,
           distanceMeters: true,
           dropoffLatitude: true,
@@ -408,6 +412,26 @@ export class DeliveryService {
     return this.quoteServiceClass(request);
   }
 
+  async estimate(body: unknown) {
+    if (!v2MarketplaceEnabled()) throw new NotFoundException('Bidding is not available');
+    const request = readEstimateQuoteRequest(body);
+    assertZwgOffersOpen(request.currency);
+    const [pickupArea, dropoffArea] = await Promise.all([
+      request.dispatchArea ? this.areas.confirm(request.dispatchArea) : null,
+      request.dropoffArea ? this.areas.confirm(request.dropoffArea) : null,
+    ]);
+    const pins = estimatedPins(request.pickup, request.dropoff, pickupArea, dropoffArea);
+    if (!pins) return { estimate: null };
+    try {
+      const quote = await this.quoteServiceClass({ ...pins, serviceClass: request.serviceClass, serviceClassRejected: false, currency: request.currency });
+      const { distanceMeters, suggestedPrice, pricingVersion } = quote;
+      return { estimate: distanceMeters > 0 ? { distanceMeters, suggestedPrice, pricingVersion } : null };
+    } catch (error) {
+      if (!estimateUnavailable(error)) throw error;
+      return { estimate: null };
+    }
+  }
+
   async create(customer: CustomerContext, body: unknown, idempotencyKey?: string) {
     if (!v2MarketplaceEnabled()) {
       readDeliveryDraft(body);
@@ -431,7 +455,6 @@ export class DeliveryService {
   private async createV2Request(customer: CustomerContext, body: unknown, key: string) {
     const now = this.clock();
     const draft = readV2DeliveryDraft(body, now);
-    const dispatchArea = draft.dispatchArea ? await this.areas.confirm(draft.dispatchArea) : null;
     const hash = creationHash(customer.customerAccountId, draft);
     const claim = await claimBookingAttempt(this.prisma, {
       customerId: customer.customerAccountId,
@@ -451,8 +474,22 @@ export class DeliveryService {
     }
     try {
       assertZwgOffersOpen(draft.currency);
+      const [dispatchArea, dropoffArea] = await Promise.all([
+        draft.dispatchArea ? this.areas.confirm(draft.dispatchArea) : null,
+        draft.dropoffArea ? this.areas.confirm(draft.dropoffArea) : null,
+      ]);
       const manual = manualPriceDelivery(draft);
       const metres = manual ? null : await this.roadMetres(draft as QuotePins);
+      const estimatePins = manual && draft.estimateRequested ? estimatedPins(
+        { latitude: draft.pickupLatitude, longitude: draft.pickupLongitude },
+        { latitude: draft.dropoffLatitude, longitude: draft.dropoffLongitude },
+        dispatchArea,
+        dropoffArea,
+      ) : null;
+      const estimatedMetres = estimatePins ? await this.roadMetres(estimatePins).catch(error => {
+        if (!estimateUnavailable(error)) throw error;
+        return null;
+      }) : null;
       return await this.prisma.$transaction(async (tx) => {
         const held = await renewBookingAttempt(tx, claim.attemptId, claim.fenceToken, this.clock());
         if (!held) {
@@ -468,6 +505,12 @@ export class DeliveryService {
         const searching = (draft.pickupLatitude != null && draft.pickupLongitude != null) || dispatchArea != null;
         const dispatchRadiusMetres = searching ? await activeDispatchMaximumMetres(tx) : null;
         const priced = manual ? null : await pricedClass(tx, draft, metres ?? 0, now, rate);
+        const estimate = estimatedMetres != null && estimatedMetres > 0
+          ? await pricedClass(tx, draft, estimatedMetres, now, rate).catch(error => {
+            if (!estimateUnavailable(error)) throw error;
+            return null;
+          })
+          : null;
         const retrievedAt = new Date();
         const created = await tx.delivery.create({
           data: {
@@ -483,6 +526,8 @@ export class DeliveryService {
             dispatchLatitude: dispatchArea?.latitude ?? null,
             dispatchLongitude: dispatchArea?.longitude ?? null,
             dispatchAreaLabel: dispatchArea?.label ?? null,
+            dispatchAreaPlaceId: dispatchArea?.placeId ?? null,
+            dispatchAreaRetrievedAt: dispatchArea ? retrievedAt : null,
             pickupInstructions: draft.pickupInstructions,
             pickupContactName: draft.pickupContactName,
             pickupContactPhone: draft.pickupContactPhone,
@@ -493,6 +538,11 @@ export class DeliveryService {
             dropoffCoordinateSource: draft.dropoffCoordinateSource,
             dropoffCoordinateRetrievedAt: draft.dropoffLatitude == null ? null : retrievedAt,
             dropoffLandmark: draft.dropoffLandmark,
+            dropoffAreaLatitude: dropoffArea?.latitude ?? null,
+            dropoffAreaLongitude: dropoffArea?.longitude ?? null,
+            dropoffAreaLabel: dropoffArea?.label ?? null,
+            dropoffAreaPlaceId: dropoffArea?.placeId ?? null,
+            dropoffAreaRetrievedAt: dropoffArea ? retrievedAt : null,
             dropoffInstructions: draft.dropoffInstructions,
             parcelDescription: draft.parcelDescription,
             parcelSize: draft.parcelSize,
@@ -504,6 +554,9 @@ export class DeliveryService {
             customerOffer: formatCents(draft.offeredPriceCents),
             distanceMeters: priced?.distanceMeters ?? null,
             pricingVersion: priced?.pricingVersion ?? null,
+            estimatedDistanceMeters: estimate?.distanceMeters ?? null,
+            estimatedSuggestedPrice: estimate?.suggestedPrice ?? null,
+            estimatedPricingVersion: estimate?.pricingVersion ?? null,
             pricingModel: priced?.pricingModel ?? null,
             pricingBasisPoints: priced?.basisPoints ?? null,
             pricingWindowId: priced?.pricingWindowId ?? null,
@@ -625,6 +678,26 @@ export class DeliveryService {
       throw new BadRequestException('A road route is not available for these locations.');
     }
   }
+}
+
+function estimateUnavailable(error: unknown): boolean {
+  return error instanceof BadRequestException || error instanceof ConflictException || error instanceof ServiceUnavailableException;
+}
+
+type NullablePins = { latitude: string | null; longitude: string | null };
+
+function estimatedPins(
+  pickup: NullablePins,
+  dropoff: NullablePins,
+  pickupArea: ConfirmedDispatchArea | null,
+  dropoffArea: ConfirmedDispatchArea | null,
+): QuotePins | null {
+  if (!pickupArea && !dropoffArea) return null;
+  const from = pickupArea ?? pickup;
+  const to = dropoffArea ?? dropoff;
+  if (from.latitude == null || from.longitude == null || to.latitude == null || to.longitude == null) return null;
+  if (Number(from.latitude) === Number(to.latitude) && Number(from.longitude) === Number(to.longitude)) return null;
+  return { pickupLatitude: from.latitude, pickupLongitude: from.longitude, dropoffLatitude: to.latitude, dropoffLongitude: to.longitude };
 }
 
 type StoredClassTariff = {
@@ -839,6 +912,8 @@ function creationHash(customerAccountId: string, draft: V2DeliveryDraft): string
       dispatchAreaLabel: draft.dispatchArea?.label ?? null,
       dispatchAreaLatitude: draft.dispatchArea?.latitude ?? null,
       dispatchAreaLongitude: draft.dispatchArea?.longitude ?? null,
+      ...(draft.dropoffArea ? { dropoffArea: draft.dropoffArea } : {}),
+      ...(draft.estimateRequested ? { estimateRequested: true } : {}),
     }))
     .digest('hex');
 }

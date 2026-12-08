@@ -3,7 +3,25 @@ import { GPS_FRESH_MS } from './dispatch.constants.js';
 import { shouldWithholdCoordinates } from './coordinate-retention.js';
 import { centsFromDecimal, formatCents } from './money.js';
 
-export type StoredDelivery = {
+export type StoredDeliveryEstimate = {
+  estimatedDistanceMeters?: number | null;
+  estimatedSuggestedPrice?: string | { toFixed(digits: number): string } | null;
+  estimatedPricingVersion?: number | null;
+};
+
+export function deliveryEstimate(delivery: StoredDeliveryEstimate) {
+  const { estimatedDistanceMeters, estimatedSuggestedPrice, estimatedPricingVersion } = delivery;
+  if (estimatedDistanceMeters == null || estimatedSuggestedPrice == null || estimatedPricingVersion == null) return {};
+  return {
+    estimate: {
+      distanceMeters: estimatedDistanceMeters,
+      suggestedPrice: formatCents(centsFromDecimal(estimatedSuggestedPrice)),
+      pricingVersion: estimatedPricingVersion,
+    },
+  };
+}
+
+export type StoredDelivery = StoredDeliveryEstimate & {
   id: string;
   status: DeliveryStatus;
   searchGeneration?: number;
@@ -64,7 +82,7 @@ export function toCustomerDeliverySummary(delivery: {
   suggestedPrice?: string | { toFixed(digits: number): string } | null;
   price?: string | { toFixed(digits: number): string } | null;
   distanceMeters?: number | null;
-}, openBidCount = 0) {
+} & StoredDeliveryEstimate, openBidCount = 0) {
   return {
     id: delivery.id,
     reference: delivery.id,
@@ -78,6 +96,7 @@ export function toCustomerDeliverySummary(delivery: {
     suggestedPrice: moneyOrNull(delivery.suggestedPrice),
     offeredPrice: moneyOrNull(delivery.price),
     distanceMeters: finiteDistance(delivery.distanceMeters),
+    ...deliveryEstimate(delivery),
     openBidCount,
     pickup: { address: delivery.pickupAddress },
     dropoff: { address: delivery.dropoffAddress },
@@ -263,6 +282,7 @@ export function toCustomerDelivery(delivery: StoredDelivery) {
     paymentMethod: delivery.paymentMethod,
     distanceMeters: finiteDistance(delivery.distanceMeters),
     pricingVersion: delivery.pricingVersion ?? null,
+    ...deliveryEstimate(delivery),
     pricingModel: delivery.pricingModel ?? null,
     basisPoints: delivery.pricingBasisPoints ?? null,
     serviceClass: delivery.serviceClass ?? null,
@@ -412,6 +432,7 @@ export function toRiderDelivery(delivery: StoredDelivery) {
     paymentMethod: view.paymentMethod,
     distanceMeters: view.distanceMeters,
     pricingVersion: view.pricingVersion,
+    ...(view.estimate ? { estimate: view.estimate } : {}),
     offeredPrice: view.offeredPrice,
     pickup: view.pickup,
     dropoff: view.dropoff,

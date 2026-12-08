@@ -1,3 +1,4 @@
+import { deliveryEstimate, type StoredDeliveryEstimate } from './delivery-view.js';
 import { exactPageKeys, historyPageKeys, orderedPageRows, type HistoryStatus } from '../common/exact-page.js';
 import { encodeListCursor, readListCursor } from '../common/list-cursor.js';
 import { createHash } from 'node:crypto';
@@ -22,7 +23,7 @@ import {
 import type { CustomerContext } from '../auth/customer-access.service.js';
 import type { RiderContext } from '../auth/rider-access.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { shouldWithholdCoordinates } from './coordinate-retention.js';
+import { shouldWithholdCoordinates, storageDeadline } from './coordinate-retention.js';
 import { v2MarketplaceEnabled } from '../auth/v2-flags.js';
 import { v2RequestRemainsOpen } from './v2-deadline.js';
 import { expireDueV2Searches, restartV2Search } from './v2-search.js';
@@ -113,7 +114,15 @@ type AssignmentRow = {
   acceptedFeeConfigVersion: number | null;
 };
 
-type DeliveryRow = {
+type DeliveryRow = StoredDeliveryEstimate & {
+  dispatchLatitude?: string | { toFixed(digits: number): string } | null;
+  dispatchLongitude?: string | { toFixed(digits: number): string } | null;
+  dispatchAreaLabel?: string | null;
+  dispatchAreaRetrievedAt?: Date | null;
+  dropoffAreaLatitude?: string | { toFixed(digits: number): string } | null;
+  dropoffAreaLongitude?: string | { toFixed(digits: number): string } | null;
+  dropoffAreaLabel?: string | null;
+  dropoffAreaRetrievedAt?: Date | null;
   id: string;
   customerId: string;
   status: DeliveryStatus;
@@ -159,11 +168,14 @@ type ParcelView = {
   instructions: string | null;
 };
 
+type ApproximateAreaView = { latitude: string; longitude: string; label: string };
+
 type StopView = {
   address: string;
   latitude: string | null;
   longitude: string | null;
   unresolvedAddress?: true;
+  approximateArea?: ApproximateAreaView;
   landmark: string | null;
   instructions: string | null;
   contactName: string;
@@ -183,6 +195,7 @@ export type ActiveAssignment = {
   currency: Currency;
   paymentMethod: string | null;
   distanceMeters: number | null;
+  estimate?: { distanceMeters: number; suggestedPrice: string; pricingVersion: number };
   createdAt: string | null;
 };
 
@@ -1081,7 +1094,10 @@ export function activeAssignmentFromRows(
   if (!match) {
     return null;
   }
-  const stops = riderStops(match.delivery, now);
+  const delivery = match.delivery;
+  const stops = riderStops(delivery, now);
+  const pickupArea = approximateArea(delivery.dispatchLatitude, delivery.dispatchLongitude, delivery.dispatchAreaLabel, delivery.dispatchAreaRetrievedAt, now);
+  const dropoffArea = approximateArea(delivery.dropoffAreaLatitude, delivery.dropoffAreaLongitude, delivery.dropoffAreaLabel, delivery.dropoffAreaRetrievedAt, now);
   const serviceClass = marketplaceServiceClass(match.delivery.serviceClass, match.acceptedBidAmount);
   return {
     assignmentId: match.id,
@@ -1090,11 +1106,13 @@ export function activeAssignmentFromRows(
     parcel: stops.parcel,
     pickup: {
       ...stops.pickup,
-      ...(match.delivery.pickupCoordinateSource === CoordinateSource.CUSTOMER_ENTERED
+      ...(pickupArea ? { approximateArea: pickupArea } : {}),
+      ...(delivery.pickupCoordinateSource === CoordinateSource.CUSTOMER_ENTERED
         ? { unresolvedAddress: true as const }
         : {}),
     },
-    dropoff: stops.dropoff,
+    dropoff: { ...stops.dropoff, ...(dropoffArea ? { approximateArea: dropoffArea } : {}) },
+    ...deliveryEstimate(delivery),
     serviceClass,
     deliverBy: match.delivery.deliverBy instanceof Date ? match.delivery.deliverBy.toISOString() : null,
     agreedPrice: match.acceptedBidAmount == null ? null : moneyText(match.acceptedBidAmount),
@@ -1140,6 +1158,7 @@ export function completedAssignmentFromRow(
     currency: row.delivery.currency,
     paymentMethod: row.delivery.paymentMethod,
     distanceMeters: typeof row.delivery.distanceMeters === 'number' ? row.delivery.distanceMeters : null,
+    ...deliveryEstimate(row.delivery),
     createdAt: row.delivery.createdAt instanceof Date ? row.delivery.createdAt.toISOString() : null,
     completedAt: completedAt.toISOString(),
   };
@@ -1192,6 +1211,7 @@ export function historyAssignmentFromRow(
     currency: row.delivery.currency,
     paymentMethod: row.delivery.paymentMethod,
     distanceMeters: typeof row.delivery.distanceMeters === 'number' ? row.delivery.distanceMeters : null,
+    ...deliveryEstimate(row.delivery),
     createdAt: row.delivery.createdAt instanceof Date ? row.delivery.createdAt.toISOString() : null,
   };
   if (row.status === AssignmentStatus.COMPLETED) {
@@ -1291,6 +1311,19 @@ function servableCoordinate(
     now,
   );
   return withheld ? null : text;
+}
+
+function approximateArea(
+  latitude: DeliveryRow['dispatchLatitude'],
+  longitude: DeliveryRow['dispatchLongitude'],
+  label: string | null | undefined,
+  retrievedAt: Date | null | undefined,
+  now: Date,
+): ApproximateAreaView | null {
+  if (latitude == null || longitude == null || !label || !retrievedAt || now.getTime() >= storageDeadline(retrievedAt)) {
+    return null;
+  }
+  return { latitude: coordinateText(latitude)!, longitude: coordinateText(longitude)!, label };
 }
 
 function coordinateText(value: string | { toFixed(digits: number): string } | null): string | null {

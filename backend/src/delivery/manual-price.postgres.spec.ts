@@ -134,6 +134,70 @@ it('enforces suburb area provenance and keeps estimates separate from exact pric
   }
 });
 
+it('estimates mixed and both-area bookings while preserving addresses and the customer offer', async () => {
+  const routed: number[][] = [];
+  const service = new DeliveryService(prisma, { metres: async (...coordinates) => {
+    routed.push(coordinates);
+    return 1_500;
+  } }, () => NOW, undefined, areaLookup());
+  const mixed = body({
+    dropoff: unresolved('Blue gate, Mufakose'),
+    dropoffArea: mufakoseArea(),
+    estimateRequested: true,
+  });
+  const quote = await service.estimate(mixed);
+  expect(quote.estimate).toMatchObject({ distanceMeters: 1_500, suggestedPrice: '3.00' });
+  const booked = await service.create(customer, mixed, 'estimate-mixed');
+  expect(booked).toMatchObject({
+    ...quote,
+    distanceMeters: null,
+    suggestedPrice: null,
+    pricingVersion: null,
+    customerOffer: '4.50',
+    dropoff: { address: 'Blue gate, Mufakose', latitude: null, longitude: null },
+  });
+  expect(routed[0]?.slice(2)).toEqual([-17.883, 30.99]);
+
+  const both = body({
+    pickup: unresolved('Pickup plot in Mufakose'),
+    dispatchArea: mufakoseArea(),
+    dropoff: unresolved('Drop at the gate in Amsterdam'),
+    dropoffArea: amsterdamArea(),
+    estimateRequested: true,
+  });
+  expect(await service.create(customer, both, 'estimate-both')).toMatchObject(quote);
+  expect(routed.at(-1)).toEqual([-17.883, 30.99, 52.3731, 4.8922]);
+  expect(await service.create(customer, both, 'estimate-both')).toMatchObject(quote);
+  expect(routed).toHaveLength(3);
+  await expect(service.create(customer, { ...both, dropoffArea: mufakoseArea() }, 'estimate-both')).rejects.toBeInstanceOf(ConflictException);
+});
+
+it('keeps manual offers for identical areas, unavailable routes, and out-of-tariff estimates', async () => {
+  const mixed = body({ dropoff: unresolved('Manual fallback'), dropoffArea: mufakoseArea(), estimateRequested: true });
+  for (const [key, distance] of [['no-road', null], ['past-tariff', 100_001]] as const) {
+    const service = bookings({ metres: async () => {
+      if (distance == null) throw new Error('Route unavailable');
+      return distance;
+    } });
+    expect(await service.estimate(mixed)).toEqual({ estimate: null });
+    expect(await service.create(customer, mixed, key)).toMatchObject({ customerOffer: '4.50', distanceMeters: null });
+  }
+
+  let routed = false;
+  const service = bookings({ metres: async () => { routed = true; return 1_500; } });
+  const same = body({
+    pickup: unresolved('Pickup in Mufakose'),
+    dispatchArea: mufakoseArea(),
+    dropoff: unresolved('Drop-off in Mufakose'),
+    dropoffArea: mufakoseArea(),
+    estimateRequested: true,
+  });
+  expect(await service.estimate(same)).toEqual({ estimate: null });
+  expect(await service.create(customer, same, 'same-area')).toMatchObject({ customerOffer: '4.50', distanceMeters: null });
+  expect(routed).toBe(false);
+  await expect(service.estimate({ ...mixed, dropoffArea: mufakoseArea(-17.7) })).rejects.toThrow('Enter a valid pickup area');
+});
+
 it('keeps a resolved booking on the road tariff and the existing search', async () => {
   let calls = 0;
   const service = new DeliveryService(prisma, { metres: async () => { calls += 1; return 1_500; } }, () => NOW);

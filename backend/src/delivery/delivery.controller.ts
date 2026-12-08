@@ -56,6 +56,15 @@ export class DeliveryController {
     return this.deliveries.quote(body);
   }
 
+  @Post('estimate')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Estimate a parcel delivery using confirmed areas for unresolved stops' })
+  @ApiOkResponse({ description: 'An estimated distance and suggested price, or a null estimate for a manual offer.' })
+  estimate(@Req() request: CustomerRequest, @Body() body: unknown) {
+    requiredCustomer(request);
+    return this.deliveries.estimate(body);
+  }
+
   @Post()
   @ApiOperation({ summary: 'Create an Express or Flexible parcel delivery' })
   @ApiBody({ type: CreateDeliveryBody })

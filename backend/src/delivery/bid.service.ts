@@ -46,6 +46,7 @@ import {
   REQUEST_OUTSIDE_RADIUS,
   riderInsideDispatchRadius,
 } from './dispatch-eligibility.js';
+import { deliveryEstimate } from './delivery-view.js';
 import { acceptsManualPrice, manualPriceDelivery } from './manual-price.js';
 
 const MAX_BID_CENTS = 999_999_999_999;
@@ -171,6 +172,9 @@ export class BidService {
               suggestedPrice: true,
               distanceMeters: true,
               pricingVersion: true,
+              estimatedDistanceMeters: true,
+              estimatedSuggestedPrice: true,
+              estimatedPricingVersion: true,
               pickupLandmark: true,
               dropoffLandmark: true,
             },
@@ -196,6 +200,7 @@ export class BidService {
           suggestedPrice: row.delivery.suggestedPrice == null ? null : formatCents(centsFromDecimal(row.delivery.suggestedPrice)),
           distanceMeters: finiteDistance(row.delivery.distanceMeters),
           pricingVersion: row.delivery.pricingVersion,
+          ...deliveryEstimate(row.delivery),
           pickupLandmark: row.delivery.pickupLandmark,
           dropoffLandmark: row.delivery.dropoffLandmark,
         })),
@@ -239,6 +244,9 @@ export class BidService {
           customerOffer: true,
           distanceMeters: true,
           pricingVersion: true,
+          estimatedDistanceMeters: true,
+          estimatedSuggestedPrice: true,
+          estimatedPricingVersion: true,
           pickupAddress: true,
           pickupLandmark: true,
           dropoffAddress: true,
@@ -270,6 +278,7 @@ export class BidService {
         offeredPrice: offerSource == null ? null : formatCents(centsFromDecimal(offerSource)),
         distanceMeters: row.distanceMeters,
         pricingVersion: row.pricingVersion,
+        ...deliveryEstimate(row),
         pickupAddress: row.pickupAddress,
         pickupLandmark: row.pickupLandmark,
         dropoffAddress: row.dropoffAddress,
