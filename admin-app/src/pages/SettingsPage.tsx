@@ -164,7 +164,7 @@ function WalletSettings({ setError, setDraft }: { setError: (value: string | nul
               const defaultBorrowingLimit = moneyValue(values.defaultBorrowingLimit, true);
               const platformFee = moneyValue(values.platformFee, true);
               if (!welcomeBonus || !defaultBorrowingLimit || !platformFee) {
-                setError('Enter wallet amounts in dollars and cents. Zero is allowed.');
+                setError('Enter wallet amounts with up to two decimal places. Zero is allowed.');
                 return;
               }
               setDraft({ kind: 'wallet', welcomeBonus, defaultBorrowingLimit, platformFee });

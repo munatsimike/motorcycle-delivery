@@ -36,7 +36,7 @@ describe('class tariff drafts', () => {
     expect(reviewClassTariff({
       ...emptyDraft(),
       pricingModel: 'FIXED',
-      baseFee: '3.50',
+      baseFee: '3.5',
       minimumTripMetres: '0',
       maximumTripMetres: '10000',
     })).toEqual({
@@ -67,7 +67,7 @@ describe('class tariff drafts', () => {
       minimumTripMetres: '0',
       maximumTripMetres: '5000',
       tiers: [
-        { key: 'a', upToMetres: '1000', amount: '1.00' },
+        { key: 'a', upToMetres: '1000', amount: '1' },
         { key: 'b', upToMetres: '5000', amount: '2.00' },
       ],
     });

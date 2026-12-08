@@ -240,24 +240,39 @@ describe('admin wallet settings', () => {
     expect(screen.queryByText(secondId)).toBeNull();
   });
 
-  it('keeps the welcome bonus and platform fee when reviewing the default negative wallet limit', async () => {
+  it('normalizes wallet amounts for review and submission without rewriting the inputs', async () => {
     await renderReady();
     expect(screen.getByRole('tab', { name: 'Wallet' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByLabelText('Default negative wallet limit')).toBeTruthy();
     expect(screen.queryByLabelText('Default borrowing limit')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Review wallet settings' }));
+    const welcomeBonus = screen.getByLabelText('Welcome bonus');
+    const platformFee = screen.getByLabelText('Platform fee');
+    fireEvent.change(welcomeBonus, { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Default negative wallet limit'), { target: { value: '0' } });
+    fireEvent.change(platformFee, { target: { value: '5.555' } });
+    const review = screen.getByRole('button', { name: 'Review wallet settings' });
+    fireEvent.click(review);
+    expect(screen.getByText('Enter wallet amounts with up to two decimal places. Zero is allowed.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(world.walletPuts).toEqual([]);
+    fireEvent.change(platformFee, { target: { value: '5.5' } });
+    fireEvent.click(review);
     const dialog = screen.getByRole('dialog', { name: 'Save wallet settings?' });
     expect(within(dialog).getByText('Welcome bonus')).toBeTruthy();
     expect(within(dialog).getByText('Default negative wallet limit')).toBeTruthy();
     expect(within(dialog).getByText('Platform fee')).toBeTruthy();
-    expect(within(dialog).getAllByText('USD 0.00')).toHaveLength(3);
+    expect(within(dialog).getByText('USD 5.00')).toBeTruthy();
+    expect(within(dialog).getByText('USD 0.00')).toBeTruthy();
+    expect(within(dialog).getByText('USD 5.50')).toBeTruthy();
+    expect(welcomeBonus).toHaveProperty('value', '5');
+    expect(platformFee).toHaveProperty('value', '5.5');
     expect(within(dialog).getAllByRole('button').map(button => button.textContent)).toEqual(['Cancel', 'Save settings']);
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(world.walletPuts).toEqual([{
       currency: 'USD',
-      welcomeBonus: '0.00',
+      welcomeBonus: '5.00',
       defaultBorrowingLimit: '0.00',
-      platformFee: '0.00',
+      platformFee: '5.50',
     }]));
   });
 
@@ -375,9 +390,14 @@ describe('admin pricing settings', () => {
     expect((within(panel).getByLabelText('Base price (USD)') as HTMLInputElement).value).toBe('5.00');
     expect((within(panel).getByLabelText('Included distance (km)') as HTMLInputElement).value).toBe('5.5');
     expect((within(panel).getByLabelText('Additional price per kilometre (USD)') as HTMLInputElement).value).toBe('0.80');
+    fireEvent.change(within(panel).getByLabelText('Base price (USD)'), { target: { value: '5' } });
+    fireEvent.change(within(panel).getByLabelText('Additional price per kilometre (USD)'), { target: { value: '0.8' } });
     fireEvent.change(within(panel).getByLabelText('Included distance (km)'), { target: { value: '5' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Review pricing' }));
-    expect(within(screen.getByRole('dialog')).getByText('Included distance', { selector: 'dt' }).nextElementSibling?.textContent).toBe('5000 metres');
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText('Included distance', { selector: 'dt' }).nextElementSibling?.textContent).toBe('5000 metres');
+    expect(dialog.getByText('USD 5.00')).toBeTruthy();
+    expect(dialog.getByText('USD 0.80 per kilometre')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Publish pricing' }));
     await waitFor(() => expect(world.posts).toHaveLength(1));
     expect(world.posts[0]).toEqual({

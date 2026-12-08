@@ -398,7 +398,7 @@ export function RiderPage() {
                     setFormError(null);
                     const parsed = moneyValue(limitAmount, true);
                     if (!parsed) {
-                      setFormError('Enter the limit in dollars and cents. Zero is allowed.');
+                      setFormError('Enter the limit with up to two decimal places. Zero is allowed.');
                       return;
                     }
                     setLimitDraft({ borrowingLimit: parsed });
@@ -435,7 +435,7 @@ export function RiderPage() {
                 setFormError(null);
                 const parsed = moneyValue(amount, false);
                 if (!parsed) {
-                  setFormError('Enter the amount in dollars and cents, greater than zero.');
+                  setFormError('Enter an amount greater than zero with up to two decimal places.');
                   return;
                 }
                 if (method === 'ECOCASH' && !reference.trim()) {

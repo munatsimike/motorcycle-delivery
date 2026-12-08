@@ -3,11 +3,22 @@ import { label } from './labels';
 import { moneyValue, topUpBody, wholeMetres, type TopUpDraft } from './money';
 
 describe('money and top-up payload', () => {
-  it('accepts dollar strings and rejects blank or zero top-ups', () => {
-    expect(moneyValue('1.50', false)).toBe('1.50');
-    expect(moneyValue('0.00', false)).toBeNull();
-    expect(moneyValue('0.00', true)).toBe('0.00');
-    expect(moneyValue('1.5', false)).toBeNull();
+  it('normalizes valid amounts without losing precision', () => {
+    expect(moneyValue('5', false)).toBe('5.00');
+    expect(moneyValue(' 5.5 ', false)).toBe('5.50');
+    expect(moneyValue('5.25', false)).toBe('5.25');
+    expect(moneyValue('5.00', false)).toBe('5.00');
+    expect(moneyValue('9999999999.99', false)).toBe('9999999999.99');
+  });
+
+  it('preserves amount limits and accepts zero only where allowed', () => {
+    for (const value of ['0', '0.0', '0.00']) {
+      expect(moneyValue(value, false)).toBeNull();
+      expect(moneyValue(value, true)).toBe('0.00');
+    }
+    for (const value of ['', '5.', '5.555', '10000000000', '-5', '5e2']) {
+      expect(moneyValue(value, true)).toBeNull();
+    }
     expect(wholeMetres('500')).toBe(500);
     expect(wholeMetres('-1')).toBeNull();
   });

@@ -9,7 +9,8 @@ const request = vi.hoisted(() => vi.fn());
 
 vi.mock('../lib/client', async () => {
   const actual = await vi.importActual<typeof import('../lib/client')>('../lib/client');
-  return { ...actual, adminApi: { ...actual.adminApi, request } };
+  vi.spyOn(actual.adminApi, 'request').mockImplementation(request);
+  return actual;
 });
 
 const RIDER = '018f5b2a-6c3d-7e4f-8a9b-0c1d2e3f4a5b';
@@ -90,6 +91,9 @@ function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string,
       const body = options?.body as { borrowingLimit: string | null };
       if (body.borrowingLimit === null) return summary('DEFAULT', '1.00');
       return { ...wallet, borrowingLimit: body.borrowingLimit, borrowingLimitSource: 'OVERRIDE' as const };
+    }
+    if (method === 'POST' && path === `/admin/riders/${RIDER}/wallet/top-ups`) {
+      return { amount: '5.50', currency: 'USD', balance: '5.10' };
     }
     throw new Error(`Unexpected ${method} ${path}`);
   });
@@ -241,7 +245,7 @@ describe('rider negative wallet limit', () => {
   it('saves a zero account limit without changing the displayed balance', async () => {
     const puts = renderPage(summary('DEFAULT'));
     await openWallet();
-    fireEvent.change(await screen.findByLabelText('Custom limit (USD)'), { target: { value: '0.00' } });
+    fireEvent.change(await screen.findByLabelText('Custom limit (USD)'), { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Review custom limit' }));
     expect(screen.getByText('Set this rider\'s negative wallet limit to USD 0.00. The balance stays USD -0.40.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save limit' }));
@@ -269,7 +273,7 @@ describe('rider negative wallet limit', () => {
     await openWallet();
     fireEvent.change(await screen.findByLabelText('Custom limit (USD)'), { target: { value: '-1.00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Review custom limit' }));
-    expect(screen.getByText('Enter the limit in dollars and cents. Zero is allowed.')).toBeTruthy();
+    expect(screen.getByText('Enter the limit with up to two decimal places. Zero is allowed.')).toBeTruthy();
     expect(puts).toEqual([]);
   });
 
@@ -340,4 +344,29 @@ describe('rider negative wallet limit', () => {
     expect(screen.getByRole('heading', { name: 'USD wallet history' })).toBeTruthy();
     expect(request.mock.calls.every((call) => (call[1]?.method ?? 'GET') === 'GET')).toBe(true);
   });
+});
+
+it('rejects excess precision and records the reviewed manual top-up amount', async () => {
+  renderPage(summary('DEFAULT'));
+  await openWallet();
+  const amount = await screen.findByLabelText('Amount (USD)');
+  const review = screen.getByRole('button', { name: 'Review top-up' });
+
+  fireEvent.change(amount, { target: { value: '5.555' } });
+  fireEvent.click(review);
+  expect(screen.getByText('Enter an amount greater than zero with up to two decimal places.')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(request.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+
+  fireEvent.change(amount, { target: { value: '5.5' } });
+  fireEvent.click(review);
+  const dialog = within(screen.getByRole('dialog', { name: 'Confirm top-up' }));
+  expect(dialog.getByText('USD 5.50')).toBeTruthy();
+  expect(amount).toHaveProperty('value', '5.5');
+  fireEvent.click(dialog.getByRole('checkbox', { name: 'I confirm this payment was received.' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Record payment' }));
+  await waitFor(() => expect(request).toHaveBeenCalledWith(
+    `/admin/riders/${RIDER}/wallet/top-ups`,
+    expect.objectContaining({ method: 'POST', body: expect.objectContaining({ amount: '5.50' }) }),
+  ));
 });

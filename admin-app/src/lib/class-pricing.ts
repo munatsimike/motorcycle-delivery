@@ -206,14 +206,14 @@ export function reviewClassTariff(draft: ClassDraft): { body: ClassPublishBody }
   if (usesBaseFee(draft.pricingModel)) {
     const baseFee = moneyValue(draft.baseFee, true);
     if (!baseFee) {
-      return { error: 'Enter the base fee in dollars and cents. Zero is allowed.' };
+      return { error: 'Enter the base fee with up to two decimal places. Zero is allowed.' };
     }
     body.baseFee = baseFee;
   }
   if (usesPerKilometre(draft.pricingModel)) {
     const pricePerKilometre = moneyValue(draft.pricePerKilometre, true);
     if (!pricePerKilometre) {
-      return { error: 'Enter the price per kilometre in dollars and cents. Zero is allowed.' };
+      return { error: 'Enter the price per kilometre with up to two decimal places. Zero is allowed.' };
     }
     body.pricePerKilometre = pricePerKilometre;
   }
@@ -337,7 +337,7 @@ function tierBody(tiers: TierDraft[], maximumTripMetres: number): { tiers: NonNu
       return { error: 'Enter the tier boundary.' };
     }
     if (!amount) {
-      return { error: 'Enter the tier amount in dollars and cents. Zero is allowed.' };
+      return { error: 'Enter the tier amount with up to two decimal places. Zero is allowed.' };
     }
     if (upToMetres <= previous) {
       return { error: 'Tier boundaries must increase so each slice follows the previous one.' };

@@ -1,4 +1,4 @@
-const MONEY = /^\d{1,10}\.\d{2}$/;
+const MONEY = /^(\d{1,10})(?:\.(\d{1,2}))?$/;
 
 export function deliveryMoney(currency: string, amount: string): string {
   if (currency === 'USD') return `US$ ${amount}`;
@@ -17,15 +17,16 @@ export function exchangeRateValue(input: string): string | null {
 }
 
 export function moneyValue(input: string, allowZero: boolean): string | null {
-  const value = input.trim();
-  if (!MONEY.test(value)) {
+  const match = MONEY.exec(input.trim());
+  if (!match) {
     return null;
   }
-  const cents = Number(value.replace('.', ''));
-  if (!Number.isSafeInteger(cents) || cents < 0 || (!allowZero && cents === 0)) {
+  const [, whole, fraction = ''] = match;
+  const amount = `${whole}.${fraction.padEnd(2, '0')}`;
+  if (!allowZero && !/[1-9]/.test(amount)) {
     return null;
   }
-  return value;
+  return amount;
 }
 
 export function wholeMetres(input: string): number | null {
