@@ -163,6 +163,7 @@ type StopView = {
   address: string;
   latitude: string | null;
   longitude: string | null;
+  unresolvedAddress?: true;
   landmark: string | null;
   instructions: string | null;
   contactName: string;
@@ -1087,7 +1088,12 @@ export function activeAssignmentFromRows(
     deliveryId: match.delivery.id,
     status: match.delivery.status as ActiveAssignment['status'],
     parcel: stops.parcel,
-    pickup: stops.pickup,
+    pickup: {
+      ...stops.pickup,
+      ...(match.delivery.pickupCoordinateSource === CoordinateSource.CUSTOMER_ENTERED
+        ? { unresolvedAddress: true as const }
+        : {}),
+    },
     dropoff: stops.dropoff,
     serviceClass,
     deliverBy: match.delivery.deliverBy instanceof Date ? match.delivery.deliverBy.toISOString() : null,

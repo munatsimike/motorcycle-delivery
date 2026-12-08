@@ -43,6 +43,7 @@ data class DeliveryContacts(
     val dropoffPhone: String,
     val dropoffLatitude: String? = null,
     val dropoffLongitude: String? = null,
+    val pickupAddressUnresolved: Boolean = false,
 )
 
 data class MapPoint(val latitude: String, val longitude: String)
@@ -121,8 +122,12 @@ fun ActiveAssignmentBody.toContacts(): DeliveryContacts {
         dropoffPhone = dropoff.contactPhone,
         dropoffLatitude = dropoff.latitude,
         dropoffLongitude = dropoff.longitude,
+        pickupAddressUnresolved = pickup.unresolvedAddress,
     )
 }
+
+fun pickupConfirmationAvailable(arrived: Boolean, contacts: DeliveryContacts?): Boolean =
+    arrived || contacts?.pickupAddressUnresolved == true
 
 fun mapPointForStatus(status: String, contacts: DeliveryContacts?): MapPoint? {
     if (contacts == null) {

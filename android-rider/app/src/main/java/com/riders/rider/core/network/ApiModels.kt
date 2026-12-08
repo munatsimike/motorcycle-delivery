@@ -317,6 +317,7 @@ data class StopResponse(
     val instructions: String? = null,
     val contactName: String,
     val contactPhone: String,
+    val unresolvedAddress: Boolean = false,
 )
 
 @Serializable

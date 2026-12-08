@@ -1,5 +1,6 @@
 package com.riders.rider
 
+import com.riders.rider.core.network.ActiveAssignmentBody
 import com.riders.rider.core.network.ApiError
 import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.OfferResponse
@@ -21,6 +22,7 @@ import com.riders.rider.feature.delivery.domain.loadedDelivery
 import com.riders.rider.feature.delivery.domain.MAPS_UNAVAILABLE
 import com.riders.rider.feature.delivery.domain.mapPointForStatus
 import com.riders.rider.feature.delivery.domain.navigationTarget
+import com.riders.rider.feature.delivery.domain.pickupConfirmationAvailable
 import com.riders.rider.feature.delivery.domain.showsRecipientOnDelivery
 import com.riders.rider.feature.delivery.domain.collectedDeliverySupport
 import com.riders.rider.feature.delivery.domain.collectionDeliverySupport
@@ -33,6 +35,7 @@ import com.riders.rider.feature.delivery.domain.senderInitials
 import com.riders.rider.feature.delivery.domain.senderWhatsAppUri
 import com.riders.rider.feature.delivery.domain.syncOpenDelivery
 import com.riders.rider.feature.delivery.domain.toActiveDelivery
+import com.riders.rider.feature.delivery.domain.toContacts
 import com.riders.rider.feature.home.homeShift
 import com.riders.rider.feature.offers.domain.AcceptKeys
 import com.riders.rider.feature.offers.domain.AcceptedDelivery
@@ -49,6 +52,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RiderDeliveryTest {
+    @Test
+    fun onlyAnExplicitlyUnresolvedPickupCanBeConfirmedWithoutArrival() {
+        val assignment = Json.decodeFromString<ActiveAssignmentBody>(
+            """
+            {
+                "assignmentId": "assignment-1",
+                "deliveryId": "delivery-1",
+                "status": "RIDER_ASSIGNED",
+                "parcel": {"description": "Documents", "size": "SMALL"},
+                "pickup": {
+                    "address": "Sender address",
+                    "contactName": "Sender",
+                    "contactPhone": "",
+                    "unresolvedAddress": true
+                },
+                "dropoff": {"address": "Recipient address", "contactName": "Recipient", "contactPhone": ""}
+            }
+            """.trimIndent(),
+        )
+        val unresolvedPickup = assignment.toContacts()
+        assertTrue(pickupConfirmationAvailable(arrived = false, contacts = unresolvedPickup))
+
+        val missingCoordinates = assignment.copy(pickup = assignment.pickup.copy(unresolvedAddress = false)).toContacts()
+        assertFalse(pickupConfirmationAvailable(arrived = false, contacts = missingCoordinates))
+        assertFalse(pickupConfirmationAvailable(arrived = false, contacts = null))
+
+        val resolvedPickup = missingCoordinates.copy(pickupLatitude = "-17.83", pickupLongitude = "31.04")
+        assertFalse(pickupConfirmationAvailable(arrived = false, contacts = resolvedPickup))
+        assertTrue(pickupConfirmationAvailable(arrived = true, contacts = resolvedPickup))
+    }
+
     @Test
     fun senderContactUsesAnAvatarNameAndTheSameCallLinks() {
         assertEquals("NM", senderInitials("Nyasha Moyo"))

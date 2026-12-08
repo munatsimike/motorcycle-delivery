@@ -91,6 +91,19 @@ describe('active rider assignment', () => {
     ]);
   });
 
+  it('marks a customer-entered pickup as unresolved with null coordinates', async () => {
+    const unresolved = row('unresolved', 'profile-1', AssignmentStatus.ACCEPTED, DeliveryStatus.RIDER_ASSIGNED, 'Unresolved road', FRESH, { pickupUnresolved: true });
+    const service = serviceFor([unresolved]);
+
+    const active = await service.activeAssignment(rider('profile-1'), NOW);
+    expect(active.assignment?.pickup).toMatchObject({
+      address: 'Unresolved road',
+      latitude: null,
+      longitude: null,
+      unresolvedAddress: true,
+    });
+  });
+
   it('selects the earliest live assignment using the list order', async () => {
     const service = serviceFor([
       row('later', 'profile-1', AssignmentStatus.ACCEPTED, DeliveryStatus.COLLECTING, 'Later road', FRESH, {}, new Date('2026-10-20T12:00:00.000Z')),
@@ -124,6 +137,7 @@ describe('active rider assignment', () => {
     expect(result.assignment?.pickup.address).toBe('12 Samora Machel Avenue');
     expect(result.assignment?.pickup.latitude).toBeNull();
     expect(result.assignment?.pickup.longitude).toBeNull();
+    expect(result.assignment?.pickup.unresolvedAddress).toBeUndefined();
     expect(result.assignment?.dropoff.latitude).toBeNull();
     expect(result.assignment?.dropoff.longitude).toBeNull();
     expect(JSON.stringify(result)).not.toContain('-17.8252000');
@@ -739,6 +753,7 @@ function row(
     releaseReason?: AssignmentReleaseReason;
     cancellationNote?: string;
     assignmentServiceClass?: 'FLEXIBLE' | 'EXPRESS' | null;
+    pickupUnresolved?: boolean;
   } = {},
   assignmentCreatedAt?: Date,
 ) {
@@ -766,8 +781,8 @@ function row(
       parcelSize: 'SMALL',
       parcelInstructions: 'Keep dry',
       pickupAddress,
-      pickupLatitude: '-17.8252000',
-      pickupLongitude: '31.0335000',
+      pickupLatitude: read.pickupUnresolved ? null : '-17.8252000',
+      pickupLongitude: read.pickupUnresolved ? null : '31.0335000',
       pickupLandmark: 'Blue gate',
       pickupInstructions: 'Call on arrival',
       pickupContactName: 'Pickup Person',
@@ -788,7 +803,7 @@ function row(
       price: read.price ?? '3.00',
       serviceClass: read.serviceClass ?? null,
       deliverBy: read.deliverBy ?? null,
-      pickupCoordinateSource: CoordinateSource.GOOGLE_PLACES,
+      pickupCoordinateSource: read.pickupUnresolved ? CoordinateSource.CUSTOMER_ENTERED : CoordinateSource.GOOGLE_PLACES,
       pickupPlaceId: 'ChIJpickup',
       pickupCoordinateRetrievedAt: retrievedAt,
       pickupCoordinateRefreshAttemptedAt: null,

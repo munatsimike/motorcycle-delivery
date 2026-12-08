@@ -103,6 +103,7 @@ import com.riders.rider.feature.delivery.domain.riderCancelReasonChoices
 import com.riders.rider.feature.delivery.domain.navigationActionLabel
 import com.riders.rider.feature.delivery.domain.MAPS_UNAVAILABLE
 import com.riders.rider.feature.delivery.domain.navigationTarget
+import com.riders.rider.feature.delivery.domain.pickupConfirmationAvailable
 import com.riders.rider.feature.delivery.domain.showsRecipientOnDelivery
 import com.riders.rider.feature.delivery.domain.GeoPoint
 import com.riders.rider.feature.delivery.domain.riderDetailsHeading
@@ -707,6 +708,7 @@ private fun DeliveryActionBlock(
         ui.completionMessage == null &&
         ui.cancellationMessage == null &&
         !ui.readOnly
+    val canConfirmPickup = pickupConfirmationAvailable(riderArrived, ui.contacts)
     val collected = ui.status == "COLLECTED"
     val stackSpacing = when {
         compact -> RidersSpacing.md
@@ -747,7 +749,7 @@ private fun DeliveryActionBlock(
             CollectionActions(
                 ui = ui,
                 collecting = collecting,
-                riderArrived = riderArrived && !compact,
+                canConfirmPickup = canConfirmPickup && !compact,
                 blocked = blocked,
                 targetUri = target?.uri,
                 onConfirm = onConfirm,
@@ -761,7 +763,7 @@ private fun DeliveryActionBlock(
                 Modifier.padding(
                     top = if (collecting && !recipient && !compact) RidersSpacing.sm else 0.dp,
                     bottom = when {
-                        compact && collecting && riderArrived -> RidersSpacing.xl
+                        compact && collecting && canConfirmPickup -> RidersSpacing.xl
                         compact -> 22.dp
                         else -> 0.dp
                     },
@@ -778,7 +780,7 @@ private fun DeliveryActionBlock(
                 )
             }
         }
-        if (compact && collecting && riderArrived) {
+        if (compact && collecting && canConfirmPickup) {
             RidersPrimaryButton(
                 label = "Confirm pickup",
                 onClick = { onConfirm("Confirm pickup") },
@@ -1043,7 +1045,7 @@ private fun openGoogleMaps(context: android.content.Context, uri: String): Boole
 private fun CollectionActions(
     ui: DeliveryUi,
     collecting: Boolean,
-    riderArrived: Boolean,
+    canConfirmPickup: Boolean,
     blocked: Boolean,
     targetUri: String?,
     onConfirm: (String) -> Unit,
@@ -1058,7 +1060,7 @@ private fun CollectionActions(
             onInApp = onNavigate,
         )
     }
-    if (!collecting || !riderArrived) {
+    if (!collecting || !canConfirmPickup) {
         return
     }
     RidersPrimaryButton(

@@ -263,8 +263,17 @@ class CollectionMapTest {
         assertEquals(CollectedPrimaryAction.NavigateToDropoff, collectedPrimaryAction(arrived = false, dropoffKnown = true, locationGranted = true))
         assertEquals(CollectedPrimaryAction.MarkAsDelivered, collectedPrimaryAction(arrived = true, dropoffKnown = true, locationGranted = true))
         assertEquals(CollectedPrimaryAction.MarkAsDelivered, collectedPrimaryAction(arrived = true, dropoffKnown = true, locationGranted = false))
-        assertEquals(CollectedPrimaryAction.MarkAsDelivered, collectedPrimaryAction(arrived = false, dropoffKnown = false, locationGranted = true))
         assertEquals(CollectedPrimaryAction.MarkAsDelivered, collectedPrimaryAction(arrived = false, dropoffKnown = true, locationGranted = false))
+    }
+
+    @Test
+    fun unresolvedDropoffOffersExplicitDeliveryConfirmationWithoutArrival() {
+        for (locationGranted in listOf(true, false)) {
+            assertEquals(
+                CollectedPrimaryAction.MarkAsDelivered,
+                collectedPrimaryAction(arrived = false, dropoffKnown = false, locationGranted = locationGranted),
+            )
+        }
     }
 
     @Test
