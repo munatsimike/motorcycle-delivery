@@ -61,7 +61,6 @@ import {
   unresolvedStopMap,
   shouldPollDelivery,
   showsCompletedRoute,
-  showsDeliveredDestination,
   statusBandCopy,
   showsRiderOffers,
   sortRiderOffers,
@@ -736,7 +735,6 @@ export function DeliveryDetailsPage() {
   const mapView = trackingMapView(delivery, now);
   const live = mapView.kind === 'live';
   const showsMap = areaMap !== null || showsCompletedRoute(delivery)
-    || showsDeliveredDestination(delivery)
     || (screen === 'offers' && delivery.pickupLatitude !== null && delivery.pickupLongitude !== null)
     || (screen !== 'outcome' && mapView.kind !== 'hidden');
   const approach = mapView.kind === 'live' && (!areaMap || mapView.stop) ? delivery.pickupApproach : null;
@@ -1020,22 +1018,6 @@ export function DeliveryDetailsPage() {
           line={routeLine.length > 1 ? routeLine : []}
           summary={null}
           stroke="#1A73E8"
-        />
-      ) : null}
-      {!areaMap && showsDeliveredDestination(delivery) ? (
-        <TrackingMap
-          deliveryId={delivery.id}
-          live={false}
-          rider={null}
-          stop={{ latitude: delivery.dropoffLatitude ?? 0, longitude: delivery.dropoffLongitude ?? 0 }}
-          headingToDropoff
-          line={[]}
-          summary={null}
-          deliveredCallout={{
-            name: delivery.recipientName?.trim() ?? '',
-            address: deliveryCardAddress(delivery.dropoffAddress),
-            when: delivery.completedAt ? deliveryWhenLabel(delivery.completedAt) : '',
-          }}
         />
       ) : null}
       {!areaMap && screen === 'offers' && delivery.pickupLatitude !== null && delivery.pickupLongitude !== null ? (

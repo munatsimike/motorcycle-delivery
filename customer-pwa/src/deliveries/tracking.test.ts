@@ -43,6 +43,7 @@ import {
   shouldPollDelivery,
   shouldShowRiderConfirmed,
   showsCompletedRoute,
+  showsRiderOffers,
   sortRiderOffers,
   showsTrackingRoute,
   trackingRouteKey,
@@ -111,12 +112,12 @@ function detail(overrides: Partial<CustomerDeliveryDetail> = {}): CustomerDelive
   };
 }
 
-test('confirmed suburbs supply map pins across search, tracking and history without resolving either address', () => {
+test('confirmed suburbs supply map pins during search and active delivery without resolving either address', () => {
   const availableUntil = new Date(NOW + 1000).toISOString();
   const pickup = { latitude: -17.82, longitude: 31.05, label: 'Pickup suburb', availableUntil };
   const dropoff = { latitude: -17.83, longitude: 31.06, label: 'Drop-off suburb', availableUntil };
 
-  for (const status of ['CREATED', 'RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'DELIVERED']) {
+  for (const status of ['CREATED', 'SEARCHING', 'RIDER_ASSIGNED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY']) {
     const delivery = readCustomerDeliveryDetail({
       id: 'delivery-1', status, currency: 'USD', serviceClass: 'EXPRESS',
       pickup: { address: 'Original pickup', approximateArea: pickup },
@@ -136,6 +137,31 @@ test('confirmed suburbs supply map pins across search, tracking and history with
     assert.ok(map?.routeKey);
     assert.notEqual(map.routeKey, unresolvedStopMap({ ...delivery, id: 'another-delivery' }, NOW)?.routeKey);
     assert.equal(unresolvedStopMap(delivery, NOW + 1000), null);
+  }
+});
+
+test('inactive outcomes have no map or route even when both stops are available', () => {
+  const availableUntil = new Date(NOW + 1000).toISOString();
+  const pickupArea = { latitude: -17.82, longitude: 31.05, label: 'Pickup suburb', availableUntil };
+  const dropoffArea = { latitude: -17.83, longitude: 31.06, label: 'Drop-off suburb', availableUntil };
+
+  for (const status of ['DELIVERED', 'CANCELLED', 'NO_RIDER_FOUND', 'FAILED'] as const) {
+    const exact = detail({ status });
+    const unresolved = detail({
+      status, hasUnresolvedStops: true, pickupArea, dropoffArea,
+      pickupLatitude: null, pickupLongitude: null, dropoffLatitude: null, dropoffLongitude: null,
+    });
+    for (const delivery of [exact, unresolved]) {
+      assert.equal(deliveryScreen(delivery), 'outcome');
+      assert.equal(showsRiderOffers(delivery), false);
+      assert.equal(showsCompletedRoute(delivery), false);
+      assert.equal(trackingMapView(delivery, NOW).kind, 'hidden');
+      assert.equal(unresolvedStopMap(delivery, NOW), null);
+    }
+    if (status === 'NO_RIDER_FOUND') {
+      const restarted = { ...unresolved, status: 'CREATED' as const };
+      assert.ok(unresolvedStopMap(restarted, NOW)?.routeKey);
+    }
   }
 });
 

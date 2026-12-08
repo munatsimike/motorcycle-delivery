@@ -1,6 +1,6 @@
 import { readDeliveryEstimate, type DeliveryEstimate } from './estimate.ts';
 import { zoomForSpan, cameraFor, nearbyVerticalPadding, homeSpanForPoints, mercatorNorthing } from '../home/camera.ts';
-import { deliveryCardStatusLabel, deliveryCanSearchAgain, isKnownDeliveryStatus, type CustomerDelivery, type DeliveryCancellation, type DeliveryStatus } from './rules.ts';
+import { deliveryCardStatusLabel, deliveryCanSearchAgain, deliveryGroup, isKnownDeliveryStatus, type CustomerDelivery, type DeliveryCancellation, type DeliveryStatus } from './rules.ts';
 
 export const TRACKING_POLL_MS = 8_000;
 export const LIVE_LOCATION_MAX_AGE_MS = 60_000;
@@ -178,7 +178,7 @@ export function riderMarkerForMap(view: TrackingMapView): RoutePoint | null {
 }
 
 export function unresolvedStopMap(delivery: CustomerDeliveryDetail, now: number) {
-  if (!delivery.hasUnresolvedStops) return null;
+  if (!delivery.hasUnresolvedStops || delivery.status === 'NO_RIDER_FOUND' || deliveryGroup(delivery.status) === 'history') return null;
   const exactPickup = coordinate(delivery.pickupLatitude, delivery.pickupLongitude);
   const exactDropoff = coordinate(delivery.dropoffLatitude, delivery.dropoffLongitude);
   const pickupArea = !exactPickup && delivery.pickupArea && now < Date.parse(delivery.pickupArea.availableUntil)
@@ -501,10 +501,6 @@ export function showsCompletedRoute(delivery: CustomerDeliveryDetail): boolean {
     && delivery.pickupLongitude !== null
     && delivery.dropoffLatitude !== null
     && delivery.dropoffLongitude !== null;
-}
-
-export function showsDeliveredDestination(delivery: CustomerDeliveryDetail): boolean {
-  return delivery.status === 'DELIVERED' && delivery.dropoffLatitude !== null && delivery.dropoffLongitude !== null;
 }
 
 export function shouldShowRiderConfirmed(acceptedDeliveryId: string | null, deliveryId: string, dismissed: boolean): boolean {

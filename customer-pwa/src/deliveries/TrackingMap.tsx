@@ -105,7 +105,6 @@ export function TrackingMap({
   pickup = null,
   interactive = true,
   stroke = "#17211D",
-  deliveredCallout = null,
   neighborhood = false,
   pickupLabel = null,
   areaStops = null,
@@ -123,7 +122,6 @@ export function TrackingMap({
   pickup?: RoutePoint | null;
   interactive?: boolean;
   stroke?: string;
-  deliveredCallout?: DeliveredCallout | null;
   neighborhood?: boolean;
   pickupLabel?: string | null;
   areaStops?: { pickupAreaLabel: string | null; dropoffAreaLabel: string | null } | null;
@@ -150,7 +148,6 @@ export function TrackingMap({
   const syncPulseRef = useRef<() => void>(() => undefined);
   const pickupMarker = useRef<Marker | null>(null);
   const labelMarker = useRef<Marker | null>(null);
-  const deliveredMarker = useRef<Marker | null>(null);
   const headingTrack = useRef<MotorcycleHeading>({
     heading: null,
     anchor: null,
@@ -184,7 +181,6 @@ export function TrackingMap({
     pickup,
     interactive,
     stroke,
-    deliveredCallout,
     neighborhood,
     pickupLabel,
     areaStops,
@@ -203,7 +199,6 @@ export function TrackingMap({
     pickup,
     interactive,
     stroke,
-    deliveredCallout,
     neighborhood,
     pickupLabel,
     areaStops,
@@ -290,11 +285,6 @@ export function TrackingMap({
         const resize = new ResizeObserver(() => {
           if (!mapRef.current || gestured.current) return;
           const current = props.current;
-          if (current.deliveredCallout) {
-            applyCameraRef.current(frameRef.current());
-            drawRef.current();
-            return;
-          }
           if (!current.neighborhood && !followsActiveRouteRef.current()) return;
           const size = measuredMapRef.current();
           if (!size) return;
@@ -330,7 +320,6 @@ export function TrackingMap({
         riderMarkerRef.current,
         pickupMarker.current,
         labelMarker.current,
-        deliveredMarker.current,
         stopMarkerRef.current,
         pickupAreaCircle.current,
         dropoffAreaCircle.current,
@@ -340,7 +329,6 @@ export function TrackingMap({
       riderMarkerRef.current = null;
       pickupMarker.current = null;
       labelMarker.current = null;
-      deliveredMarker.current = null;
       stopMarkerRef.current = null;
       pickupAreaCircle.current = null;
       dropoffAreaCircle.current = null;
@@ -461,9 +449,6 @@ export function TrackingMap({
     offerMarkers.length,
     pickup?.latitude,
     pickup?.longitude,
-    deliveredCallout?.name,
-    deliveredCallout?.address,
-    deliveredCallout?.when,
     pickupLabel,
   ]);
 
@@ -471,10 +456,8 @@ export function TrackingMap({
     latitudeDelta: number;
     longitudeDelta: number;
   }) {
-    const callout = props.current.deliveredCallout;
-    const height = node.current?.clientHeight || (callout ? deliveredMapMinHeight(callout) : 480);
+    const height = node.current?.clientHeight || 480;
     const width = node.current?.clientWidth || height;
-    if (callout) return deliveredZoom(next.latitudeDelta, height);
     const fitRoute = Boolean(props.current.pickup) && !props.current.live;
     if (!props.current.neighborhood && !fitRoute && !followsActiveRoute())
       return zoomForSpan(next.latitudeDelta, height);
@@ -534,7 +517,7 @@ export function TrackingMap({
   function followsActiveRoute(): boolean {
     const current = props.current;
     if (current.areaStops) return true;
-    if (current.neighborhood || current.deliveredCallout) return false;
+    if (current.neighborhood) return false;
     if (!current.live && current.pickup && current.stop) return false;
     return current.live || current.rider !== null || (current.line.length > 1 && current.stop !== null);
   }
@@ -574,10 +557,6 @@ export function TrackingMap({
 
   function frame() {
     const current = props.current;
-    if (current.deliveredCallout && current.stop) {
-      const height = node.current?.clientHeight || deliveredMapMinHeight(current.deliveredCallout);
-      return deliveredCameraRegion(current.stop, current.deliveredCallout, height, sheetOverlap());
-    }
     if (current.neighborhood && current.stop) {
       const size = measuredMap() ?? { width: 360, height: 280 };
       return offersMapCamera(
@@ -664,14 +643,13 @@ export function TrackingMap({
     drawPin(maps, map, pickupMarker, current.pickup, pickupTitle, pickupIcon);
     drawArea(maps, map, pickupAreaCircle, pickupArea ? current.pickup : null, "#169B62");
     drawArea(maps, map, dropoffAreaCircle, dropoffArea && !(colocated && pickupArea) ? current.stop : null, "#1A73E8");
-    const callout = current.deliveredCallout;
     const pickupStop = !current.headingToDropoff;
     const stopIcon = pickupStop
       ? pickupPinIcon(maps, null)
       : pinIcon("#1A73E8", colocated ? -13 : 0);
     const iconKey = `${stopMarkerIconKey(current.headingToDropoff)}:${colocated}`;
     const stopTitle = pickupStop ? (current.pickupLabel ?? "Pickup") : dropoffArea ? `Approximate drop-off: ${dropoffArea}` : "Drop-off";
-    if (!current.stop || callout) {
+    if (!current.stop) {
       stopMarkerRef.current?.setMap(null);
       stopMarkerRef.current = null;
       stopIconKey.current = null;
@@ -694,26 +672,6 @@ export function TrackingMap({
         stopIconKey.current = iconKey;
         stopMarkerRef.current.setIcon(stopIcon);
       }
-    }
-    if (!callout || !current.stop) {
-      deliveredMarker.current?.setMap(null);
-      deliveredMarker.current = null;
-    } else if (!deliveredMarker.current) {
-      deliveredMarker.current = new maps.Marker({
-        map,
-        position: { lat: current.stop.latitude, lng: current.stop.longitude },
-        title: "Delivered",
-        clickable: false,
-        zIndex: 4,
-        icon: deliveredMarkerIcon(maps, callout),
-      });
-    } else {
-      deliveredMarker.current.setPosition({
-        lat: current.stop.latitude,
-        lng: current.stop.longitude,
-      });
-      deliveredMarker.current.setIcon(deliveredMarkerIcon(maps, callout));
-      deliveredMarker.current.setMap(map);
     }
     const label = current.live && current.rider ? current.summary : null;
     const labelKey = label == null ? null : `${document.documentElement.dataset.theme === "dark" ? "dark" : "light"}:${label}`;
@@ -931,7 +889,7 @@ export function TrackingMap({
   }
 
   return (
-    <div className="track-map" style={deliveredCallout ? { minHeight: deliveredMapMinHeight(deliveredCallout) } : undefined}>
+    <div className="track-map">
       <div ref={node} className="track-map-canvas" />
       {areaStops && (areaStops.pickupAreaLabel || areaStops.dropoffAreaLabel) ? (
         <div ref={areaLegend} className="track-area-legend" aria-label="Map legend">
@@ -953,94 +911,6 @@ export function TrackingMap({
       </button>
     </div>
   );
-}
-
-type DeliveredCallout = { name: string; address: string; when: string };
-
-const DELIVERED_TOP_CLEARANCE = 80;
-const DELIVERED_BOTTOM_CLEARANCE = 16;
-
-function deliveredMarkerLayout(callout: DeliveredCallout) {
-  const padX = 16;
-  const lineH = 22;
-  const nameLines = wrapDeliveredAddress(callout.name, 27);
-  const addressLines = wrapDeliveredAddress(callout.address, 27);
-  const details = [
-    ...nameLines.map((value) => ({ value, bold: true })),
-    ...addressLines.map((value) => ({ value, bold: false })),
-    ...(callout.when ? [{ value: callout.when, bold: false }] : []),
-  ];
-  // Size the card to its contents, keeping matching horizontal padding.
-  const maxLineLength = Math.max(20, ...details.map(({ value }) => value.length));
-  const width = Math.max(205, Math.min(280, Math.ceil(maxLineLength * 7.5) + padX * 2));
-  const detailStartY = 57;
-  const cardH = detailStartY + Math.max(0, details.length - 1) * lineH + 18;
-  const pin = 46;
-  const pointerHeight = 12;
-  const pinOffset = 14; // The blue artwork starts 4.2px into its viewport: about 6px of visible gap.
-  const height = cardH + pinOffset + pin;
-  return { padX, lineH, details, width, detailStartY, cardH, pin, pointerHeight, pinOffset, height, anchorY: height - 10 };
-}
-
-function deliveredMapMinHeight(callout: DeliveredCallout): number {
-  return Math.max(360, deliveredMarkerLayout(callout).height + DELIVERED_TOP_CLEARANCE + TRACKING_SHEET_OVERLAP + DELIVERED_BOTTOM_CLEARANCE);
-}
-
-function deliveredZoom(span: number, height: number): number {
-  // Use the same integer zoom for the marker framing and the map camera.
-  return Math.round(zoomForSpan(span, height));
-}
-
-function deliveredCameraRegion(stop: RoutePoint, callout: DeliveredCallout, height: number, bottomOverlap: number) {
-  const base = trackingCameraRegion(stop, null);
-  const { height: markerHeight, anchorY } = deliveredMarkerLayout(callout);
-  // Center the entire board and pin in the usable area below Back and above the sheet.
-  const free = Math.max(0, height - bottomOverlap - DELIVERED_BOTTOM_CLEARANCE - DELIVERED_TOP_CLEARANCE - markerHeight);
-  const pinY = DELIVERED_TOP_CLEARANCE + free / 2 + anchorY;
-  const offsetY = pinY - height / 2;
-  const worldSize = 256 * 2 ** deliveredZoom(base.latitudeDelta, height);
-  // Mercator coordinates keep this a pixel offset even at higher latitudes.
-  const lat = Math.max(-85.05112878, Math.min(85.05112878, stop.latitude));
-  const projected = Math.asinh(Math.tan(lat * Math.PI / 180));
-  const latitude = Math.atan(Math.sinh(projected + offsetY * 2 * Math.PI / worldSize)) * 180 / Math.PI;
-  return { ...base, latitude };
-}
-
-function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
-  const { padX, lineH, details, width, detailStartY, cardH, pin, pointerHeight, pinOffset, height, anchorY } = deliveredMarkerLayout(callout);
-  const text = [
-    `<circle cx="${padX + 12}" cy="25" r="11" fill="#ffffff"/>`,
-    `<path d="M${padX + 6} 25l4 4 8-9" fill="none" stroke="#169B62" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`,
-    `<text x="${padX + 32}" y="31" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">Delivered</text>`,
-  ];
-  details.forEach(({ value, bold }, index) => {
-    text.push(`<text x="${padX}" y="${detailStartY + index * lineH}" font-family="Arial, sans-serif" font-size="16" font-weight="${bold ? '600' : '400'}" fill="#ffffff">${escapeXml(value)}</text>`);
-  });
-  // Reuse the existing destination pin artwork and its 46px size.
-  const destinationPin = `<path fill="#1A73E8" d="M12 2.2a6.2 6.2 0 0 0-6.2 6.2c0 4.2 6.2 10.2 6.2 10.2s6.2-6 6.2-10.2A6.2 6.2 0 0 0 12 2.2z"/><text x="12" y="11.7" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="700" fill="#ffffff">2</text>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${cardH}" rx="18" fill="#169B62"/><path d="M${width / 2 - 12} ${cardH - 1}H${width / 2 + 12}L${width / 2} ${cardH + pointerHeight}Z" fill="#169B62"/>${text.join('')}<svg x="${(width - pin) / 2}" y="${cardH + pinOffset}" width="${pin}" height="${pin}" viewBox="0 0 24 24">${destinationPin}</svg></svg>`;
-  return {
-    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-    scaledSize: new maps.Size(width, height),
-    anchor: new maps.Point(width / 2, anchorY),
-  };
-}
-
-function wrapDeliveredAddress(value: string, maxCharacters: number): string[] {
-  const words = value.trim().split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length > maxCharacters && current) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = candidate;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
 }
 
 function trackingRoute(line: RoutePoint[]): RoutePoint[] {
