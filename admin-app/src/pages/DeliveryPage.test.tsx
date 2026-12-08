@@ -115,6 +115,16 @@ describe('DeliveryPage', () => {
     expect(await screen.findByText('Delivery detail is unavailable')).toBeTruthy();
   });
 
+  it.each(['uuid v 7', 'uuid'])('shows a friendly message for an invalid record ID (%s)', async (rule) => {
+    const raw = `Validation failed (${rule} is expected)`;
+    const error = new ApiError(raw, 400);
+    request.mockRejectedValue(error);
+    renderPage();
+    expect(await screen.findByText('Invalid record ID.')).toBeTruthy();
+    expect(screen.queryByText(raw)).toBeNull();
+    expect(error.message).toBe(raw);
+  });
+
   it('organises a legacy delivery into the relevant tabs without extra requests', async () => {
     request.mockResolvedValue(detail());
     renderPage();

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ApiError } from './lib/client';
 import { label } from './lib/labels';
 
 const GOOD = new Set(['APPROVED', 'VERIFIED', 'DELIVERED', 'AVAILABLE', 'ACTIVE', 'SENT', 'credited']);
@@ -47,6 +48,10 @@ export function Bars({ items }: { items: Array<{ label: string; value: number }>
 }
 
 export function textOf(error: unknown): string {
+  if (error instanceof ApiError && error.status === 400 &&
+    /^Validation failed \(uuid(?: v \d+)? is expected\)$/i.test(error.message.trim())) {
+    return 'Invalid record ID.';
+  }
   return error instanceof Error ? error.message : 'The request could not be completed.';
 }
 
