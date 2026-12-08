@@ -33,6 +33,8 @@ import {
   TRACKING_MARKER_CLEARANCE,
   TRACKING_SHEET_OVERLAP,
   TRACKING_ZOOM_DELTA,
+  MAP_AREA_RADIUS_METRES,
+  mapAreaBounds,
   type MotorcycleHeading,
   type OffersMapFrame,
   type RoutePoint,
@@ -41,12 +43,14 @@ import { bindMapTheme } from "../theme/mapStyle";
 
 /** 72% of the previous 90px marker, matching the rider app. Rounded to 65px when drawn. */
 const TRACKING_MOTORCYCLE_WIDTH = 64.8;
+const EMPTY_ROUTE: RoutePoint[] = [];
 
 type Listener = { remove: () => void };
 type Marker = {
   setMap: (map: object | null) => void;
   setPosition: (position: { lat: number; lng: number }) => void;
   setIcon: (icon: unknown) => void;
+  setTitle: (title: string) => void;
   setOptions: (options: { rotation?: number }) => void;
 };
 type RiderMarkerPoint = RoutePoint & { bearingDegrees?: number | null };
@@ -94,6 +98,7 @@ export function TrackingMap({
   stop,
   headingToDropoff,
   line,
+  estimatedLine = EMPTY_ROUTE,
   hideRoute = false,
   summary,
   offerMarkers = [],
@@ -103,6 +108,7 @@ export function TrackingMap({
   deliveredCallout = null,
   neighborhood = false,
   pickupLabel = null,
+  areaStops = null,
 }: {
   deliveryId: string;
   live: boolean;
@@ -110,6 +116,7 @@ export function TrackingMap({
   stop: RoutePoint | null;
   headingToDropoff: boolean;
   line: RoutePoint[];
+  estimatedLine?: RoutePoint[];
   hideRoute?: boolean;
   summary: string | null;
   offerMarkers?: RiderMapMarker[];
@@ -119,18 +126,23 @@ export function TrackingMap({
   deliveredCallout?: DeliveredCallout | null;
   neighborhood?: boolean;
   pickupLabel?: string | null;
+  areaStops?: { pickupAreaLabel: string | null; dropoffAreaLabel: string | null } | null;
 }) {
   const node = useRef<HTMLDivElement | null>(null);
+  const areaLegend = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GoogleMap | null>(null);
   const mapsRef = useRef<Maps | null>(null);
   const riderMarkerRef = useRef<Marker | null>(null);
   const stopMarkerRef = useRef<Marker | null>(null);
   const stopIconKey = useRef<string | null>(null);
   const lineRef = useRef<Polyline | null>(null);
+  const estimatedLineRef = useRef<Polyline | null>(null);
   const gestured = useRef(false);
   const programmatic = useRef(false);
   const offerOverlay = useRef<ReturnType<typeof createHomeMarkerOverlay> | null>(null);
   const pulseCircles = useRef<Circle[]>([]);
+  const pickupAreaCircle = useRef<Circle | null>(null);
+  const dropoffAreaCircle = useRef<Circle | null>(null);
   const pulseTimer = useRef<number | null>(null);
   const pulseStarted = useRef(0);
   const pulseElapsed = useRef(0);
@@ -165,6 +177,7 @@ export function TrackingMap({
     stop,
     headingToDropoff,
     line,
+    estimatedLine,
     hideRoute,
     summary,
     offerMarkers,
@@ -174,6 +187,7 @@ export function TrackingMap({
     deliveredCallout,
     neighborhood,
     pickupLabel,
+    areaStops,
   });
   props.current = {
     deliveryId,
@@ -182,6 +196,7 @@ export function TrackingMap({
     stop,
     headingToDropoff,
     line,
+    estimatedLine,
     hideRoute,
     summary,
     offerMarkers,
@@ -191,6 +206,7 @@ export function TrackingMap({
     deliveredCallout,
     neighborhood,
     pickupLabel,
+    areaStops,
   };
   const markerKey = offerMarkers
     .map(
@@ -199,9 +215,9 @@ export function TrackingMap({
     )
     .join("|");
   const routeKey = trackingRouteKey(line);
-  const stopKey = stop
-    ? `${stop.latitude.toFixed(5)}:${stop.longitude.toFixed(5)}`
-    : "";
+  const estimatedRouteKey = trackingRouteKey(estimatedLine);
+  const stopKey = areaStops ? JSON.stringify([pickup, stop, areaStops.pickupAreaLabel, areaStops.dropoffAreaLabel])
+    : stop ? `${stop.latitude.toFixed(5)}:${stop.longitude.toFixed(5)}` : "";
   const riderShown = rider !== null;
   const tagShown = Boolean(live && rider && summary);
   const stopKeyRef = useRef(stopKey);
@@ -244,12 +260,12 @@ export function TrackingMap({
           backgroundColor: "#e7eeea",
         });
         mapRef.current = map;
-        if (props.current.neighborhood) {
+        if (props.current.neighborhood || props.current.areaStops) {
           offerOverlay.current = createHomeMarkerOverlay(maps.OverlayView, map, directionalMotorcycleUrl);
           listeners.push(maps.event.addListener(map, "click", () => offerOverlay.current?.closeDetails()));
           listeners.push(maps.event.addListener(map, "idle", () => {
             const current = props.current;
-            offerOverlay.current?.update(current.offerMarkers, current.stop);
+            offerOverlay.current?.update(current.offerMarkers, offerMapAnchor());
           }));
         }
         const releaseTheme = bindMapTheme(map);
@@ -316,15 +332,21 @@ export function TrackingMap({
         labelMarker.current,
         deliveredMarker.current,
         stopMarkerRef.current,
+        pickupAreaCircle.current,
+        dropoffAreaCircle.current,
         lineRef.current,
+        estimatedLineRef.current,
       ]) marker?.setMap(null);
       riderMarkerRef.current = null;
       pickupMarker.current = null;
       labelMarker.current = null;
       deliveredMarker.current = null;
       stopMarkerRef.current = null;
+      pickupAreaCircle.current = null;
+      dropoffAreaCircle.current = null;
       stopIconKey.current = null;
       lineRef.current = null;
+      estimatedLineRef.current = null;
       motorcycleIconUrl.current = null;
       labelText.current = null;
       const maps = mapsRef.current;
@@ -354,7 +376,7 @@ export function TrackingMap({
         return;
       }
       if (
-        props.current.hideRoute &&
+        props.current.hideRoute && !props.current.areaStops &&
         keepArrivalCamera(framedIdentity.current === deliveryId && heldRoute.current !== null)
       ) {
         drawRef.current();
@@ -419,7 +441,7 @@ export function TrackingMap({
     }
     applyCameraRef.current(frameRef.current());
     drawRef.current();
-  }, [deliveryId, live, stopKey, markerKey, neighborhood, routeKey, riderShown, tagShown]);
+  }, [deliveryId, live, stopKey, markerKey, neighborhood, routeKey, estimatedRouteKey, riderShown, tagShown]);
 
   useEffect(() => {
     const point = props.current.rider;
@@ -493,7 +515,7 @@ export function TrackingMap({
   function sheetOverlap(): number {
     const map = node.current;
     if (!map) return TRACKING_SHEET_OVERLAP;
-    const sheet = map.closest(".track")?.querySelector(".track-sheet");
+    const sheet = map.closest(".track")?.querySelector(props.current.areaStops ? ".track-sheet, .status-band" : ".track-sheet");
     if (!(sheet instanceof HTMLElement)) return TRACKING_SHEET_OVERLAP;
     const overlap = map.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top;
     if (!Number.isFinite(overlap)) return TRACKING_SHEET_OVERLAP;
@@ -505,11 +527,13 @@ export function TrackingMap({
     return {
       includeRider: current.rider !== null,
       includeTag: Boolean(current.live && current.rider && current.summary),
+      topInset: current.areaStops && areaLegend.current ? areaLegend.current.offsetHeight + 20 : 0,
     };
   }
 
   function followsActiveRoute(): boolean {
     const current = props.current;
+    if (current.areaStops) return true;
     if (current.neighborhood || current.deliveredCallout) return false;
     if (!current.live && current.pickup && current.stop) return false;
     return current.live || current.rider !== null || (current.line.length > 1 && current.stop !== null);
@@ -521,7 +545,20 @@ export function TrackingMap({
     const points = [...route];
     if (current.rider) points.push(current.rider);
     if (current.stop) points.push(current.stop);
+    if (current.areaStops) {
+      points.push(...trackingRoute(current.estimatedLine));
+      if (current.pickup) points.push(current.pickup);
+      if (current.pickup && current.areaStops.pickupAreaLabel) points.push(...mapAreaBounds(current.pickup));
+      if (current.stop && current.areaStops.dropoffAreaLabel) points.push(...mapAreaBounds(current.stop));
+      points.push(...current.offerMarkers);
+    }
     return points;
+  }
+
+  function offerMapAnchor(): RoutePoint | null {
+    const current = props.current;
+    if (!current.areaStops) return current.stop;
+    return current.areaStops.pickupAreaLabel ? null : current.pickup;
   }
 
   function applyCamera(next: OffersMapFrame) {
@@ -550,7 +587,7 @@ export function TrackingMap({
         sheetOverlap(),
       );
     }
-    if (!current.live && current.pickup && current.stop) {
+    if (!current.areaStops && !current.live && current.pickup && current.stop) {
       const fitted = trackingRoute(current.line);
       const points = current.rider ? [...fitted, current.rider] : fitted;
       return routeCamera(
@@ -567,6 +604,7 @@ export function TrackingMap({
         sheetOverlap(),
         cameraOptions(),
       );
+      if (current.areaStops) return fitted;
       if (!current.hideRoute) return fitted;
       return capTrackingCameraZoom(fitted, size.width, size.height, ARRIVAL_MAX_ZOOM);
     }
@@ -610,13 +648,29 @@ export function TrackingMap({
         strokeWeight,
       });
     else lineRef.current.setPath(path);
-    drawPin(maps, map, pickupMarker, current.pickup, "Pickup", "#169B62");
+    const estimatedPath = trackingRoute(current.estimatedLine).map(({ latitude, longitude }) => ({ lat: latitude, lng: longitude }));
+    if (estimatedLineRef.current) estimatedLineRef.current.setPath(estimatedPath);
+    else if (estimatedPath.length > 1) {
+      estimatedLineRef.current = new maps.Polyline({
+        map, path: estimatedPath, strokeColor: "#1A73E8", strokeWeight: 4, strokeOpacity: 0.55, zIndex: -1,
+      });
+    }
+    const pickupArea = current.areaStops?.pickupAreaLabel;
+    const dropoffArea = current.areaStops?.dropoffAreaLabel;
+    const colocated = Boolean(current.areaStops && current.pickup && current.stop
+      && current.pickup.latitude === current.stop.latitude && current.pickup.longitude === current.stop.longitude);
+    const pickupTitle = pickupArea ? `Approximate pickup: ${pickupArea}` : "Pickup";
+    const pickupIcon = pickupPinIcon(maps, null, colocated ? 13 : 0);
+    drawPin(maps, map, pickupMarker, current.pickup, pickupTitle, pickupIcon);
+    drawArea(maps, map, pickupAreaCircle, pickupArea ? current.pickup : null, "#169B62");
+    drawArea(maps, map, dropoffAreaCircle, dropoffArea && !(colocated && pickupArea) ? current.stop : null, "#1A73E8");
     const callout = current.deliveredCallout;
     const pickupStop = !current.headingToDropoff;
     const stopIcon = pickupStop
       ? pickupPinIcon(maps, null)
-      : pinIcon("#1A73E8");
-    const iconKey = stopMarkerIconKey(current.headingToDropoff);
+      : pinIcon("#1A73E8", colocated ? -13 : 0);
+    const iconKey = `${stopMarkerIconKey(current.headingToDropoff)}:${colocated}`;
+    const stopTitle = pickupStop ? (current.pickupLabel ?? "Pickup") : dropoffArea ? `Approximate drop-off: ${dropoffArea}` : "Drop-off";
     if (!current.stop || callout) {
       stopMarkerRef.current?.setMap(null);
       stopMarkerRef.current = null;
@@ -626,11 +680,12 @@ export function TrackingMap({
       stopMarkerRef.current = new maps.Marker({
         map,
         position: { lat: current.stop.latitude, lng: current.stop.longitude },
-        title: pickupStop ? (current.pickupLabel ?? "Pickup") : "Drop-off",
+        title: stopTitle,
         zIndex: pickupStop && current.pickupLabel ? 4 : 1,
         icon: stopIcon,
       });
     } else {
+      if (current.areaStops) stopMarkerRef.current.setTitle(stopTitle);
       stopMarkerRef.current.setPosition({
         lat: current.stop.latitude,
         lng: current.stop.longitude,
@@ -720,8 +775,8 @@ export function TrackingMap({
       }
       riderMarkerRef.current.setMap(map);
     }
-    if (current.neighborhood) {
-      offerOverlay.current?.update(current.offerMarkers, current.stop);
+    if (current.neighborhood || current.areaStops) {
+      offerOverlay.current?.update(current.offerMarkers, offerMapAnchor());
     } else {
       offerOverlay.current?.update([], null);
     }
@@ -837,17 +892,13 @@ export function TrackingMap({
     slot: { current: Marker | null },
     point: RoutePoint | null,
     title: string,
-    color: string,
+    icon: unknown,
   ) {
     if (!point) {
       slot.current?.setMap(null);
       slot.current = null;
       return;
     }
-    const icon =
-      color.toLowerCase() === "#169b62"
-        ? pickupPinIcon(maps, null)
-        : pinIcon(color);
     if (!slot.current) {
       slot.current = new maps.Marker({
         map,
@@ -858,12 +909,37 @@ export function TrackingMap({
       return;
     }
     slot.current.setPosition({ lat: point.latitude, lng: point.longitude });
+    if (props.current.areaStops) slot.current.setTitle(title);
     slot.current.setIcon(icon);
+  }
+
+  function drawArea(maps: Maps, map: GoogleMap, slot: { current: Circle | null }, point: RoutePoint | null, color: string) {
+    if (!point) {
+      slot.current?.setMap(null);
+      slot.current = null;
+      return;
+    }
+    const center = { lat: point.latitude, lng: point.longitude };
+    if (slot.current) {
+      slot.current.setCenter(center);
+      return;
+    }
+    slot.current = new maps.Circle({
+      map, center, radius: MAP_AREA_RADIUS_METRES, clickable: false,
+      fillColor: color, fillOpacity: 0.10, strokeColor: color, strokeOpacity: 0.28, strokeWeight: 1,
+    });
   }
 
   return (
     <div className="track-map" style={deliveredCallout ? { minHeight: deliveredMapMinHeight(deliveredCallout) } : undefined}>
       <div ref={node} className="track-map-canvas" />
+      {areaStops && (areaStops.pickupAreaLabel || areaStops.dropoffAreaLabel) ? (
+        <div ref={areaLegend} className="track-area-legend" aria-label="Map legend">
+          {areaStops.pickupAreaLabel ? <span>Approximate pickup: {areaStops.pickupAreaLabel}</span> : null}
+          {areaStops.dropoffAreaLabel ? <span>Approximate drop-off: {areaStops.dropoffAreaLabel}</span> : null}
+          {showsTrackingRoute(estimatedLine.length) ? <span>Estimated route</span> : null}
+        </div>
+      ) : null}
       <button
         type="button"
         className="track-recenter"
@@ -1049,13 +1125,13 @@ function pickupPinMarkup(): string {
   return `<path fill="#169B62" d="M12 2.2a6.2 6.2 0 0 0-6.2 6.2c0 4.2 6.2 10.2 6.2 10.2s6.2-6 6.2-10.2A6.2 6.2 0 0 0 12 2.2z"/><text x="12" y="11.7" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="700" fill="#ffffff">1</text>`;
 }
 
-function pickupPinIcon(maps: Maps, label: string | null) {
+function pickupPinIcon(maps: Maps, label: string | null, anchorOffset = 0) {
   if (!label) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PICKUP_PIN}" height="${PICKUP_PIN}" viewBox="0 0 24 24">${pickupPinMarkup()}</svg>`;
     return {
       url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
       scaledSize: new maps.Size(PICKUP_PIN, PICKUP_PIN),
-      anchor: new maps.Point(PICKUP_PIN / 2, 36),
+      anchor: new maps.Point(PICKUP_PIN / 2 + anchorOffset, 36),
     };
   }
   const dark = document.documentElement.dataset.theme === "dark";
@@ -1074,10 +1150,10 @@ function pickupPinIcon(maps: Maps, label: string | null) {
   };
 }
 
-function pinIcon(color: string) {
+function pinIcon(color: string, anchorOffset = 0) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 24 24"><path fill="${color}" d="M12 2.2a6.2 6.2 0 0 0-6.2 6.2c0 4.2 6.2 10.2 6.2 10.2s6.2-6 6.2-10.2A6.2 6.2 0 0 0 12 2.2z"/><text x="12" y="11.7" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="700" fill="#ffffff">2</text></svg>`;
   return {
     url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-    anchor: { x: 23, y: 36 },
+    anchor: { x: 23 + anchorOffset, y: 36 },
   };
 }

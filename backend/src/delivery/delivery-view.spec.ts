@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Currency, DeliveryPayer, DeliveryStatus, ParcelSize, PaymentMethod, CoordinateSource } from '../generated/prisma/client.js';
 import { assignedRiderStatus, customerRoutesToDropoff, freshRiderPoint, toCustomerDelivery, toCustomerDeliveryRoute, toRiderDelivery, withAssignedRider, withCollectingRiderLocation, withPickupApproach, type StoredDelivery } from './delivery-view.js';
+import { storageDeadline } from './coordinate-retention.js';
 
 describe('rider delivery view', () => {
   it('omits the suggested price', () => {
@@ -70,6 +71,41 @@ describe('rider delivery view', () => {
     expect(restored.dropoff.address).toBe('4 Jason Moyo Avenue');
     expect(restored.offeredPrice).toBe('4.00');
     expect(restored.status).toBe(DeliveryStatus.CREATED);
+  });
+
+  it('exposes confirmed areas separately in customer detail until their retention deadlines', () => {
+    const retrievedAt = new Date('2026-12-01T00:00:00Z');
+    const deadline = storageDeadline(retrievedAt);
+    const delivery = {
+      ...stored(),
+      pickupLatitude: null,
+      pickupLongitude: null,
+      pickupCoordinateSource: CoordinateSource.CUSTOMER_ENTERED,
+      dispatchLatitude: '-17.8000000',
+      dispatchLongitude: '31.0000000',
+      dispatchAreaLabel: 'Mufakose',
+      dispatchAreaRetrievedAt: retrievedAt,
+      dropoffLatitude: null,
+      dropoffLongitude: null,
+      dropoffCoordinateSource: CoordinateSource.CUSTOMER_ENTERED,
+      dropoffAreaLatitude: '-17.8100000',
+      dropoffAreaLongitude: '31.0100000',
+      dropoffAreaLabel: 'Kuwadzana',
+      dropoffAreaRetrievedAt: retrievedAt,
+    };
+    const before = toCustomerDelivery(delivery, new Date(deadline - 1));
+    expect(before.pickup).toMatchObject({
+      latitude: null, longitude: null, address: delivery.pickupAddress, unresolvedAddress: true,
+      approximateArea: { latitude: '-17.8000000', longitude: '31.0000000', label: 'Mufakose', availableUntil: new Date(deadline).toISOString() },
+    });
+    expect(before.dropoff).toMatchObject({ latitude: null, longitude: null, approximateArea: { label: 'Kuwadzana' } });
+    const expired = toCustomerDelivery(delivery, new Date(deadline));
+    expect(expired.pickup).toMatchObject({ latitude: null, unresolvedAddress: true });
+    expect(expired.pickup.approximateArea).toBeUndefined();
+    expect(expired.dropoff.approximateArea).toBeUndefined();
+    const noProvenance = toCustomerDelivery({ ...delivery, dispatchAreaRetrievedAt: null }, retrievedAt);
+    expect(noProvenance.pickup.approximateArea).toBeUndefined();
+    expect(toRiderDelivery(delivery).pickup.approximateArea).toBeUndefined();
   });
 
   it('adds the rider point from acceptance until the parcel is out for delivery', () => {

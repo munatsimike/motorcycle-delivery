@@ -97,7 +97,7 @@ export class DeliveryService {
       throw new NotFoundException('Delivery not found');
     }
 
-    const view = toCustomerDelivery(delivery);
+    const view = toCustomerDelivery(delivery, new Date());
     if (!customerSharesRiderLocation(delivery.status)) {
       this.pickupApproach.forgetDelivery?.(delivery.id);
     }

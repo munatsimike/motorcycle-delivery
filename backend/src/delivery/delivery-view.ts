@@ -1,6 +1,6 @@
-import { AssignmentReleaseReason, DeliveryActorType, DeliveryStatus, type CoordinateSource, type Currency, type DeliveryPayer, type ParcelSize, type PaymentMethod, type PricingModel, type ServiceClass } from '../generated/prisma/client.js';
+import { AssignmentReleaseReason, CoordinateSource, DeliveryActorType, DeliveryStatus, type Currency, type DeliveryPayer, type ParcelSize, type PaymentMethod, type PricingModel, type ServiceClass } from '../generated/prisma/client.js';
 import { GPS_FRESH_MS } from './dispatch.constants.js';
-import { shouldWithholdCoordinates } from './coordinate-retention.js';
+import { shouldWithholdCoordinates, storageDeadline } from './coordinate-retention.js';
 import { centsFromDecimal, formatCents } from './money.js';
 
 export type StoredDeliveryEstimate = {
@@ -51,6 +51,10 @@ export type StoredDelivery = StoredDeliveryEstimate & {
   pickupPlaceId?: string | null;
   pickupCoordinateRetrievedAt?: Date | null;
   pickupCoordinateRefreshAttemptedAt?: Date | null;
+  dispatchLatitude?: StoredCoordinate;
+  dispatchLongitude?: StoredCoordinate;
+  dispatchAreaLabel?: string | null;
+  dispatchAreaRetrievedAt?: Date | null;
   dropoffLatitude: string | { toFixed(digits: number): string } | null;
   dropoffLongitude: string | { toFixed(digits: number): string } | null;
   dropoffAddress: string;
@@ -62,6 +66,10 @@ export type StoredDelivery = StoredDeliveryEstimate & {
   dropoffPlaceId?: string | null;
   dropoffCoordinateRetrievedAt?: Date | null;
   dropoffCoordinateRefreshAttemptedAt?: Date | null;
+  dropoffAreaLatitude?: StoredCoordinate;
+  dropoffAreaLongitude?: StoredCoordinate;
+  dropoffAreaLabel?: string | null;
+  dropoffAreaRetrievedAt?: Date | null;
   parcelDescription: string;
   parcelSize: ParcelSize;
   parcelInstructions: string | null;
@@ -270,7 +278,37 @@ export function freshRiderPoint(point: RiderPoint | null, updatedAt: Date | null
   return point;
 }
 
-export function toCustomerDelivery(delivery: StoredDelivery) {
+type StoredCoordinate = string | { toFixed(digits: number): string } | null;
+
+type CustomerStopMapFields = {
+  unresolvedAddress?: true;
+  approximateArea?: { latitude: string; longitude: string; label: string; availableUntil: string };
+};
+
+function customerStopMap(
+  now: Date | undefined,
+  source: CoordinateSource | undefined,
+  latitude: StoredCoordinate = null,
+  longitude: StoredCoordinate = null,
+  label?: string | null,
+  retrievedAt?: Date | null,
+): CustomerStopMapFields {
+  if (!now || source !== CoordinateSource.CUSTOMER_ENTERED) return {};
+  if (latitude == null || longitude == null || !label || !retrievedAt) return { unresolvedAddress: true };
+  const deadline = storageDeadline(retrievedAt);
+  if (now.getTime() >= deadline) return { unresolvedAddress: true };
+  return {
+    unresolvedAddress: true,
+    approximateArea: {
+      latitude: typeof latitude === 'string' ? latitude : latitude.toFixed(7),
+      longitude: typeof longitude === 'string' ? longitude : longitude.toFixed(7),
+      label,
+      availableUntil: new Date(deadline).toISOString(),
+    },
+  };
+}
+
+export function toCustomerDelivery(delivery: StoredDelivery, customerMapAt?: Date) {
   return {
     id: delivery.id,
     status: delivery.status,
@@ -292,24 +330,32 @@ export function toCustomerDelivery(delivery: StoredDelivery) {
     suggestedPrice: moneyOrNull(delivery.suggestedPrice),
     customerOffer: delivery.customerOffer == null ? null : formatCents(centsFromDecimal(delivery.customerOffer)),
     offeredPrice: delivery.price == null ? null : formatCents(centsFromDecimal(delivery.price)),
-    pickup: stop(
-      withheldCoordinate(delivery, 'pickup', delivery.pickupLatitude),
-      withheldCoordinate(delivery, 'pickup', delivery.pickupLongitude),
-      delivery.pickupAddress,
-      delivery.pickupLandmark,
-      delivery.pickupInstructions,
-      delivery.pickupContactName,
-      delivery.pickupContactPhone,
-    ),
-    dropoff: stop(
-      withheldCoordinate(delivery, 'dropoff', delivery.dropoffLatitude),
-      withheldCoordinate(delivery, 'dropoff', delivery.dropoffLongitude),
-      delivery.dropoffAddress,
-      delivery.dropoffLandmark,
-      delivery.dropoffInstructions,
-      delivery.recipientName,
-      delivery.recipientPhone,
-    ),
+    pickup: {
+      ...stop(
+        withheldCoordinate(delivery, 'pickup', delivery.pickupLatitude),
+        withheldCoordinate(delivery, 'pickup', delivery.pickupLongitude),
+        delivery.pickupAddress,
+        delivery.pickupLandmark,
+        delivery.pickupInstructions,
+        delivery.pickupContactName,
+        delivery.pickupContactPhone,
+      ),
+      ...customerStopMap(customerMapAt, delivery.pickupCoordinateSource, delivery.dispatchLatitude,
+        delivery.dispatchLongitude, delivery.dispatchAreaLabel, delivery.dispatchAreaRetrievedAt),
+    },
+    dropoff: {
+      ...stop(
+        withheldCoordinate(delivery, 'dropoff', delivery.dropoffLatitude),
+        withheldCoordinate(delivery, 'dropoff', delivery.dropoffLongitude),
+        delivery.dropoffAddress,
+        delivery.dropoffLandmark,
+        delivery.dropoffInstructions,
+        delivery.recipientName,
+        delivery.recipientPhone,
+      ),
+      ...customerStopMap(customerMapAt, delivery.dropoffCoordinateSource, delivery.dropoffAreaLatitude,
+        delivery.dropoffAreaLongitude, delivery.dropoffAreaLabel, delivery.dropoffAreaRetrievedAt),
+    },
     parcel: {
       description: delivery.parcelDescription,
       size: delivery.parcelSize,

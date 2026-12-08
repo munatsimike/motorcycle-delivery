@@ -11,6 +11,7 @@ import {
   Post,
   Query,
   Req,
+  ServiceUnavailableException,
   StreamableFile,
   UseFilters,
   UseGuards,
@@ -105,6 +106,31 @@ export class DeliveryController {
       ...route,
       line: source.length > 1 ? displayRoute(source).line : route.line,
     });
+  }
+
+  @Get(':deliveryId/estimated-route')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Read estimated map geometry for a delivery with a confirmed suburb' })
+  @ApiParam({ name: 'deliveryId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Estimated road geometry. An empty line means no estimate is available.' })
+  async estimatedRoute(@Req() request: CustomerRequest, @Param('deliveryId') deliveryId: string) {
+    const delivery = await this.deliveries.getById(requiredCustomer(request), deliveryId);
+    const pickup = estimatedRouteStop(delivery.pickup);
+    const dropoff = estimatedRouteStop(delivery.dropoff);
+    if (!pickup || !dropoff || (pickup.latitude === dropoff.latitude && pickup.longitude === dropoff.longitude)) {
+      return { line: [] };
+    }
+    const deadline = Math.min(pickup.deadline, dropoff.deadline);
+    if (!Number.isFinite(deadline) || Date.now() >= deadline) return { line: [] };
+    try {
+      const route = await this.places.deliveryRoute(pickup.latitude, pickup.longitude, dropoff.latitude, dropoff.longitude);
+      if (Date.now() >= deadline) return { line: [] };
+      const source = route.path && route.path.length > 1 ? route.path : route.line;
+      return { line: source.length > 1 ? displayRoute(source).line : [] };
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) return { line: [] };
+      throw error;
+    }
   }
 
   @Get(':deliveryId/map')
@@ -204,6 +230,23 @@ function finiteCoordinate(value: string | null): number | null {
   }
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : null;
+}
+
+function estimatedRouteStop(stop: {
+  latitude: string | null;
+  longitude: string | null;
+  approximateArea?: { latitude: string; longitude: string; availableUntil: string };
+}) {
+  const latitude = finiteCoordinate(stop.latitude);
+  const longitude = finiteCoordinate(stop.longitude);
+  if (latitude !== null && longitude !== null) return { latitude, longitude, deadline: Infinity };
+  const area = stop.approximateArea;
+  if (!area) return null;
+  const areaLatitude = finiteCoordinate(area.latitude);
+  const areaLongitude = finiteCoordinate(area.longitude);
+  if (areaLatitude === null || Math.abs(areaLatitude) > 90 || areaLongitude === null || Math.abs(areaLongitude) > 180) return null;
+  const deadline = Date.parse(area.availableUntil);
+  return Number.isFinite(deadline) ? { latitude: areaLatitude, longitude: areaLongitude, deadline } : null;
 }
 
 

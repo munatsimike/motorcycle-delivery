@@ -42,6 +42,10 @@ export function loadDeliveryRoute(accessToken: string, deliveryId: string, signa
   return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}/route`, { accessToken, signal }).then(readRouteLine);
 }
 
+export function loadEstimatedDeliveryRoute(accessToken: string, deliveryId: string, signal: AbortSignal): Promise<RoutePoint[]> {
+  return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}/estimated-route`, { accessToken, signal }).then(readRouteLine);
+}
+
 export function acceptOffer(accessToken: string, deliveryId: string, bidId: string, idempotencyKey: string): Promise<BidAcceptance> {
   return apiRequest<unknown>(`/customers/me/deliveries/${encodeURIComponent(deliveryId)}/bids/${encodeURIComponent(bidId)}/acceptance`, {
     method: 'POST',

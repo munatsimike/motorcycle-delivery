@@ -67,6 +67,8 @@ export type AssignedRider = {
 
 export type CustomerDeliveryRating = { eligible: boolean; submitted: boolean; stars: number | null };
 
+type ConfirmedMapArea = RoutePoint & { label: string; availableUntil: string };
+
 export type CustomerDeliveryDetail = {
   id: string;
   status: DeliveryStatus;
@@ -89,6 +91,9 @@ export type CustomerDeliveryDetail = {
   recipientName: string | null;
   dropoffLatitude: number | null;
   dropoffLongitude: number | null;
+  hasUnresolvedStops?: true;
+  pickupArea?: ConfirmedMapArea;
+  dropoffArea?: ConfirmedMapArea;
   parcelDescription: string;
   pickupContactPhone: string | null;
   pickupLandmark: string | null;
@@ -170,6 +175,23 @@ export function stopMarkerIconKey(headingToDropoff: boolean): 'pickup' | 'dropof
 /** Awaiting a fresh fix must not reuse the last stored rider coordinate. */
 export function riderMarkerForMap(view: TrackingMapView): RoutePoint | null {
   return view.kind === 'live' ? view.rider : null;
+}
+
+export function unresolvedStopMap(delivery: CustomerDeliveryDetail, now: number) {
+  if (!delivery.hasUnresolvedStops) return null;
+  const exactPickup = coordinate(delivery.pickupLatitude, delivery.pickupLongitude);
+  const exactDropoff = coordinate(delivery.dropoffLatitude, delivery.dropoffLongitude);
+  const pickupArea = !exactPickup && delivery.pickupArea && now < Date.parse(delivery.pickupArea.availableUntil)
+    ? delivery.pickupArea : null;
+  const dropoffArea = !exactDropoff && delivery.dropoffArea && now < Date.parse(delivery.dropoffArea.availableUntil)
+    ? delivery.dropoffArea : null;
+  const pickup = exactPickup ?? pickupArea;
+  const dropoff = exactDropoff ?? dropoffArea;
+  if (!pickup && !dropoff) return null;
+  const routeKey = (pickupArea || dropoffArea) && pickup && dropoff
+    && (pickup.latitude !== dropoff.latitude || pickup.longitude !== dropoff.longitude)
+    ? JSON.stringify([delivery.id, pickup, dropoff]) : null;
+  return { pickup, dropoff, pickupAreaLabel: pickupArea?.label ?? null, dropoffAreaLabel: dropoffArea?.label ?? null, routeKey };
 }
 
 export function offerMapMarkers(
@@ -804,10 +826,21 @@ export function offersFrameHolds(points: readonly RoutePoint[], frame: OffersMap
 
 const TRACKING_MIN_VIEW = 96;
 const METRES_PER_LATITUDE = 111_320;
+export const MAP_AREA_RADIUS_METRES = 300;
+
+export function mapAreaBounds(point: RoutePoint): RoutePoint[] {
+  const latitudeDelta = MAP_AREA_RADIUS_METRES / METRES_PER_LATITUDE;
+  const longitudeDelta = latitudeDelta / Math.max(0.01, Math.cos(point.latitude * Math.PI / 180));
+  return [
+    { latitude: point.latitude - latitudeDelta, longitude: point.longitude - longitudeDelta },
+    { latitude: point.latitude + latitudeDelta, longitude: point.longitude + longitudeDelta },
+  ];
+}
 
 export type TrackingCameraOptions = {
   includeRider?: boolean;
   includeTag?: boolean;
+  topInset?: number;
 };
 
 function trackingPadding(width: number, height: number, bottomInset: number, options: TrackingCameraOptions = {}) {
@@ -818,7 +851,7 @@ function trackingPadding(width: number, height: number, bottomInset: number, opt
       ? TRACKING_RIDER_CLEARANCE
       : 24;
   const markerBottom = includeRider ? TRACKING_RIDER_CLEARANCE : TRACKING_PIN_CLEARANCE;
-  const topDesired = TRACKING_TOP_CHROME + markerTop;
+  const topDesired = Math.max(TRACKING_TOP_CHROME, options.topInset ?? 0) + markerTop;
   const bottomDesired = Math.max(0, bottomInset) + markerBottom;
   const available = Math.max(0, height - TRACKING_MIN_VIEW);
   const bottomFloor = Math.min(Math.max(0, bottomInset), available);
@@ -932,6 +965,8 @@ export function readCustomerDeliveryDetail(value: unknown): CustomerDeliveryDeta
   const currency = text(value.currency);
   const pickupPoint = coordinatePair(value.pickup.latitude, value.pickup.longitude);
   const dropoffPoint = coordinatePair(value.dropoff.latitude, value.dropoff.longitude);
+  const pickupArea = pickupPoint ? null : readConfirmedMapArea(value.pickup.approximateArea);
+  const dropoffArea = dropoffPoint ? null : readConfirmedMapArea(value.dropoff.approximateArea);
   const serviceClass = readServiceClass(value.serviceClass);
   const deliverBy = readDeadline(value.deliverBy);
   const offeredPrice = moneyOrNull(value.offeredPrice);
@@ -954,7 +989,12 @@ export function readCustomerDeliveryDetail(value: unknown): CustomerDeliveryDeta
     offerResponseExpired: value.offerResponseExpired === true,
     distanceMeters,
     pricingVersion,
-    ...(estimate ? { estimate } : {}),    pickupAddress,
+    ...(estimate ? { estimate } : {}),
+    ...(value.pickup.unresolvedAddress === true || value.dropoff.unresolvedAddress === true || pickupArea || dropoffArea
+      ? { hasUnresolvedStops: true as const } : {}),
+    ...(pickupArea ? { pickupArea } : {}),
+    ...(dropoffArea ? { dropoffArea } : {}),
+    pickupAddress,
     senderName: text(value.pickup.contactName),
     pickupLatitude: pickupPoint?.latitude ?? null,
     pickupLongitude: pickupPoint?.longitude ?? null,
@@ -1114,6 +1154,14 @@ function coordinatePair(latitude: unknown, longitude: unknown): RoutePoint | nul
   const parsedLongitude = num(longitude, 180);
   if (parsedLatitude === null || parsedLongitude === null) return null;
   return { latitude: parsedLatitude, longitude: parsedLongitude };
+}
+
+function readConfirmedMapArea(value: unknown): ConfirmedMapArea | null {
+  if (!isRecord(value)) return null;
+  const point = coordinatePair(value.latitude, value.longitude);
+  const label = text(value.label);
+  const availableUntil = readInstant(value.availableUntil);
+  return point && label && availableUntil ? { ...point, label, availableUntil } : null;
 }
 
 function readParcelSize(value: unknown): 'SMALL' | 'MEDIUM' | 'LARGE' | null {

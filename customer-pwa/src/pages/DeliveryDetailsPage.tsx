@@ -13,7 +13,7 @@ import { deliveryCancelledToast, riderConfirmedToast, showSuccessToast } from '.
 import { ErrorMessage } from '../components/ErrorMessage';
 import { TopSpinner } from '../components/TopSpinner';
 import { ContentMark, DeliveryLabels } from '../components/DeliveryLabels';
-import { acceptOffer, adjustOffer, cancelDelivery, deliveryErrorMessage, dismissOffer, loadDelivery, loadDeliveryRoute, loadOffers, searchForRider } from '../deliveries/api';
+import { acceptOffer, adjustOffer, cancelDelivery, deliveryErrorMessage, dismissOffer, loadDelivery, loadDeliveryRoute, loadEstimatedDeliveryRoute, loadOffers, searchForRider } from '../deliveries/api';
 import { applyTrackedGeometry, geometryResponseCurrent, trackingGeometryQuery } from '../deliveries/routeGeometry';
 import { recoverCancellation } from '../deliveries/cancellationRecovery';
 import { CompletedRouteRead } from '../deliveries/completedRoute';
@@ -58,6 +58,7 @@ import {
   activeStopStraightLineMetres,
   pickupDistanceTag,
   withinArrival,
+  unresolvedStopMap,
   shouldPollDelivery,
   showsCompletedRoute,
   showsDeliveredDestination,
@@ -92,6 +93,9 @@ import {
 function deliveryClockInstants(delivery: CustomerDeliveryDetail | null): number[] {
   if (!delivery) return [];
   const marks: number[] = [];
+  for (const area of [delivery.pickupArea, delivery.dropoffArea]) {
+    if (area) marks.push(Date.parse(area.availableUntil));
+  }
   const expires = delivery.offerResponseExpiresAt ? Date.parse(delivery.offerResponseExpiresAt) : Number.NaN;
   if (Number.isFinite(expires)) {
     if (delivery.status === 'CREATED') marks.push(expires);
@@ -110,7 +114,8 @@ function deliveryClockInstants(delivery: CustomerDeliveryDetail | null): number[
 
 function deliveryClockStamp(delivery: CustomerDeliveryDetail | null): string {
   if (!delivery) return '';
-  return [delivery.status, delivery.offerResponseExpiresAt ?? '', delivery.deliverBy ?? '', delivery.riderLocation?.updatedAt ?? ''].join('|');
+  return [delivery.status, delivery.offerResponseExpiresAt, delivery.deliverBy, delivery.riderLocation?.updatedAt,
+    delivery.pickupArea?.availableUntil, delivery.dropoffArea?.availableUntil].join('|');
 }
 
 function useDeliveryClock(delivery: CustomerDeliveryDetail | null): number {
@@ -127,12 +132,23 @@ function useDeliveryClock(delivery: CustomerDeliveryDetail | null): number {
         const at = Date.now();
         setNow(at);
         arm(at);
-      }, delay);
+      }, Math.min(delay, 2_147_483_647));
     };
     const current = Date.now();
     setNow((previous) => (Math.abs(current - previous) > 250 ? current : previous));
     arm(current);
-    return () => window.clearTimeout(timer);
+    function onVisibilityChange() {
+      if (document.visibilityState !== 'visible') return;
+      const current = Date.now();
+      window.clearTimeout(timer);
+      setNow(current);
+      arm(current);
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [stamp]);
   return now;
 }
@@ -166,6 +182,27 @@ export function DeliveryDetailsPage() {
   const [offerNotice, setOfferNotice] = useState<{ message: string } | null>(null);
   const [nearby, setNearby] = useState<NearbyRiderMapPoint[]>([]);
   const [routeLine, setRouteLine] = useState<RoutePoint[]>([]);
+  const [estimatedRoute, setEstimatedRoute] = useState<{ key: string; line: RoutePoint[] } | null>(null);
+  const areaMap = delivery?.id === id ? unresolvedStopMap(delivery, now) : null;
+  const estimatedRouteKey = areaMap?.routeKey ?? null;
+  const estimatedLine = estimatedRouteKey && estimatedRoute?.key === estimatedRouteKey ? estimatedRoute.line : [];
+
+  useEffect(() => {
+    setEstimatedRoute(null);
+    if (!estimatedRouteKey) return;
+    const request = new AbortController();
+    void (async () => {
+      try {
+        const token = await accessToken();
+        if (!token || request.signal.aborted) return;
+        const line = await loadEstimatedDeliveryRoute(token, id, request.signal);
+        if (!request.signal.aborted) setEstimatedRoute({ key: estimatedRouteKey, line });
+      } catch {
+        // Pins remain visible when road geometry is unavailable.
+      }
+    })();
+    return () => request.abort();
+  }, [accessToken, estimatedRouteKey, id]);
   const completedRoutes = useRef(new CompletedRouteRead());
   const [token, setToken] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -698,11 +735,11 @@ export function DeliveryDetailsPage() {
   const actions = deliveryActions(delivery, now);
   const mapView = trackingMapView(delivery, now);
   const live = mapView.kind === 'live';
-  const showsMap = showsCompletedRoute(delivery)
+  const showsMap = areaMap !== null || showsCompletedRoute(delivery)
     || showsDeliveredDestination(delivery)
     || (screen === 'offers' && delivery.pickupLatitude !== null && delivery.pickupLongitude !== null)
     || (screen !== 'outcome' && mapView.kind !== 'hidden');
-  const approach = live ? delivery.pickupApproach : null;
+  const approach = mapView.kind === 'live' && (!areaMap || mapView.stop) ? delivery.pickupApproach : null;
   const straightMetres = live ? activeStopStraightLineMetres(delivery, now) : null;
   const arrived = withinArrival(straightMetres);
   const headline = trackingHeadline(delivery.status, straightMetres);
@@ -953,7 +990,26 @@ export function DeliveryDetailsPage() {
       <Link className="fullscreen-back" to="/deliveries" aria-label="Back">
         <BackIcon />
       </Link>
-      {showsCompletedRoute(delivery) && delivery.pickupLatitude != null && delivery.pickupLongitude != null && delivery.dropoffLatitude != null && delivery.dropoffLongitude != null ? (
+      {areaMap ? (
+        <TrackingMap
+          key="unresolved-stops"
+          deliveryId={delivery.id}
+          live={live}
+          rider={riderMarkerForMap(mapView)}
+          pickup={areaMap.pickup}
+          stop={areaMap.dropoff}
+          headingToDropoff
+          line={approach?.line ?? []}
+          hideRoute={arrived}
+          estimatedLine={estimatedLine}
+          summary={summary}
+          stroke="#1A73E8"
+          areaStops={areaMap}
+          offerMarkers={screen === 'offers' && areaMap.pickup && !areaMap.pickupAreaLabel
+            ? offerRiderMarkers(nearby, orderedOffers, areaMap.pickup) : []}
+        />
+      ) : null}
+      {!areaMap && showsCompletedRoute(delivery) && delivery.pickupLatitude != null && delivery.pickupLongitude != null && delivery.dropoffLatitude != null && delivery.dropoffLongitude != null ? (
         <TrackingMap
           deliveryId={delivery.id}
           live={false}
@@ -966,7 +1022,7 @@ export function DeliveryDetailsPage() {
           stroke="#1A73E8"
         />
       ) : null}
-      {showsDeliveredDestination(delivery) ? (
+      {!areaMap && showsDeliveredDestination(delivery) ? (
         <TrackingMap
           deliveryId={delivery.id}
           live={false}
@@ -982,7 +1038,7 @@ export function DeliveryDetailsPage() {
           }}
         />
       ) : null}
-      {screen === 'offers' && delivery.pickupLatitude !== null && delivery.pickupLongitude !== null ? (
+      {!areaMap && screen === 'offers' && delivery.pickupLatitude !== null && delivery.pickupLongitude !== null ? (
         <TrackingMap
           deliveryId={delivery.id}
           live={false}
@@ -996,7 +1052,7 @@ export function DeliveryDetailsPage() {
           pickupLabel="Pickup location"
         />
       ) : null}
-      {screen !== 'outcome' && mapView.kind !== 'hidden' ? (
+      {!areaMap && screen !== 'outcome' && mapView.kind !== 'hidden' ? (
         <TrackingMap
           deliveryId={mapView.deliveryId}
           live={live}

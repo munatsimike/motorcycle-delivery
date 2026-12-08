@@ -59,6 +59,8 @@ import {
   TRACKING_SIDE_PADDING,
   TRACKING_TOP_CHROME,
   trackingMapView,
+  unresolvedStopMap,
+  mapAreaBounds,
   offerMapMarkers,
   riderMarkerForMap,
   withoutBidMapPoints,
@@ -108,6 +110,57 @@ function detail(overrides: Partial<CustomerDeliveryDetail> = {}): CustomerDelive
     ...overrides,
   };
 }
+
+test('confirmed suburbs supply map pins across search, tracking and history without resolving either address', () => {
+  const availableUntil = new Date(NOW + 1000).toISOString();
+  const pickup = { latitude: -17.82, longitude: 31.05, label: 'Pickup suburb', availableUntil };
+  const dropoff = { latitude: -17.83, longitude: 31.06, label: 'Drop-off suburb', availableUntil };
+
+  for (const status of ['CREATED', 'RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'DELIVERED']) {
+    const delivery = readCustomerDeliveryDetail({
+      id: 'delivery-1', status, currency: 'USD', serviceClass: 'EXPRESS',
+      pickup: { address: 'Original pickup', approximateArea: pickup },
+      dropoff: { address: 'Original drop-off', approximateArea: dropoff },
+      parcel: { description: 'Food' },
+      riderLocation: { ...pickup, updatedAt: new Date(NOW).toISOString() },
+    });
+    assert.equal(delivery.pickupAddress, 'Original pickup');
+    assert.equal(delivery.pickupLatitude, null);
+    assert.equal(delivery.dropoffLongitude, null);
+    assert.equal(activeStopStraightLineMetres(delivery, NOW), null);
+    const map = unresolvedStopMap(delivery, NOW);
+    assert.deepEqual(map?.pickup, pickup);
+    assert.deepEqual(map?.dropoff, dropoff);
+    assert.equal(map?.pickupAreaLabel, pickup.label);
+    assert.equal(map?.dropoffAreaLabel, dropoff.label);
+    assert.ok(map?.routeKey);
+    assert.notEqual(map.routeKey, unresolvedStopMap({ ...delivery, id: 'another-delivery' }, NOW)?.routeKey);
+    assert.equal(unresolvedStopMap(delivery, NOW + 1000), null);
+  }
+});
+
+test('mixed maps prefer exact points and retain available pins when a route cannot be drawn', () => {
+  assert.equal(unresolvedStopMap(detail(), NOW), null);
+  const area = { latitude: -17.8, longitude: 31, label: 'Suburb', availableUntil: new Date(NOW + 1000).toISOString() };
+  const mixed = detail({ hasUnresolvedStops: true, pickupArea: area, dropoffArea: area, dropoffLatitude: null, dropoffLongitude: null });
+  const map = unresolvedStopMap(mixed, NOW);
+  assert.deepEqual(map?.pickup, { latitude: -17.82, longitude: 31.05 });
+  assert.equal(map?.pickupAreaLabel, null);
+  assert.deepEqual(map?.dropoff, area);
+  assert.ok(map?.routeKey);
+  const expired = unresolvedStopMap(mixed, NOW + 1000);
+  assert.deepEqual(expired?.pickup, map?.pickup);
+  assert.equal(expired?.dropoff, null);
+  assert.equal(expired?.routeKey, null);
+  const sameArea = unresolvedStopMap({ ...mixed, pickupLatitude: null, pickupLongitude: null }, NOW);
+  assert.deepEqual(sameArea?.pickup, area);
+  assert.deepEqual(sameArea?.dropoff, area);
+  assert.equal(sameArea?.routeKey, null);
+
+  const bounds = mapAreaBounds(area);
+  const frame = trackingRouteCamera(bounds, 360, 480, 72);
+  assert.equal(trackingFrameHolds(bounds, frame, 360, 480, 72), true);
+});
 
 test('delivery details reject an incomplete payload', () => {
   const parsed = readCustomerDeliveryDetail({
