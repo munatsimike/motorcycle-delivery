@@ -4,20 +4,16 @@ package com.riders.rider.feature.home
 import com.riders.rider.core.design.NetworkAvailability
 import com.riders.rider.core.network.ApiError
 import com.riders.rider.core.network.text
-import com.riders.rider.feature.availability.domain.LocationNotice
 import com.riders.rider.feature.delivery.domain.CommittedParcel
 import com.riders.rider.feature.delivery.domain.committedAssignmentsForDisplay
 
 const val MARKETPLACE_DISABLED = "Bidding is not available"
 
-fun dashboardLocationNotice(
-    notice: LocationNotice?,
-    showPermissionCard: Boolean,
-): LocationNotice? = when {
-    showPermissionCard -> LocationNotice.PermissionMissing
-    notice == LocationNotice.PermissionMissing || notice == LocationNotice.WaitingForFix -> null
-    else -> notice
-}
+internal fun requiresLocationForAvailability(
+    online: Boolean,
+    activeDeliveryTotal: Int?,
+    canGoOnline: Boolean,
+): Boolean = online || (activeDeliveryTotal ?: 0) > 0 || canGoOnline
 
 data class WorkloadCounts(
     val flexible: Int,

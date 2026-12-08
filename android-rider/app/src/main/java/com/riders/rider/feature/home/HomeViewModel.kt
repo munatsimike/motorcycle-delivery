@@ -14,7 +14,6 @@ import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.WalletSummaryResponse
 import com.riders.rider.core.network.text
 import com.riders.rider.feature.availability.data.AvailabilityRepository
-import com.riders.rider.feature.availability.domain.LocationNotice
 import com.riders.rider.feature.delivery.data.ActiveDeliveryStore
 import com.riders.rider.feature.delivery.data.AssignmentRepository
 import com.riders.rider.feature.delivery.domain.HISTORY_CUSTOMER_CANCELLATION
@@ -80,8 +79,6 @@ data class HomeUi(
     val assignmentsUnknown: Boolean = false,
     val assignmentRefreshPending: Boolean = false,
     val applicationSubmitted: Boolean = false,
-    val locationNotice: LocationNotice? = null,
-    val restartingLocation: Boolean = false,
 )
 
 @HiltViewModel
@@ -112,11 +109,6 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            availability.locationNotice.collect { notice ->
-                state.value = state.value.copy(locationNotice = notice)
-            }
-        }
-        viewModelScope.launch {
             wallets.updates.collect { wallet ->
                 applyWallet(wallet)
             }
@@ -138,7 +130,6 @@ class HomeViewModel @Inject constructor(
         }
     }
     private var recoveryAttempts = 0
-    private var locationRestart = false
     private var homeVisits = 0
     private var lastWalletUpdateAt: Long? = null
 
@@ -466,29 +457,11 @@ class HomeViewModel @Inject constructor(
             assignmentsUnknown = assignmentsUnknown,
             assignmentRefreshPending = listed is ApiResult.Err && failureUncertain,
             applicationSubmitted = submitted,
-            locationNotice = availability.locationNotice.value,
-            restartingLocation = locationRestart,
         )
     }
 
     fun retryLocationSharing() {
         viewModelScope.launch { availability.retryLocationSharing() }
-    }
-
-    fun restartLocationSharing() {
-        if (locationRestart || state.value.locationNotice != LocationNotice.ServiceStopped) {
-            return
-        }
-        locationRestart = true
-        viewModelScope.launch {
-            state.value = state.value.copy(restartingLocation = true)
-            try {
-                availability.retryLocationSharing()
-            } finally {
-                locationRestart = false
-                state.value = state.value.copy(restartingLocation = false)
-            }
-        }
     }
 
     private suspend fun alignReceiving(loaded: RiderOnboarding?): RiderOnboarding? {

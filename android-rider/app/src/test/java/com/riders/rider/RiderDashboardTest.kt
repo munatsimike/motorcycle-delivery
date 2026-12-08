@@ -20,7 +20,6 @@ import com.riders.rider.core.network.httpClient
 import com.riders.rider.core.network.mapHttpFailure
 import com.riders.rider.core.network.retrofit
 import com.riders.rider.core.network.text
-import com.riders.rider.feature.availability.domain.LocationNotice
 import com.riders.rider.feature.home.AvailabilityChange
 import com.riders.rider.feature.home.beginAvailabilityChange
 import com.riders.rider.feature.home.confirmAvailability
@@ -30,7 +29,7 @@ import com.riders.rider.feature.home.accountLoadFailureTitle
 import com.riders.rider.feature.home.HomeConnectionWarning
 import com.riders.rider.feature.home.HomeNetworkSignals
 import com.riders.rider.feature.home.dashboardFailure
-import com.riders.rider.feature.home.dashboardLocationNotice
+import com.riders.rider.feature.home.requiresLocationForAvailability
 import com.riders.rider.feature.home.homeConnectionWarning
 import com.riders.rider.feature.home.homeNetworkSignals
 import com.riders.rider.feature.home.networkRecoveryOutstanding
@@ -114,18 +113,12 @@ import org.junit.Test
 
 class RiderDashboardTest {
     @Test
-    fun usesThePermissionFlowForTheCardAndPreservesGpsWarnings() {
-        assertNull(dashboardLocationNotice(null, showPermissionCard = false))
-        assertEquals(
-            LocationNotice.PermissionMissing,
-            dashboardLocationNotice(null, showPermissionCard = true),
-        )
-        assertNull(dashboardLocationNotice(LocationNotice.PermissionMissing, showPermissionCard = false))
-        assertEquals(
-            LocationNotice.LocationDisabled,
-            dashboardLocationNotice(LocationNotice.LocationDisabled, showPermissionCard = false),
-        )
-        assertNull(dashboardLocationNotice(LocationNotice.WaitingForFix, showPermissionCard = false))
+    fun requestsLocationForOnlineRidersExistingDeliveriesAndRidersWhoCanGoOnline() {
+        assertTrue(requiresLocationForAvailability(online = true, activeDeliveryTotal = null, canGoOnline = false))
+        assertTrue(requiresLocationForAvailability(online = false, activeDeliveryTotal = 1, canGoOnline = false))
+        assertTrue(requiresLocationForAvailability(online = false, activeDeliveryTotal = 0, canGoOnline = true))
+        assertFalse(requiresLocationForAvailability(online = false, activeDeliveryTotal = 0, canGoOnline = false))
+        assertFalse(requiresLocationForAvailability(online = false, activeDeliveryTotal = null, canGoOnline = false))
     }
 
     @Test

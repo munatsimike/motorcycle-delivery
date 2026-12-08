@@ -28,7 +28,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.riders.rider.feature.availability.domain.LocationPermissionAction
 import com.riders.rider.feature.availability.domain.locationPermissionAction
-import com.riders.rider.feature.availability.domain.shouldRequestLocationAtLaunch
+import com.riders.rider.feature.availability.domain.shouldRequestLocationForSharing
 import com.riders.rider.feature.availability.domain.showsLocationPermissionCard
 import com.riders.rider.feature.offers.domain.shouldAskNotificationPermission
 import com.riders.rider.feature.offers.notification.markNotificationPermissionAsked
@@ -36,17 +36,21 @@ import com.riders.rider.feature.offers.notification.notificationPermissionWasAsk
 
 internal class LocationAccess(
     val action: LocationPermissionAction,
-    private val disclosureAccepted: Boolean,
-    private val needsRecovery: Boolean,
-    private val dialogActive: Boolean,
+    val disclosureAccepted: Boolean,
+    private val trackingNeedsPermission: Boolean,
+    val canRequestLocation: Boolean,
+    val canAutomaticallyRequest: Boolean,
     val canRequestNotifications: Boolean,
+    val acceptDisclosure: () -> Unit,
     val request: () -> Unit,
+    val requestAutomatically: () -> Unit,
     val requestNotifications: () -> Unit,
 ) {
     val preciseGranted: Boolean get() = action == LocationPermissionAction.None
+    val canGoOnline: Boolean get() = preciseGranted && disclosureAccepted
 
-    fun showsCard(permissionNeeded: Boolean): Boolean =
-        showsLocationPermissionCard(action, disclosureAccepted, needsRecovery, dialogActive, permissionNeeded)
+    fun showsCard(permissionNeeded: Boolean) =
+        showsLocationPermissionCard(action, disclosureAccepted, permissionNeeded || trackingNeedsPermission)
 }
 
 internal val LocalLocationAccess = compositionLocalOf<LocationAccess> {
@@ -56,6 +60,7 @@ internal val LocalLocationAccess = compositionLocalOf<LocationAccess> {
 @Composable
 internal fun LocationPermissionHost(
     signedIn: Boolean,
+    trackingNeedsPermission: Boolean,
     onLocationRestored: suspend () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -63,10 +68,10 @@ internal fun LocationPermissionHost(
     val activity = LocalActivity.current
     val preferences = remember(context) { context.getSharedPreferences("rider_location_permission", Context.MODE_PRIVATE) }
     val fineLocation = Manifest.permission.ACCESS_FINE_LOCATION
-    fun currentAction() = locationPermissionAction(
+    fun currentAction(deniedByAndroid: Boolean = false) = locationPermissionAction(
         granted = ContextCompat.checkSelfPermission(context, fineLocation) == PackageManager.PERMISSION_GRANTED,
-        asked = preferences.getBoolean("asked", false),
         shouldShowRationale = activity?.shouldShowRequestPermissionRationale(fineLocation) == true,
+        deniedByAndroid = deniedByAndroid,
     )
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -74,62 +79,57 @@ internal fun LocationPermissionHost(
     val restoreLocation by rememberUpdatedState(onLocationRestored)
     var resumed by remember(lifecycle) { mutableStateOf(false) }
     var action by rememberSaveable { mutableStateOf(currentAction()) }
-    val consentAtLaunch = rememberSaveable { preferences.getBoolean("disclosure_accepted", false) }
-    var disclosureAccepted by rememberSaveable { mutableStateOf(consentAtLaunch) }
-    var startupChecked by rememberSaveable { mutableStateOf(false) }
+    var disclosureAccepted by rememberSaveable { mutableStateOf(preferences.getBoolean("disclosure_accepted", false)) }
+    var automaticRequestHandled by rememberSaveable { mutableStateOf(false) }
     var locationInFlight by rememberSaveable { mutableStateOf(false) }
     var notificationsInFlight by rememberSaveable { mutableStateOf(false) }
-    var needsRecovery by rememberSaveable { mutableStateOf(false) }
     var trackingRecoveryPending by rememberSaveable { mutableStateOf(false) }
 
-    fun refreshPermission() {
+    fun refreshPermission(deniedByAndroid: Boolean = action == LocationPermissionAction.Settings) {
         val previous = action
-        action = currentAction()
+        action = currentAction(deniedByAndroid)
         if (action == LocationPermissionAction.None) {
-            needsRecovery = false
-            // A previously granted permission can expire or be revoked independently of a denial.
-            if (preferences.getBoolean("asked", false)) preferences.edit().remove("asked").apply()
             if (previous != LocationPermissionAction.None) trackingRecoveryPending = true
         } else {
             trackingRecoveryPending = false
-            if (previous == LocationPermissionAction.None ||
-                (previous == LocationPermissionAction.Settings && action == LocationPermissionAction.Request)
-            ) {
-                needsRecovery = true
-            }
+            if (previous == LocationPermissionAction.None) automaticRequestHandled = false
         }
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        // Android can dismiss the dialog without returning a permission decision.
-        if (result.isNotEmpty()) preferences.edit().putBoolean("asked", true).apply()
-        refreshPermission()
-        needsRecovery = action != LocationPermissionAction.None
+        // A dismissal has no decision for precise location. Only an explicit denial can lead to Settings.
+        refreshPermission(deniedByAndroid = result[fineLocation] == false)
         locationInFlight = false
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationsInFlight = false
     }
 
-    fun requestLocation() {
-        if (!signedInNow || !resumed || locationInFlight || notificationsInFlight) return
+    fun readyForPermission() =
+        signedInNow && resumed && !locationInFlight && !notificationsInFlight
+
+    fun requestLocation(allowSettings: Boolean) {
+        if (!readyForPermission() || !disclosureAccepted) return
         refreshPermission()
-        if (action == LocationPermissionAction.None) return
-        if (!disclosureAccepted) {
-            preferences.edit().putBoolean("disclosure_accepted", true).apply()
-            disclosureAccepted = true
+        if (!allowSettings && !shouldRequestLocationForSharing(action, disclosureAccepted, automaticRequestHandled)) {
+            return
         }
+        automaticRequestHandled = true
         when (action) {
             LocationPermissionAction.Request -> {
                 locationInFlight = true
                 permission.launch(arrayOf(fineLocation, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
-            LocationPermissionAction.Settings -> context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.fromParts("package", context.packageName, null)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                },
-            )
+            LocationPermissionAction.Settings -> {
+                if (allowSettings) {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        },
+                    )
+                }
+            }
             LocationPermissionAction.None -> Unit
         }
     }
@@ -148,12 +148,9 @@ internal fun LocationPermissionHost(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(signedIn, resumed, locationInFlight, notificationsInFlight, startupChecked) {
-        if (!signedIn || !resumed || locationInFlight || notificationsInFlight || startupChecked) return@LaunchedEffect
-        refreshPermission()
-        val requestAtLaunch = shouldRequestLocationAtLaunch(action, consentAtLaunch, startupChecked)
-        startupChecked = true
-        if (requestAtLaunch) requestLocation()
+    LaunchedEffect(preferences) {
+        // Older versions persisted an attempt, which can outlive Android's permission decision.
+        if (preferences.contains("asked")) preferences.edit().remove("asked").apply()
     }
     LaunchedEffect(signedIn, resumed, trackingRecoveryPending) {
         if (signedIn && resumed && trackingRecoveryPending) {
@@ -162,19 +159,28 @@ internal fun LocationPermissionHost(
         }
     }
 
-    val canRequestNotifications = signedIn && resumed && startupChecked && !locationInFlight && !notificationsInFlight
+    val ready = readyForPermission()
     CompositionLocalProvider(
         LocalLocationAccess provides LocationAccess(
             action = action,
             disclosureAccepted = disclosureAccepted,
-            needsRecovery = needsRecovery,
-            dialogActive = locationInFlight || notificationsInFlight,
-            canRequestNotifications = canRequestNotifications,
-            request = ::requestLocation,
+            trackingNeedsPermission = trackingNeedsPermission,
+            canRequestLocation = ready,
+            canAutomaticallyRequest = ready && shouldRequestLocationForSharing(action, disclosureAccepted, automaticRequestHandled),
+            canRequestNotifications = ready,
+            acceptDisclosure = {
+                if (readyForPermission() && !disclosureAccepted) {
+                    preferences.edit().putBoolean("disclosure_accepted", true).apply()
+                    disclosureAccepted = true
+                    requestLocation(allowSettings = true)
+                }
+            },
+            request = { requestLocation(allowSettings = true) },
+            requestAutomatically = { requestLocation(allowSettings = false) },
             requestNotifications = {
                 val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
                     PackageManager.PERMISSION_GRANTED
-                if (signedInNow && resumed && startupChecked && !locationInFlight && !notificationsInFlight &&
+                if (readyForPermission() &&
                     shouldAskNotificationPermission(Build.VERSION.SDK_INT, granted, notificationPermissionWasAsked(context))
                 ) {
                     markNotificationPermissionAsked(context)

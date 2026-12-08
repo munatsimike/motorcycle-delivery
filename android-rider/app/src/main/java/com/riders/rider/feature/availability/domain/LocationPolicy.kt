@@ -224,37 +224,27 @@ fun locationUploadFailure(error: ApiError): LocationUploadFailure {
     }
 }
 
-fun locationPermissionAction(
+internal fun locationPermissionAction(
     granted: Boolean,
-    asked: Boolean,
     shouldShowRationale: Boolean,
-): LocationPermissionAction {
-    if (granted) {
-        return LocationPermissionAction.None
-    }
-    if (!asked || shouldShowRationale) {
-        return LocationPermissionAction.Request
-    }
-    return LocationPermissionAction.Settings
+    deniedByAndroid: Boolean = false,
+): LocationPermissionAction = when {
+    granted -> LocationPermissionAction.None
+    deniedByAndroid && !shouldShowRationale -> LocationPermissionAction.Settings
+    else -> LocationPermissionAction.Request
 }
 
-internal fun shouldRequestLocationAtLaunch(
+internal fun shouldRequestLocationForSharing(
     action: LocationPermissionAction,
-    consentAtLaunch: Boolean,
-    startupChecked: Boolean,
-): Boolean = consentAtLaunch && !startupChecked && action == LocationPermissionAction.Request
+    disclosureAccepted: Boolean,
+    automaticRequestHandled: Boolean,
+): Boolean = disclosureAccepted && !automaticRequestHandled && action == LocationPermissionAction.Request
 
 internal fun showsLocationPermissionCard(
     action: LocationPermissionAction,
     disclosureAccepted: Boolean,
-    needsRecovery: Boolean,
-    dialogActive: Boolean,
     permissionNeeded: Boolean,
-): Boolean = !dialogActive && when (action) {
-    LocationPermissionAction.None -> false
-    LocationPermissionAction.Settings -> true
-    LocationPermissionAction.Request -> needsRecovery || (!disclosureAccepted && permissionNeeded)
-}
+): Boolean = if (disclosureAccepted) action != LocationPermissionAction.None else permissionNeeded
 
 fun noticeAfterConnectivityRestored(failure: LocationUploadFailure): LocationUploadFailure {
     return if (failure == LocationUploadFailure.Network) LocationUploadFailure.Recoverable else failure

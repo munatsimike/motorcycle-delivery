@@ -37,7 +37,7 @@ import com.riders.rider.feature.availability.domain.LOCATION_ACQUISITION_GRACE_M
 import com.riders.rider.feature.availability.domain.classifyLocationNotice
 import com.riders.rider.feature.availability.domain.locationAcquisitionOpen
 import com.riders.rider.feature.availability.domain.locationPermissionAction
-import com.riders.rider.feature.availability.domain.shouldRequestLocationAtLaunch
+import com.riders.rider.feature.availability.domain.shouldRequestLocationForSharing
 import com.riders.rider.feature.availability.domain.showsLocationPermissionCard
 import com.riders.rider.feature.availability.domain.locationSharingPaused
 import com.riders.rider.feature.availability.domain.locationUploadFailure
@@ -633,32 +633,65 @@ class RiderLocationTest {
     }
 
     @Test
-    fun permissionPromptIsNotRepeatedAfterAPermanentDenial() {
-        assertEquals(LocationPermissionAction.Request, locationPermissionAction(granted = false, asked = false, shouldShowRationale = false))
-        assertEquals(LocationPermissionAction.Request, locationPermissionAction(granted = false, asked = true, shouldShowRationale = true))
-        assertEquals(LocationPermissionAction.Settings, locationPermissionAction(granted = false, asked = true, shouldShowRationale = false))
-        assertEquals(LocationPermissionAction.None, locationPermissionAction(granted = true, asked = true, shouldShowRationale = false))
+    fun aStaleAskedFlagDoesNotPreventTheAutomaticRequest() {
+        val action = locationPermissionAction(granted = false, shouldShowRationale = false)
+        assertEquals(LocationPermissionAction.Request, action)
+        assertTrue(shouldRequestLocationForSharing(action, disclosureAccepted = true, automaticRequestHandled = false))
     }
 
     @Test
-    fun launchRequestsLocationOnlyOnceAndOnlyWithPriorConsent() {
-        assertFalse(shouldRequestLocationAtLaunch(LocationPermissionAction.Request, consentAtLaunch = false, startupChecked = false))
-        assertTrue(shouldRequestLocationAtLaunch(LocationPermissionAction.Request, consentAtLaunch = true, startupChecked = false))
-        assertFalse(shouldRequestLocationAtLaunch(LocationPermissionAction.Request, consentAtLaunch = true, startupChecked = true))
-        assertFalse(shouldRequestLocationAtLaunch(LocationPermissionAction.Settings, consentAtLaunch = true, startupChecked = false))
-        assertFalse(shouldRequestLocationAtLaunch(LocationPermissionAction.None, consentAtLaunch = true, startupChecked = false))
+    fun theLocationStateStaysVisibleBeforeAndAfterTheAutomaticRequest() {
+        val action = LocationPermissionAction.Request
+        assertTrue(shouldRequestLocationForSharing(action, disclosureAccepted = true, automaticRequestHandled = false))
+        assertTrue(showsLocationPermissionCard(action, disclosureAccepted = true, permissionNeeded = false))
+        assertFalse(shouldRequestLocationForSharing(action, disclosureAccepted = true, automaticRequestHandled = true))
+        assertTrue(showsLocationPermissionCard(action, disclosureAccepted = true, permissionNeeded = false))
+        assertFalse(showsLocationPermissionCard(LocationPermissionAction.None, disclosureAccepted = true, permissionNeeded = true))
     }
 
     @Test
-    fun locationCardShowsDisclosureOrRecoveryAndStaysHiddenDuringTheNativeDialog() {
-        val request = LocationPermissionAction.Request
-        assertTrue(showsLocationPermissionCard(request, disclosureAccepted = false, needsRecovery = false, dialogActive = false, permissionNeeded = true))
-        assertFalse(showsLocationPermissionCard(request, disclosureAccepted = false, needsRecovery = false, dialogActive = false, permissionNeeded = false))
-        assertFalse(showsLocationPermissionCard(request, disclosureAccepted = true, needsRecovery = false, dialogActive = false, permissionNeeded = true))
-        assertFalse(showsLocationPermissionCard(request, disclosureAccepted = true, needsRecovery = true, dialogActive = true, permissionNeeded = true))
-        assertTrue(showsLocationPermissionCard(request, disclosureAccepted = true, needsRecovery = true, dialogActive = false, permissionNeeded = false))
-        assertTrue(showsLocationPermissionCard(LocationPermissionAction.Settings, disclosureAccepted = true, needsRecovery = false, dialogActive = false, permissionNeeded = false))
-        assertFalse(showsLocationPermissionCard(LocationPermissionAction.None, disclosureAccepted = true, needsRecovery = true, dialogActive = false, permissionNeeded = true))
+    fun dismissingTheDialogDoesNotAutomaticallyReopenIt() {
+        val action = locationPermissionAction(granted = false, shouldShowRationale = false, deniedByAndroid = false)
+        assertEquals(LocationPermissionAction.Request, action)
+        assertFalse(shouldRequestLocationForSharing(action, disclosureAccepted = true, automaticRequestHandled = true))
+    }
+
+    @Test
+    fun aDenialWithRationaleStillAllowsAManualRetry() {
+        assertEquals(
+            LocationPermissionAction.Request,
+            locationPermissionAction(granted = false, shouldShowRationale = true, deniedByAndroid = true),
+        )
+    }
+
+    @Test
+    fun aDenialWithoutRationaleKeepsSettingsForAnExplicitAction() {
+        val action = locationPermissionAction(granted = false, shouldShowRationale = false, deniedByAndroid = true)
+        assertEquals(LocationPermissionAction.Settings, action)
+        assertFalse(shouldRequestLocationForSharing(action, disclosureAccepted = true, automaticRequestHandled = false))
+        assertTrue(showsLocationPermissionCard(action, disclosureAccepted = true, permissionNeeded = false))
+    }
+
+    @Test
+    fun aGrantClearsTheSettingsActionAndRevocationAllowsARequestAgain() {
+        val granted = locationPermissionAction(granted = true, shouldShowRationale = false, deniedByAndroid = true)
+        assertEquals(LocationPermissionAction.None, granted)
+        val revoked = locationPermissionAction(
+            granted = false,
+            shouldShowRationale = false,
+            deniedByAndroid = granted == LocationPermissionAction.Settings,
+        )
+        assertEquals(LocationPermissionAction.Request, revoked)
+        assertTrue(shouldRequestLocationForSharing(revoked, disclosureAccepted = true, automaticRequestHandled = false))
+    }
+
+    @Test
+    fun firstTimeConsentStaysInTheAvailabilityCardBeforeAndroidCanRequestLocation() {
+        val action = LocationPermissionAction.Request
+        assertFalse(shouldRequestLocationForSharing(action, disclosureAccepted = false, automaticRequestHandled = false))
+        assertTrue(showsLocationPermissionCard(action, disclosureAccepted = false, permissionNeeded = true))
+        assertFalse(showsLocationPermissionCard(action, disclosureAccepted = false, permissionNeeded = false))
+        assertTrue(showsLocationPermissionCard(LocationPermissionAction.None, disclosureAccepted = false, permissionNeeded = true))
     }
 
     @Test

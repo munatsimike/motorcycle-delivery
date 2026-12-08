@@ -20,6 +20,7 @@ import com.riders.rider.core.design.RiderTheme
 import com.riders.rider.core.session.SessionStore
 import com.riders.rider.feature.availability.LocationPermissionHost
 import com.riders.rider.feature.availability.data.AvailabilityRepository
+import com.riders.rider.feature.availability.domain.LocationNotice
 import com.riders.rider.feature.auth.domain.AppEntry
 import com.riders.rider.feature.auth.presentation.SessionViewModel
 import com.riders.rider.feature.bids.data.BidRepository
@@ -79,7 +80,12 @@ class MainActivity : FragmentActivity() {
                 }
                 val sessionReady = prepared == identity && ui.identity == identity
                 val signedIn = sessionReady && sessions.isCurrent(identity) && ui.entry == AppEntry.Home
-                LocationPermissionHost(signedIn = signedIn, onLocationRestored = availability::retryLocationSharing) {
+                val locationNotice by availability.locationNotice.collectAsStateWithLifecycle()
+                LocationPermissionHost(
+                    signedIn = signedIn,
+                    trackingNeedsPermission = locationNotice == LocationNotice.PermissionMissing,
+                    onLocationRestored = availability::retryLocationSharing,
+                ) {
                     if (sessionReady) key(identity) {
                         // Navigation graph is recreated for a new login, even if a null state was conflated.
                         val profile: ProfileViewModel = hiltViewModel(key = "session-profile:$identity")
