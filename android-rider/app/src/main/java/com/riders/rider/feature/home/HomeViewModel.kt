@@ -14,7 +14,6 @@ import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.WalletSummaryResponse
 import com.riders.rider.core.network.text
 import com.riders.rider.feature.availability.data.AvailabilityRepository
-import com.riders.rider.feature.availability.domain.LOCATION_PERMISSION_REQUIRED
 import com.riders.rider.feature.availability.domain.LocationNotice
 import com.riders.rider.feature.delivery.data.ActiveDeliveryStore
 import com.riders.rider.feature.delivery.data.AssignmentRepository
@@ -220,10 +219,6 @@ class HomeViewModel @Inject constructor(
 
     fun goOnline() {
         changeAvailability(online = true)
-    }
-
-    fun locationPermissionDenied() {
-        state.value = state.value.copy(error = LOCATION_PERMISSION_REQUIRED)
     }
 
     fun goOffline() {

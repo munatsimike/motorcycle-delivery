@@ -186,12 +186,17 @@ fun HomeScreen(
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val offersUi by offersModel.ui.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var permissionAction by remember(context) { mutableStateOf(context.currentLocationPermissionAction()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var appResumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    DisposableEffect(lifecycle) {
+    DisposableEffect(lifecycle, context) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> appResumed = true
+                Lifecycle.Event.ON_RESUME -> {
+                    permissionAction = context.currentLocationPermissionAction()
+                    appResumed = true
+                }
                 Lifecycle.Event.ON_PAUSE -> appResumed = false
                 Lifecycle.Event.ON_STOP -> {
                     appResumed = false
@@ -210,43 +215,49 @@ fun HomeScreen(
         onDispose { offersModel.setScreenResumed(false) }
     }
     var confirmOffline by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val availability = ui.onboarding?.availability
-    val availabilityNow = rememberUpdatedState(availability)
-    var resumeSharing by remember { mutableStateOf(false) }
+    val sharing = availability == "AVAILABLE" || availability == "BUSY"
+    val sharingNow by rememberUpdatedState(sharing)
+    var goOnlineRequested by rememberSaveable { mutableStateOf(false) }
+    var locationRequestInFlight by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        val resume = resumeSharing
-        resumeSharing = false
-        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
-            val sharing = availabilityNow.value == "AVAILABLE" || availabilityNow.value == "BUSY"
-            if (resume || sharing) {
-                model.retryLocationSharing()
-            } else {
-                model.goOnline()
+        locationRequestInFlight = false
+        // A dismissed dialog can return an empty result without a permission decision.
+        if (granted.isNotEmpty()) markLocationPermissionAsked(context)
+        permissionAction = context.currentLocationPermissionAction()
+        if (permissionAction == LocationPermissionAction.None) {
+            val goOnline = goOnlineRequested
+            goOnlineRequested = false
+            if (!sharingNow) {
+                if (goOnline) model.goOnline() else model.retryLocationSharing()
             }
-        } else {
-            model.locationPermissionDenied()
         }
     }
-    var locationPrompted by remember { mutableStateOf(false) }
-    val permissionAction = locationPermissionAction(
-        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
-        asked = locationPermissionWasAsked(context),
-        shouldShowRationale = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true,
-    )
-    LaunchedEffect(availability) {
-        val sharing = availability == "AVAILABLE" || availability == "BUSY"
-        if (!sharing) {
-            return@LaunchedEffect
+    fun requestLocationAccess() {
+        if (locationRequestInFlight) return
+        permissionAction = context.currentLocationPermissionAction()
+        when (permissionAction) {
+            LocationPermissionAction.None -> {
+                val goOnline = goOnlineRequested
+                goOnlineRequested = false
+                if (!sharing) {
+                    if (goOnline) model.goOnline() else model.retryLocationSharing()
+                }
+            }
+            LocationPermissionAction.Request -> {
+                markLocationDisclosureAccepted(context)
+                locationRequestInFlight = true
+                permission.launch(locationPermissions())
+            }
+            LocationPermissionAction.Settings -> {
+                markLocationDisclosureAccepted(context)
+                openAppPermissionSettings(context)
+            }
         }
-        val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (allowed) {
-            model.retryLocationSharing()
-        } else if (!locationPrompted && permissionAction == LocationPermissionAction.Request) {
-            locationPrompted = true
-            markLocationPermissionAsked(context)
-            permission.launch(locationPermissions())
-        }
+    }
+    val preciseLocationGranted = permissionAction == LocationPermissionAction.None
+    LaunchedEffect(availability, preciseLocationGranted) {
+        if (sharing && preciseLocationGranted) model.retryLocationSharing()
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
@@ -525,14 +536,12 @@ fun HomeScreen(
                         profilePhoto = profilePhoto,
                         greeting = ridersGreeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
                         onGoOnline = {
-                            val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                            if (allowed) {
-                                model.goOnline()
-                            } else if (permissionAction == LocationPermissionAction.Request) {
-                                markLocationPermissionAsked(context)
-                                permission.launch(locationPermissions())
-                            } else {
-                                openAppPermissionSettings(context)
+                            if (!locationRequestInFlight) {
+                                goOnlineRequested = true
+                                permissionAction = context.currentLocationPermissionAction()
+                                if (permissionAction == LocationPermissionAction.None || locationDisclosureAccepted(context)) {
+                                    requestLocationAccess()
+                                }
                             }
                         },
                         onGoOffline = {
@@ -586,15 +595,9 @@ fun HomeScreen(
                             model.refresh()
                             if (pollOffers) offersModel.refresh()
                         },
-                        permissionAction = permissionAction,
-                        onAllowLocation = {
-                            if (permissionAction == LocationPermissionAction.Request) {
-                                resumeSharing = true
-                                markLocationPermissionAsked(context)
-                                permission.launch(locationPermissions())
-                            }
-                        },
-                        onOpenPermissionSettings = { openAppPermissionSettings(context) },
+                        locationNotice = dashboardLocationNotice(ui.locationNotice, preciseLocationGranted, sharing || goOnlineRequested),
+                        locationRequestInFlight = locationRequestInFlight,
+                        onAllowLocation = ::requestLocationAccess,
                         onEnableLocation = { openLocationSettings(context) },
                         onRestartSharing = model::restartLocationSharing,
                         onSetup = onSetup,
@@ -636,41 +639,23 @@ fun HomeScreen(
 @Composable
 private fun LocationSharingPausedNotice(
     notice: LocationNotice,
-    permissionAction: LocationPermissionAction,
+    locationRequestInFlight: Boolean,
     restarting: Boolean,
     onAllowLocation: () -> Unit,
-    onOpenPermissionSettings: () -> Unit,
     onEnableLocation: () -> Unit,
     onRestartSharing: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (notice == LocationNotice.WaitingForFix) {
-        return
-    }
-    val permissionSettings = notice == LocationNotice.PermissionMissing && permissionAction == LocationPermissionAction.Settings
-    val title = when (notice) {
-        LocationNotice.PermissionMissing -> "Location permission required"
-        LocationNotice.LocationDisabled -> "Location is turned off"
-        LocationNotice.WaitingForFix -> "Getting your location"
-        LocationNotice.FixUnavailable -> "Location unavailable"
-        LocationNotice.NoInternet -> "No internet connection"
-        LocationNotice.UploadPending -> "Unable to update location"
-        LocationNotice.ServiceStopped -> "Location sharing stopped"
-        LocationNotice.Simulated -> "Location looks simulated"
-    }
-    val message = when (notice) {
-        LocationNotice.PermissionMissing -> if (permissionSettings) {
-            "Enable location permission in your phone settings."
-        } else {
-            "Allow location access to continue receiving requests."
-        }
-        LocationNotice.LocationDisabled -> "Turn on your device's location to continue."
-        LocationNotice.WaitingForFix -> "This may take a moment. Move to an open area if needed."
-        LocationNotice.FixUnavailable -> "Check that location is enabled and try moving to an open area."
-        LocationNotice.NoInternet -> "Check your connection and try again."
-        LocationNotice.UploadPending -> "Waiting to reconnect. Location sharing will resume automatically."
-        LocationNotice.ServiceStopped -> "Restart location sharing to continue receiving requests."
-        LocationNotice.Simulated -> SIMULATED_LOCATION_MESSAGE
+    val (title, message) = when (notice) {
+        LocationNotice.PermissionMissing -> "Allow location access" to
+            "Riders uses your location to find nearby delivery requests and track active deliveries, even when the app is minimized."
+        LocationNotice.LocationDisabled -> "Location is turned off" to "Turn on your device's location to continue."
+        LocationNotice.WaitingForFix -> return
+        LocationNotice.FixUnavailable -> "Location unavailable" to "Check that location is enabled and try moving to an open area."
+        LocationNotice.NoInternet -> "No internet connection" to "Check your connection and try again."
+        LocationNotice.UploadPending -> "Unable to update location" to "Waiting to reconnect. Location sharing will resume automatically."
+        LocationNotice.ServiceStopped -> "Location sharing stopped" to "Restart location sharing to continue receiving requests."
+        LocationNotice.Simulated -> "Location looks simulated" to SIMULATED_LOCATION_MESSAGE
     }
     Column(
         modifier
@@ -684,8 +669,9 @@ private fun LocationSharingPausedNotice(
         Text(message, style = RidersType.caption, color = RidersColors.textSecondary)
         when (notice) {
             LocationNotice.PermissionMissing -> RidersSecondaryButton(
-                label = if (permissionSettings) "Open settings" else "Allow location",
-                onClick = if (permissionSettings) onOpenPermissionSettings else onAllowLocation,
+                label = "Allow location",
+                onClick = onAllowLocation,
+                enabled = !locationRequestInFlight,
                 compact = true,
             )
             LocationNotice.LocationDisabled -> RidersSecondaryButton(
@@ -774,9 +760,9 @@ fun HomeDashboard(
     onDelivery: (String) -> Unit = { _ -> },
     onRefresh: () -> Unit = {},
     onRetry: () -> Unit = {},
-    permissionAction: LocationPermissionAction = LocationPermissionAction.Request,
+    locationNotice: LocationNotice? = ui.locationNotice,
+    locationRequestInFlight: Boolean = false,
     onAllowLocation: () -> Unit = {},
-    onOpenPermissionSettings: () -> Unit = {},
     onEnableLocation: () -> Unit = {},
     onRestartSharing: () -> Unit = {},
     onSetup: () -> Unit = {},
@@ -983,14 +969,12 @@ fun HomeDashboard(
                     Modifier.padding(bottom = RidersSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(RidersSpacing.lg),
                 ) {
-                    val locationNotice = ui.locationNotice?.takeUnless { it == LocationNotice.WaitingForFix }
                     if (locationNotice != null) {
                         LocationSharingPausedNotice(
                             notice = locationNotice,
-                            permissionAction = permissionAction,
+                            locationRequestInFlight = locationRequestInFlight,
                             restarting = ui.restartingLocation,
                             onAllowLocation = onAllowLocation,
-                            onOpenPermissionSettings = onOpenPermissionSettings,
                             onEnableLocation = onEnableLocation,
                             onRestartSharing = onRestartSharing,
                             modifier = Modifier.padding(horizontal = horizontal),
@@ -1053,7 +1037,6 @@ fun HomeDashboard(
                     }
                     if (ui.error != null && ui.error != ui.shift.recoveryMessage && !isConnectionFailure(ui.error)) {
                         if (ui.assignmentsUnknown || ui.shift.recoveryFailed ||
-                            ui.error == com.riders.rider.feature.availability.domain.LOCATION_PERMISSION_REQUIRED ||
                             ui.error == com.riders.rider.feature.bids.domain.OFFERS_NOT_AVAILABLE) {
                             RidersErrorState(message = ui.error, modifier = Modifier.padding(horizontal = horizontal))
                         } else {
@@ -1883,6 +1866,24 @@ private fun unverifiedMotorcycle() = RiderReadiness(
 
 private const val LOCATION_PERMISSION_PREFS = "rider_location_permission"
 private const val LOCATION_PERMISSION_ASKED = "asked"
+private const val LOCATION_DISCLOSURE_ACCEPTED = "disclosure_accepted"
+
+private fun Context.currentLocationPermissionAction(): LocationPermissionAction = locationPermissionAction(
+    granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+    asked = locationPermissionWasAsked(this),
+    shouldShowRationale = findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true,
+)
+
+private fun locationDisclosureAccepted(context: Context): Boolean =
+    context.getSharedPreferences(LOCATION_PERMISSION_PREFS, Context.MODE_PRIVATE)
+        .getBoolean(LOCATION_DISCLOSURE_ACCEPTED, false)
+
+private fun markLocationDisclosureAccepted(context: Context) {
+    context.getSharedPreferences(LOCATION_PERMISSION_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(LOCATION_DISCLOSURE_ACCEPTED, true)
+        .apply()
+}
 
 private fun locationPermissionWasAsked(context: Context): Boolean {
     return context.getSharedPreferences(LOCATION_PERMISSION_PREFS, Context.MODE_PRIVATE)

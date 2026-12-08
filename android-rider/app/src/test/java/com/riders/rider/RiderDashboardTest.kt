@@ -20,6 +20,7 @@ import com.riders.rider.core.network.httpClient
 import com.riders.rider.core.network.mapHttpFailure
 import com.riders.rider.core.network.retrofit
 import com.riders.rider.core.network.text
+import com.riders.rider.feature.availability.domain.LocationNotice
 import com.riders.rider.feature.home.AvailabilityChange
 import com.riders.rider.feature.home.beginAvailabilityChange
 import com.riders.rider.feature.home.confirmAvailability
@@ -29,6 +30,7 @@ import com.riders.rider.feature.home.accountLoadFailureTitle
 import com.riders.rider.feature.home.HomeConnectionWarning
 import com.riders.rider.feature.home.HomeNetworkSignals
 import com.riders.rider.feature.home.dashboardFailure
+import com.riders.rider.feature.home.dashboardLocationNotice
 import com.riders.rider.feature.home.homeConnectionWarning
 import com.riders.rider.feature.home.homeNetworkSignals
 import com.riders.rider.feature.home.networkRecoveryOutstanding
@@ -111,6 +113,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RiderDashboardTest {
+    @Test
+    fun showsOneLocationAccessCardWhenPermissionIsNeededAndClearsItOnGrant() {
+        assertNull(dashboardLocationNotice(null, preciseLocationGranted = false, permissionNeeded = false))
+        assertEquals(
+            LocationNotice.PermissionMissing,
+            dashboardLocationNotice(null, preciseLocationGranted = false, permissionNeeded = true),
+        )
+        assertEquals(
+            LocationNotice.PermissionMissing,
+            dashboardLocationNotice(LocationNotice.PermissionMissing, preciseLocationGranted = false, permissionNeeded = false),
+        )
+        assertNull(dashboardLocationNotice(LocationNotice.PermissionMissing, preciseLocationGranted = true, permissionNeeded = true))
+        assertEquals(
+            LocationNotice.LocationDisabled,
+            dashboardLocationNotice(LocationNotice.LocationDisabled, preciseLocationGranted = true, permissionNeeded = true),
+        )
+        assertNull(dashboardLocationNotice(LocationNotice.WaitingForFix, preciseLocationGranted = true, permissionNeeded = true))
+    }
+
     @Test
     fun receivingFollowsOnlineAndOfflineWithoutASeparateToggle() {
         assertFalse(showsReceivingControl())
