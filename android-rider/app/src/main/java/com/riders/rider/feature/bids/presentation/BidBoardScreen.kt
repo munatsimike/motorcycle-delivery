@@ -1,7 +1,5 @@
 package com.riders.rider.feature.bids.presentation
 
-import com.riders.rider.feature.delivery.presentation.DeliveryDistancePrice
-import com.riders.rider.feature.delivery.presentation.DeliveryEstimatedPrice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,7 +69,6 @@ import com.riders.rider.feature.offers.domain.OFFER_REFRESH_INTERVAL_MS
 import com.riders.rider.feature.offers.domain.shouldPollMarketplace
 import com.riders.rider.feature.delivery.presentation.deliveryContentMatches
 import com.riders.rider.feature.delivery.presentation.filteredContentTitle
-import com.riders.rider.feature.offers.domain.offerPriceLabel
 import com.riders.rider.feature.offers.domain.offerStopLine
 import com.riders.rider.feature.offers.presentation.MapOfferDialogButtons
 
@@ -230,15 +227,6 @@ private fun OwnBidRow(
             addressFontSize = 16.sp,
             addressLineHeight = 21.sp,
         )
-        DeliveryDistancePrice(
-            distanceMeters = bid.distanceMeters,
-            estimatedDistanceMeters = bid.estimate?.distanceMeters,
-            amount = offerPriceLabel(bid.currency, bid.amount),
-            priceCaption = "Your offer",
-            verticalSpacing = 2.dp,
-            valueStyle = RidersType.bodyStrong,
-        )
-        DeliveryEstimatedPrice(bid.estimate, bid.currency)
         if (bidCanWithdraw(bid.status)) {
             WithdrawAction(withdrawing, onWithdraw)
         }

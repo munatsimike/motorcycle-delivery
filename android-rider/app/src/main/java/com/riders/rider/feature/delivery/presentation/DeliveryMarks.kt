@@ -218,10 +218,6 @@ fun DeliverySummaryCard(
     pickup: String,
     dropoff: String,
     onClick: () -> Unit,
-    distanceMeters: Int?,
-    estimate: DeliveryEstimate?,
-    price: String?,
-    currency: String,
     modifier: Modifier = Modifier,
     details: List<String> = emptyList(),
     listBadge: Boolean = false,
@@ -279,9 +275,6 @@ fun DeliverySummaryCard(
                     constantSpacing = true,
                     addressFontSize = 16.sp,
                     addressLineHeight = 21.sp,
-                )
-                DeliveryDistancePrice(
-                    distanceMeters, estimate?.distanceMeters, deliveryPriceLabel(price, currency),
                 )
             }
             RidersChangingText(
@@ -538,15 +531,15 @@ internal fun DeliveryDistancePrice(
         }
         if (amount != null) {
             Column(
-                horizontalAlignment = Alignment.End,
+                horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                Text(priceCaption, style = captionStyle, color = RidersColors.textSecondary, textAlign = TextAlign.End)
+                Text(priceCaption, style = captionStyle, color = RidersColors.textSecondary, textAlign = TextAlign.Start)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
                 ) {
-                    Text(amount, style = valueStyle, color = RidersColors.text, textAlign = TextAlign.End)
+                    Text(amount, style = valueStyle, color = RidersColors.text, textAlign = TextAlign.Start)
                     RequestPaymentMark(paymentMethod)
                 }
             }

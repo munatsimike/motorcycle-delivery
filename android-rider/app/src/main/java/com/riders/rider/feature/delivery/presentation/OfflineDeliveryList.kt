@@ -27,8 +27,6 @@ fun OfflineDeliveryList(snapshot: OfflineSnapshot?, contentKind: String?, sort: 
             DeliverySummaryCard(
                 description = parcel.parcelDescription, status = parcel.status,
                 pickup = parcel.pickupAddress, dropoff = parcel.dropoffAddress,
-                distanceMeters = parcel.distanceMeters, estimate = parcel.estimate,
-                price = parcel.agreedPrice, currency = parcel.currency,
                 onClick = {}, modifier = Modifier.fillMaxWidth(), listBadge = true,
                 serviceClass = parcel.serviceClass,
                 containerColor = if (LocalAppDark.current) null else Color.White,

@@ -111,7 +111,6 @@ import com.riders.rider.feature.delivery.domain.riderDetailsHeading
 import com.riders.rider.feature.delivery.domain.parseGeoPoint
 import com.riders.rider.feature.delivery.domain.deliveryActionLoadingLabel
 import com.riders.rider.feature.delivery.domain.deliveryCardAddress
-import com.riders.rider.feature.delivery.domain.deliveryPriceLabel
 import com.riders.rider.feature.delivery.domain.deliveryWhenLabel
 import com.riders.rider.feature.delivery.domain.historyStopLines
 import com.riders.rider.feature.delivery.domain.showsDeliveredConfirmation
@@ -764,11 +763,7 @@ private fun DeliveryActionBlock(
             Box(
                 Modifier.padding(
                     top = if (collecting && !recipient && !compact) RidersSpacing.sm else 0.dp,
-                    bottom = when {
-                        compact && collecting && canConfirmPickup -> RidersSpacing.xl
-                        compact -> 22.dp
-                        else -> 0.dp
-                    },
+                    bottom = if (compact) RidersSpacing.md else 0.dp,
                 ),
             ) {
                 PartyContact(
@@ -781,13 +776,6 @@ private fun DeliveryActionBlock(
                     plain = compact || readyForCollection(ui.status) || collected || ui.status == "PICKED_UP",
                 )
             }
-            DeliveryDistancePrice(
-                distanceMeters = ui.distanceMeters,
-                estimatedDistanceMeters = ui.estimate?.distanceMeters,
-                amount = deliveryPriceLabel(ui.agreedPrice, ui.currency),
-                paymentMethod = ui.paymentMethod,
-            )
-            DeliveryEstimatedPrice(ui.estimate, ui.currency)
         }
         if (compact && collecting && canConfirmPickup) {
             RidersPrimaryButton(
@@ -1471,7 +1459,7 @@ private fun CollectedPage(
                                 note = destinationNote,
                                 onInApp = onNavigate,
                             )
-                            Box(Modifier.padding(bottom = if (canFinish) RidersSpacing.xl else 22.dp)) {
+                            Box(Modifier.padding(bottom = RidersSpacing.md)) {
                                 PartyContact(
                                     role = "Sender",
                                     name = ui.contacts?.pickupName.orEmpty(),
@@ -1484,13 +1472,6 @@ private fun CollectedPage(
                             if (!ui.error.isNullOrBlank() && deliveryErrorNeedsInline(ui)) {
                                 RidersFailureNotice(message = ui.error, onRetry = { model.load(deliveryId, completed = completed) })
                             }
-                            DeliveryDistancePrice(
-                                distanceMeters = ui.distanceMeters,
-                                estimatedDistanceMeters = ui.estimate?.distanceMeters,
-                                amount = deliveryPriceLabel(ui.agreedPrice, ui.currency),
-                                paymentMethod = ui.paymentMethod,
-                            )
-                            DeliveryEstimatedPrice(ui.estimate, ui.currency)
                             if (canFinish) {
                                 RidersPrimaryButton(
                                     label = "Mark as delivered",
