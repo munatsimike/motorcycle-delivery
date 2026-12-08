@@ -1413,6 +1413,26 @@ button.home-status:disabled {
   line-height: 1.4;
 }
 
+.delivery-stop-with-pin {
+  --stop-pin-gap: 6px;
+  /* The 32px pin and its existing negative margins take up 18px inline. */
+  padding-inline-start: calc(18px + var(--stop-pin-gap));
+  min-height: 32px;
+}
+
+.stop-address {
+  position: relative;
+  display: block;
+}
+
+.stop-address-pin {
+  position: absolute;
+  inset-inline-end: calc(100% + var(--stop-pin-gap));
+  inset-block-start: 0.7em;
+  inset-block-start: 0.5lh;
+  transform: translateY(-50%);
+}
+
 .delivery-stop > span,
 .delivery-stop-copy,
 .delivery-stop-copy strong,
@@ -3139,23 +3159,15 @@ button.home-status:disabled {
 
 .book-stop {
   display: flex;
-  gap: var(--space-xs);
+  --stop-pin-gap: var(--space-xs);
+  min-height: 32px;
+  padding-inline-start: calc(32px + var(--stop-pin-gap));
 }
 
-.book-stop-rail {
-  display: flex;
-  flex: none;
-  justify-content: center;
-  width: 32px;
-}
-
-.book-stop-pin {
+.book-stop .stop-address-pin {
   width: 32px;
   height: 32px;
 }
-
-.book-stop-pin.is-pickup { fill: #169b62; }
-.book-stop-pin.is-dropoff { fill: #1a73e8; }
 
 .book-stop-copy {
   display: grid;
@@ -4211,12 +4223,21 @@ html.is-page-transition .page-stage {
   position: static;
   max-height: min(180px, 32vh);
 }
-.book-pickup-area-dialog .confirm-dialog-actions { margin-top: 0; }
+.book-pickup-area-fields .field input:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: none;
+}
+.book-pickup-area-dialog .confirm-dialog-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0;
+}
 .book-pickup-area-dialog .confirm-dialog-actions button {
-  white-space: normal;
+  white-space: nowrap;
   line-height: 1.2;
   padding: 8px 12px;
 }
+.book-pickup-area-dialog .book-area-skip { grid-column: 1 / -1; }
 
 /* Booking forms scroll vertically only; never show a bottom horizontal scrollbar. */
 .book-scroll {
@@ -4946,6 +4967,7 @@ html:has(.home) .shell-main:has(> .home) {
 .delivery-facts-card .delivery-stop {
   min-height: 38px;
   gap: 8px;
+  --stop-pin-gap: 8px;
 }
 .delivery-facts-card .delivery-stop + .delivery-stop {
   margin-top: -4px;

@@ -1,6 +1,6 @@
 export const PICKUP_AREA_PROMPT = 'Confirm your pickup area to find nearby riders.';
 export const PICKUP_AREA_DIALOG_TITLE = 'Confirm pickup area';
-export const PICKUP_AREA_DIALOG_MESSAGE = "We couldn't locate your exact address. Select your pickup area to find nearby riders.";
+export const AREA_DIALOG_MESSAGE = 'Address not found. Select your suburb to estimate the delivery price.';
 export const MANUAL_PRICE_PROMPT = 'Distance unavailable. Enter your delivery offer.';
 export const UNRESOLVED_ADDRESS_SAVE = 'This address cannot be saved because it was not found.';
 

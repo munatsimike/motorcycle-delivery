@@ -10,6 +10,7 @@ import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason }
 import { loadSessionAccount, loadSessionAddresses } from '../account/sessionDataCache';
 import { offerFieldText } from '../deliveries/tracking';
 import { deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
+import { StopAddressPin } from '../deliveries/DeliveryStopContent';
 import { deliveryErrorMessage, listDeliveries, loadDelivery, searchForRider } from '../deliveries/api';
 import type { CustomerAccount } from '../auth/contracts';
 import { readStoredSession } from '../auth/contracts';
@@ -1274,13 +1275,11 @@ function StopSummary({ stop, dropoff }: { stop: StopDraft; dropoff: boolean }) {
   const phone = displayPhone(stop.contactPhone);
   return (
     <div className="book-stop">
-      <span className="book-stop-rail">
-        <svg className={dropoff ? 'book-stop-pin is-dropoff' : 'book-stop-pin is-pickup'} viewBox="4 1 16 22" aria-label={dropoff ? 'Drop-off' : 'Pickup'}>
-          <path d="M12 2.2a6.2 6.2 0 0 0-6.2 6.2c0 4.2 6.2 10.2 6.2 10.2s6.2-6 6.2-10.2A6.2 6.2 0 0 0 12 2.2z" /><text x="12" y="11.7" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#ffffff">{dropoff ? '2' : '1'}</text>
-        </svg>
-      </span>
       <div className="book-stop-copy">
-        <p>{deliveryCardAddress(stop.address.trim())}</p>
+        <p className="stop-address">
+          <StopAddressPin dropoff={dropoff} label={dropoff ? 'Drop-off' : 'Pickup'} />
+          {deliveryCardAddress(stop.address.trim())}
+        </p>
         {stop.landmark.trim() ? <p className="book-stop-contact">{stop.landmark.trim()}</p> : null}
         {stop.instructions.trim() ? <p className="book-stop-contact">{stop.instructions.trim()}</p> : null}
         {stop.contactName.trim() ? <p className="book-stop-contact">{stop.contactName.trim()}</p> : null}

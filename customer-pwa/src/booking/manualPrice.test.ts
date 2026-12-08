@@ -19,7 +19,7 @@ import {
   acceptPickupArea,
   areaSuggestionsAfterBlur,
   canConfirmPickupArea,
-  PICKUP_AREA_DIALOG_MESSAGE,
+  AREA_DIALOG_MESSAGE,
   PICKUP_AREA_DIALOG_TITLE,
   pickupAreaAfterAddressEdit,
   pickupAreaPromptNeeded,
@@ -114,7 +114,7 @@ test('pickup area confirmation is explicit and clears when the address changes',
 
 test('the area dialog opens for either stop only after a genuine resolution failure', () => {
   assert.equal(PICKUP_AREA_DIALOG_TITLE, 'Confirm pickup area');
-  assert.equal(PICKUP_AREA_DIALOG_MESSAGE, "We couldn't locate your exact address. Select your pickup area to find nearby riders.");
+  assert.equal(AREA_DIALOG_MESSAGE, 'Address not found. Select your suburb to estimate the delivery price.');
   const failed = { side: 'pickup' as const, manualPriceEnabled: true, outcome: 'failed' as const, hasDispatchArea: false };
   assert.equal(unresolvedPickupForContinue(failed), 'dialog');
   assert.equal(unresolvedPickupForContinue({ ...failed, side: 'dropoff' }), 'dialog');

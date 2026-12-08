@@ -22,6 +22,7 @@ import { offerCountdownFor, offerResponseSeconds, ROUTE_COOLDOWN_MS, routeCooldo
 import { PaymentBadge } from '../deliveries/PaymentBadge';
 import { RiderPhoto } from '../deliveries/RiderPhoto';
 import { TrackingMap } from '../deliveries/TrackingMap';
+import { DeliveryStopContent } from '../deliveries/DeliveryStopContent';
 import { offerRiderMarkers } from '../deliveries/offerMarkers';
 import { fetchNearbyRiders } from '../home/nearbyApi';
 import { filterValidNearbyRiderPoints, NEARBY_MARKER_PRUNE_MS, type NearbyRiderMapPoint } from '../home/nearby';
@@ -77,7 +78,6 @@ import {
 import { bookingDraftFromDelivery } from '../booking/draft';
 import {
   cancelledDeliveryCopy,
-  deliveryCardAddress,
   deliveryContentKind,
   deliveryDistanceLabel,
   deliveryOutcomeSupport,
@@ -1447,8 +1447,8 @@ function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
         {when ? <p><span>Requested</span><strong>{when}</strong></p> : null}
         <p><span>Delivery</span><strong>{shortDeliveryReference(delivery.id)}</strong></p>
       </div>
-      <p className="delivery-stop"><PinMark dropoff={false} />{stopCopy(delivery.senderName, delivery.pickupAddress)}</p>
-      <p className="delivery-stop"><PinMark dropoff />{stopCopy(delivery.recipientName, delivery.dropoffAddress)}</p>
+      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.pickupAddress} name={delivery.senderName} dropoff={false} /></p>
+      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.dropoffAddress} name={delivery.recipientName} dropoff /></p>
       <div className="delivery-facts delivery-price">
         {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
         {delivery.estimate ? <><p><span>Estimated distance</span><strong>{deliveryDistanceLabel(delivery.estimate.distanceMeters)}</strong></p><p><span>Estimated price</span><strong>{moneyLabel(delivery.currency, delivery.estimate.suggestedPrice)}</strong></p></> : null}
@@ -1461,18 +1461,6 @@ function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
         </p>
       </div>
     </div>
-  );
-}
-
-function stopCopy(name: string | null | undefined, address: string) {
-  const place = deliveryCardAddress(address);
-  const contact = name?.trim();
-  if (!contact) return <span>{place}</span>;
-  return (
-    <span className="delivery-stop-copy">
-      <strong>{contact}</strong>
-      <span>{place}</span>
-    </span>
   );
 }
 
@@ -1503,8 +1491,8 @@ function DeliveryFacts({
         <strong>{shortDeliveryReference(delivery.id)}</strong>
       </div>
       {when ? <p className="facts-date"><CalendarMark />{when}</p> : null}
-      <p className="delivery-stop"><PinMark dropoff={false} />{stopCopy(showContacts ? delivery.senderName : null, delivery.pickupAddress)}</p>
-      <p className="delivery-stop"><PinMark dropoff />{stopCopy(showContacts ? delivery.recipientName : null, delivery.dropoffAddress)}</p>
+      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.pickupAddress} name={showContacts ? delivery.senderName : null} dropoff={false} /></p>
+      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.dropoffAddress} name={showContacts ? delivery.recipientName : null} dropoff /></p>
       <div className={`delivery-facts${onAdjust ? ' delivery-facts-editable' : ''}`}>
         {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
         {delivery.estimate ? <><p><span>Estimated distance</span><strong>{deliveryDistanceLabel(delivery.estimate.distanceMeters)}</strong></p><p><span>Estimated price</span><strong>{moneyLabel(delivery.currency, delivery.estimate.suggestedPrice)}</strong></p></> : null}
@@ -1549,14 +1537,6 @@ function BikeMark() {
 
 function CalendarMark() {
   return <svg viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m1 11h-5v5h5v-5Z" /></svg>;
-}
-
-function PinMark({ dropoff }: { dropoff: boolean }) {
-  return (
-    <svg viewBox="4 1 16 22" aria-hidden="true" style={{ color: dropoff ? '#1A73E8' : '#169B62' }}>
-      <path fill={dropoff ? '#1A73E8' : '#169B62'} d="M12 2.2a6.2 6.2 0 0 0-6.2 6.2c0 4.2 6.2 10.2 6.2 10.2s6.2-6 6.2-10.2A6.2 6.2 0 0 0 12 2.2z" /><text x="12" y="11.7" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#ffffff">{dropoff ? '2' : '1'}</text>
-    </svg>
-  );
 }
 
 function SearchIcon() {
