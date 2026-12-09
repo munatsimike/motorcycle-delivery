@@ -650,7 +650,10 @@ export class DeliveryService {
       throw quotedPriceError(error);
     }
     const rate = await readActiveExchangeRate(this.prisma);
-    const suggestedCents = roundSuggestedCents(suggestedCentsForCurrency(priced.suggestedPriceCents, request.currency, rate));
+    const suggestedCents = roundSuggestedCents(
+      suggestedCentsForCurrency(priced.suggestedPriceCents, request.currency, rate),
+      request.currency === Currency.USD ? 100 : 50,
+    );
     return {
       distanceMeters: priced.distanceMetres,
       pricingVersion: priced.pricingVersion,
@@ -978,7 +981,10 @@ async function pricedClass(
   } catch (error) {
     throw quotedPriceError(error);
   }
-  const suggestedCents = roundSuggestedCents(suggestedCentsForCurrency(priced.suggestedPriceCents, draft.currency, rate));
+  const suggestedCents = roundSuggestedCents(
+    suggestedCentsForCurrency(priced.suggestedPriceCents, draft.currency, rate),
+    draft.currency === Currency.USD ? 100 : 50,
+  );
   return {
     suggestedPrice: formatCents(suggestedCents),
     distanceMeters: priced.distanceMetres,
