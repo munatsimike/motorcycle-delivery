@@ -25,12 +25,17 @@ export function formatCents(cents: number): string {
   return `${whole}.${String(fraction).padStart(2, '0')}`;
 }
 
-// Nearest 0.50, with an exact halfway remainder rounding up. Integer cents only.
-export function roundSuggestedCents(cents: number): number {
+// Round generated suggestions only: USD to 1.00, ZiG to 0.50.
+// An exact halfway remainder rounds up. Integer cents only.
+export function roundSuggestedCents(cents: number, stepCents: 50 | 100 = 50): number {
   if (!Number.isSafeInteger(cents) || cents < 0) {
     throw new BadRequestException('The suggested price could not be calculated');
   }
-  const steps = Math.floor(cents / 50);
-  const remainder = cents % 50;
-  return remainder >= 25 ? (steps + 1) * 50 : steps * 50;
+  const steps = Math.floor(cents / stepCents);
+  const remainder = cents % stepCents;
+  const rounded = (remainder >= stepCents / 2 ? steps + 1 : steps) * stepCents;
+  if (!Number.isSafeInteger(rounded)) {
+    throw new BadRequestException('The suggested price could not be calculated');
+  }
+  return rounded;
 }

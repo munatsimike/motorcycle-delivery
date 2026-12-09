@@ -686,14 +686,14 @@ describe('flagged service-class quotes', () => {
       ctx.deliveries.quote({ ...pins(), serviceClass: 'EXPRESS' }),
     ).resolves.toMatchObject({
       pricingModel: 'FIXED',
-      suggestedPrice: '3.50',
+      suggestedPrice: '4.00',
       distanceMeters: 1_500,
     });
     await expect(
       ctx.deliveries.quote({ ...pins(), serviceClass: 'FLEXIBLE' }),
     ).resolves.toMatchObject({
       pricingModel: 'PER_KILOMETRE',
-      suggestedPrice: '1.50',
+      suggestedPrice: '2.00',
     });
 
     ctx.configs.splice(
@@ -711,7 +711,7 @@ describe('flagged service-class quotes', () => {
       ctx.deliveries.quote({ ...pins(), serviceClass: 'EXPRESS' }),
     ).resolves.toMatchObject({
       pricingModel: 'BASE_PLUS_PER_KILOMETRE',
-      suggestedPrice: '3.50',
+      suggestedPrice: '4.00',
       basisPoints: 0,
       pricingWindow: null,
     });
@@ -720,6 +720,26 @@ describe('flagged service-class quotes', () => {
     ).rejects.toThrow('Flexible pricing is not available');
     expect(ctx.deliveryRows).toHaveLength(0);
     expect(ctx.audits).toHaveLength(0);
+  });
+
+  it('uses the same whole-dollar USD suggestion for quote and booking without rounding an edited offer', async () => {
+    process.env.V2_MARKETPLACE_ENABLED = 'true';
+    const ctx = context({ metres: 1_000, now: new Date('2026-10-24T08:00:00.000Z') });
+    ctx.configs.unshift(
+      published('express', ServiceClass.EXPRESS, PricingModel.BASE_PLUS_PER_KILOMETRE, '3.00', {
+        pricePerKilometre: '0.20',
+      }),
+    );
+    await expect(ctx.deliveries.quote({ ...pins(), serviceClass: 'EXPRESS' }))
+      .resolves.toMatchObject({ suggestedPrice: '3.00', distanceMeters: 1_000, currency: 'USD' });
+    const created = await ctx.deliveries.create(CUSTOMER, {
+      ...deliveryBody('4.50'),
+      serviceClass: 'EXPRESS',
+      payer: undefined,
+      paymentMethod: undefined,
+    }, 'whole-dollar-quote');
+    expect(created).toMatchObject({ suggestedPrice: '3.00', currency: 'USD' });
+    expect(ctx.deliveryRows[0]).toMatchObject({ suggestedPrice: '3.00', customerOffer: '4.50', price: null });
   });
 
   it('stores an unchanged customer offer and an edited offer apart from the agreed price', async () => {
