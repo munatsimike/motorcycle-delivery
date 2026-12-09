@@ -100,7 +100,6 @@ import com.riders.rider.feature.auth.presentation.RegistrationAddressField
 import com.riders.rider.feature.onboarding.domain.MotorcycleDetails
 import com.riders.rider.feature.onboarding.domain.RiderOnboarding
 import com.riders.rider.feature.onboarding.domain.approvalStatusTitle
-import com.riders.rider.feature.onboarding.domain.motorcycleStatusTitle
 import com.riders.rider.core.io.readAtMost
 import com.riders.rider.feature.profile.domain.PROFILE_PHOTO_MAX_BYTES
 import com.riders.rider.feature.profile.domain.ProfilePhotoPhase
@@ -875,11 +874,8 @@ private tailrec fun Context.findActivity(): ComponentActivity = when (this) {
 private fun motorcycleSummary(motorcycles: List<MotorcycleDetails>): String {
     val chosen = motorcycles.firstOrNull { it.isActive } ?: motorcycles.firstOrNull() ?: return "No motorcycle yet"
     val name = listOf(chosen.make, chosen.model).filter { it.isNotBlank() }.joinToString(" ")
-    val status = when {
-        chosen.isActive || chosen.verificationStatus == "VERIFIED" -> null
-        else -> motorcycleStatusTitle(chosen.verificationStatus)
-    }
-    return listOfNotNull(chosen.registrationNumber.takeIf { it.isNotBlank() }, name.takeIf { it.isNotBlank() }, status)
+    return listOf(chosen.registrationNumber, name)
+        .filter { it.isNotBlank() }
         .joinToString(" · ")
         .ifBlank { "Motorcycle" }
 }
