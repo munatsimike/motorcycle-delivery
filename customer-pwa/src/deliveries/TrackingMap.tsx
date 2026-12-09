@@ -1065,16 +1065,25 @@ const DELIVERED_BOTTOM_CLEARANCE = 16;
 function deliveredMarkerLayout(callout: DeliveredCallout) {
   const padX = 16;
   const lineH = 22;
-  const nameLines = wrapDeliveredAddress(callout.name, 27);
-  const addressLines = wrapDeliveredAddress(callout.address, 27);
+  const maxWidth = 300;
+  const textWidth = maxWidth - padX * 2 - 4;
+  const context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  const measure = (value: string, bold: boolean) => {
+    if (!context) return Array.from(value).length * 16;
+    context.font = `${bold ? "600" : "400"} 16px Arial, sans-serif`;
+    return Math.max(context.measureText(value).width, 0);
+  };
+  const nameLines = wrapDeliveredAddress(callout.name, textWidth, (value) => measure(value, true));
+  const addressLines = wrapDeliveredAddress(callout.address, textWidth, (value) => measure(value, false));
+  const whenLines = wrapDeliveredAddress(callout.when, textWidth, (value) => measure(value, false));
   const details = [
     ...nameLines.map((value) => ({ value, bold: true })),
     ...addressLines.map((value) => ({ value, bold: false })),
-    ...(callout.when ? [{ value: callout.when, bold: false }] : []),
+    ...whenLines.map((value) => ({ value, bold: false })),
   ];
-  // Size the card to its contents, keeping matching horizontal padding.
-  const maxLineLength = Math.max(20, ...details.map(({ value }) => value.length));
-  const width = Math.max(205, Math.min(280, Math.ceil(maxLineLength * 7.5) + padX * 2));
+  // Measure the rendered text rather than assuming equal character widths.
+  const maxLineWidth = Math.max(0, ...details.map(({ value, bold }) => measure(value, bold)));
+  const width = Math.max(260, Math.min(maxWidth, Math.ceil(maxLineWidth) + padX * 2 + 4));
   const detailStartY = 57;
   const cardH = detailStartY + Math.max(0, details.length - 1) * lineH + 18;
   const pin = 46;
@@ -1128,17 +1137,25 @@ function deliveredMarkerIcon(maps: Maps, callout: DeliveredCallout) {
   };
 }
 
-function wrapDeliveredAddress(value: string, maxCharacters: number): string[] {
+function wrapDeliveredAddress(value: string, maxWidth: number, measure: (value: string) => number): string[] {
   const words = value.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = "";
   for (const word of words) {
     const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length > maxCharacters && current) {
-      lines.push(current);
-      current = word;
-    } else {
+    if (measure(candidate) <= maxWidth) {
       current = candidate;
+      continue;
+    }
+    if (current) lines.push(current);
+    current = "";
+    // Also contain unusually long unbroken address words.
+    for (const character of word) {
+      if (current && measure(current + character) > maxWidth) {
+        lines.push(current);
+        current = "";
+      }
+      current += character;
     }
   }
   if (current) lines.push(current);
