@@ -814,6 +814,11 @@ button.home-status:disabled {
   background: var(--background);
 }
 
+/* Keep the home action card and bottom navigation visually continuous. */
+.shell:has(> .shell-main > .home) > .shell-nav {
+  border-top-color: transparent;
+}
+
 .shell-tab {
   display: flex;
   flex: 0 0 auto;
