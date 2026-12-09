@@ -1215,9 +1215,10 @@ function summaryIcon(maps: Maps, text: string) {
   const pointerHeight = 6;
   const height = pillHeight + pointerHeight;
   const pointer = `<path d="M${width / 2 - 6} ${pillHeight - 1}H${width / 2 + 6}L${width / 2} ${height}Z" fill="${fill}"/>`;
-  // Leave 6px between the pointer tip and the top of the centred motorcycle marker.
+  // Directional motorcycle artwork has transparent padding inside its square.
+  // Bring the ETA pointer 14px closer to the visible motorcycle; keep Arrived unchanged.
   const markerTop = Math.round(Math.round(TRACKING_MOTORCYCLE_WIDTH) / 2);
-  const anchorY = height + markerTop + 6;
+  const anchorY = height + markerTop + (arrived ? 6 : -8);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${pillHeight}" rx="12" fill="${fill}"/>${pointer}<text x="${width / 2}" y="16" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="${ink}">${escapeXml(text)}</text></svg>`;
   return {
     url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
