@@ -17,10 +17,25 @@ import {
   proximityLabel,
   receivedOfferCountLabel,
   riderProfileFacts,
+  riderOfferCountdown,
+  riderOfferSelectionOpen,
   riderInitials,
   showsRiderOffers,
   sortRiderOffers,
 } from './riderOffers';
+
+it('restores the backend countdown and disallows selection at expiry or after cancellation', () => {
+  const search = { status: 'CREATED', serviceClass: 'EXPRESS', deliverBy: null,
+    searchExpiresAt: new Date(300_000).toISOString() } as const;
+  expect(riderOfferCountdown(search)).toEqual({ selecting: false, deadline: 300_000 });
+  expect(riderOfferSelectionOpen(search, 299_999)).toBe(false);
+  const selection = { ...search, offerResponseExpiresAt: new Date(599_999).toISOString() };
+  expect(riderOfferCountdown({ ...selection })).toEqual({ selecting: true, deadline: 599_999 });
+  expect(riderOfferSelectionOpen(selection, 599_998)).toBe(true);
+  expect(riderOfferSelectionOpen(selection, 599_999)).toBe(false);
+  expect(riderOfferCountdown({ ...selection, status: 'CANCELLED' })).toBeNull();
+  expect(riderOfferCountdown({ ...selection, status: 'RIDER_ASSIGNED' })).toBeNull();
+});
 
 function offer(patch: Partial<CustomerBid> & Pick<CustomerBid, 'id' | 'amount'>): CustomerBid {
   return {

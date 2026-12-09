@@ -121,6 +121,34 @@ describe('delivery tracking updates', () => {
     expect(timer.pending()).toBeNull();
   });
 
+  it('refreshes again when an offer arrives during an older detail request', async () => {
+    const timer = clock();
+    const search = deferred<CustomerDeliveryDetail>();
+    const selection = deferred<CustomerDeliveryDetail>();
+    const offerResponseExpiresAt = new Date(450_000).toISOString();
+    const snapshots: Array<CustomerDeliveryDetail | null> = [];
+    let calls = 0;
+    const tracker = createDeliveryTracker({
+      load: () => (++calls === 1 ? search : selection).promise,
+      clock: timer.tracking,
+      isAuthError: () => false,
+      errorText: () => 'offline',
+      onChange: (snapshot) => snapshots.push(snapshot.delivery),
+    });
+
+    tracker.setFocused(true);
+    tracker.synchronize();
+    tracker.synchronize();
+    expect(calls).toBe(1);
+    search.resolve(delivery('CREATED', 'delivery-1', { serviceClass: 'EXPRESS' }));
+    await search.promise;
+    expect(calls).toBe(2);
+    selection.resolve(delivery('CREATED', 'delivery-1', { serviceClass: 'EXPRESS', offerResponseExpiresAt }));
+    await selection.promise;
+    expect(snapshots.at(-1)?.offerResponseExpiresAt).toBe(offerResponseExpiresAt);
+    expect(timer.pending()?.delayMs).toBe(TRACKING_POLL_MS);
+  });
+
   it('stops away from the screen and refreshes when it returns', async () => {
     const timer = clock();
     const statuses: CustomerDeliveryDetail['status'][] = ['SEARCHING', 'ASSIGNED'];

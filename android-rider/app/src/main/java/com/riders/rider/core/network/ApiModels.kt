@@ -384,6 +384,7 @@ data class BidRequestBody(
     val serviceClass: String? = null,
     val deliverBy: String? = null,
     val searchStartedAt: String? = null,
+    val searchExpiresAt: String? = null,
     val offerResponseExpiresAt: String? = null,
     val currency: String? = null,
     val suggestedPrice: String? = null,
@@ -448,6 +449,8 @@ data class OwnBidBody(
     val estimate: DeliveryEstimate? = null,
     val pickupLandmark: String? = null,
     val dropoffLandmark: String? = null,
+    val searchExpiresAt: String? = null,
+    val offerResponseExpiresAt: String? = null,
 )
 
 @Serializable

@@ -120,8 +120,8 @@ class RequestConnectivityTest {
     @Test
     fun requestExpiryWhileDisconnectedStillDisablesTheActions() {
         val opened = Instant.parse("2026-11-28T14:30:48Z")
-        val search = opened.plusSeconds(6 * 60).toString()
-        val expires = opened.plusSeconds(6 * 60 + 5).toString()
+        val search = opened.plusSeconds(5 * 60).toString()
+        val expires = opened.plusSeconds(5 * 60 + 5).toString()
         val whileTimeRemains = opened.plusSeconds(33).toEpochMilli()
         assertFalse(requestCountdownExpired(search, expires, whileTimeRemains))
         assertFalse(requestMapActionsEnabled(
@@ -132,7 +132,7 @@ class RequestConnectivityTest {
             submitting = false,
             declining = false,
         ))
-        val afterDeadline = opened.plusSeconds(6 * 60 + 1).toEpochMilli()
+        val afterDeadline = opened.plusSeconds(5 * 60 + 5).toEpochMilli()
         assertTrue(requestCountdownExpired(search, expires, afterDeadline))
         assertFalse(requestMapActionsEnabled(
             reachable = false,

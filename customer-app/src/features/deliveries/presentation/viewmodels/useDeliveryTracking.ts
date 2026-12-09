@@ -59,6 +59,9 @@ export function useDeliveryTracking(accessToken: string | null, deliveryId: stri
   const reload = useCallback(() => {
     trackerRef.current?.refresh();
   }, []);
+  const synchronize = useCallback(() => {
+    trackerRef.current?.synchronize();
+  }, []);
 
   const cancelSearch = useCallback(async () => {
     if (cancellingRef.current) {
@@ -85,6 +88,7 @@ export function useDeliveryTracking(accessToken: string | null, deliveryId: stri
     isRefreshing: snapshot.isRefreshing,
     error: snapshot.error,
     reload,
+    synchronize,
     cancelling,
     cancelError,
     cancelSearch,

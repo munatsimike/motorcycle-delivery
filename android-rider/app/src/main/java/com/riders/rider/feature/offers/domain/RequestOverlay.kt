@@ -217,7 +217,6 @@ fun compactRequestTimerLabel(searchExpiresAt: String?, expiresAt: String, nowMil
     val display = riderExpiryDisplay(searchExpiresAt, expiresAt, nowMillis)
     return when {
         display.startsWith("Expires in ") -> display.removePrefix("Expires in ")
-        display.startsWith("Extra time ") -> "Extra " + display.removePrefix("Extra time ")
         else -> display
     }
 }
@@ -498,12 +497,7 @@ fun closeExpiredRequest(
     if (openId == retiredId && openAttempt != null && openAttempt != retiredAttempt) {
         return overlay
     }
-    val dismissed = overlay.dismissed + retiredId
-    val open = if (openId == retiredId) null else overlay.openId
-    if (open == overlay.openId && dismissed == overlay.dismissed) {
-        return overlay
-    }
-    return overlay.copy(openId = open, dismissed = dismissed)
+    return if (openId == retiredId) overlay.copy(openId = null) else overlay
 }
 
 fun overlayAfterSearchAttempt(

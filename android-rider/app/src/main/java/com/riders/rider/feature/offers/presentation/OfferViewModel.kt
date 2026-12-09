@@ -625,7 +625,7 @@ class OfferViewModel @Inject constructor(
                 )
                 visible.getOrNull(index)
             }
-            val selectedExpired = current.selected?.let {
+            val selectedExpired = (replacement ?: current.selected)?.let {
                 it.expiresAt.isNotBlank() && offerIsExpired(it.expiresAt, now)
             } == true
             val gone = offerUnavailableAfterRefresh(

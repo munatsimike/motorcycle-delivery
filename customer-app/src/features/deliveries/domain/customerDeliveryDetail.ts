@@ -41,6 +41,8 @@ export type CustomerDeliveryDetail = {
   customerOffer?: string | null;
   serviceClass: ServiceClass | null;
   deliverBy: string | null;
+  searchExpiresAt?: string | null;
+  offerResponseExpiresAt?: string | null;
   distanceMeters: number;
   pickupAddress: string;
   senderName: string | null;
@@ -102,6 +104,8 @@ export function readCustomerDeliveryDetail(value: unknown): CustomerDeliveryDeta
     customerOffer: moneyOrNull(value.customerOffer) ?? null,
     serviceClass,
     deliverBy,
+    searchExpiresAt: readInstant(value.searchExpiresAt),
+    offerResponseExpiresAt: readInstant(value.offerResponseExpiresAt),
     distanceMeters: value.distanceMeters,
     pickupAddress,
     senderName: optionalName(value.pickup.contactName),

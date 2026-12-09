@@ -144,6 +144,7 @@ class BidRepository @Inject constructor(
                         serviceClass = request.serviceClass,
                         deliverBy = request.deliverBy,
                         searchStartedAt = request.searchStartedAt,
+                        searchExpiresAt = request.searchExpiresAt,
                         offerResponseExpiresAt = request.offerResponseExpiresAt,
                         suggestedPrice = request.suggestedPrice,
                         offeredPrice = request.offeredPrice,
@@ -172,7 +173,17 @@ class BidRepository @Inject constructor(
 
     suspend fun ownBids(cursor: String?): ApiResult<OwnBidPage> {
         return when (val result = apiCall { riders.ownBids(limit = 20, cursor = cursor) }) {
-            is ApiResult.Ok -> ApiResult.Ok(result.value.toPage())
+            is ApiResult.Ok -> {
+                val response = result.value
+                if (!response.isSuccessful) {
+                    return ApiResult.Err(mapHttpFailure(response.code(), response.errorBody()?.string()))
+                }
+                val body = response.body() ?: return ApiResult.Err(ApiError.Unexpected("The request could not be completed."))
+                httpDateMillis(response.headers()["Date"])?.let { serverNow ->
+                    requestClockOffset = clockOffsetMillis(serverNow, System.currentTimeMillis())
+                }
+                ApiResult.Ok(body.toPage())
+            }
             is ApiResult.Err -> result
         }
     }
@@ -339,6 +350,8 @@ private fun OwnBidsResponse.toPage(): OwnBidPage {
                 pickupAddress = bid.pickupAddress,
                 dropoffAddress = bid.dropoffAddress,
                 deliverBy = bid.deliverBy,
+                searchExpiresAt = bid.searchExpiresAt,
+                offerResponseExpiresAt = bid.offerResponseExpiresAt,
                 parcelDescription = bid.parcelDescription,
                 suggestedPrice = bid.suggestedPrice,
                 distanceMeters = bid.distanceMeters,

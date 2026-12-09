@@ -79,7 +79,7 @@ export class RiderBidController {
   @ApiOkResponse({ description: 'The open bid. A repeated key returns the same bid.' })
   @ApiConflictResponse({ description: 'The rider cannot bid on this delivery' })
   submit(@Req() request: BidRequest, @Body() body: unknown) {
-    return this.bids.submit(requiredRider(request), body, readIdempotencyKey(request), new Date(), riderCapabilities(request.headers?.['x-riders-capabilities']));
+    return this.bids.submit(requiredRider(request), body, readIdempotencyKey(request), undefined, riderCapabilities(request.headers?.['x-riders-capabilities']));
   }
 
   @Post('bids/:bidId/withdrawal')

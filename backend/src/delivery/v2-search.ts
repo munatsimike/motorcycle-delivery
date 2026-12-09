@@ -9,9 +9,9 @@ import {
 import { activeDispatchMaximumMetres } from './dispatch-config.js';
 import { dispatchSearchReady } from './manual-price.js';
 import { insertMarketplaceNotice } from './v2-marketplace-notice.js';
-import { v2RequestRemainsOpen } from './v2-deadline.js';
+import { closeUnassignedV2Deliveries, v2RequestRemainsOpen } from './v2-deadline.js';
 
-export const V2_SEARCH_WINDOW_MS = 360_000;
+export const V2_SEARCH_WINDOW_MS = 300_000;
 export const V2_OFFER_RESPONSE_MS = 300_000;
 
 export function offerResponseElapsed(deadline: Date | null | undefined, now: Date): boolean {
@@ -48,8 +48,15 @@ export function riderOpportunityExpiresAt(searchStartedAt: Date | null | undefin
   return v2SearchExpiresAt(searchStartedAt).toISOString();
 }
 
-export function v2SearchWindowElapsed(startedAt: Date | null | undefined, now: Date): boolean {
-  return startedAt != null && startedAt.getTime() + V2_SEARCH_WINDOW_MS <= now.getTime();
+export function marketplaceWindowElapsed(
+  delivery: Pick<SearchDelivery, 'searchStartedAt' | 'offerResponseExpiresAt'>,
+  now: Date,
+): boolean {
+  return offerResponseElapsed(marketplaceDeadline(delivery), now);
+}
+
+export function marketplaceDeadline(delivery: Pick<SearchDelivery, 'searchStartedAt' | 'offerResponseExpiresAt'>): Date | null {
+  return delivery.offerResponseExpiresAt ?? (delivery.searchStartedAt ? v2SearchExpiresAt(delivery.searchStartedAt) : null);
 }
 
 export function v2SearchStartData(now: Date): {
@@ -66,16 +73,12 @@ export function v2SearchStartData(now: Date): {
   };
 }
 
-// expire: the stored window has ended and nobody has a selectable bid.
-// keep: the request stays CREATED, including when an OPEN bid arrived.
-// ignore: this row is not the claimed window, or a stored deadline owns it.
 export function v2SearchExpiryDecision(input: {
   status: DeliveryStatus;
   serviceClass: string | null;
   searchGeneration: number;
   searchStartedAt: Date | null;
   claimedStartedAt: Date | null;
-  openBids: number;
   acceptedAssignments: number;
   deliverBy: Date | null;
   now: Date;
@@ -91,13 +94,7 @@ export function v2SearchExpiryDecision(input: {
     return 'ignore';
   }
   if (input.acceptedAssignments > 0) return 'keep';
-  if (input.offerResponseExpiresAt != null) {
-    return offerResponseElapsed(input.offerResponseExpiresAt, input.now) ? 'expire' : 'keep';
-  }
-  if (input.openBids > 0 || !v2SearchWindowElapsed(input.searchStartedAt, input.now)) {
-    return 'keep';
-  }
-  return 'expire';
+  return marketplaceWindowElapsed(input, input.now) ? 'expire' : 'keep';
 }
 
 export async function expireDueV2Searches(tx: Prisma.TransactionClient, now: Date): Promise<number> {
@@ -111,15 +108,15 @@ export async function expireDueV2Searches(tx: Prisma.TransactionClient, now: Dat
       // JavaScript Date would truncate to the deadline millisecond.
       AND: [{ OR: [
         { offerResponseExpiresAt: { lt: new Date(now.getTime() + 1) } },
-        { searchStartedAt: { lt: new Date(now.getTime() - V2_SEARCH_WINDOW_MS + 1) } },
+        { offerResponseExpiresAt: null, searchStartedAt: { lt: new Date(now.getTime() - V2_SEARCH_WINDOW_MS + 1) } },
       ] }],
     },
-    orderBy: [{ searchStartedAt: 'asc' }, { id: 'asc' }],
+    orderBy: { id: 'asc' },
     select: { id: true, searchStartedAt: true, offerResponseExpiresAt: true },
   });
   let expired = 0;
   for (const candidate of candidates) {
-    if (!offerResponseElapsed(candidate.offerResponseExpiresAt, now) && !v2SearchWindowElapsed(candidate.searchStartedAt, now)) {
+    if (!marketplaceWindowElapsed(candidate, now)) {
       continue;
     }
     if (await expireLockedV2Search(tx, candidate.id, candidate.searchStartedAt, now)) {
@@ -130,6 +127,14 @@ export async function expireDueV2Searches(tx: Prisma.TransactionClient, now: Dat
     }
   }
   return expired;
+}
+
+export async function expireV2Delivery(tx: Prisma.TransactionClient, deliveryId: string, now: Date): Promise<void> {
+  await closeUnassignedV2Deliveries(tx, now, deliveryId);
+  const delivery = await tx.delivery.findUnique({ where: { id: deliveryId } });
+  if (delivery && marketplaceWindowElapsed(delivery, now)) {
+    await expireLockedV2Search(tx, deliveryId, delivery.searchStartedAt, now);
+  }
 }
 
 export async function expireLockedV2Search(
@@ -157,7 +162,6 @@ export async function expireLockedV2Search(
     searchGeneration: delivery.searchGeneration,
     searchStartedAt: delivery.searchStartedAt,
     claimedStartedAt,
-    openBids: openBids.length,
     acceptedAssignments,
     deliverBy: delivery.deliverBy,
     now,
@@ -166,7 +170,7 @@ export async function expireLockedV2Search(
   if (decision !== 'expire') {
     return false;
   }
-  if (offerResponseElapsed(delivery.offerResponseExpiresAt, now)) {
+  if (openBids.length > 0) {
     await tx.bid.updateMany({
       where: { deliveryId: delivery.id, status: BidStatus.OPEN },
       data: { status: BidStatus.EXPIRED },

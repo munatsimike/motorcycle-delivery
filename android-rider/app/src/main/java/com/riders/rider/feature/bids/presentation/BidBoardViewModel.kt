@@ -15,6 +15,7 @@ import com.riders.rider.feature.bids.data.BidRepository
 import com.riders.rider.feature.bids.domain.BidSubmitGate
 import com.riders.rider.feature.bids.domain.OwnBid
 import com.riders.rider.feature.bids.domain.bidCanWithdraw
+import com.riders.rider.feature.offers.domain.adjustedNowMillis
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.collect
@@ -65,6 +66,8 @@ class BidBoardViewModel @Inject constructor(
     fun refresh() {
         begin(fromUser = false)
     }
+
+    fun nowMillis(): Long = adjustedNowMillis(System.currentTimeMillis(), bids.requestClockOffset)
 
     fun pullRefresh() {
         begin(fromUser = true)

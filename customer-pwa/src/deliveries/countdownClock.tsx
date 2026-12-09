@@ -38,6 +38,7 @@ function useCountdownSeconds(deadline: number): number {
   useEffect(() => {
     let timer = 0;
     const tick = () => {
+      window.clearTimeout(timer);
       const current = Date.now();
       setNow(current);
       const delay = millisecondsUntilCountdownChange(deadline, current);
@@ -45,7 +46,14 @@ function useCountdownSeconds(deadline: number): number {
       timer = window.setTimeout(tick, delay);
     };
     tick();
-    return () => window.clearTimeout(timer);
+    const resume = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
   }, [deadline]);
   return countdownSecondsUntil(deadline, now);
 }

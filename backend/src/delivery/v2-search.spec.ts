@@ -91,7 +91,7 @@ function store(seed: Row, maximumRadiusMetres = 10_000) {
         const [response, search] = where.AND[0]!.OR;
         return deliveries.filter((delivery) => delivery.status === DeliveryStatus.CREATED && delivery.serviceClass != null && delivery.searchGeneration === 0
           && ((delivery.offerResponseExpiresAt != null && delivery.offerResponseExpiresAt < response.offerResponseExpiresAt.lt)
-            || (delivery.searchStartedAt != null && delivery.searchStartedAt < search.searchStartedAt.lt)));
+            || (delivery.offerResponseExpiresAt == null && delivery.searchStartedAt != null && delivery.searchStartedAt < search.searchStartedAt.lt)));
       },
       async findUnique({ where }: { where: { id: string } }) {
         return deliveries.find((delivery) => delivery.id === where.id) ?? null;
@@ -153,9 +153,9 @@ describe('one six-minute V2 search', () => {
   it('starts a 360-second window for Express and Flexible without a delivery deadline', () => {
     for (const serviceClass of ['EXPRESS', 'FLEXIBLE'] as const) {
       const started = v2SearchStartData(START);
-      expect(v2SearchExpiresAt(started.searchStartedAt).getTime() - START.getTime()).toBe(360_000);
-      expect(V2_SEARCH_WINDOW_MS).toBe(360_000);
-      expect(started).toMatchObject({ autoRetryCount: 0, searchGeneration: 0, nextRetryAt: new Date(START.getTime() + 360_000) });
+      expect(v2SearchExpiresAt(started.searchStartedAt).getTime() - START.getTime()).toBe(300_000);
+      expect(V2_SEARCH_WINDOW_MS).toBe(300_000);
+      expect(started).toMatchObject({ autoRetryCount: 0, searchGeneration: 0, nextRetryAt: new Date(START.getTime() + 300_000) });
       expect(row(serviceClass).deliverBy).toBeNull();
       expect(row(serviceClass).serviceClass).toBe(serviceClass);
     }
@@ -184,9 +184,11 @@ describe('one six-minute V2 search', () => {
     expect(ctx.deliveries[0]?.searchStartedAt).toEqual(START);
   });
 
-  it('keeps the request open when a bid arrives before expiry, including after six minutes', async () => {
+  it('keeps a responded request open past the original deadline', async () => {
     const ctx = store(row('FLEXIBLE'));
     ctx.bids.push({ id: 'bid-1', deliveryId: 'flexible-1', status: BidStatus.OPEN });
+    const selection = offerResponseDeadline(new Date(START.getTime() + 90_000));
+    ctx.deliveries[0]!.offerResponseExpiresAt = selection;
 
     expect(await expireDueV2Searches(ctx.tx, CLOSED)).toBe(0);
     expect(ctx.deliveries[0]?.status).toBe(DeliveryStatus.CREATED);
@@ -197,7 +199,7 @@ describe('one six-minute V2 search', () => {
       searchGeneration: 0,
       searchStartedAt: START,
       claimedStartedAt: START,
-      openBids: 1,
+      offerResponseExpiresAt: selection,
       acceptedAssignments: 0,
       deliverBy: null,
       now: new Date(CLOSED.getTime() + 60_000),
@@ -208,6 +210,7 @@ describe('one six-minute V2 search', () => {
     const ctx = store(row('EXPRESS'));
     ctx.onLock = () => {
       ctx.bids.push({ id: 'bid-raced', deliveryId: 'express-1', status: BidStatus.OPEN });
+      ctx.deliveries[0]!.offerResponseExpiresAt = offerResponseDeadline(OPEN);
     };
 
     expect(await expireLockedV2Search(ctx.tx, 'express-1', START, CLOSED)).toBe(false);
@@ -309,11 +312,11 @@ describe('one six-minute V2 search', () => {
     ]);
   });
 
-  it('expires the rider offer at the six-minute search deadline and leaves the delivery deadline alone', () => {
+  it('uses the original five-minute search deadline for the rider countdown', () => {
     const deliverBy = new Date('2026-10-29T08:00:00.000Z');
     const searchDeadline = v2SearchExpiresAt(START);
     expect(riderOpportunityExpiresAt(START)).toBe(searchDeadline.toISOString());
-    expect(searchDeadline.getTime() - START.getTime()).toBe(360_000);
+    expect(searchDeadline.getTime() - START.getTime()).toBe(300_000);
     expect(riderOpportunityExpiresAt(START)).not.toBe(deliverBy.toISOString());
     expect(riderOpportunityExpiresAt(null)).toBe('');
     expect(riderOpportunityExpiresAt(new Date(Number.NaN))).toBe('');
@@ -353,7 +356,6 @@ describe('one six-minute V2 search', () => {
       searchGeneration: 0,
       searchStartedAt: START,
       claimedStartedAt: START,
-      openBids: 0,
       acceptedAssignments: 1,
       deliverBy: null,
       now: CLOSED,
@@ -362,7 +364,7 @@ describe('one six-minute V2 search', () => {
 });
 
  describe('five-minute customer response window', () => {
-  it('expires at exactly five minutes even before the search window ends', async () => {
+  it('expires at exactly five minutes after the first response', async () => {
     const ctx = store(row('EXPRESS'));
     const deadline = offerResponseDeadline(START);
     ctx.deliveries[0]!.offerResponseExpiresAt = deadline;

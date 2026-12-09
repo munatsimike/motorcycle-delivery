@@ -42,6 +42,8 @@ import {
   showsRiderOffers,
   sortRiderOffers,
   type OfferSort,
+  riderOfferCountdown,
+  riderOfferSelectionOpen,
 } from '../../domain/riderOffers';
 import { riderClassColors, riderClassLabel, riderRatingLine } from '../../domain/riderClass';
 import { ratingPromptVisible } from '../../domain/riderRating';
@@ -72,7 +74,7 @@ export default function DeliveryTrackingScreen({ route, navigation }: DeliveryTr
   const { accessToken } = useSession();
   const insets = useSafeAreaInsets();
   const [offersSheetHeight, setOffersSheetHeight] = useState(0);
-  const { delivery, isLoading, isRefreshing, error, reload, cancelling, cancelError, cancelSearch } = useDeliveryTracking(accessToken, route.params.deliveryId);
+  const { delivery, isLoading, isRefreshing, error, reload, synchronize, cancelling, cancelError, cancelSearch } = useDeliveryTracking(accessToken, route.params.deliveryId);
   const deliveryRef = useRef(delivery);
   deliveryRef.current = delivery;
   const [confirmed, setConfirmed] = useState<{ delivery: CustomerDeliveryDetail; riderName: string } | null>(null);
@@ -109,6 +111,27 @@ export default function DeliveryTrackingScreen({ route, navigation }: DeliveryTr
     ? confirmed.delivery
     : delivery;
   const awaitingOffers = deliveryAwaitsRiderOffers(shown);
+  const countdown = riderOfferCountdown(shown);
+  const deadline = countdown?.deadline;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (deadline === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const current = Date.now();
+      setNow(current);
+      const remaining = deadline - current;
+      if (remaining > 0) timer = setTimeout(tick, remaining % 1000 || 1000);
+      else synchronize();
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [deadline, synchronize]);
+  const remaining = countdown ? Math.max(0, Math.ceil((countdown.deadline - now) / 1000)) : null;
+  const selectionOpen = riderOfferSelectionOpen(shown, now);
+  useEffect(() => {
+    if (!selectionOpen) setPendingConfirm(null);
+  }, [selectionOpen]);
   const pickupOrigin = shown && shown.pickupLatitude !== null && shown.pickupLongitude !== null
     ? { latitude: shown.pickupLatitude, longitude: shown.pickupLongitude }
     : null;
@@ -152,7 +175,8 @@ export default function DeliveryTrackingScreen({ route, navigation }: DeliveryTr
       setDetailsOpen(false);
       setSortOpen(false);
     }
-  }, [delivery?.id, offerKey]);
+    if (nextIds.length > 0 && !delivery?.offerResponseExpiresAt) synchronize();
+  }, [delivery?.id, delivery?.offerResponseExpiresAt, offerKey, synchronize]);
 
   function confirmCancelSearch() {
     if (cancelling) {
@@ -466,6 +490,12 @@ export default function DeliveryTrackingScreen({ route, navigation }: DeliveryTr
                 </Pressable>
               </View>
             </View>
+            {remaining !== null ? (
+              <Text style={styles.notice}>
+                {countdown?.selecting ? 'Choose a rider' : 'Searching for a rider'}
+                {' · '}{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+              </Text>
+            ) : null}
             {incoming.unavailableNotice ? <Text style={styles.notice}>{incoming.unavailableNotice}</Text> : null}
             <ErrorMessage message={incoming.error ?? error ?? actionError ?? cancelError} />
           </View>
@@ -488,14 +518,14 @@ export default function DeliveryTrackingScreen({ route, navigation }: DeliveryTr
             <Summary delivery={delivery} />
           </View>
         ) : null}
-        {offers.length > 0 ? (
+        {awaitingOffers && offers.length > 0 ? (
           <View style={styles.offerList}>
             {offers.map((bid) => (
               <OfferCard
                 key={bid.id}
                 bid={bid}
                 accessToken={accessToken}
-                busy={offerSelectionBusy}
+                busy={offerSelectionBusy || !selectionOpen}
                 loading={incoming.acceptingId === bid.id}
                 onChoose={() => confirmRider(bid)}
                 onDecline={() => { void incoming.dismiss(bid); }}
@@ -519,8 +549,8 @@ export default function DeliveryTrackingScreen({ route, navigation }: DeliveryTr
             <View style={styles.requestIcon}>
               <MaterialDesignIcons name="check" size={24} color={colors.primary} />
             </View>
-            <Text style={styles.title}>Looking for your rider</Text>
-            <Text style={styles.support}>Your request is live. Offers will appear here as riders respond.</Text>
+            <Text style={styles.title}>{countdown?.selecting ? 'No offers available' : 'Looking for your rider'}</Text>
+            {remaining !== 0 ? <Text style={styles.support}>Offers will appear here as riders respond.</Text> : null}
           </View>
         ) : null}
         {awaitingOffers ? (

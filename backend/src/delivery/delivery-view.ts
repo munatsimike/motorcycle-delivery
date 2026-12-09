@@ -2,6 +2,7 @@ import { AssignmentReleaseReason, CoordinateSource, DeliveryActorType, DeliveryS
 import { GPS_FRESH_MS } from './dispatch.constants.js';
 import { shouldWithholdCoordinates, storageDeadline } from './coordinate-retention.js';
 import { centsFromDecimal, formatCents } from './money.js';
+import { riderOpportunityExpiresAt } from './v2-search.js';
 
 export type StoredDeliveryEstimate = {
   estimatedDistanceMeters?: number | null;
@@ -27,6 +28,7 @@ export type StoredDelivery = StoredDeliveryEstimate & {
   searchGeneration?: number;
   autoRetryCount?: number;
   nextRetryAt?: Date | null;
+  searchStartedAt?: Date | null;
   currency: Currency;
   payer: DeliveryPayer | null;
   paymentMethod: PaymentMethod | null;
@@ -164,6 +166,7 @@ export function toCustomerDeliveryRoute(route: CustomerDeliveryRouteView & {
 }
 
 export type AssignedRiderView = {
+  acceptedBidId?: string;
   name: string;
   verified: boolean;
   motorcycle: string | null;
@@ -315,6 +318,9 @@ export function toCustomerDelivery(delivery: StoredDelivery, customerMapAt?: Dat
     searchGeneration: delivery.searchGeneration ?? 0,
     autoRetryCount: delivery.autoRetryCount ?? 0,
     nextRetryAt: delivery.nextRetryAt ?? null,
+    searchExpiresAt: delivery.status === DeliveryStatus.CREATED && delivery.serviceClass != null
+      ? riderOpportunityExpiresAt(delivery.searchStartedAt) || null
+      : null,
     currency: delivery.currency,
     payer: delivery.payer,
     paymentMethod: delivery.paymentMethod,

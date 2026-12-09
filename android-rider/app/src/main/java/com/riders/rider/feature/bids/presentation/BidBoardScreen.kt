@@ -56,6 +56,7 @@ import com.riders.rider.feature.bids.domain.OwnBid
 import com.riders.rider.feature.bids.domain.bidBoardPhase
 import com.riders.rider.feature.bids.domain.bidCanWithdraw
 import com.riders.rider.feature.bids.domain.pendingBids
+import com.riders.rider.feature.bids.domain.riderMarketplaceDeadline
 import com.riders.rider.feature.delivery.domain.DeliveryListSort
 import com.riders.rider.feature.delivery.domain.sortDeliveries
 import com.riders.rider.feature.delivery.presentation.ContentIcon
@@ -70,6 +71,7 @@ import com.riders.rider.feature.offers.domain.shouldPollMarketplace
 import com.riders.rider.feature.delivery.presentation.deliveryContentMatches
 import com.riders.rider.feature.delivery.presentation.filteredContentTitle
 import com.riders.rider.feature.offers.domain.offerStopLine
+import com.riders.rider.feature.offers.domain.riderExpiryDisplay
 import com.riders.rider.feature.offers.presentation.MapOfferDialogButtons
 
 @Composable
@@ -100,7 +102,8 @@ fun BidBoardScreen(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    val poll = shouldPollMarketplace(appVisible, availability, receiving)
+    val pending = remember(ui.bids) { pendingBids(ui.bids) }
+    val poll = shouldPollMarketplace(appVisible, availability, receiving) || (appVisible && pending.isNotEmpty())
     LaunchedEffect(Unit) {
         if (!poll) {
             model.refresh()
@@ -117,7 +120,13 @@ fun BidBoardScreen(
         }
     }
     val listState = rememberLazyListState()
-    val pending = remember(ui.bids) { pendingBids(ui.bids) }
+    var nowMillis by remember { mutableStateOf(model.nowMillis()) }
+    LaunchedEffect(appVisible, pending.isNotEmpty()) {
+        while (appVisible && pending.isNotEmpty() && isActive) {
+            nowMillis = model.nowMillis()
+            delay(1_000L)
+        }
+    }
     val phase = bidBoardPhase(ui.loading, requestCount = 0, bidCount = pending.size, error = ui.error)
     val shown = remember(pending, contentKind, sort) { sortDeliveries(
         pending.filter { deliveryContentMatches(it.parcelDescription, contentKind) },
@@ -170,6 +179,7 @@ fun BidBoardScreen(
             items(shown, key = { "bid:${it.bidId}" }, contentType = { "bid" }) { bid ->
                     OwnBidRow(
                         bid = bid,
+                        nowMillis = nowMillis,
                         withdrawing = ui.withdrawingBidId == bid.bidId,
                         onWithdraw = { confirmWithdraw = bid.bidId },
                     )
@@ -200,6 +210,7 @@ fun BidBoardScreen(
 @Composable
 private fun OwnBidRow(
     bid: OwnBid,
+    nowMillis: Long,
     withdrawing: Boolean,
     onWithdraw: () -> Unit,
 ) {
@@ -218,6 +229,13 @@ private fun OwnBidRow(
             ContentIcon(bid.parcelDescription, size = 15.dp, muted = true)
             ContentLabel(bid.parcelDescription, compact = true)
             ServiceClassLabel(bid.serviceClass)
+            riderMarketplaceDeadline(bid.searchExpiresAt, bid.offerResponseExpiresAt, bid.deliverBy)?.let { deadline ->
+                Text(
+                    riderExpiryDisplay(bid.searchExpiresAt, deadline, nowMillis),
+                    style = RidersType.captionStrong,
+                    color = RidersColors.textSecondary,
+                )
+            }
         }
         DeliveryRoute(
             offerStopLine(bid.pickupAddress, bid.pickupLandmark),

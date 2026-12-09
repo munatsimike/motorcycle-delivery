@@ -37,6 +37,7 @@ export function createDeliveryTracker(options: TrackerOptions) {
   let isLoading = false;
   let isRefreshing = false;
   let inFlight = false;
+  let syncPending = false;
   let manualPending = false;
   let authFailed = false;
   let disposed = false;
@@ -116,13 +117,19 @@ export function createDeliveryTracker(options: TrackerOptions) {
       if (current === generation) {
         inFlight = false;
         isLoading = false;
+        const sync = syncPending;
+        syncPending = false;
         if (manualPending) {
           isRefreshing = false;
           manualPending = false;
         }
         if (!disposed) {
           publish();
-          arm();
+          if (sync && watching()) {
+            void refresh(false);
+          } else {
+            arm();
+          }
         }
       }
     }
@@ -153,6 +160,14 @@ export function createDeliveryTracker(options: TrackerOptions) {
     },
     refresh() {
       void refresh(true);
+    },
+    synchronize() {
+      if (!watching()) return;
+      if (inFlight) {
+        syncPending = true;
+      } else {
+        void refresh(false);
+      }
     },
     stop() {
       disposed = true;

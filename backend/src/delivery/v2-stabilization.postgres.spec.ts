@@ -10,6 +10,7 @@ import { BidAcceptanceService } from './bid-acceptance.service.js';
 import { BidService } from './bid.service.js';
 import { ensureRiderLocationPosition } from './rider-position-test-db.js';
 import { DispatchService } from './dispatch.service.js';
+import { DeliveryService } from './delivery.service.js';
 
 const exec = promisify(execFile);
 const HOST = '127.0.0.1';
@@ -288,6 +289,100 @@ it('lets expiry and acceptance produce one outcome', async () => {
     expect(await prisma.v2OutboxEvent.count({ where: { deliveryId: delivery.id, eventType: 'BID_ACCEPTED' } })).toBe(1);
   }
 }, 30_000);
+
+it.each(['rider listing', 'late acceptance'] as const)(
+  'keeps a just-in-time acceptance when %s starts expiry while the delivery is locked',
+  async (cleanupPath) => {
+    const hired = await hireRider();
+    const delivery = await openDelivery();
+    const bid = await prisma.bid.create({
+      data: { deliveryId: delivery.id, riderProfileId: hired.rider.riderProfileId, amount: '10.00', currency: 'USD', status: 'OPEN' },
+    });
+    const blocker = await waitForPostgres();
+    const observer = await waitForPostgres();
+    const operations: Promise<unknown>[] = [];
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT id FROM rider_profiles WHERE id = $1 FOR UPDATE', [hired.rider.riderProfileId]);
+      const { rows: [holder] } = await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+      const accepting = acceptance.accept(customer, delivery.id, bid.id, 'before-' + delivery.id, new Date(DEADLINE.getTime() - 1));
+      operations.push(accepting);
+      void accepting.catch(() => undefined);
+      const acceptancePid = await waitForBlockedTransaction(observer, holder!.pid, 'rider_profiles');
+      const cleanup = cleanupPath === 'rider listing'
+        ? bids.listOpenRequests(hired.rider, DEADLINE)
+        : acceptance.accept(customer, delivery.id, bid.id, 'late-' + delivery.id, DEADLINE);
+      operations.push(cleanup);
+      void cleanup.catch(() => undefined);
+      await waitForBlockedTransaction(observer, acceptancePid, 'deliveries');
+      await blocker.query('COMMIT');
+
+      await expect(accepting).resolves.toMatchObject({ bidId: bid.id, status: 'RIDER_ASSIGNED' });
+      if (cleanupPath === 'late acceptance') {
+        await expect(cleanup).rejects.toMatchObject({ status: 409, message: 'The bidding window has closed' });
+      } else {
+        await expect(cleanup).resolves.toEqual([]);
+      }
+    } finally {
+      await blocker.end();
+      await observer.end();
+      await Promise.allSettled(operations);
+    }
+    expect(await prisma.deliveryAssignment.count({ where: { deliveryId: delivery.id } })).toBe(1);
+    expect(await prisma.bid.findUniqueOrThrow({ where: { id: bid.id } })).toMatchObject({ status: 'ACCEPTED' });
+    expect(await new DeliveryService(prisma).getById(customer, delivery.id)).toMatchObject({
+      rider: { acceptedBidId: bid.id },
+    });
+  },
+  30_000,
+);
+
+it('rejects acceptance when expiry gets the delivery lock first', async () => {
+  const hired = await hireRider();
+  const delivery = await openDelivery();
+  const bid = await prisma.bid.create({
+    data: { deliveryId: delivery.id, riderProfileId: hired.rider.riderProfileId, amount: '10.00', currency: 'USD', status: 'OPEN' },
+  });
+  const blocker = await waitForPostgres();
+  const observer = await waitForPostgres();
+  const operations: Promise<unknown>[] = [];
+  try {
+    await blocker.query('BEGIN');
+    await blocker.query('SELECT id FROM deliveries WHERE id = $1 FOR UPDATE', [delivery.id]);
+    const { rows: [holder] } = await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+    const cleanup = bids.listOpenRequests(hired.rider, DEADLINE);
+    operations.push(cleanup);
+    void cleanup.catch(() => undefined);
+    const expiryPid = await waitForBlockedTransaction(observer, holder!.pid, 'deliveries');
+    const accepting = acceptance.accept(customer, delivery.id, bid.id, 'expiry-first-' + delivery.id, DEADLINE);
+    operations.push(accepting);
+    void accepting.catch(() => undefined);
+    await waitForBlockedTransaction(observer, expiryPid, 'deliveries');
+    await blocker.query('COMMIT');
+
+    await expect(cleanup).resolves.toEqual([]);
+    await expect(accepting).rejects.toMatchObject({ status: 409, message: 'The bidding window has closed' });
+  } finally {
+    await blocker.end();
+    await observer.end();
+    await Promise.allSettled(operations);
+  }
+  expect(await prisma.delivery.findUniqueOrThrow({ where: { id: delivery.id } })).toMatchObject({ status: 'CANCELLED' });
+  expect(await prisma.deliveryAssignment.count({ where: { deliveryId: delivery.id } })).toBe(0);
+  expect(await prisma.bid.findUniqueOrThrow({ where: { id: bid.id } })).toMatchObject({ status: 'EXPIRED' });
+}, 30_000);
+
+async function waitForBlockedTransaction(observer: pg.Client, blockerPid: number, table: string): Promise<number> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const { rows } = await observer.query<{ pid: number }>(
+      'SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE $2',
+      [blockerPid, '%"' + table + '"%FOR UPDATE%'],
+    );
+    if (rows[0]) return rows[0].pid;
+    await delay(50);
+  }
+  throw new Error('Timed out waiting for a lock on ' + table);
+}
 
 async function acceptedJob() {
   const hired = await hireRider();

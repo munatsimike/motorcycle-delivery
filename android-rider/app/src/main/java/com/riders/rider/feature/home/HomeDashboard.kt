@@ -314,24 +314,16 @@ fun HomeScreen(
         val latestOffers = offersModel.ui.value.offers
         val openAttempt = latestOffers.firstOrNull { it.deliveryId == overlay.openId }?.let { requestAttemptIdentity(it) }
         var next = overlay
-        var sealed = sealedAttempts
         for (attempt in pending) {
             val retiredId = attempt.substringBefore('|')
             val current = latestOffers.firstOrNull { it.deliveryId == retiredId }
-            // A late expiry event must never suppress a renewed request.
-            if (current != null && requestAttemptIdentity(current) != attempt &&
-                !requestSettled(retiredId, current.searchExpiresAt, setOf(attempt))) continue
-            val closed = closeExpiredRequest(next, openAttempt, attempt)
-            if (closed.dismissed != next.dismissed) {
-                sealed = sealDismissedAttempt(sealed, attempt.substringBefore('|'), attempt.substringAfter('|', "").ifEmpty { null })
-            }
-            next = closed
+            // A fresh listing may restore the same search with its selection deadline.
+            if (current != null && (requestAttemptIdentity(current) != attempt ||
+                    !requestCountdownExpired(current.searchExpiresAt, current.expiresAt, offersModel.nowMillis()))) continue
+            next = closeExpiredRequest(next, openAttempt, attempt)
         }
         if (next != overlay) {
             overlay = next
-        }
-        if (sealed != sealedAttempts) {
-            sealedAttempts = sealed
         }
         offersModel.clearExpiryDismissals(pending)
     }

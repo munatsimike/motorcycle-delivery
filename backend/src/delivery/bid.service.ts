@@ -37,7 +37,7 @@ import { assertV2CommissionCapacity, currencyFeeCapacityOpen } from '../rider/wa
 import { assertZwgOffersOpen, riderZwgOffersEnabled } from './exchange-rate.js';
 import { commissionCents } from './commission-calculator.js';
 import { closeUnassignedV2Deliveries, v2RequestRemainsOpen } from './v2-deadline.js';
-import { expireDueV2Searches, expireLockedV2Search, v2SearchWindowElapsed, offerResponseElapsed, offerResponseDeadline } from './v2-search.js';
+import { expireDueV2Searches, expireV2Delivery, marketplaceWindowElapsed, offerResponseDeadline, riderOpportunityExpiresAt } from './v2-search.js';
 import { recordCustomerBidNotice } from './v2-outbox.js';
 import { averageRating } from './rider-class.js';
 import {
@@ -154,8 +154,10 @@ export class BidService {
   async listOwn(rider: RiderContext, query: unknown, now = new Date()) {
     this.requireMarketplace();
     const page = readBidPage(query);
+    // Keep the two batches in separate transactions so each acquires delivery locks in ID order.
+    await this.prisma.$transaction((tx) => closeUnassignedV2Deliveries(tx, now));
     return this.prisma.$transaction(async (tx) => {
-      await expireClosedBids(tx, now);
+      await expireDueV2Searches(tx, now);
       const keys = await exactPageKeys(tx, 'bids', rider.riderProfileId, page.limit, page.cursor ?? undefined);
       const visibleKeys = keys.slice(0, page.limit);
       const rows = await tx.bid.findMany({
@@ -168,6 +170,8 @@ export class BidService {
               pickupAddress: true,
               dropoffAddress: true,
               deliverBy: true,
+              searchStartedAt: true,
+              offerResponseExpiresAt: true,
               parcelDescription: true,
               suggestedPrice: true,
               distanceMeters: true,
@@ -196,6 +200,8 @@ export class BidService {
           pickupAddress: row.delivery.pickupAddress,
           dropoffAddress: row.delivery.dropoffAddress,
           deliverBy: row.delivery.deliverBy?.toISOString() ?? null,
+          searchExpiresAt: row.status === BidStatus.OPEN ? riderOpportunityExpiresAt(row.delivery.searchStartedAt) || null : null,
+          offerResponseExpiresAt: row.status === BidStatus.OPEN ? row.delivery.offerResponseExpiresAt?.toISOString() ?? null : null,
           parcelDescription: row.delivery.parcelDescription,
           suggestedPrice: row.delivery.suggestedPrice == null ? null : formatCents(centsFromDecimal(row.delivery.suggestedPrice)),
           distanceMeters: finiteDistance(row.delivery.distanceMeters),
@@ -211,8 +217,9 @@ export class BidService {
 
   async listOpenRequests(rider: RiderContext, now = new Date(), capabilities?: ReadonlySet<string>) {
     this.requireMarketplace();
+    await this.prisma.$transaction((tx) => closeUnassignedV2Deliveries(tx, now));
     return this.prisma.$transaction(async (tx) => {
-      await expireClosedBids(tx, now);
+      await expireDueV2Searches(tx, now);
       if (!(await riderCanReceiveRequests(tx, rider.riderProfileId))) {
         return [];
       }
@@ -264,7 +271,8 @@ export class BidService {
         },
       });
       const inside = await deliveriesInsideDispatchRadius(tx, rider.riderProfileId, rows.map((row) => row.id), now);
-      const visible = rows.filter((row) => inside.has(row.id) && (acceptsManualPrice(capabilities) || !manualPriceDelivery(row)));
+      const visible = rows.filter((row) => inside.has(row.id) && !marketplaceWindowElapsed(row, now)
+        && (acceptsManualPrice(capabilities) || !manualPriceDelivery(row)));
       return visible.map((row) => {
         const offerSource = row.customerOffer ?? row.suggestedPrice;
         return {
@@ -272,6 +280,7 @@ export class BidService {
         serviceClass: row.serviceClass,
         deliverBy: row.deliverBy?.toISOString() ?? null,
         searchStartedAt: row.searchStartedAt?.toISOString() ?? null,
+        searchExpiresAt: riderOpportunityExpiresAt(row.searchStartedAt) || null,
         offerResponseExpiresAt: row.offerResponseExpiresAt?.toISOString() ?? null,
         currency: row.currency,
         suggestedPrice: row.suggestedPrice == null ? null : formatCents(centsFromDecimal(row.suggestedPrice)),
@@ -324,12 +333,12 @@ export class BidService {
     });
   }
 
-  async submit(rider: RiderContext, body: unknown, idempotencyKey: string, now = new Date(), capabilities?: ReadonlySet<string>): Promise<PublicBid> {
+  async submit(rider: RiderContext, body: unknown, idempotencyKey: string, now?: Date, capabilities?: ReadonlySet<string>): Promise<PublicBid> {
     this.requireMarketplace();
     const input = readBidSubmission(body);
     const key = readIdempotencyKey(idempotencyKey);
     try {
-      await this.prisma.$transaction((tx) => expireClosedBids(tx, now, input.deliveryId), BID_TX);
+      await this.prisma.$transaction((tx) => expireV2Delivery(tx, input.deliveryId, now ?? new Date()), BID_TX);
       const outcome = await this.prisma.$transaction((tx) => this.submitLocked(tx, rider, input, key, now, capabilities), BID_TX);
       if ('closed' in outcome) {
         throw new ConflictException('The bidding window has closed');
@@ -359,7 +368,7 @@ export class BidService {
       await lockDelivery(tx, peeked.deliveryId);
       await lockWalletOwner(tx, rider.riderProfileId);
       await lockBid(tx, bidId);
-      await expireClosedBids(tx, now, peeked.deliveryId);
+      await expireV2Delivery(tx, peeked.deliveryId, now);
       const bid = await tx.bid.findUnique({ where: { id: bidId } });
       if (!bid || bid.riderProfileId !== rider.riderProfileId) {
         return { missing: true as const };
@@ -399,7 +408,7 @@ export class BidService {
       if (!delivery) {
         throw new NotFoundException('Delivery not found');
       }
-      await expireClosedBids(tx, now, deliveryId);
+      await expireV2Delivery(tx, deliveryId, now);
       const rows = await tx.bid.findMany({
         where: { deliveryId, status: BidStatus.OPEN, customerDismissedAt: null },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -560,7 +569,7 @@ export class BidService {
       if (!delivery) {
         throw new NotFoundException('Delivery not found');
       }
-      await lockBid(tx, bidId);
+      await lockDelivery(tx, delivery.id);
       const bid = await tx.bid.findUnique({ where: { id: bidId } });
       if (!bid || bid.deliveryId !== deliveryId) {
         throw new NotFoundException('Bid not found');
@@ -583,27 +592,18 @@ export class BidService {
     rider: RiderContext,
     input: { deliveryId: string; amountCents: number; currency?: Currency },
     key: string,
-    now: Date,
+    at: Date | undefined,
     capabilities?: ReadonlySet<string>,
   ): Promise<{ closed: true } | { bid: PublicBid }> {
     await lockDelivery(tx, input.deliveryId);
+    const now = at ?? new Date();
+    await expireV2Delivery(tx, input.deliveryId, now);
     const delivery = await tx.delivery.findUnique({ where: { id: input.deliveryId } });
     if (!delivery) {
       throw new NotFoundException('Delivery not found');
     }
-    await expireClosedBids(tx, now, delivery.id);
-    const current = await tx.delivery.findUnique({ where: { id: delivery.id } });
-    if (!current) {
-      throw new NotFoundException('Delivery not found');
-    }
-    if (offerResponseElapsed(current.offerResponseExpiresAt, now) || v2SearchWindowElapsed(current.searchStartedAt, now)) {
-      await expireLockedV2Search(tx, current.id, current.searchStartedAt, now);
-    }
-    const openForBids = await tx.delivery.findUnique({ where: { id: delivery.id } });
-    if (!openForBids) {
-      throw new NotFoundException('Delivery not found');
-    }
-    if (openForBids.serviceClass && (!v2RequestRemainsOpen(openForBids.deliverBy, now) || offerResponseElapsed(openForBids.offerResponseExpiresAt, now))) {
+    const openForBids = delivery;
+    if (openForBids.serviceClass && (!v2RequestRemainsOpen(openForBids.deliverBy, now) || marketplaceWindowElapsed(openForBids, now))) {
       return { closed: true };
     }
     if (
@@ -676,6 +676,11 @@ export class BidService {
     }
     const bidCurrency = openForBids.currency;
     await assertV2CommissionCapacity(tx, profile.id, commissionCents(input.amountCents, rate.basisPoints), bidCurrency);
+    const respondedAt = at ?? new Date();
+    if (!v2RequestRemainsOpen(openForBids.deliverBy, respondedAt) || marketplaceWindowElapsed(openForBids, respondedAt)) {
+      await expireV2Delivery(tx, delivery.id, respondedAt);
+      return { closed: true };
+    }
     const created = await tx.bid.create({
       data: {
         deliveryId: delivery.id,
@@ -685,11 +690,15 @@ export class BidService {
         status: BidStatus.OPEN,
         idempotencyKey: key,
         payloadHash: hash,
-        createdAt: now,
+        createdAt: respondedAt,
       },
     });
     if (openForBids.offerResponseExpiresAt == null) {
-      await tx.delivery.update({ where: { id: delivery.id }, data: { offerResponseExpiresAt: offerResponseDeadline(now) } });
+      const selectionDeadline = offerResponseDeadline(respondedAt);
+      await tx.delivery.update({
+        where: { id: delivery.id },
+        data: { offerResponseExpiresAt: selectionDeadline, nextRetryAt: selectionDeadline },
+      });
     }
     const offeredSource = openForBids.customerOffer ?? openForBids.suggestedPrice;
     if (offeredSource != null) {
@@ -700,7 +709,7 @@ export class BidService {
           customerAccountId: openForBids.customerId,
           amountCents: input.amountCents,
           offeredCents: centsFromDecimal(offeredSource),
-          createdAt: now,
+          createdAt: respondedAt,
         });
       } catch {
         // A notice failure must not reject the bid.
@@ -746,26 +755,6 @@ async function riderCanReceiveRequests(tx: Prisma.TransactionClient, riderProfil
   return profile?.approvalStatus === RiderApprovalStatus.APPROVED
     && profile.availability !== RiderAvailability.OFFLINE
     && profile.receivingRequests === true;
-}
-
-async function expireClosedBids(tx: Prisma.TransactionClient, now: Date, deliveryId?: string) {
-  await tx.bid.updateMany({
-    where: {
-      status: BidStatus.OPEN,
-      ...(deliveryId ? { deliveryId } : {}),
-      delivery: { deliverBy: { lte: now } },
-    },
-    data: { status: BidStatus.EXPIRED },
-  });
-  await closeUnassignedV2Deliveries(tx, now, deliveryId);
-  if (deliveryId) {
-    const delivery = await tx.delivery.findUnique({ where: { id: deliveryId } });
-    if (delivery && offerResponseElapsed(delivery.offerResponseExpiresAt, now)) {
-      await expireLockedV2Search(tx, deliveryId, delivery.searchStartedAt, now);
-    }
-  } else {
-    await expireDueV2Searches(tx, now);
-  }
 }
 
 async function riderName(tx: Prisma.TransactionClient, riderProfileId: string) {

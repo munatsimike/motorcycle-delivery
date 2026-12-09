@@ -44,7 +44,7 @@ import {
   createAcceptanceGate,
   duplicateAcceptanceNotice,
   keepsRiderLocation,
-  keepsAcceptanceKey,
+  recoverBidAcceptance,
   offerFieldText,
   offerRemovalNotice,
   offerRiderName,
@@ -98,9 +98,10 @@ function deliveryClockInstants(delivery: CustomerDeliveryDetail | null): number[
   for (const area of [delivery.pickupArea, delivery.dropoffArea]) {
     if (area) marks.push(Date.parse(area.availableUntil));
   }
+  const countdown = offerCountdownFor(delivery);
+  if (countdown) marks.push(countdown.deadline);
   const expires = delivery.offerResponseExpiresAt ? Date.parse(delivery.offerResponseExpiresAt) : Number.NaN;
   if (Number.isFinite(expires)) {
-    if (delivery.status === 'CREATED') marks.push(expires);
     if (delivery.status === 'NO_RIDER_FOUND') marks.push(expires + ROUTE_COOLDOWN_MS);
   }
   if (delivery.deliverBy) {
@@ -116,7 +117,7 @@ function deliveryClockInstants(delivery: CustomerDeliveryDetail | null): number[
 
 function deliveryClockStamp(delivery: CustomerDeliveryDetail | null): string {
   if (!delivery) return '';
-  return [delivery.status, delivery.offerResponseExpiresAt, delivery.deliverBy, delivery.riderLocation?.updatedAt,
+  return [delivery.status, delivery.searchExpiresAt, delivery.offerResponseExpiresAt, delivery.deliverBy, delivery.riderLocation?.updatedAt,
     delivery.pickupArea?.availableUntil, delivery.dropoffArea?.availableUntil].join('|');
 }
 
@@ -212,6 +213,7 @@ export function DeliveryDetailsPage() {
   const [offersRetrying, setOffersRetrying] = useState(false);
   const retryHold = useRef<'details' | 'offers' | null>(null);
   const latest = useRef<CustomerDeliveryDetail | null>(null);
+  const activeDeliveryPoll = useRef<DeliveryPoll | null>(null);
   const seenOffers = useRef<string[]>([]);
   const dismissedOffers = useRef(new Set<string>());
   const dismissedDeliveryId = useRef('');
@@ -398,6 +400,8 @@ export function DeliveryDetailsPage() {
 
   useEffect(() => {
     const poll = new DeliveryPoll();
+    activeDeliveryPoll.current = poll;
+    let offerRefreshSearch: CustomerDeliveryDetail['searchExpiresAt'];
     const routes = completedRoutes.current;
     let retryTimer: number | null = null;
     function clearRouteRetry() {
@@ -452,6 +456,7 @@ export function DeliveryDetailsPage() {
       if (current && !shouldPollDelivery(current) && !showsRiderOffers(current)) return;
       const started = poll.start(document.visibilityState === 'hidden');
       if (!started) return;
+      let refreshAfterOffer = false;
       try {
         const token = await accessToken();
         if (!poll.applies(started.generation)) return;
@@ -465,7 +470,7 @@ export function DeliveryDetailsPage() {
         const loaded = await loadDelivery(token, id, started.signal, trackingGeometryQuery(accountId, id));
         if (!poll.applies(started.generation)) return;
         const currentAccount = customerAccountId(await accessToken());
-        if (!geometryResponseCurrent(started.generation, started.generation, accountId, currentAccount)) return;
+        if (!poll.applies(started.generation) || !geometryResponseCurrent(started.generation, started.generation, accountId, currentAccount)) return;
         let applied = applyTrackedGeometry(accountId, loaded);
         if (applied.inconsistent) {
           const retryAccount = customerAccountId(await accessToken());
@@ -485,6 +490,11 @@ export function DeliveryDetailsPage() {
             const bids = await loadOffers(token, id, started.signal);
             if (!poll.applies(started.generation)) return;
             const open = activeCustomerBids(bids, dismissedOffers.current);
+            if (open.length > 0 && published.searchExpiresAt && !published.offerResponseExpiresAt
+                && offerRefreshSearch !== published.searchExpiresAt) {
+              offerRefreshSearch = published.searchExpiresAt;
+              refreshAfterOffer = true;
+            }
             const ids = open.map((bid) => bid.id);
             const notice = offerRemovalNotice(seenOffers.current, bids, dismissedOffers.current);
             if (notice) setOfferNotice({ message: notice });
@@ -522,6 +532,7 @@ export function DeliveryDetailsPage() {
           setIsLoading(false);
           setDetailsRetrying(false);
           setOffersRetrying(false);
+          if (refreshAfterOffer) void load();
         }
       }
     }
@@ -552,6 +563,7 @@ export function DeliveryDetailsPage() {
       document.removeEventListener('visibilitychange', recoverLegacyRoute);
       window.removeEventListener('online', recoverLegacyRoute);
       poll.stop();
+      activeDeliveryPoll.current = null;
       routes.stop();
       setRouteLine([]);
       stopPolling();
@@ -717,23 +729,8 @@ export function DeliveryDetailsPage() {
 
   const screen = deliveryScreen(delivery);
   const orderedOffers = sortRiderOffers(offers, offerSort);
-  // The existing API exposes the request creation time, not a dedicated search
-  // deadline. Preserve the start of a retry locally so its clock doesn't restart
-  // when this screen is reopened in the same browser.
-  const searchStarted = (() => {
-    const stored = window.localStorage.getItem(`riders:search-start:${delivery.id}`);
-    const retried = stored ? Number(stored) : NaN;
-    const created = delivery.createdAt ? Date.parse(delivery.createdAt) : NaN;
-    return Number.isFinite(retried) && retried >= created ? retried : created;
-  })();
-  const searchDeadline = Number.isFinite(searchStarted) ? searchStarted + 6 * 60_000 : Number.NaN;
-  const offerCountdown = screen === 'offers' ? offerCountdownFor({
-    offersLoaded,
-    offerCount: orderedOffers.length,
-    searchDeadline,
-    decisionDeadline: responseSeconds !== null && delivery.offerResponseExpiresAt
-      ? Date.parse(delivery.offerResponseExpiresAt) : Number.NaN,
-  }) : null;
+  const offerCountdown = screen === 'offers' ? offerCountdownFor(delivery) : null;
+  const selecting = offerCountdown?.kind === 'decision';
   const actions = deliveryActions(delivery, now);
   const mapView = trackingMapView(delivery, now);
   const live = mapView.kind === 'live';
@@ -811,6 +808,10 @@ export function DeliveryDetailsPage() {
     const endMutation = beginCriticalMutation();
     try {
       await requestCancellation();
+      activeDeliveryPoll.current?.stop();
+      const cancelled = { ...currentDelivery, status: 'CANCELLED' as const };
+      latest.current = cancelled;
+      setDelivery(cancelled);
       showSuccessToast(deliveryCancelledToast(currentDelivery.id));
       cancelLeaving.current = true;
       cancelHistory.current = false;
@@ -859,7 +860,8 @@ export function DeliveryDetailsPage() {
   async function confirmRider(bid: CustomerBid) {
     if (busyRef.current) return;
     const current = latest.current;
-    if (!current || !showsRiderOffers(current) || offerResponseSeconds(current, Date.now()) === 0) {
+    const poll = activeDeliveryPoll.current;
+    if (!current || !showsRiderOffers(current) || (offerResponseSeconds(current, Date.now()) ?? 0) <= 0) {
       setConfirm(null);
       return;
     }
@@ -878,29 +880,54 @@ export function DeliveryDetailsPage() {
     try {
       const sessionToken = await accessToken();
       if (!sessionToken) throw new Error('Sign in again.');
-      if (offerResponseSeconds(currentDelivery, Date.now()) === 0) throw new Error('Time to choose a rider has ended.');
-      const key = acceptanceKeyFor(sessionStorage, currentDelivery.id, bid.id, () => crypto.randomUUID());
+      const refreshed = latest.current;
+      if (!refreshed || refreshed.id !== current.id || (offerResponseSeconds(refreshed, Date.now()) ?? 0) <= 0) {
+        throw new Error('Time to choose a rider has ended.');
+      }
+      const key = acceptanceKeyFor(sessionStorage, current.id, bid.id, () => crypto.randomUUID());
       let accepted;
       try {
-        accepted = await acceptOffer(sessionToken, currentDelivery.id, bid.id, key);
+        accepted = await acceptOffer(sessionToken, current.id, bid.id, key);
+        if (accepted.deliveryId !== current.id || accepted.bidId !== bid.id) {
+          throw new Error('Could not confirm this rider.');
+        }
       } catch (caught) {
-        if (!keepsAcceptanceKey(caught)) throw caught;
-        const latestDelivery = await loadDelivery(sessionToken, currentDelivery.id);
-        if (latestDelivery.status !== 'RIDER_ASSIGNED' && latestDelivery.status !== 'COLLECTING') throw caught;
-        clearAcceptanceKey(sessionStorage, currentDelivery.id, bid.id);
-        setDelivery(latestDelivery);
-        showSuccessToast(riderConfirmedToast(latestDelivery.id));
+        if (isDiscardedRequest(caught) || activeDeliveryPoll.current !== poll) return;
+        const beforeRecovery = latest.current;
+        const recovered = await recoverBidAcceptance(current.id, bid.id, () => loadDelivery(sessionToken, current.id));
+        if (activeDeliveryPoll.current !== poll) return;
+        if (!recovered) throw caught;
+        clearAcceptanceKey(sessionStorage, current.id, bid.id);
+        const shown = latest.current;
+        const newerOutcome = shown !== beforeRecovery && !showsRiderOffers(shown);
+        if (!newerOutcome) {
+          poll?.stop();
+          latest.current = recovered.delivery;
+          setDelivery(recovered.delivery);
+        }
+        if (recovered.confirmed && (!newerOutcome || shown?.rider?.acceptedBidId === bid.id)) {
+          showSuccessToast(riderConfirmedToast(current.id));
+        }
         setConfirm(null);
         return;
       }
-      if (accepted.deliveryId !== currentDelivery.id || accepted.bidId !== bid.id) {
-        throw new Error('Could not confirm this rider.');
+      clearAcceptanceKey(sessionStorage, current.id, bid.id);
+      if (activeDeliveryPoll.current !== poll) return;
+      poll?.stop();
+      const assigned = { ...refreshed, status: 'RIDER_ASSIGNED' as const, offeredPrice: accepted.acceptedBidAmount, riderLocation: null };
+      if (showsRiderOffers(latest.current)) {
+        latest.current = assigned;
+        setDelivery(assigned);
       }
-      clearAcceptanceKey(sessionStorage, currentDelivery.id, bid.id);
-      setDelivery((current) => current ? { ...current, status: 'RIDER_ASSIGNED', offeredPrice: accepted.acceptedBidAmount, riderLocation: null } : current);
-      const next = await loadDelivery(sessionToken, currentDelivery.id).catch(() => null);
-      if (next) setDelivery(next);
-      showSuccessToast(riderConfirmedToast(currentDelivery.id));
+      const beforeReload = latest.current;
+      const next = await loadDelivery(sessionToken, current.id).catch(() => null);
+      if (activeDeliveryPoll.current !== poll) return;
+      if (next && latest.current === beforeReload) {
+        poll?.stop();
+        latest.current = next;
+        setDelivery(next);
+      }
+      showSuccessToast(riderConfirmedToast(current.id));
       setConfirm(null);
     } catch (caught) {
       setConfirm(null);
@@ -961,7 +988,6 @@ export function DeliveryDetailsPage() {
       const sessionToken = await accessToken();
       if (!sessionToken) throw new Error('Sign in again.');
       await searchForRider(sessionToken, currentDelivery.id);
-      window.localStorage.setItem(`riders:search-start:${currentDelivery.id}`, String(Date.now()));
       try {
         const next = await loadDelivery(sessionToken, currentDelivery.id);
         dismissedOffers.current = new Set();
@@ -1158,7 +1184,7 @@ export function DeliveryDetailsPage() {
             {offersLoaded && !offersError && orderedOffers.length === 0 ? (
               <div className="offers-empty">
                 <div className="offers-check" aria-hidden="true"><SearchIcon /></div>
-                <h2 className="offer-search-heading">Looking for your rider</h2>
+                <h2 className="offer-search-heading">{selecting ? 'No offers available' : 'Looking for your rider'}</h2>
               </div>
             ) : null}
             {orderedOffers.map((bid) => {
@@ -1196,7 +1222,7 @@ export function DeliveryDetailsPage() {
                 {canAccept ? (
                 <div className="offer-actions">
                   <Button type="button" variant="tertiary" size="compact" disabled={busy || responseElapsed} onClick={(event) => { if (busyRef.current || responseElapsed) return; setActionError(null); declineTriggerRef.current = event.currentTarget; setDecline(bid); }}>{decliningBidId === bid.id ? <><ButtonSpinner />{pageActionFeedback('decline', true)?.label}</> : 'Decline'}</Button>
-                  <Button type="button" size="compact" disabled={busy || responseElapsed} onClick={(event) => { if (busyRef.current || responseElapsed) return; setActionError(null); setConfirmError(null); chooseTriggerRef.current = event.currentTarget; setConfirm(bid); }}>{typeof processingConfirm === 'object' && processingConfirm?.id === bid.id ? <><ButtonSpinner />{pageActionFeedback('choose', true)?.label}</> : 'Choose Rider'}</Button>
+                  <Button type="button" size="compact" disabled={busy || !selecting || responseElapsed} onClick={(event) => { if (busyRef.current || !selecting || responseElapsed) return; setActionError(null); setConfirmError(null); chooseTriggerRef.current = event.currentTarget; setConfirm(bid); }}>{typeof processingConfirm === 'object' && processingConfirm?.id === bid.id ? <><ButtonSpinner />{pageActionFeedback('choose', true)?.label}</> : 'Choose Rider'}</Button>
                 </div>
                 ) : <p>This offer is no longer available.</p>}
               </article>

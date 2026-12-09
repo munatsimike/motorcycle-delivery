@@ -899,7 +899,7 @@ describe('flagged service-class quotes', () => {
     expect(ctx.deliveryRows[0]).toMatchObject({
       deliverBy: null,
       searchStartedAt: new Date('2026-10-24T08:00:00.000Z'),
-      nextRetryAt: new Date('2026-10-24T08:06:00.000Z'),
+      nextRetryAt: new Date('2026-10-24T08:05:00.000Z'),
       autoRetryCount: 0,
       searchGeneration: 0,
       dispatchRadiusMetres: 10_000,
@@ -934,7 +934,7 @@ describe('flagged service-class quotes', () => {
       deliverBy: new Date('2026-10-24T18:00:00.000Z'),
       searchGeneration: 0,
       searchStartedAt: new Date('2026-10-24T08:00:00.000Z'),
-      nextRetryAt: new Date('2026-10-24T08:06:00.000Z'),
+      nextRetryAt: new Date('2026-10-24T08:05:00.000Z'),
     });
     expect(ctx.assignments).toHaveLength(0);
     expect(ctx.audits).toHaveLength(1);

@@ -1,24 +1,24 @@
 export const ROUTE_COOLDOWN_MS = 300_000;
 
-export function offerResponseSeconds(delivery: { status: string; offerResponseExpiresAt?: string | null }, now: number): number | null {
-  if (delivery.status !== 'CREATED' || !delivery.offerResponseExpiresAt) return null;
-  const deadline = Date.parse(delivery.offerResponseExpiresAt);
-  return Number.isFinite(deadline) ? countdownSecondsUntil(deadline, now) : null;
+type MarketplaceDeadlines = {
+  status: string;
+  searchExpiresAt?: string | null;
+  offerResponseExpiresAt?: string | null;
+  deliverBy?: string | null;
+};
+
+export function offerResponseSeconds(delivery: MarketplaceDeadlines, now: number): number | null {
+  const countdown = offerCountdownFor(delivery);
+  return countdown?.kind === 'decision' ? countdownSecondsUntil(countdown.deadline, now) : null;
 }
 
-/** Show only the clock for the current offer state, without changing either deadline. */
-export function offerCountdownFor({ offersLoaded, offerCount, searchDeadline, decisionDeadline }: {
-  offersLoaded: boolean;
-  offerCount: number;
-  searchDeadline: number;
-  decisionDeadline: number;
-}): { kind: 'search' | 'decision'; deadline: number } | null {
-  if (offerCount > 0) {
-    return Number.isFinite(decisionDeadline) ? { kind: 'decision', deadline: decisionDeadline } : null;
-  }
-  return offersLoaded && Number.isFinite(searchDeadline)
-    ? { kind: 'search', deadline: searchDeadline }
-    : null;
+export function offerCountdownFor(delivery: MarketplaceDeadlines): { kind: 'search' | 'decision'; deadline: number } | null {
+  if (delivery.status !== 'CREATED') return null;
+  const kind = delivery.offerResponseExpiresAt ? 'decision' : 'search';
+  const deadline = Date.parse(delivery.offerResponseExpiresAt ?? delivery.searchExpiresAt ?? '');
+  if (!Number.isFinite(deadline)) return null;
+  const deliverBy = Date.parse(delivery.deliverBy ?? '');
+  return { kind, deadline: Number.isFinite(deliverBy) ? Math.min(deadline, deliverBy) : deadline };
 }
 
 /** Whole seconds left until an absolute deadline. Zero once the deadline has passed. */

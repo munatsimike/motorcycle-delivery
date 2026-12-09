@@ -24,6 +24,7 @@ class SharedRequestListsTest {
 
     private fun request(start: String) = availableRequests(emptyList(), listOf(OpenBidRequest(
         id = "delivery-a", serviceClass = "FLEXIBLE", deliverBy = null, searchStartedAt = start,
+        searchExpiresAt = Instant.parse(start).plusSeconds(300).toString(),
         suggestedPrice = "5.00", pickupAddress = "A", dropoffAddress = "B",
         parcelDescription = "Parcel", parcelSize = "Small",
     ))).single()
@@ -86,7 +87,7 @@ class SharedRequestListsTest {
     @Test fun expiredAttemptCannotReturnFromStaleRefresh() {
         val first = request("2026-11-26T10:00:00Z")
         val renewed = request("2026-11-26T10:10:00Z")
-        val now = Instant.parse("2026-11-26T10:06:04Z").toEpochMilli()
+        val now = Instant.parse("2026-11-26T10:05:04Z").toEpochMilli()
         val retired = retainActionableRequests(listOf(first), emptyMap(), emptySet(), now)
         assertTrue(retired.offers.isEmpty())
         assertTrue(requestAttemptIdentity(first) in retired.retired)

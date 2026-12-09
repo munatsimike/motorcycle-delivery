@@ -62,7 +62,7 @@ export async function closeUnassignedV2Deliveries(
     });
     await tx.delivery.update({
       where: { id: delivery.id },
-      data: { status: DeliveryStatus.CANCELLED, updatedAt: now },
+      data: { status: DeliveryStatus.CANCELLED, nextRetryAt: null, updatedAt: now },
     });
     await tx.deliveryStatusEvent.create({
       data: {

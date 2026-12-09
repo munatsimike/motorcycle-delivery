@@ -92,6 +92,31 @@ describe('customer bid acceptance', () => {
     expect(closed.reservations).toHaveLength(0);
   });
 
+  it('accepts in Extra Time and rejects at the selection deadline', async () => {
+    process.env.V2_MARKETPLACE_ENABLED = 'true';
+    const active = store();
+    const closed = store();
+    for (const ctx of [active, closed]) {
+      Object.assign(ctx.deliveries[0]!, {
+        searchStartedAt: new Date(NOW.getTime() - 301_000),
+        offerResponseExpiresAt: NOW,
+      });
+    }
+
+    await expect(new BidAcceptanceService(active.prisma)
+      .accept(CUSTOMER, DELIVERY, BID, 'in-extra-time', new Date(NOW.getTime() - 1)))
+      .resolves.toMatchObject({ status: DeliveryStatus.RIDER_ASSIGNED });
+    expect(active.deliveries[0]).toMatchObject({ nextRetryAt: null });
+    expect(active.bids.filter(bid => bid.deliveryId === DELIVERY).map(bid => bid.status))
+      .toEqual([BidStatus.ACCEPTED, BidStatus.SUPERSEDED]);
+
+    await expect(new BidAcceptanceService(closed.prisma).accept(CUSTOMER, DELIVERY, BID, 'expired', NOW))
+      .rejects.toThrow('The bidding window has closed');
+    expect(closed.deliveries[0]!.status).toBe(DeliveryStatus.NO_RIDER_FOUND);
+    expect(closed.assignments).toHaveLength(0);
+    expect(closed.bids.filter(bid => bid.deliveryId === DELIVERY).every(bid => bid.status === BidStatus.EXPIRED)).toBe(true);
+  });
+
   it('accepts a published 0% rate with no reservation and no ledger entry', async () => {
     process.env.V2_MARKETPLACE_ENABLED = 'true';
     const ctx = store({ basisPoints: 0 });
@@ -487,6 +512,9 @@ function store(options?: { basisPoints?: number; borrowingLimit?: string; rate?:
       },
     },
     bid: {
+      async findMany({ where }: { where: { deliveryId: string; status: BidStatus } }) {
+        return bids.filter((bid) => bid.deliveryId === where.deliveryId && bid.status === where.status);
+      },
       async findUnique({ where }: { where: { id: string } }) {
         return bids.find((bid) => bid.id === where.id) ?? null;
       },

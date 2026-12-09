@@ -23,7 +23,7 @@ import {
 import { marketplaceRateIsPositive } from '../rider/promotional-credit.js';
 import { riderIdsWithFeeCapacity } from '../rider/wallet-ledger.js';
 import { riderZwgOffersEnabled } from './exchange-rate.js';
-import { offerResponseElapsed, riderOpportunityExpiresAt, v2SearchWindowElapsed } from './v2-search.js';
+import { marketplaceDeadline } from './v2-search.js';
 import { opportunityMatchesAttempt, riderInsideDispatchRadius } from './dispatch-eligibility.js';
 import { manualPriceDelivery, riderOpportunityDeviceWhere } from './manual-price.js';
 import { DISPATCH_POLL_MS } from './dispatch.constants.js';
@@ -156,7 +156,7 @@ export class V2OutboxSender {
       await this.releaseWithoutFailure(row, idleUntil);
       return;
     }
-    const openOpportunity = row.eventType === 'RIDER_OPPORTUNITY'
+    let openOpportunity = row.eventType === 'RIDER_OPPORTUNITY'
       ? await this.openOpportunity(row.deliveryId, now)
       : null;
     if (row.eventType === 'RIDER_OPPORTUNITY') {
@@ -185,6 +185,7 @@ export class V2OutboxSender {
         await this.finishWithoutDelivery(row, now, 'not_available');
         return;
       }
+      openOpportunity = stillOpen;
     }
     const devices = await this.devicesFor(row);
     const results = await Promise.all(devices.map(async (device) => {
@@ -332,10 +333,12 @@ export class V2OutboxSender {
     if (delivery.deliverBy && delivery.deliverBy.getTime() <= now.getTime()) {
       return null;
     }
-    if (v2SearchWindowElapsed(delivery.searchStartedAt, now) || offerResponseElapsed(delivery.offerResponseExpiresAt, now)) {
+    const deadline = marketplaceDeadline(delivery);
+    if (!deadline || deadline.getTime() <= now.getTime()) {
       return null;
     }
-    return { expiresAt: riderOpportunityExpiresAt(delivery.searchStartedAt), searchStartedAt: delivery.searchStartedAt };
+    const expiry = delivery.deliverBy && delivery.deliverBy < deadline ? delivery.deliverBy : deadline;
+    return { expiresAt: expiry.toISOString(), searchStartedAt: delivery.searchStartedAt };
   }
 
   private async accountCanReceive(riderProfileId: string): Promise<boolean> {

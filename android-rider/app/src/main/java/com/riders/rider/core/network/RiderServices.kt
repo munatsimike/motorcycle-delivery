@@ -210,7 +210,7 @@ interface RiderService {
     suspend fun ownBids(
         @Query("limit") limit: Int,
         @Query("cursor") cursor: String? = null,
-    ): OwnBidsResponse
+    ): Response<OwnBidsResponse>
 
     @POST("riders/me/bid-requests/{deliveryId}/decline")
     suspend fun declineRequest(@Path("deliveryId") deliveryId: String): DeclinedRequestResponse

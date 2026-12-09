@@ -22,8 +22,8 @@ import { motorcycleForAcceptance } from '../rider/motorcycle-eligibility.js';
 import { assertV2CommissionCapacity, IDEMPOTENCY_CONFLICT, openV2CommissionReservation } from '../rider/wallet-ledger.js';
 import { snapshotCommission } from './commission-calculator.js';
 import { centsFromDecimal, formatCents } from './money.js';
-import { offerResponseElapsed, expireLockedV2Search } from './v2-search.js';
-import { closeUnassignedV2Deliveries, v2RequestRemainsOpen } from './v2-deadline.js';
+import { expireV2Delivery, marketplaceWindowElapsed } from './v2-search.js';
+import { v2RequestRemainsOpen } from './v2-deadline.js';
 import { recordBidAccepted } from './v2-outbox.js';
 import { assertZwgOffersOpen } from './exchange-rate.js';
 
@@ -55,7 +55,7 @@ export class BidAcceptanceService {
     deliveryId: string,
     bidId: string,
     idempotencyKey: string,
-    now = new Date(),
+    now?: Date,
   ): Promise<BidAcceptanceResult> {
     if (!v2MarketplaceEnabled()) {
       throw new NotFoundException('Bidding is not available');
@@ -65,7 +65,7 @@ export class BidAcceptanceService {
     }
     const key = readIdempotencyKey(idempotencyKey);
     const hash = acceptanceHash(deliveryId, bidId, customer.customerAccountId);
-    await this.prisma.$transaction((tx) => expireDueBids(tx, now, deliveryId), ACCEPT_TX);
+    await this.prisma.$transaction((tx) => expireV2Delivery(tx, deliveryId, now ?? new Date()), ACCEPT_TX);
     try {
       return await this.prisma.$transaction(
         (tx) => this.acceptLocked(tx, customer, deliveryId, bidId, key, hash, now),
@@ -102,7 +102,7 @@ export class BidAcceptanceService {
     bidId: string,
     key: string,
     hash: string,
-    now: Date,
+    at: Date | undefined,
   ): Promise<BidAcceptanceResult> {
     const existingKey = await replayKey(tx, key, hash);
     if (existingKey) {
@@ -130,7 +130,8 @@ export class BidAcceptanceService {
     if (!bid || bid.deliveryId !== delivery.id) {
       throw new NotFoundException('Bid not found');
     }
-    if (delivery.serviceClass && (!v2RequestRemainsOpen(delivery.deliverBy, now) || offerResponseElapsed(delivery.offerResponseExpiresAt, now))) {
+    const checkedAt = at ?? new Date();
+    if (delivery.serviceClass && (!v2RequestRemainsOpen(delivery.deliverBy, checkedAt) || marketplaceWindowElapsed(delivery, checkedAt))) {
       throw new ConflictException('The bidding window has closed');
     }
     if (
@@ -186,6 +187,10 @@ export class BidAcceptanceService {
       rateVersion: rate.rate_version,
     });
     await assertV2CommissionCapacity(tx, profile.id, snapshot.commissionCents, delivery.currency);
+    const now = at ?? new Date();
+    if (!v2RequestRemainsOpen(delivery.deliverBy, now) || marketplaceWindowElapsed(delivery, now)) {
+      throw new ConflictException('The bidding window has closed');
+    }
     const assignment = await tx.deliveryAssignment.create({
       data: {
         deliveryId: delivery.id,
@@ -222,6 +227,7 @@ export class BidAcceptanceService {
       where: { id: delivery.id },
       data: {
         status: DeliveryStatus.RIDER_ASSIGNED,
+        nextRetryAt: null,
         price: formatCents(snapshot.acceptedBidCents),
         updatedAt: now,
       },
@@ -308,22 +314,6 @@ async function replay(tx: Prisma.TransactionClient, assignmentId: string, replay
     reserved: reservation != null,
     replayed,
   };
-}
-
-async function expireDueBids(tx: Prisma.TransactionClient, now: Date, deliveryId: string) {
-  await tx.bid.updateMany({
-    where: {
-      deliveryId,
-      status: BidStatus.OPEN,
-      delivery: { deliverBy: { lte: now } },
-    },
-    data: { status: BidStatus.EXPIRED },
-  });
-  await closeUnassignedV2Deliveries(tx, now, deliveryId);
-  const delivery = await tx.delivery.findUnique({ where: { id: deliveryId } });
-  if (delivery && offerResponseElapsed(delivery.offerResponseExpiresAt, now)) {
-    await expireLockedV2Search(tx, deliveryId, delivery.searchStartedAt, now);
-  }
 }
 
 async function lockDelivery(tx: Prisma.TransactionClient, deliveryId: string) {

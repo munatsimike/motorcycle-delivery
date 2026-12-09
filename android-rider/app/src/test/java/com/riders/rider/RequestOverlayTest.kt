@@ -88,7 +88,7 @@ class RequestOverlayTest {
         val expires = "2026-11-27T12:07:00Z"
         val now = Instant.parse("2026-11-27T12:05:30Z").toEpochMilli()
         assertEquals("0:30", compactRequestTimerLabel(search, expires, now))
-        assertEquals("Extra 0:59", compactRequestTimerLabel(search, expires, now + 31_000L))
+        assertEquals("Extra Time 0:59", compactRequestTimerLabel(search, expires, now + 31_000L))
         assertEquals("Expired", compactRequestTimerLabel(search, expires, now + 90_000L))
         assertNull(compactRequestTimerLabel(null, "", now))
     }
@@ -417,12 +417,14 @@ class RequestOverlayTest {
         val search = "2026-10-28T11:00:00Z"
         val expires = "2026-10-28T11:00:05Z"
         val deadline = riderCountdownDeadlineMillis(search, expires)
-        val now = Instant.parse(search).toEpochMilli()
+        val now = Instant.parse(expires).toEpochMilli()
         assertEquals(3_000L, millisUntilExpiredRequestCloses(now, now))
         assertEquals(1_000L, millisUntilExpiredRequestCloses(now, now + 2_000L))
         assertEquals(0L, millisUntilExpiredRequestCloses(now, now + EXPIRED_REQUEST_DISMISS_MS))
         assertEquals(0L, millisUntilExpiredRequestCloses(now, now + 10_000L))
         assertEquals(now, deadline)
+        assertEquals("Expires in 0:01", riderExpiryDisplay(search, expires, now - 5_001L))
+        assertEquals("Extra Time 0:05", riderExpiryDisplay(search, expires, now - 5_000L))
         assertFalse(requestCountdownExpired(search, expires, now - 1L))
         assertTrue(requestCountdownExpired(search, expires, now))
         val expired = requestOffer("delivery-1", "4.00").copy(searchExpiresAt = search, expiresAt = expires)
@@ -439,6 +441,12 @@ class RequestOverlayTest {
         val retired = retainActionableRequests(listOf(expired, other), stillHeld.seenAt, stillHeld.retired, now + EXPIRED_REQUEST_DISMISS_MS)
         assertEquals(listOf("delivery-2"), retired.offers.map { it.deliveryId })
         assertEquals(listOf(attempt), retired.justRetired)
+        val refreshedExtraTime = expired.copy(expiresAt = "2026-10-28T11:03:00Z")
+        val reconnected = retainActionableRequests(
+            listOf(refreshedExtraTime), retired.seenAt, retired.retired, now + 10_000L,
+        )
+        assertEquals(listOf(refreshedExtraTime), reconnected.offers)
+        assertFalse(attempt in reconnected.retired)
         val renewed = expired.copy(searchExpiresAt = "2026-10-28T11:30:00Z", expiresAt = "2026-10-28T11:40:00Z")
         val kept = retainActionableRequests(listOf(renewed, other), held.seenAt, emptySet(), now + 1_000L)
         assertEquals(listOf("delivery-1", "delivery-2"), kept.offers.map { it.deliveryId })
@@ -447,10 +455,10 @@ class RequestOverlayTest {
         val open = RequestOverlay(openId = "delivery-1")
         val closed = closeExpiredRequest(open, attempt, attempt)
         assertNull(closed.openId)
-        assertTrue("delivery-1" in closed.dismissed)
+        assertFalse("delivery-1" in closed.dismissed)
         val otherOpen = closeExpiredRequest(RequestOverlay(openId = "delivery-2"), requestAttemptIdentity(other), attempt)
         assertEquals("delivery-2", otherOpen.openId)
-        assertTrue("delivery-1" in otherOpen.dismissed)
+        assertFalse("delivery-1" in otherOpen.dismissed)
         val renewedAttempt = requestAttemptIdentity(renewed)
         val stillOpen = closeExpiredRequest(open, renewedAttempt, attempt)
         assertEquals("delivery-1", stillOpen.openId)

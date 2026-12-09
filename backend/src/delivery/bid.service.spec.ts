@@ -84,9 +84,45 @@ describe('V2 bid lifecycle', () => {
     const ctx = store();
     const bids = new BidService(ctx.prisma);
     await bids.submit(RIDER_CONTEXT, bidBody(1_000), 'key-1', NOW);
-    const other = await bids.submit({ userId: 'user-rider-2', riderProfileId: OTHER_RIDER }, bidBody(800), 'key-2', NOW);
+    const later = new Date(NOW.getTime() + 30_000);
+    const other = await bids.submit({ userId: 'user-rider-2', riderProfileId: OTHER_RIDER }, bidBody(800), 'key-2', later);
     expect(other.rider.id).toBe(OTHER_RIDER);
     expect(ctx.bids).toHaveLength(2);
+    expect(ctx.deliveries[0]!.offerResponseExpiresAt).toEqual(new Date(NOW.getTime() + 300_000));
+  });
+
+  it('starts selection for a last-millisecond response and rejects the first response at the cutoff', async () => {
+    process.env.V2_MARKETPLACE_ENABLED = 'true';
+    const lastMillisecond = store();
+    lastMillisecond.deliveries[0]!.searchStartedAt = new Date(NOW.getTime() - 299_999);
+    await new BidService(lastMillisecond.prisma).submit(RIDER_CONTEXT, bidBody(), 'just-in-time', NOW);
+    expect(lastMillisecond.deliveries[0]!.offerResponseExpiresAt).toEqual(new Date(NOW.getTime() + 300_000));
+    expect(lastMillisecond.deliveries[0]!.searchStartedAt).toEqual(new Date(NOW.getTime() - 299_999));
+
+    const expired = store();
+    expired.deliveries[0]!.searchStartedAt = new Date(NOW.getTime() - 300_000);
+    await expect(new BidService(expired.prisma).submit(RIDER_CONTEXT, bidBody(), 'late', NOW))
+      .rejects.toThrow('The bidding window has closed');
+    expect(expired.deliveries[0]!.status).toBe(DeliveryStatus.NO_RIDER_FOUND);
+    expect(expired.bids).toHaveLength(0);
+  });
+
+  it('reuses the selection deadline when a rider responds in Extra Time', async () => {
+    process.env.V2_MARKETPLACE_ENABLED = 'true';
+    const ctx = store();
+    const bids = new BidService(ctx.prisma);
+    await bids.submit(RIDER_CONTEXT, bidBody(), 'first', NOW);
+    const selection = new Date(NOW.getTime() + 300_000);
+    const original = new Date(NOW.getTime() + 240_000);
+    const otherRider = { userId: 'user-rider-2', riderProfileId: OTHER_RIDER };
+    await expect(bids.listOpenRequests(otherRider, original)).resolves.toEqual([
+      expect.objectContaining({ searchExpiresAt: original.toISOString(), offerResponseExpiresAt: selection.toISOString() }),
+    ]);
+    await expect(bids.submit(otherRider, bidBody(), 'extra-time', original)).resolves.toMatchObject({ status: 'OPEN' });
+    expect(ctx.deliveries[0]).toMatchObject({ offerResponseExpiresAt: selection, nextRetryAt: selection });
+    await expect(bids.listOpenRequests(otherRider, selection)).resolves.toEqual([]);
+    await expect(bids.submit(otherRider, bidBody(), 'closed', selection)).rejects.toThrow('The bidding window has closed');
+    expect(ctx.bids.every(bid => bid.status === BidStatus.EXPIRED)).toBe(true);
   });
 
   it('serializes two submissions from the same rider so one open bid remains', async () => {
@@ -765,6 +801,7 @@ function store(options?: { basisPoints?: number; borrowingLimit?: string; rate?:
     dropoffLatitude?: number | Prisma.Decimal | null;
     dropoffLongitude?: number | Prisma.Decimal | null;
     searchStartedAt?: Date | null;
+    offerResponseExpiresAt?: Date | null;
     dispatchRadiusMetres?: number;
   }> = [{
     id: DELIVERY,

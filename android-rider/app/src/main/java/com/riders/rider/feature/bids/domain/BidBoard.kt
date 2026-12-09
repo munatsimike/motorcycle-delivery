@@ -54,6 +54,7 @@ data class OpenBidRequest(
     val currency: String? = null,
     val paymentMethod: String? = null,
     val dispatchRadiusMetres: Int? = null,
+    val searchExpiresAt: String? = null,
 )
 
 data class OwnBid(
@@ -75,6 +76,8 @@ data class OwnBid(
     val estimate: DeliveryEstimate? = null,
     val pickupLandmark: String? = null,
     val dropoffLandmark: String? = null,
+    val searchExpiresAt: String? = null,
+    val offerResponseExpiresAt: String? = null,
 )
 
 enum class BidBoardPhase {
@@ -268,18 +271,15 @@ fun bidRequestOffer(request: OpenBidRequest): OfferResponse? {
     }
     // Keep the original search deadline visible to riders. The customer's
     // decision deadline may extend the actual bidding window after search ends.
-    val searchDeadline = request.searchStartedAt?.takeIf { it.isNotBlank() }?.let { started ->
-        runCatching { Instant.parse(started).plusSeconds(360).toString() }.getOrNull()
-    }
-    val decisionDeadline = request.offerResponseExpiresAt?.takeIf { it.isNotBlank() }
-    val deadline = decisionDeadline ?: searchDeadline
+    val searchDeadline = request.searchExpiresAt
+    val deadline = riderMarketplaceDeadline(searchDeadline, request.offerResponseExpiresAt, request.deliverBy)
     val customerOffer = request.offeredPrice?.trim().orEmpty()
     val price = customerOffer.ifEmpty { request.suggestedPrice?.trim().orEmpty() }
     val currency = request.currency?.trim().orEmpty().ifEmpty { "USD" }
     return OfferResponse(
         assignmentId = "request:${request.id}",
         deliveryId = request.id,
-        expiresAt = deadline.orEmpty(), // Backend customer deadline takes priority once the first bid arrives.
+        expiresAt = deadline.orEmpty(),
         searchExpiresAt = searchDeadline,
         searchStartedAt = request.searchStartedAt,
         offeredPrice = price,
@@ -309,6 +309,13 @@ fun bidRequestOffer(request: OpenBidRequest): OfferResponse? {
         estimate = request.estimate,
         dispatchRadiusMetres = request.dispatchRadiusMetres,
     )
+}
+
+fun riderMarketplaceDeadline(searchExpiresAt: String?, selectionExpiresAt: String?, deliverBy: String?): String? {
+    val deadline = selectionExpiresAt ?: searchExpiresAt ?: return null
+    val end = runCatching { Instant.parse(deadline) }.getOrNull() ?: return null
+    val hardEnd = deliverBy?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    return if (hardEnd != null && hardEnd < end) deliverBy else deadline
 }
 
 fun marketplaceBidButtonsVisible(serviceClass: String?, ownBidsKnown: Boolean, failure: String?): Boolean {

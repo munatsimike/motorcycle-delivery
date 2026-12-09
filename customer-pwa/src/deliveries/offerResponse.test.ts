@@ -46,19 +46,17 @@ test('route cooldown uses the original response deadline', () => {
 });
 
 
-test('offer clocks are mutually exclusive as bids arrive and are withdrawn', () => {
-  const state = { offersLoaded: true, offerCount: 0, searchDeadline: 360_000, decisionDeadline: 300_000 };
-  assert.deepEqual(offerCountdownFor(state), { kind: 'search', deadline: 360_000 });
-  assert.deepEqual(offerCountdownFor({ ...state, offerCount: 1 }), { kind: 'decision', deadline: 300_000 });
-  assert.deepEqual(offerCountdownFor({ ...state, offerCount: 2 }), { kind: 'decision', deadline: 300_000 });
-  assert.deepEqual(offerCountdownFor({ ...state, offerCount: 1 }), { kind: 'decision', deadline: 300_000 });
-  assert.deepEqual(offerCountdownFor(state), { kind: 'search', deadline: 360_000 });
+test('the first response switches the clock even when the offer list has not loaded or is empty', () => {
+  const search = { status: 'CREATED', searchExpiresAt: new Date(300_000).toISOString() };
+  const selection = { ...search, offerResponseExpiresAt: new Date(420_000).toISOString() };
+  assert.deepEqual(offerCountdownFor(search), { kind: 'search', deadline: 300_000 });
+  assert.deepEqual(offerCountdownFor(selection), { kind: 'decision', deadline: 420_000 });
+  assert.equal(offerResponseSeconds({ ...selection }, 330_000), 90);
 });
 
-test('offer clocks do not invent deadlines or show search before offers load', () => {
-  const state = { offersLoaded: false, offerCount: 0, searchDeadline: 360_000, decisionDeadline: 300_000 };
-  assert.equal(offerCountdownFor(state), null);
-  assert.equal(offerCountdownFor({ ...state, offersLoaded: true, searchDeadline: NaN }), null);
-  assert.equal(offerCountdownFor({ ...state, offersLoaded: true, offerCount: 1, decisionDeadline: NaN }), null);
-  assert.deepEqual(offerCountdownFor({ ...state, offersLoaded: true, decisionDeadline: NaN }), { kind: 'search', deadline: 360_000 });
+test('a held, assigned or cancelled request has no active clock', () => {
+  assert.equal(offerCountdownFor({ status: 'CREATED' }), null);
+  for (const status of ['RIDER_ASSIGNED', 'CANCELLED', 'NO_RIDER_FOUND']) {
+    assert.equal(offerCountdownFor({ status, offerResponseExpiresAt: new Date(420_000).toISOString() }), null);
+  }
 });

@@ -31,7 +31,8 @@ import { ROAD_DISTANCE, geoapifyRoadDistance, type RoadDistance } from './geoapi
 import { DISPATCH_AREA, createDispatchAreaLookup, type DispatchAreaLookup } from './dispatch-area.js';
 import type { ConfirmedDispatchArea } from './dispatch-area.js';
 import { manualPriceDelivery } from './manual-price.js';
-import { V2_SEARCH_WINDOW_MS } from './v2-search.js';
+import { expireLockedV2Search, marketplaceWindowElapsed, v2SearchExpiresAt } from './v2-search.js';
+import { closeUnassignedV2Deliveries, v2RequestRemainsOpen } from './v2-deadline.js';
 import { IDEMPOTENCY_CONFLICT } from '../rider/wallet-ledger.js';
 import { assertZwgOffersOpen, readActiveExchangeRate, suggestedCentsForCurrency, type ActiveExchangeRate } from './exchange-rate.js';
 import {
@@ -78,7 +79,7 @@ export class DeliveryService {
         throw new ForbiddenException('Customer access is required');
       }
     }
-    const delivery = await this.prisma.delivery.findFirst({
+    const load = () => this.prisma.delivery.findFirst({
       where: {
         id: deliveryId,
         customerId: customer.customerAccountId,
@@ -93,6 +94,18 @@ export class DeliveryService {
       },
     });
 
+    let delivery = await load();
+    if (delivery?.status === DeliveryStatus.CREATED && delivery.serviceClass != null && delivery.searchGeneration === 0) {
+      const request = delivery;
+      const now = this.clock();
+      if (!v2RequestRemainsOpen(request.deliverBy, now)) {
+        await this.prisma.$transaction((tx) => closeUnassignedV2Deliveries(tx, now, request.id));
+        delivery = await load();
+      } else if (marketplaceWindowElapsed(request, now)) {
+        await this.prisma.$transaction((tx) => expireLockedV2Search(tx, request.id, request.searchStartedAt, now));
+        delivery = await load();
+      }
+    }
     if (!delivery) {
       throw new NotFoundException('Delivery not found');
     }
@@ -307,6 +320,7 @@ export class DeliveryService {
       where: { deliveryId, status: { in: [AssignmentStatus.ACCEPTED, AssignmentStatus.COMPLETED] } },
       orderBy: { createdAt: 'desc' },
       select: {
+        acceptedBidId: true,
         riderProfile: {
           select: {
             id: true,
@@ -323,7 +337,7 @@ export class DeliveryService {
     });
     const profile = assignment?.riderProfile;
     const name = profile?.user.fullName?.trim() ?? '';
-    if (!profile || !name) {
+    if (!assignment || !profile || !name) {
       return null;
     }
     const bike = profile.motorcycles[0];
@@ -336,6 +350,7 @@ export class DeliveryService {
       select: { id: true },
     });
     return {
+      ...(assignment.acceptedBidId ? { acceptedBidId: assignment.acceptedBidId } : {}),
       name,
       verified: profile.verificationStatus === 'VERIFIED',
       motorcycle: motorcycle || null,
@@ -571,7 +586,7 @@ export class DeliveryService {
             searchGeneration: 0,
             searchStartedAt: searching ? now : null,
             ...(dispatchRadiusMetres == null ? {} : { dispatchRadiusMetres }),
-            nextRetryAt: searching ? new Date(now.getTime() + V2_SEARCH_WINDOW_MS) : null,
+            nextRetryAt: searching ? v2SearchExpiresAt(now) : null,
             autoRetryCount: 0,
             createIdempotencyKey: key,
             createPayloadHash: hash,

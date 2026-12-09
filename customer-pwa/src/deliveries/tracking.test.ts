@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { moneyLabel } from './rules.ts';
 import { mercatorNorthing, zoomForSpan } from '../home/camera.ts';
+import { DeliveryPoll } from '../api/screenRecovery.ts';
+import { offerResponseSeconds } from './offerResponse.ts';
 import { interpolateLiveCamera, liveTrackingCamera, liveTrackingViewport } from './liveTrackingCamera.ts';
 import {
   customerCanCancelDelivery,
@@ -22,6 +24,7 @@ import {
   readBidAcceptance,
   readCustomerBids,
   readCustomerDeliveryDetail,
+  recoverBidAcceptance,
   activeCustomerBids,
   activeOfferCountLabel,
   receivedOfferCountLabel,
@@ -571,6 +574,49 @@ test('rider confirmation, completed route, and photo fallback follow the native 
   assert.equal(offerRiderName('  Michael   John   Banda  '), 'Michael B.');
   assert.equal(offerRiderName(''), 'Rider');
   assert.equal(offerRiderName('   '), 'Rider');
+});
+
+test('recovers a lost response after expiry using the exact bid accepted before the cutoff', async () => {
+  const search = detail({ status: 'CREATED', offerResponseExpiresAt: new Date(NOW).toISOString(), rider: null });
+  assert.equal(offerResponseSeconds(search, NOW - 1), 1);
+  assert.equal(offerResponseSeconds(search, NOW), 0);
+  const assigned = detail({ rider: { ...detail().rider!, acceptedBidId: 'bid-1' } });
+  assert.deepEqual(await recoverBidAcceptance(search.id, 'bid-1', async () => assigned), {
+    delivery: assigned, confirmed: true,
+  });
+});
+
+test('competing tabs get the same authoritative assignment and only the winning bid confirms', async () => {
+  const assigned = detail({ rider: { ...detail().rider!, acceptedBidId: 'winning-bid' } });
+  const [winner, other] = await Promise.all([
+    recoverBidAcceptance(assigned.id, 'winning-bid', async () => assigned),
+    recoverBidAcceptance(assigned.id, 'other-bid', async () => assigned),
+  ]);
+  assert.deepEqual(winner, { delivery: assigned, confirmed: true });
+  assert.deepEqual(other, { delivery: assigned, confirmed: false });
+  assert.equal(await recoverBidAcceptance('different-delivery', 'winning-bid', async () => assigned), null);
+});
+
+test('assignment status alone cannot recover acceptance', async () => {
+  const assigned = detail();
+  assert.deepEqual(await recoverBidAcceptance(assigned.id, 'bid-1', async () => assigned), {
+    delivery: assigned, confirmed: false,
+  });
+  assert.equal(await recoverBidAcceptance(assigned.id, 'bid-1', async () => ({ ...assigned, rider: null })), null);
+  assert.equal(await recoverBidAcceptance(assigned.id, 'bid-1', async () => { throw new Error('offline'); }), null);
+});
+
+test('an in-flight search poll cannot overwrite the recovered assignment', async () => {
+  const assigned = detail({ rider: { ...detail().rider!, acceptedBidId: 'bid-1' } });
+  const poll = new DeliveryPoll();
+  const stale = poll.start(false);
+  assert.ok(stale);
+  const recovered = await recoverBidAcceptance(assigned.id, 'bid-1', async () => assigned);
+  assert.ok(recovered?.confirmed);
+  poll.stop();
+  assert.equal(stale.signal.aborted, true);
+  assert.equal(poll.applies(stale.generation), false);
+  assert.equal(poll.start(false)?.signal.aborted, false);
 });
 
 test('offers camera keeps pickup and riders above a short sheet', () => {

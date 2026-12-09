@@ -15,7 +15,7 @@ import {
 } from '../../domain/customerBids';
 import type { CustomerDeliveryDetail } from '../../domain/customerDeliveryDetail';
 import { TRACKING_POLL_MS } from '../../domain/deliveryTracking';
-import { deliveryAwaitsRiderOffers, mergeIncomingOffers, offersMissingSince } from '../../domain/riderOffers';
+import { deliveryAwaitsRiderOffers, mergeIncomingOffers, offersMissingSince, riderOfferSelectionOpen } from '../../domain/riderOffers';
 import { acceptCustomerBid } from '../../domain/usecases/acceptCustomerBid';
 
 /** Follow-up while an open offer still has no stored rider fix. The first request is immediate. */
@@ -168,7 +168,7 @@ export function useIncomingOffers(
   const choose = useCallback(async (bid: CustomerBid) => {
     const currentDelivery = deliveryRef.current;
     const currentOffer = offersRef.current.find((item) => item.id === bid.id);
-    if (!currentDelivery || !currentOffer || !bidCanAccept(currentOffer) || !deliveryAwaitsRiderOffers(currentDelivery)) {
+    if (!currentDelivery || !currentOffer || !bidCanAccept(currentOffer) || !riderOfferSelectionOpen(currentDelivery, Date.now())) {
       heldError.current = 'This offer is no longer available.';
       setError(heldError.current);
       return;

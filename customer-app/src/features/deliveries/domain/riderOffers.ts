@@ -1,5 +1,6 @@
 import type { CustomerBid } from './customerBids';
 import { deliveryContentKind } from './deliveryCard';
+import type { CustomerDeliveryDetail } from './customerDeliveryDetail';
 
 export type OfferSort = 'price' | 'price-high' | 'rides-low' | 'rides-high';
 
@@ -25,6 +26,22 @@ export function deliveryAwaitsRiderOffers(delivery: {
 
 export function receivedOfferCountLabel(count: number): string {
   return count === 1 ? '1 offer' : `${count} offers`;
+}
+
+type RiderOfferDeadlines = Pick<CustomerDeliveryDetail, 'status' | 'serviceClass' | 'deliverBy' | 'searchExpiresAt' | 'offerResponseExpiresAt'>;
+
+export function riderOfferCountdown(delivery: RiderOfferDeadlines | null) {
+  if (!delivery || !showsRiderOffers(delivery)) return null;
+  const selecting = Boolean(delivery.offerResponseExpiresAt);
+  const deadline = Date.parse(delivery.offerResponseExpiresAt ?? delivery.searchExpiresAt ?? '');
+  if (!Number.isFinite(deadline)) return null;
+  const deliverBy = Date.parse(delivery.deliverBy ?? '');
+  return { selecting, deadline: Number.isFinite(deliverBy) ? Math.min(deadline, deliverBy) : deadline };
+}
+
+export function riderOfferSelectionOpen(delivery: RiderOfferDeadlines | null, now: number): boolean {
+  const countdown = riderOfferCountdown(delivery);
+  return countdown?.selecting === true && now < countdown.deadline;
 }
 
 const NO_DISMISSED_OFFERS: ReadonlySet<string> = new Set();

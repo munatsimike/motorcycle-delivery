@@ -56,6 +56,7 @@ export type PickupApproach = {
 export type ServiceClass = 'EXPRESS' | 'FLEXIBLE';
 
 export type AssignedRider = {
+  acceptedBidId?: string;
   name: string;
   verified: boolean;
   motorcycle: string | null;
@@ -79,6 +80,7 @@ export type CustomerDeliveryDetail = {
   serviceClass: ServiceClass | null;
   deliverBy: string | null;
   offerResponseExpiresAt?: string | null;
+  searchExpiresAt?: string | null;
   offerResponseExpired?: boolean;
   distanceMeters: number | null;
   pricingVersion: number | null;
@@ -618,9 +620,14 @@ export function readBidAcceptance(value: unknown): BidAcceptance {
   };
 }
 
-export function keepsAcceptanceKey(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : '';
-  return /timed out|network request failed|connection/i.test(message);
+export async function recoverBidAcceptance(
+  deliveryId: string,
+  bidId: string,
+  reload: () => Promise<CustomerDeliveryDetail>,
+): Promise<{ delivery: CustomerDeliveryDetail; confirmed: boolean } | null> {
+  const delivery = await reload().catch(() => null);
+  if (!delivery || delivery.id !== deliveryId || !delivery.rider) return null;
+  return { delivery, confirmed: delivery.rider.acceptedBidId === bidId };
 }
 
 type AcceptanceStore = {
@@ -987,6 +994,7 @@ export function readCustomerDeliveryDetail(value: unknown): CustomerDeliveryDeta
     serviceClass,
     deliverBy,
     offerResponseExpiresAt: readInstant(value.offerResponseExpiresAt),
+    searchExpiresAt: readInstant(value.searchExpiresAt),
     offerResponseExpired: value.offerResponseExpired === true,
     distanceMeters,
     pricingVersion,
@@ -1065,7 +1073,9 @@ function readMapPoint(value: unknown): RoutePoint | null {
 
 function readAssignedRider(value: unknown): AssignedRider | null {
   if (!isRecord(value) || typeof value.name !== 'string' || !value.name.trim()) return null;
+  const acceptedBidId = text(value.acceptedBidId);
   return {
+    ...(acceptedBidId ? { acceptedBidId } : {}),
     name: value.name.trim(),
     verified: value.verified === true,
     motorcycle: text(value.motorcycle),

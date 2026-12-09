@@ -358,20 +358,8 @@ fun requestAttemptIdentity(offer: OfferResponse): String {
     return requestAttemptIdentity(offer.deliveryId, offer.searchExpiresAt, offer.expiresAt)
 }
 
-/**
- * When the rider-facing countdown becomes Expired.
- * Matches [riderExpiryDisplay]: a search extension of 7 seconds or less expires at the search deadline.
- */
 fun riderCountdownDeadlineMillis(searchExpiresAt: String?, expiresAt: String): Long? {
-    if (expiresAt.isBlank() && searchExpiresAt.isNullOrBlank()) {
-        return null
-    }
-    val finalDeadline = parseExpiry(expiresAt) ?: return null
-    val searchDeadline = searchExpiresAt?.let(::parseExpiry) ?: finalDeadline
-    if (finalDeadline <= searchDeadline || finalDeadline - searchDeadline <= 7_000L) {
-        return if (finalDeadline <= searchDeadline) finalDeadline else searchDeadline
-    }
-    return finalDeadline
+    return parseExpiry(expiresAt.ifBlank { searchExpiresAt.orEmpty() })
 }
 
 data class ActionableRequestBoard(
@@ -383,7 +371,7 @@ data class ActionableRequestBoard(
 
 /**
  * Keeps a request that has just reached Expired long enough for the badge to be seen,
- * then retires that attempt. A later deadline is a different attempt and stays open.
+ * then retires it. A refreshed selection deadline can reopen the same search.
  */
 fun retainActionableRequests(
     offers: List<OfferResponse>,
@@ -403,12 +391,13 @@ fun retainActionableRequests(
             continue
         }
         live += attempt
-        if (attempt in nextRetired) {
-            continue
-        }
         if (!requestCountdownExpired(offer.searchExpiresAt, offer.expiresAt, nowMillis)) {
             nextSeen.remove(attempt)
+            nextRetired.remove(attempt)
             visible += offer
+            continue
+        }
+        if (attempt in nextRetired) {
             continue
         }
         val started = nextSeen[attempt] ?: riderCountdownDeadlineMillis(offer.searchExpiresAt, offer.expiresAt) ?: nowMillis
@@ -435,21 +424,14 @@ fun requestCountdownExpired(searchExpiresAt: String?, expiresAt: String, nowMill
     return riderExpiryDisplay(searchExpiresAt, expiresAt, nowMillis) == "Expired"
 }
 
-/** Rider-only display. The real action cutoff remains expiresAt. */
 fun riderExpiryDisplay(searchExpiresAt: String?, expiresAt: String, nowMillis: Long): String {
-    val finalDeadline = parseExpiry(expiresAt) ?: return "Expired"
+    val finalDeadline = riderCountdownDeadlineMillis(searchExpiresAt, expiresAt) ?: return "Expired"
+    if (nowMillis >= finalDeadline) return "Expired"
     val searchDeadline = searchExpiresAt?.let(::parseExpiry) ?: finalDeadline
-    // When customer decision ends before search, show the true earlier cutoff.
-    if (finalDeadline <= searchDeadline) {
-        return if (nowMillis >= finalDeadline) "Expired"
-        else "Expires in ${offerExpiryLabel(expiresAt, nowMillis)}"
-    }
-    if (nowMillis < searchDeadline) {
-        return "Expires in ${offerExpiryLabel(searchDeadline.toInstantString(), nowMillis)}"
-    }
-    // Decide whether the extension is meaningful at the original handoff.
-    if (finalDeadline - searchDeadline <= 7_000L || nowMillis >= finalDeadline) return "Expired"
-    return "Extra time ${offerExpiryLabel(expiresAt, nowMillis)}"
+    val extra = nowMillis >= searchDeadline
+    val shownDeadline = if (extra) finalDeadline else minOf(searchDeadline, finalDeadline)
+    val label = if (extra) "Extra Time" else "Expires in"
+    return "$label ${offerExpiryLabel(shownDeadline.toInstantString(), nowMillis)}"
 }
 
 private fun Long.toInstantString(): String = Instant.ofEpochMilli(this).toString()

@@ -968,7 +968,7 @@ async function cancelDelivery(
   });
   await tx.delivery.update({
     where: { id: delivery.id },
-    data: { status: DeliveryStatus.CANCELLED, updatedAt: now },
+    data: { status: DeliveryStatus.CANCELLED, nextRetryAt: null, updatedAt: now },
   });
   await recordStatus(
     tx,
