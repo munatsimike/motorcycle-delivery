@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { BadRequestException, ConflictException, HttpException, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   Currency,
   Prisma,
@@ -10,7 +10,7 @@ import type { RiderContext } from '../auth/rider-access.service.js';
 import { normalizeZimbabweMobile } from '../auth/phone-number.js';
 import { readMoneyCents } from '../delivery/money.js';
 import { ecocashAttemptAmount, ecocashAttemptState, type EcocashAttemptView } from './ecocash-attempt-history.js';
-import { EcocashConfigurationError, ecocashReconcileMaxAgeMs, ecocashTopUpInitiationEnabled, ECOCASH_PROVIDER, readEcocashSandboxConfig } from './ecocash-config.js';
+import { EcocashConfigurationError, ecocashReconcileMaxAgeMs, ecocashSandboxRiderAllowed, ecocashTopUpInitiationEnabled, ECOCASH_PROVIDER, readEcocashSandboxConfig } from './ecocash-config.js';
 import type { EcocashFailedTransaction, EcocashPaymentProvider, EcocashProviderResult, EcocashTransaction } from './ecocash-client.js';
 import { postEcocashCredit, type EcocashCreditClient } from './ecocash-credit.js';
 import { assertNoUsdCashDebt, ensureRiderWallet, usdWalletWhere } from './wallet-ledger.js';
@@ -133,6 +133,9 @@ export async function initiateEcocashTopUp(
       message: 'EcoCash top-up is unavailable',
       error: 'Service Unavailable',
     });
+  }
+  if (!ecocashSandboxRiderAllowed(rider.riderProfileId)) {
+    throw new ForbiddenException('EcoCash sandbox top-up is unavailable for this rider');
   }
   const requested = readEcocashTopUp(body, idempotencyKey, rider.riderProfileId);
   if (requested.currency === Currency.ZWG) {

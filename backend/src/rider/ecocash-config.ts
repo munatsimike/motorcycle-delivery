@@ -14,6 +14,11 @@ const HOSTED_ENV_KEYS = [
   'VERCEL_ENV',
 ] as const;
 const STAGE_ENV_KEYS = ['APP_ENV', 'DEPLOY_ENV', 'ENVIRONMENT', 'STAGE'] as const;
+const RAILWAY_SANDBOX_NAME = 'ecocash-sandbox';
+const RAILWAY_SANDBOX_DATABASE = 'riders_ecocash_sandbox';
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const PRIVATE_DATABASE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.railway\.internal$/;
+const RAILWAY_SANDBOX_IDS = ['PROJECT_ID', 'ENVIRONMENT_ID', 'SERVICE_ID'] as const;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/;
 const MERCHANT_CODE = /^[A-Za-z0-9]{1,32}$/;
 const MERCHANT_NUMBER = /^[1-9][0-9]{7,14}$/;
@@ -83,7 +88,7 @@ export function ecocashReconcileMaxAgeMs(env: NodeJS.ProcessEnv = process.env): 
 // Automatic crediting is independent of charge initiation and lookup
 // reconciliation. It stays off unless ECOCASH_AUTO_CREDIT_ENABLED is exactly
 // true and the provider configuration is valid for that same environment.
-// Sandbox configuration is never valid for a production or hosted process.
+// Hosted sandbox crediting requires the explicitly authorized Railway deployment.
 // A production provider is not available until that configuration exists.
 export function ecocashCreditProvider(env: NodeJS.ProcessEnv = process.env): 'sandbox' | 'production' | null {
   if (env.ECOCASH_ENVIRONMENT === 'production') {
@@ -109,10 +114,28 @@ export function ecocashAutoCreditEnabled(env: NodeJS.ProcessEnv = process.env): 
 }
 
 export function assertEcocashConfiguration(env: NodeJS.ProcessEnv = process.env): void {
+  if (env.ECOCASH_RAILWAY_SANDBOX_ENABLED === 'true') {
+    assertEcocashRailwaySandbox(env);
+  }
   if (!ecocashEnabled(env)) {
     return;
   }
   readEcocashSandboxConfig(env);
+}
+
+export function assertEcocashRailwaySandbox(env: NodeJS.ProcessEnv = process.env): void {
+  const problems = hostedProblems(env);
+  if (env.ECOCASH_RAILWAY_SANDBOX_ENABLED !== 'true') {
+    problems.push('ECOCASH_RAILWAY_SANDBOX_ENABLED must be true');
+  }
+  if (problems.length > 0) {
+    throw new EcocashConfigurationError(`EcoCash Railway sandbox configuration is refused: ${problems.join('; ')}`);
+  }
+}
+
+export function ecocashSandboxRiderAllowed(riderProfileId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.ECOCASH_RAILWAY_SANDBOX_ENABLED !== 'true'
+    || railwaySandboxRiders(env).includes(riderProfileId.toLowerCase());
 }
 
 export function readEcocashSandboxConfig(env: NodeJS.ProcessEnv = process.env): EcocashSandboxConfig {
@@ -183,7 +206,10 @@ function configurationProblems(env: NodeJS.ProcessEnv): string[] {
 
 function hostedProblems(env: NodeJS.ProcessEnv): string[] {
   const problems: string[] = [];
-  if (env.NODE_ENV !== 'development') {
+  const railwaySandbox = env.ECOCASH_RAILWAY_SANDBOX_ENABLED === 'true';
+  if (railwaySandbox) {
+    problems.push(...railwaySandboxProblems(env));
+  } else if (env.NODE_ENV !== 'development') {
     problems.push('NODE_ENV must be development');
   }
   for (const key of STAGE_ENV_KEYS) {
@@ -193,7 +219,7 @@ function hostedProblems(env: NodeJS.ProcessEnv): string[] {
     }
   }
   for (const [key, value] of Object.entries(env)) {
-    if (key.startsWith('RAILWAY_') && value) {
+    if (!railwaySandbox && key.startsWith('RAILWAY_') && value) {
       problems.push(key);
     }
   }
@@ -206,6 +232,47 @@ function hostedProblems(env: NodeJS.ProcessEnv): string[] {
     problems.push('TRUST_RAILWAY_EDGE_CLIENT_IP');
   }
   return problems;
+}
+
+function railwaySandboxProblems(env: NodeJS.ProcessEnv): string[] {
+  const problems: string[] = [];
+  if (env.NODE_ENV !== 'production' || env.RAILWAY_ENVIRONMENT_NAME !== RAILWAY_SANDBOX_NAME
+    || (env.RAILWAY_ENVIRONMENT && env.RAILWAY_ENVIRONMENT !== RAILWAY_SANDBOX_NAME)) {
+    problems.push('Railway must run the ecocash-sandbox environment in production runtime mode');
+  }
+  for (const id of RAILWAY_SANDBOX_IDS) {
+    const expected = env[`ECOCASH_RAILWAY_SANDBOX_${id}`];
+    if (!expected || !UUID.test(expected) || env[`RAILWAY_${id}`] !== expected) {
+      problems.push(`ECOCASH_RAILWAY_SANDBOX_${id} must match the Railway deployment`);
+    }
+  }
+  if (!railwaySandboxDatabase(env)) {
+    problems.push('DATABASE_URL must reference the dedicated private Railway sandbox database');
+  }
+  const riders = railwaySandboxRiders(env);
+  if ((ecocashTopUpInitiationEnabled(env) && riders.length === 0) || riders.some((id) => !UUID.test(id))) {
+    problems.push('ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS must list test rider profile UUIDs when initiation is enabled');
+  }
+  return problems;
+}
+
+function railwaySandboxDatabase(env: NodeJS.ProcessEnv): boolean {
+  const host = required(env.ECOCASH_RAILWAY_SANDBOX_DATABASE_HOST);
+  if (!PRIVATE_DATABASE_HOST.test(host)) return false;
+  try {
+    const url = new URL(env.DATABASE_URL ?? '');
+    return ['postgres:', 'postgresql:'].includes(url.protocol)
+      && url.hostname === host && (url.port === '' || url.port === '5432')
+      && url.pathname === `/${RAILWAY_SANDBOX_DATABASE}`
+      && url.username !== '' && url.password !== '' && url.search === '' && url.hash === '';
+  } catch {
+    return false;
+  }
+}
+
+function railwaySandboxRiders(env: NodeJS.ProcessEnv): string[] {
+  const value = required(env.ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS);
+  return value === '' ? [] : value.toLowerCase().split(',').map((id) => id.trim());
 }
 
 function sandboxBaseUrl(value: string | undefined): boolean {
