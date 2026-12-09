@@ -647,7 +647,7 @@ body:has(.auth-screen),
   flex-direction: column;
   gap: 7px;
   width: 100%;
-  padding: var(--space-lg) var(--space-lg) var(--space-sm);
+  padding: var(--space-lg) var(--space-lg) calc(var(--space-sm) + 6px);
   border-top-left-radius: var(--radius-xl);
   border-top-right-radius: var(--radius-xl);
   background: var(--background);
