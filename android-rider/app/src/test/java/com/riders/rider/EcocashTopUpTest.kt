@@ -1,7 +1,6 @@
 ﻿package com.riders.rider
 
 import com.riders.rider.feature.wallet.domain.ECOCASH_MAX_CENTS
-import com.riders.rider.feature.wallet.domain.ECOCASH_QUICK_AMOUNTS_CENTS
 import com.riders.rider.feature.wallet.domain.EcocashFormPhase
 import com.riders.rider.feature.wallet.domain.canContinueEcocash
 import com.riders.rider.feature.wallet.domain.continueEcocash
@@ -16,6 +15,7 @@ import com.riders.rider.feature.wallet.domain.normalizeEcocashMsisdn
 import com.riders.rider.feature.wallet.domain.parseEcocashAmount
 import com.riders.rider.feature.wallet.domain.returnToEcocashForm
 import com.riders.rider.feature.wallet.domain.selectQuickAmount
+import com.riders.rider.feature.wallet.presentation.ecocashTopUpPresets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,8 +26,8 @@ class EcocashTopUpTest {
     @Test
     fun quickSelectAmountsUseIntegerCents() {
         var state = ecocashIdle("$4.00")
-        assertEquals(listOf(500L, 1_000L, 2_000L, 5_000L, 10_000L), ECOCASH_QUICK_AMOUNTS_CENTS)
-        state = selectQuickAmount(state, 1_000L)
+        assertEquals(listOf(500L, 1_000L, 2_000L), ecocashTopUpPresets)
+        state = selectQuickAmount(state, ecocashTopUpPresets[1])
         assertEquals(1_000L, state.amountCents)
         assertEquals("$10", ecocashAmountLabel(state.amountCents!!))
         assertEquals("10.00", formatEcocashCents(state.amountCents!!))
@@ -44,18 +44,20 @@ class EcocashTopUpTest {
     }
 
     @Test
-    fun presetsReplaceCustomInputAndOneHundredDollarsCanStillBeEntered() {
-        val defaultAmount = selectQuickAmount(ecocashIdle("$4.00"), 500L)
+    fun presetsReplaceCustomInputAndRemovedPresetsCanStillBeEntered() {
+        val defaultAmount = selectQuickAmount(ecocashIdle("$4.00"), ecocashTopUpPresets.first())
         val ready = editEcocashPhone(defaultAmount, "0771234567")
         assertEquals("5.00", ecocashDraft(continueEcocash(ready))?.amount)
 
-        val custom = editCustomAmount(ready, "100")
-        assertNull(custom.quickCents)
-        assertEquals("100.00", ecocashDraft(continueEcocash(custom))?.amount)
+        listOf("50", "100").forEach { amount ->
+            val custom = editCustomAmount(ready, amount)
+            assertNull(custom.quickCents)
+            assertEquals("$amount.00", ecocashDraft(continueEcocash(custom))?.amount)
 
-        val preset = selectQuickAmount(custom, 2_000L)
-        assertFalse(preset.customSelected)
-        assertEquals("20.00", ecocashDraft(continueEcocash(preset))?.amount)
+            val preset = selectQuickAmount(custom, ecocashTopUpPresets.last())
+            assertFalse(preset.customSelected)
+            assertEquals("20.00", ecocashDraft(continueEcocash(preset))?.amount)
+        }
     }
 
     @Test

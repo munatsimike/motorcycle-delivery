@@ -74,7 +74,8 @@ import com.riders.rider.feature.wallet.domain.returnToEcocashForm
 import com.riders.rider.feature.wallet.domain.selectQuickAmount
 import com.riders.rider.feature.wallet.domain.zigTopUpNotice
 
-private val topUpPresets = ECOCASH_QUICK_AMOUNTS_CENTS.filterNot { it == 10_000L }
+// The full list is still used to restore saved selections from earlier versions.
+internal val ecocashTopUpPresets = ECOCASH_QUICK_AMOUNTS_CENTS.filterNot { it == 5_000L || it == 10_000L }
 
 @Composable
 fun EcocashTopUpSheet(
@@ -95,7 +96,7 @@ fun EcocashTopUpSheet(
         if (payment.phase == EcocashPhase.CREDITED) onWalletChanged()
     }
     var state by rememberSaveable(stateSaver = topUpSaver(balanceLabel)) {
-        mutableStateOf(selectQuickAmount(ecocashIdle(balanceLabel), topUpPresets.first()))
+        mutableStateOf(selectQuickAmount(ecocashIdle(balanceLabel), ecocashTopUpPresets.first()))
     }
     val dismiss: () -> Unit = {
         if (state.phase == EcocashFormPhase.REVIEW && payment.phase == EcocashPhase.IDLE) {
@@ -178,7 +179,7 @@ private fun TopUpForm(
             Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(RidersSpacing.sm),
         ) {
-            topUpPresets.forEach { cents ->
+            ecocashTopUpPresets.forEach { cents ->
                 AmountChip(
                     label = ecocashAmountLabel(cents),
                     selected = state.quickCents == cents,
@@ -352,7 +353,7 @@ private fun topUpSaver(balance: String) = listSaver<EcocashTopUpState, String>(
             selectQuickAmount(restored.copy(phase = EcocashFormPhase.IDLE), quick)
                 .copy(phase = restored.phase)
         } else if (restored.phase == EcocashFormPhase.IDLE) {
-            selectQuickAmount(restored, topUpPresets.first())
+            selectQuickAmount(restored, ecocashTopUpPresets.first())
         } else {
             restored
         }
