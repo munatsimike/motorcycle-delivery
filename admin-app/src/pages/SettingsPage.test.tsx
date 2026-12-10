@@ -833,17 +833,22 @@ describe('Developer Tools access', () => {
     expect(screen.queryByRole('link', { name: /Open Customer PWA/ })).toBeNull();
   });
 
-  it('shows the backend and navigates to the other admin site when authorized', async () => {
+  it.each([
+    ['development', 'production', 'Open Production Admin'],
+    ['production', 'development', 'Open Development Admin'],
+  ] as const)('shows the %s backend and links to the other admin site', async (environment, other, label) => {
     world.developerTools = {
-      environment: 'development',
-      backendUrl: 'https://backend.development.example.test',
-      customerPwaUrl: 'https://customer.development.example.test',
-      otherAdminUrl: 'https://admin.production.example.test/settings',
+      environment,
+      backendUrl: `https://backend.${environment}.example.test`,
+      customerPwaUrl: `https://customer.${environment}.example.test`,
+      otherAdminUrl: `https://admin.${other}.example.test/settings`,
     };
     renderSettings();
     fireEvent.click(await screen.findByRole('tab', { name: 'Developer Tools' }));
     expect(screen.getByText(world.developerTools.backendUrl)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Open Production Admin' }).getAttribute('href')).toBe(world.developerTools.otherAdminUrl);
+    const switchLink = screen.getByRole('link', { name: label });
+    expect(switchLink.getAttribute('href')).toBe(world.developerTools.otherAdminUrl);
+    expect(switchLink.getAttribute('referrerpolicy')).toBe('no-referrer');
     const customer = screen.getByRole('link', { name: /Open Customer PWA/ });
     expect(customer.getAttribute('href')).toBe(world.developerTools.customerPwaUrl);
     expect(customer.getAttribute('target')).toBe('_blank');
