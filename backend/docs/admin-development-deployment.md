@@ -12,7 +12,35 @@ Set `ADMIN_WEB_ORIGIN` on Railway development to the exact development Admin HTT
 
 ## Enable Developer Tools
 
-Provision the owner's active `ADMIN` account through the existing admin provisioning procedure for that database. Verify the record for `munatsimike@gmail.com` and use its immutable `users.id`. Set `ADMIN_DEVELOPER_TOOLS_OWNER_ID` on the Railway service. A fresh database will have its own owner ID. Keep the ID server-side and leave it blank until the record is verified.
+Provision the owner's active `ADMIN` account for the development database. The example below runs from the application directory of the Railway Development backend over interactive SSH. It reads a new development password without echoing it, uses the existing first-admin bootstrap transaction, and prints only the new account ID. It refuses to open any database other than the dedicated private development database.
+
+```bash
+read -rs -p 'New development admin password: ' admin_password
+printf '\n'
+printf '%s' "$admin_password" | node --input-type=module -e '
+  import { PrismaService } from "./dist/prisma/prisma.service.js";
+  import { runProductionAdminBootstrap } from "./dist/auth/bootstrap-production-admin.js";
+  const database = new URL(process.env.DATABASE_URL);
+  if (process.env.RAILWAY_ENVIRONMENT_NAME !== "development" ||
+      database.hostname !== "postgres-development.railway.internal" ||
+      database.pathname !== "/riders_development") throw new Error("Expected the development database");
+  const email = "munatsimike@gmail.com";
+  let password = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) password += chunk;
+  const prisma = new PrismaService();
+  try {
+    await runProductionAdminBootstrap(prisma, { email, fullName: "Riders Owner", phone: "", password }, "CREATE PRODUCTION ADMIN");
+    const owner = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
+    console.log(owner.id);
+  } finally {
+    await prisma.$disconnect();
+  }
+'
+unset admin_password
+```
+
+Set `ADMIN_DEVELOPER_TOOLS_OWNER_ID` on the Railway service to the immutable `users.id` of the verified owner record. A fresh database has its own owner ID. Keep both owner IDs server-side and leave the variable blank until the corresponding record is verified. For an approved production release, use the existing production administrator record.
 
 Set `RIDERS_DEPLOY_ENV=development` on Railway development. When a production release is approved, use `RIDERS_DEPLOY_ENV=production` there. Set these six public origin values on each Railway deployment where the feature should be enabled.
 

@@ -1,12 +1,12 @@
 import { Controller, ForbiddenException, Get, Header, Req, UseGuards } from '@nestjs/common';
-import { parseWebOrigin } from '../http/admin-cors.js';
 import { AdminAccessGuard, type AdminRequest } from './admin-access.guard.js';
 
 const ACCOUNT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function httpsOrigin(value: string | undefined): string | null {
-  const origin = parseWebOrigin(value);
-  return origin?.startsWith('https://') ? origin : null;
+  const origin = value?.trim().replace(/\/$/, '');
+  const url = origin ? URL.parse(origin) : null;
+  return url?.protocol === 'https:' && url.origin === origin ? origin : null;
 }
 
 function readDeployment(env: NodeJS.ProcessEnv, prefix: string) {
