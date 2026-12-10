@@ -214,7 +214,7 @@ fun ProfileScreen(
         val sheetShape = RoundedCornerShape(topStart = RidersRadius.xl, topEnd = RidersRadius.xl)
         val avatarSize = 80.dp
         val avatarOverlap = avatarSize / 2
-        val mapGap = 24.dp
+        val mapGap = 8.dp
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = LocalDensity.current
             val sheetMinHeight = with(density) {
