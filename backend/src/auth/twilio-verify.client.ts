@@ -3,6 +3,7 @@ import { TooManyRequestsException } from './too-many-requests.exception.js';
 import { AmbiguousVerificationDispatch, providerAcceptanceAmbiguous } from './verification-dispatch.js';
 
 const ACCOUNT_SID = /^AC[0-9a-f]{32}$/i;
+const API_KEY_SID = /^SK[0-9a-f]{32}$/i;
 const SERVICE_SID = /^VA[0-9a-f]{32}$/i;
 const VERIFICATION_SID = /^VE[0-9a-f]{32}$/i;
 const logger = new Logger('TwilioVerify');
@@ -90,8 +91,8 @@ export class HttpTwilioVerifyClient extends TwilioVerifyClient {
     options: VerifyOptions,
   ): Promise<Response> {
     requireWhatsApp(options);
-    const { accountSid, authToken, serviceSid } = credentials(options.serviceSid);
-    const authorization = Buffer.from(`${accountSid}:${authToken}`).toString('base64');
+    const { username, secret, serviceSid } = credentials(options.serviceSid);
+    const authorization = Buffer.from(`${username}:${secret}`).toString('base64');
     try {
       return await fetch(`https://verify.twilio.com/v2/Services/${serviceSid}/${action}`, {
         method: 'POST',
@@ -123,14 +124,27 @@ function unavailable(): string {
   return 'WhatsApp verification is unavailable';
 }
 
-function credentials(serviceSidOverride: string | undefined): { accountSid: string; authToken: string; serviceSid: string } {
+function credentials(serviceSidOverride: string | undefined): { username: string; secret: string; serviceSid: string } {
   const accountSid = process.env.TWILIO_ACCOUNT_SID ?? '';
-  const authToken = process.env.TWILIO_AUTH_TOKEN ?? '';
   const serviceSid = serviceSidOverride ?? '';
-  if (!ACCOUNT_SID.test(accountSid) || !SERVICE_SID.test(serviceSid) || !isToken(authToken)) {
+  if (!ACCOUNT_SID.test(accountSid) || !SERVICE_SID.test(serviceSid)) {
     throw new ServiceUnavailableException('WhatsApp verification is not configured');
   }
-  return { accountSid, authToken, serviceSid };
+
+  const apiKeySid = process.env.TWILIO_API_KEY_SID ?? '';
+  const apiKeySecret = process.env.TWILIO_API_KEY_SECRET ?? '';
+  if (process.env.RIDERS_DEPLOY_ENV === 'development' || apiKeySid || apiKeySecret) {
+    if (!API_KEY_SID.test(apiKeySid) || !isToken(apiKeySecret)) {
+      throw new ServiceUnavailableException('WhatsApp verification is not configured');
+    }
+    return { username: apiKeySid, secret: apiKeySecret, serviceSid };
+  }
+
+  const authToken = process.env.TWILIO_AUTH_TOKEN ?? '';
+  if (!isToken(authToken)) {
+    throw new ServiceUnavailableException('WhatsApp verification is not configured');
+  }
+  return { username: accountSid, secret: authToken, serviceSid };
 }
 
 export function trustworthyAcceptance(generatedAt: Date | null, responseAt: Date): Date {
@@ -242,6 +256,8 @@ function redactKnownSecrets(value: string): string {
   const secrets = [
     process.env.TWILIO_AUTH_TOKEN,
     process.env.TWILIO_ACCOUNT_SID,
+    process.env.TWILIO_API_KEY_SID,
+    process.env.TWILIO_API_KEY_SECRET,
     process.env.WHATSAPP_VERIFICATION_SERVICE_SID,
     process.env.WHATSAPP_VERIFICATION_SENDER,
     process.env.JWT_ACCESS_SECRET,

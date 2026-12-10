@@ -18,6 +18,9 @@ describe('HttpTwilioVerifyClient', () => {
   let warn: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    vi.stubEnv('RIDERS_DEPLOY_ENV', undefined);
+    vi.stubEnv('TWILIO_API_KEY_SID', undefined);
+    vi.stubEnv('TWILIO_API_KEY_SECRET', undefined);
     process.env.TWILIO_ACCOUNT_SID = 'AC' + 'a'.repeat(32);
     process.env.TWILIO_AUTH_TOKEN = 'test-auth-token-value';
     process.env.JWT_ACCESS_SECRET = '0123456789abcdef0123456789abcdef';
@@ -33,6 +36,7 @@ describe('HttpTwilioVerifyClient', () => {
     delete process.env.WHATSAPP_VERIFICATION_SENDER;
     delete process.env.JWT_ACCESS_SECRET;
     warn.mockRestore();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
@@ -49,6 +53,9 @@ describe('HttpTwilioVerifyClient', () => {
     expect(started.acceptedAt).toBeInstanceOf(Date);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(process.env.WHATSAPP_VERIFICATION_SERVICE_SID);
+    expect(init.headers).toMatchObject({
+      Authorization: `Basic ${Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')}`,
+    });
     expect(String(init.body)).toContain('Channel=whatsapp');
     expect(String(init.body)).not.toContain(process.env.WHATSAPP_VERIFICATION_SENDER);
     expect(warn).not.toHaveBeenCalled();
@@ -91,6 +98,51 @@ describe('HttpTwilioVerifyClient', () => {
       message: 'WhatsApp verification is not configured',
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the restricted key for both starting and checking a Development WhatsApp verification', async () => {
+    const keySid = `SK${'d'.repeat(32)}`;
+    const keySecret = 'restricted-verify-key-secret';
+    vi.stubEnv('RIDERS_DEPLOY_ENV', 'development');
+    vi.stubEnv('TWILIO_API_KEY_SID', keySid);
+    vi.stubEnv('TWILIO_API_KEY_SECRET', keySecret);
+    delete process.env.TWILIO_AUTH_TOKEN;
+    fetchMock.mockResolvedValueOnce(jsonResponse(201, { sid: verificationSid }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { status: 'approved' }));
+
+    await client.startVerification('+31612345678', whatsapp);
+    await expect(client.checkVerification('+31612345678', '123456', checkOptions)).resolves.toBe(true);
+
+    const authorization = `Basic ${Buffer.from(`${keySid}:${keySecret}`).toString('base64')}`;
+    expect(fetchMock).toHaveBeenNthCalledWith(1, expect.stringContaining('/Verifications'), expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: authorization }),
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, expect.stringContaining('/VerificationCheck'), expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: authorization }),
+    }));
+  });
+
+  it('refuses partial restricted credentials and never falls back to the account token in Development', async () => {
+    vi.stubEnv('TWILIO_API_KEY_SECRET', 'restricted-verify-key-secret');
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    vi.stubEnv('TWILIO_API_KEY_SECRET', undefined);
+    vi.stubEnv('RIDERS_DEPLOY_ENV', 'development');
+    await expect(client.startVerification('+263771234567', whatsapp)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('redacts the restricted key and secret from provider errors', async () => {
+    const keySid = `SK${'d'.repeat(32)}`;
+    const keySecret = 'restricted-verify-key-secret';
+    vi.stubEnv('TWILIO_API_KEY_SID', keySid);
+    vi.stubEnv('TWILIO_API_KEY_SECRET', keySecret);
+    fetchMock.mockResolvedValue(jsonResponse(401, { message: `Rejected ${keySid} with ${keySecret}` }));
+
+    await expect(client.startVerification('+31612345678', whatsapp)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    const message = String(warn.mock.calls[0]?.[0]);
+    expect(message).toContain('Rejected [redacted] with [redacted]');
+    expect(message).not.toContain(keySid);
+    expect(message).not.toContain(keySecret);
   });
 
   it('surfaces Twilio rate limits without the response body', async () => {
