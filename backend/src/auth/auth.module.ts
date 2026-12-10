@@ -28,9 +28,10 @@ import { AdminOtpChallengeService } from './admin-otp-challenge.service.js';
 import { AdminLoginService } from './admin-login.service.js';
 
 import { AdminAuthController } from './admin-auth.controller.js';
+import { AdminDeveloperToolsController } from './admin-developer-tools.controller.js';
 
 @Module({
-  controllers: [RiderAuthController, CustomerAuthController, SessionController, AdminAuthController],
+  controllers: [RiderAuthController, CustomerAuthController, SessionController, AdminAuthController, AdminDeveloperToolsController],
   providers: [
     Clock,
     AccessTokenService,
