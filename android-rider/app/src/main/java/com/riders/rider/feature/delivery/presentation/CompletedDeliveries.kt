@@ -24,9 +24,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.riders.rider.R
 import com.riders.rider.core.design.RidersCenteredContent
-import com.riders.rider.core.design.RidersEmptyState
+import com.riders.rider.core.design.RidersParcelEmptyState
 import com.riders.rider.core.design.RidersFailureNotice
 import com.riders.rider.core.design.RidersTransientNotice
 import com.riders.rider.core.design.RidersLoadingState
@@ -227,10 +226,9 @@ fun CompletedDeliveriesPane(
                         title = "History unavailable",
                         onRetry = { model.refresh() },
                     )
-                    else -> RidersEmptyState(
+                    else -> RidersParcelEmptyState(
                         title = emptyTitle,
                         body = "Delivered and cancelled deliveries appear here.",
-                        image = R.drawable.parcel_box,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

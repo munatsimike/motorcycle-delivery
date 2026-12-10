@@ -34,7 +34,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.core.design.LocalRidersToast
 import kotlinx.coroutines.flow.collect
-import com.riders.rider.R
 import com.riders.rider.core.design.RidersCard
 import com.riders.rider.core.design.RidersDialog
 import com.riders.rider.core.design.RidersDialogBody
@@ -43,7 +42,7 @@ import com.riders.rider.core.design.RidersDialogTone
 import com.riders.rider.core.design.RidersInlineAction
 import com.riders.rider.core.design.RidersColors
 import com.riders.rider.core.design.RidersCenteredContent
-import com.riders.rider.core.design.RidersEmptyState
+import com.riders.rider.core.design.RidersParcelEmptyState
 import com.riders.rider.core.design.RidersFailureNotice
 import com.riders.rider.core.design.RidersTransientNotice
 import com.riders.rider.core.design.RidersLoadingState
@@ -153,10 +152,9 @@ fun BidBoardScreen(
                         title = "Offers unavailable",
                         onRetry = model::refresh,
                     )
-                    else -> RidersEmptyState(
+                    else -> RidersParcelEmptyState(
                         title = "No pending requests",
                         body = "Your pending delivery requests will appear here.",
-                        image = R.drawable.parcel_box,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

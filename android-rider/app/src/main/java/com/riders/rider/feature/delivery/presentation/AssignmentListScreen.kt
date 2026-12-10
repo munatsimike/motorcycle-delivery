@@ -24,9 +24,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.riders.rider.R
 import com.riders.rider.core.design.RidersCenteredContent
-import com.riders.rider.core.design.RidersEmptyState
+import com.riders.rider.core.design.RidersParcelEmptyState
 import com.riders.rider.core.design.RidersFailureNotice
 import com.riders.rider.core.design.RidersTransientNotice
 import com.riders.rider.core.design.RidersLoadingState
@@ -205,10 +204,9 @@ fun AssignmentListPane(
                         title = "Deliveries unavailable",
                         onRetry = model::refresh,
                     )
-                    else -> RidersEmptyState(
+                    else -> RidersParcelEmptyState(
                         title = filteredContentTitle(contentKind, "No active deliveries"),
                         body = "Your assigned deliveries will appear here.",
-                        image = R.drawable.parcel_box,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

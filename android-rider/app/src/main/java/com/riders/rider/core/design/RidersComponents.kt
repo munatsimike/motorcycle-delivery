@@ -502,6 +502,20 @@ fun RidersPullRefresh(
 }
 
 @Composable
+fun RidersParcelEmptyState(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+) {
+    RidersEmptyState(
+        title = title,
+        body = body,
+        modifier = modifier,
+        image = R.drawable.parcel_box,
+    )
+}
+
+@Composable
 fun RidersEmptyState(
     title: String,
     body: String,
