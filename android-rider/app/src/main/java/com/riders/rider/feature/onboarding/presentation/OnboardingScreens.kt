@@ -406,46 +406,70 @@ private fun ProfileStep(ui: OnboardingUi) {
         title = "Your profile",
         subtitle = "Review your profile details before continuing.",
     )
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(RidersRadius.xl))
             .background(RidersColors.background)
             .border(1.dp, RidersColors.border, RoundedCornerShape(RidersRadius.xl))
             .padding(RidersSpacing.lg),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
     ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF3D5A80)),
-            contentAlignment = Alignment.Center,
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
         ) {
-            Text(profileInitials(name), style = RidersType.bodyStrong, color = Color.White)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
-            Text(name, style = RidersType.bodyStrong, color = RidersColors.text)
-            if (ui.phone.isNotBlank()) {
-                Text(ui.phone, style = RidersType.caption, color = RidersColors.textSecondary)
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF3D5A80)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(profileInitials(name), style = RidersType.bodyStrong, color = Color.White)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
+                Text("Full name", style = RidersType.caption, color = RidersColors.textSecondary)
+                Text(name, style = RidersType.bodyStrong, color = RidersColors.text)
             }
         }
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(RidersRadius.pill))
-                .background(RidersColors.primaryLight)
-                .padding(horizontal = RidersSpacing.sm, vertical = RidersSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_check),
-                contentDescription = null,
-                tint = RidersColors.primary,
-                modifier = Modifier.size(14.dp),
-            )
-            Text("Verified", style = RidersType.captionStrong, color = RidersColors.primary)
+        if (ui.phone.isNotBlank()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(RidersColors.border))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+            ) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_phone_outline),
+                        contentDescription = null,
+                        tint = RidersColors.text,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
+                    Text("Phone number", style = RidersType.caption, color = RidersColors.textSecondary)
+                    Text(ui.phone, style = RidersType.bodyStrong, color = RidersColors.text)
+                }
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(RidersRadius.pill))
+                        .background(RidersColors.primaryLight)
+                        .padding(horizontal = RidersSpacing.sm, vertical = RidersSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = RidersColors.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text("Verified", style = RidersType.captionStrong, color = RidersColors.primary)
+                }
+            }
         }
     }
 }
