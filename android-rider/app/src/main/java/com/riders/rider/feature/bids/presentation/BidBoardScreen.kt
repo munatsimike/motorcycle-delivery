@@ -69,7 +69,6 @@ import com.riders.rider.feature.delivery.presentation.DeliveryListCardShadowColo
 import com.riders.rider.feature.offers.domain.OFFER_REFRESH_INTERVAL_MS
 import com.riders.rider.feature.offers.domain.shouldPollMarketplace
 import com.riders.rider.feature.delivery.presentation.deliveryContentMatches
-import com.riders.rider.feature.delivery.presentation.filteredContentTitle
 import com.riders.rider.feature.offers.domain.offerStopLine
 import com.riders.rider.feature.offers.domain.riderExpiryDisplay
 import com.riders.rider.feature.offers.presentation.MapOfferDialogButtons
@@ -155,8 +154,8 @@ fun BidBoardScreen(
                         onRetry = model::refresh,
                     )
                     else -> RidersEmptyState(
-                        title = filteredContentTitle(contentKind, "No pending offers"),
-                        body = "Offers awaiting customer responses will appear here.",
+                        title = "No pending requests",
+                        body = "Your pending delivery requests will appear here.",
                         image = R.drawable.parcel_box,
                         modifier = Modifier.fillMaxWidth(),
                     )
