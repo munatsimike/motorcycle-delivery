@@ -15,7 +15,6 @@ import com.riders.rider.feature.wallet.domain.maskEcocashNumber
 import com.riders.rider.feature.wallet.domain.normalizeEcocashMsisdn
 import com.riders.rider.feature.wallet.domain.parseEcocashAmount
 import com.riders.rider.feature.wallet.domain.returnToEcocashForm
-import com.riders.rider.feature.wallet.domain.selectCustomAmount
 import com.riders.rider.feature.wallet.domain.selectQuickAmount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +41,21 @@ class EcocashTopUpTest {
         assertEquals("$10.50", ecocashAmountLabel(1_050L))
         assertEquals(1L, parseEcocashAmount("0.01").cents)
         assertEquals(ECOCASH_MAX_CENTS, parseEcocashAmount("9999999999.99").cents)
+    }
+
+    @Test
+    fun presetsReplaceCustomInputAndOneHundredDollarsCanStillBeEntered() {
+        val defaultAmount = selectQuickAmount(ecocashIdle("$4.00"), 500L)
+        val ready = editEcocashPhone(defaultAmount, "0771234567")
+        assertEquals("5.00", ecocashDraft(continueEcocash(ready))?.amount)
+
+        val custom = editCustomAmount(ready, "100")
+        assertNull(custom.quickCents)
+        assertEquals("100.00", ecocashDraft(continueEcocash(custom))?.amount)
+
+        val preset = selectQuickAmount(custom, 2_000L)
+        assertFalse(preset.customSelected)
+        assertEquals("20.00", ecocashDraft(continueEcocash(preset))?.amount)
     }
 
     @Test

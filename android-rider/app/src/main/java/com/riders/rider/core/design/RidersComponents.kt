@@ -637,6 +637,8 @@ fun RidersTextField(
     error: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    prefix: String? = null,
+    compact: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -656,20 +658,20 @@ fun RidersTextField(
     val borderWidth = if (focused || error != null) 2.dp else 1.dp
     Column(modifier.bringIntoViewRequester(bringIntoView)) {
         Text(label, style = RidersType.captionStrong, color = RidersColors.text)
-        Spacer(Modifier.height(RidersSpacing.md))
+        Spacer(Modifier.height(if (compact) RidersSpacing.xs else RidersSpacing.md))
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 58.dp)
+                .defaultMinSize(minHeight = if (compact) 48.dp else 58.dp)
                 .ridersFocusRing(
                     focused = error != null || (focused && enabled),
                     color = if (error != null) RidersColors.errorRing else RidersColors.focusRing,
                 )
                 .background(if (enabled) RidersColors.background else RidersColors.surface, shape)
                 .border(borderWidth, borderColor, shape)
-                .padding(horizontal = RidersSpacing.lg, vertical = RidersSpacing.lg),
+                .padding(horizontal = RidersSpacing.lg, vertical = if (compact) RidersSpacing.sm else RidersSpacing.lg),
             enabled = enabled,
             textStyle = ridersFieldTextStyle(if (enabled) RidersColors.text else RidersColors.textSecondary),
             keyboardOptions = keyboardOptions,
@@ -678,18 +680,27 @@ fun RidersTextField(
             interactionSource = interaction,
             cursorBrush = SolidColor(RidersColors.primary),
             decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty() && placeholder != null) {
-                        Text(placeholder, style = ridersFieldTextStyle(RidersColors.textSecondary))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (prefix != null) {
+                        Text(
+                            prefix,
+                            modifier = Modifier.padding(end = RidersSpacing.xs),
+                            style = ridersFieldTextStyle(RidersColors.textSecondary),
+                        )
                     }
-                    inner()
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty() && placeholder != null) {
+                            Text(placeholder, style = ridersFieldTextStyle(RidersColors.textSecondary))
+                        }
+                        inner()
+                    }
                 }
             },
         )
         if (error != null) {
             Spacer(Modifier.height(RidersSpacing.sm))
             Text(error, style = RidersType.caption, color = RidersColors.error)
-        } else {
+        } else if (!compact) {
             Spacer(Modifier.height(RidersSpacing.md))
         }
     }
