@@ -37,8 +37,8 @@ import { devOtpAllowed, devOtpMode } from './dev-otp.js';
 import { trustworthyAcceptance } from './twilio-verify.client.js';
 import {
   isPrivateTestChallenge,
-  privateTestAuthEnabled,
-  privateTestChallengeAllowed,
+  privateTestChallengeCode,
+  privateTestCodeForPhone,
   privateTestCodeMatches,
   stampPrivateTestChallenge,
 } from './private-test-auth.js';
@@ -737,7 +737,7 @@ export class WhatsAppAuthService {
       where: { phone },
       select: { privateTestAccount: true },
     });
-    if (privateTestChallengeAllowed(purpose, account)) {
+    if (privateTestChallengeCode(phone, purpose, account)) {
       return;
     }
     this.assertConfigured();
@@ -805,7 +805,7 @@ export class WhatsAppAuthService {
             accountStatus: AccountStatus.PENDING,
             phoneVerifiedAt: null,
             whatsappConsentAt: now,
-            privateTestAccount: privateTestAuthEnabled(),
+            privateTestAccount: privateTestCodeForPhone(phone) !== null,
           },
         });
         if (role === AuthSubjectRole.RIDER) {
@@ -981,13 +981,15 @@ export class WhatsAppAuthService {
         },
         data: { status: AuthChallengeStatus.SUPERSEDED },
       });
-      if (!privateTestChallengeAllowed(input.purpose, account)) {
+      const privateCode = privateTestChallengeCode(input.phone, input.purpose, account);
+      if (!privateCode) {
         return { id: created.id, dispatched: false };
       }
       const stamped = stampPrivateTestChallenge({
         challengeId: created.id,
         phone: input.phone,
         purpose: input.purpose,
+        code: privateCode,
       });
       const stampedChallenge = await tx.authChallenge.updateMany({
         where: { id: created.id, status: AuthChallengeStatus.PENDING },
@@ -1006,7 +1008,7 @@ export class WhatsAppAuthService {
     challenge: { id: string; phone: string; purpose: AuthPurpose; twilioSid: string | null; codeHash: string | null },
   ): Promise<boolean> {
     if (isPrivateTestChallenge(challenge.twilioSid)) {
-      if (!privateTestAuthEnabled() || !privateTestCodeMatches(code, challenge)) {
+      if (!privateTestCodeForPhone(phone) || !privateTestCodeMatches(code, challenge)) {
         return false;
       }
       const user = await this.prisma.user.findUnique({

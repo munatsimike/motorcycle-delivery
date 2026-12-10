@@ -8,28 +8,40 @@ export function privateTestAuthEnabled(env: NodeJS.ProcessEnv = process.env): bo
   return env.PRIVATE_TEST_AUTH_ENABLED === 'true';
 }
 
-export function privateTestChallengeAllowed(
+export function privateTestCodeForPhone(phone: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!privateTestAuthEnabled(env)) return null;
+  if (env.RIDERS_DEPLOY_ENV !== 'development' && !env.PRIVATE_TEST_AUTH_PHONE && !env.PRIVATE_TEST_AUTH_CODE) {
+    return PRIVATE_TEST_CODE;
+  }
+  const code = env.PRIVATE_TEST_AUTH_CODE?.trim();
+  return env.RIDERS_DEPLOY_ENV === 'development'
+    && env.RAILWAY_ENVIRONMENT_NAME === 'development'
+    && env.PRIVATE_TEST_AUTH_PHONE === phone
+    && code && /^\d{6}$/.test(code) && code !== PRIVATE_TEST_CODE
+    ? code
+    : null;
+}
+
+export function privateTestChallengeCode(
+  phone: string,
   purpose: AuthPurpose,
   user: { privateTestAccount: boolean } | null,
   env: NodeJS.ProcessEnv = process.env,
-): boolean {
-  if (!privateTestAuthEnabled(env)) {
-    return false;
-  }
-  if (user?.privateTestAccount === true) {
-    return true;
-  }
-  return !user && purpose === AuthPurpose.WHATSAPP_REGISTRATION;
+): string | null {
+  return user?.privateTestAccount === true || (!user && purpose === AuthPurpose.WHATSAPP_REGISTRATION)
+    ? privateTestCodeForPhone(phone, env)
+    : null;
 }
 
 export function stampPrivateTestChallenge(input: {
   challengeId: string;
   phone: string;
   purpose: string;
+  code: string;
 }): { sid: string; codeHash: string } {
   return {
     sid: `${SID_PREFIX}${randomBytes(16).toString('hex')}`,
-    codeHash: privateTestCodeHash({ ...input, code: PRIVATE_TEST_CODE }),
+    codeHash: privateTestCodeHash(input),
   };
 }
 
