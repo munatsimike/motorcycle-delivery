@@ -573,53 +573,61 @@ private fun AddressEditor(
     DisposableEffect(search) {
         onDispose { search.abandon() }
     }
-    Column(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(RidersColors.canvas)
             .statusBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = RidersSpacing.lg, vertical = RidersSpacing.xl),
-        verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+            .imePadding(),
     ) {
-        Text("Address", style = RidersType.heading, color = RidersColors.text)
-        RegistrationAddressField(
-            value = address,
-            onValueChange = { address = it },
-            enabled = !saving,
-            imeAction = ImeAction.Done,
-            model = search,
-        )
-        if (error != null) {
-            if (error == "Address is required") {
-                Text(error, style = RidersType.caption, color = RidersColors.error)
-            } else {
-                RidersTransientNotice(error)
+        val viewportHeight = maxHeight
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = RidersSpacing.lg, vertical = RidersSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+        ) {
+            Text("Address", style = RidersType.heading, color = RidersColors.text)
+            RegistrationAddressField(
+                value = address,
+                onValueChange = { address = it },
+                enabled = !saving,
+                imeAction = ImeAction.Done,
+                model = search,
+                registrationViewportHeight = viewportHeight,
+                fieldSpacing = RidersSpacing.md,
+            )
+            if (error != null) {
+                if (error == "Address is required") {
+                    Text(error, style = RidersType.caption, color = RidersColors.error)
+                } else {
+                    RidersTransientNotice(error)
+                }
             }
+            RidersPrimaryButton(
+                label = "Save address",
+                onClick = { onSave(address) },
+                enabled = !saving && address.isNotBlank(),
+                loading = saving,
+                loadingLabel = "Saving address",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            RidersSecondaryButton(
+                label = "Cancel",
+                onClick = {
+                    address = initial
+                    search.abandon()
+                    onCancel()
+                },
+                enabled = !saving,
+                bordered = false,
+                containerColor = Color(0xFFF1F3F4),
+                contentColor = Color(0xFF374151),
+                regular = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        RidersPrimaryButton(
-            label = "Save address",
-            onClick = { onSave(address) },
-            enabled = !saving && address.isNotBlank(),
-            loading = saving,
-            loadingLabel = "Saving address",
-            modifier = Modifier.fillMaxWidth(),
-        )
-        RidersSecondaryButton(
-            label = "Cancel",
-            onClick = {
-                address = initial
-                search.abandon()
-                onCancel()
-            },
-            enabled = !saving,
-            bordered = false,
-            containerColor = Color(0xFFF1F3F4),
-            contentColor = Color(0xFF374151),
-            regular = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

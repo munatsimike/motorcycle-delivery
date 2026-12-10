@@ -51,6 +51,8 @@ val configuredApiBaseUrl = localProperties.getProperty("API_BASE_URL")?.trim().o
 // Debug-only. Release reads API_BASE_URL and never this value.
 val debugApiBaseUrl = localProperties.getProperty("DEBUG_API_BASE_URL")?.trim().orEmpty().trimEnd('/')
 
+val developmentApiBaseUrl = "https://riders-backend-development-development.up.railway.app"
+
 fun apiBaseUrl(release: Boolean): String {
     if (release) {
         return configuredApiBaseUrl
@@ -58,7 +60,11 @@ fun apiBaseUrl(release: Boolean): String {
     // Empty in a debug build. The app then uses the emulator host or the phone
     // loopback that adb reverse forwards. A local DEBUG_API_BASE_URL is only an
     // explicit override for a phone that cannot use adb reverse.
-    return debugApiBaseUrl
+    val debugOrigin = runCatching { URI(debugApiBaseUrl) }.getOrNull()
+    val localHost = Regex("localhost|\\[::1]|(?:10|127)[.]\\d+[.]\\d+[.]\\d+|192[.]168[.]\\d+[.]\\d+|172[.](?:1[6-9]|2[0-9]|3[01])[.]\\d+[.]\\d+")
+    return debugApiBaseUrl.takeIf {
+        debugOrigin?.scheme in setOf("http", "https") && debugOrigin?.host?.matches(localHost) == true
+    }.orEmpty()
 }
 
 gradle.taskGraph.whenReady {
@@ -105,6 +111,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl(false)}\"")
         buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", ecocashTopUpEnabled)
+        manifestPlaceholders["RIDER_APP_LABEL"] = "@string/app_name"
         manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties.getProperty("GOOGLE_MAPS_API_KEY")?.trim().orEmpty()
             .ifEmpty { System.getenv("GOOGLE_MAPS_API_KEY")?.trim().orEmpty() }
     }
@@ -124,6 +131,17 @@ android {
     }
 
     buildTypes {
+        create("development") {
+            initWith(getByName("debug"))
+            matchingFallbacks += "debug"
+            applicationIdSuffix = ".development"
+            versionNameSuffix = "-development"
+            manifestPlaceholders["RIDER_APP_LABEL"] = "@string/app_name_development"
+            manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties
+                .getProperty("DEVELOPMENT_GOOGLE_MAPS_ANDROID_KEY")?.trim().orEmpty()
+            buildConfigField("String", "API_BASE_URL", "\"$developmentApiBaseUrl\"")
+            buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", "false")
+        }
         release {
            isMinifyEnabled = true
             isShrinkResources = true
@@ -150,6 +168,9 @@ android {
         }
     }
 }
+
+// The Development package has no matching production Firebase client.
+tasks.matching { it.name == "processDevelopmentGoogleServices" }.configureEach { enabled = false }
 
 kotlin {
     compilerOptions {

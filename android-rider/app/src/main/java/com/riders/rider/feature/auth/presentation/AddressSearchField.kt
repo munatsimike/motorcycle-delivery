@@ -160,6 +160,7 @@ fun RegistrationAddressField(
     imeAction: ImeAction = ImeAction.Next,
     model: AddressSearchViewModel = hiltViewModel(),
     registrationViewportHeight: Dp? = null,
+    fieldSpacing: Dp = 0.dp,
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val visibleSuggestions = if (enabled && ui.query == value.trim()) ui.suggestions else emptyList()
@@ -191,6 +192,7 @@ fun RegistrationAddressField(
     Column(
         Modifier.revealFocusedContent(focused && enabled)
             .then(if (boundSuggestions) Modifier.heightIn(max = registrationViewportHeight) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(if (boundSuggestions) 0.dp else fieldSpacing),
     ) {
         AddressSearchInput(
             value, onTyped, enabled, placeholder, imeAction,

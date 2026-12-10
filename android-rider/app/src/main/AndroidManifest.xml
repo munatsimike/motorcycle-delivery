@@ -24,7 +24,7 @@
         android:name=".RiderApplication"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${RIDER_APP_LABEL}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Rider"
         android:usesCleartextTraffic="false">
