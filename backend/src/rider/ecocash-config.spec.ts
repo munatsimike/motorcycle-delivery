@@ -2,12 +2,14 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   assertEcocashConfiguration,
+  assertEcocashRailwaySandbox,
   ECOCASH_RECONCILE_DEFAULT_MAX_AGE_MS,
   ECOCASH_RECONCILE_INTERVAL_MS,
   ecocashAutoCreditEnabled,
   ecocashCreditProvider,
   ecocashReconcileMaxAgeMs,
   ecocashReconciliationEnabled,
+  ecocashSandboxRiderAllowed,
   ecocashTopUpInitiationEnabled,
   EcocashConfigurationError,
   readEcocashSandboxConfig,
@@ -32,6 +34,25 @@ const ENABLED = {
 };
 
 const previous = new Map<string, string | undefined>();
+const TEST_RIDER = '00000000-0000-7000-8000-000000000001';
+const RAILWAY_SANDBOX = {
+  ...ENABLED,
+  NODE_ENV: 'production',
+  RAILWAY_ENVIRONMENT_NAME: 'ecocash-sandbox',
+  RAILWAY_PROJECT_ID: '00000000-0000-4000-8000-000000000001',
+  RAILWAY_ENVIRONMENT_ID: '00000000-0000-4000-8000-000000000002',
+  RAILWAY_SERVICE_ID: '00000000-0000-4000-8000-000000000003',
+  ECOCASH_RAILWAY_SANDBOX_ENABLED: 'true',
+  ECOCASH_RAILWAY_SANDBOX_PROJECT_ID: '00000000-0000-4000-8000-000000000001',
+  ECOCASH_RAILWAY_SANDBOX_ENVIRONMENT_ID: '00000000-0000-4000-8000-000000000002',
+  ECOCASH_RAILWAY_SANDBOX_SERVICE_ID: '00000000-0000-4000-8000-000000000003',
+  ECOCASH_RAILWAY_SANDBOX_DATABASE_HOST: 'postgres-sandbox.railway.internal',
+  DATABASE_URL: 'postgresql://test:test@postgres-sandbox.railway.internal:5432/riders_ecocash_sandbox',
+  ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS: TEST_RIDER,
+  ECOCASH_TOP_UP_ENABLED: 'true',
+  ECOCASH_RECONCILIATION_ENABLED: 'true',
+  ECOCASH_AUTO_CREDIT_ENABLED: 'true',
+};
 
 describe('EcoCash sandbox configuration', () => {
 
@@ -76,6 +97,50 @@ describe('EcoCash sandbox configuration', () => {
     expect(config.environment).toBe('sandbox');
     remember(ENABLED);
     expect(() => assertEcocashConfiguration()).not.toThrow();
+  });
+
+  it('allows the explicitly pinned Railway sandbox and restricts initiation to test riders', () => {
+    expect(() => assertEcocashConfiguration(RAILWAY_SANDBOX)).not.toThrow();
+    expect(() => assertEcocashRailwaySandbox(RAILWAY_SANDBOX)).not.toThrow();
+    expect(ecocashAutoCreditEnabled(RAILWAY_SANDBOX)).toBe(true);
+    expect(readEcocashSandboxConfig(RAILWAY_SANDBOX).baseUrl).toBe(ENABLED.ECOCASH_SANDBOX_BASE_URL);
+    expect(ecocashSandboxRiderAllowed(TEST_RIDER, RAILWAY_SANDBOX)).toBe(true);
+    expect(ecocashSandboxRiderAllowed(RAILWAY_SANDBOX.RAILWAY_SERVICE_ID, RAILWAY_SANDBOX)).toBe(false);
+    expect(ecocashSandboxRiderAllowed(TEST_RIDER, ENABLED)).toBe(true);
+  });
+
+  it.each([
+    ['missing opt-in', { ECOCASH_RAILWAY_SANDBOX_ENABLED: undefined }],
+    ['production environment', { RAILWAY_ENVIRONMENT_NAME: 'production' }],
+    ['production stage override', { STAGE: 'production' }],
+    ['wrong project', { RAILWAY_PROJECT_ID: '00000000-0000-4000-8000-000000000009' }],
+    ['wrong environment', { RAILWAY_ENVIRONMENT_ID: '00000000-0000-4000-8000-000000000009' }],
+    ['wrong service', { RAILWAY_SERVICE_ID: '00000000-0000-4000-8000-000000000009' }],
+    ['missing platform identity', { RAILWAY_SERVICE_ID: undefined }],
+    ['other host', { RENDER: 'true' }],
+    ['public database', { DATABASE_URL: 'postgresql://test:test@public.proxy.rlwy.net:5432/riders_ecocash_sandbox' }],
+    ['different database', { DATABASE_URL: RAILWAY_SANDBOX.DATABASE_URL.replace('riders_ecocash_sandbox', 'railway') }],
+    ['different private service', { DATABASE_URL: RAILWAY_SANDBOX.DATABASE_URL.replace('postgres-sandbox', 'production') }],
+    ['database URL host override', { DATABASE_URL: RAILWAY_SANDBOX.DATABASE_URL + '?host=production.railway.internal' }],
+    ['missing test rider list', { ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS: '' }],
+    ['invalid test rider list', { ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS: TEST_RIDER + ',*' }],
+  ] as const)('rejects Railway sandbox configuration with %s', (_case, override) => {
+    const config = { ...RAILWAY_SANDBOX, ...override };
+    expect(() => assertEcocashConfiguration(config)).toThrow(EcocashConfigurationError);
+    expect(() => assertEcocashRailwaySandbox(config)).toThrow(EcocashConfigurationError);
+    expect(ecocashAutoCreditEnabled(config)).toBe(false);
+  });
+
+  it('validates dedicated database identity before migrations even when payments are off', () => {
+    const config = {
+      ...RAILWAY_SANDBOX,
+      ECOCASH_ENABLED: 'false',
+      ECOCASH_TOP_UP_ENABLED: 'false',
+      ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS: '',
+    };
+    expect(() => assertEcocashRailwaySandbox(config)).not.toThrow();
+    expect(() => assertEcocashConfiguration({ ...config, DATABASE_URL: '' })).toThrow(EcocashConfigurationError);
+    expect(() => assertEcocashRailwaySandbox({ ...config, DATABASE_URL: '' })).toThrow(EcocashConfigurationError);
   });
 
   it('keeps payment initiation disabled unless its own switch is exactly true', () => {

@@ -9,7 +9,15 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-if (file("google-services.json").exists()) {
+// Select the sandbox explicitly for this Gradle invocation.
+val ecocashSandboxDebug = (gradle.startParameter.projectProperties["ECOCASH_SANDBOX_DEBUG"] ?: "false").let {
+    if (it != "true" && it != "false") {
+        throw GradleException("ECOCASH_SANDBOX_DEBUG must be true or false.")
+    }
+    it == "true"
+}
+
+if (!ecocashSandboxDebug && file("google-services.json").exists()) {
     pluginManager.apply(libs.plugins.google.services.get().pluginId)
     pluginManager.apply(libs.plugins.crashlytics.get().pluginId)
 }
@@ -50,8 +58,18 @@ val releaseStoreType = signingValue("RIDER_RELEASE_STORE_TYPE", "storeType")
 val configuredApiBaseUrl = localProperties.getProperty("API_BASE_URL")?.trim().orEmpty().trimEnd('/')
 // Debug-only. Release reads API_BASE_URL and never this value.
 val debugApiBaseUrl = localProperties.getProperty("DEBUG_API_BASE_URL")?.trim().orEmpty().trimEnd('/')
-
 val developmentApiBaseUrl = "https://riders-backend-development-development.up.railway.app"
+val ecocashSandboxApiBaseUrl = if (ecocashSandboxDebug) {
+    val url = (providers.gradleProperty("ECOCASH_SANDBOX_API_BASE_URL").orNull
+        ?: localProperties.getProperty("ECOCASH_SANDBOX_API_BASE_URL")).orEmpty().trim().removeSuffix("/")
+    val sandboxOrigin = Regex("https://(?:[a-z0-9]+-)*ecocash-sandbox(?:-[a-z0-9]+)*\\.up\\.railway\\.app")
+    if (!sandboxOrigin.matches(url) || url.equals(configuredApiBaseUrl, ignoreCase = true)) {
+        throw GradleException("ECOCASH_SANDBOX_API_BASE_URL must be the dedicated HTTPS Railway EcoCash sandbox origin.")
+    }
+    url
+} else {
+    ""
+}
 
 fun apiBaseUrl(release: Boolean): String {
     if (release) {
@@ -69,6 +87,9 @@ fun apiBaseUrl(release: Boolean): String {
 
 gradle.taskGraph.whenReady {
     val buildingRelease = allTasks.any { it.name.contains("Release", ignoreCase = false) }
+    if (buildingRelease && ecocashSandboxDebug) {
+        throw GradleException("ECOCASH_SANDBOX_DEBUG can only be used with debug tasks.")
+    }
     if (buildingRelease && !configuredApiBaseUrl.startsWith("https://")) {
         throw GradleException("The release build requires an https API_BASE_URL in local.properties.")
     }
@@ -131,6 +152,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["DEBUG_CLEARTEXT_TRAFFIC"] = (!ecocashSandboxDebug).toString()
+            if (ecocashSandboxDebug) {
+                applicationIdSuffix = ".ecocashsandbox"
+                versionNameSuffix = "-ecocash-sandbox"
+                buildConfigField("String", "API_BASE_URL", "\"$ecocashSandboxApiBaseUrl\"")
+                buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", "true")
+            }
+        }
         create("development") {
             initWith(getByName("debug"))
             matchingFallbacks += "debug"

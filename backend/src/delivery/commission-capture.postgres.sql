@@ -157,3 +157,34 @@ CREATE TRIGGER "rider_wallet_entries_append_only"
 CREATE UNIQUE INDEX "v2_commission_rates_one_active_idx"
     ON "v2_commission_rates" ((true))
     WHERE "is_active" = true;
+
+-- db push does not install SQL functions. Delivery creation calls this one.
+CREATE TABLE IF NOT EXISTS route_offer_cooldowns (
+  delivery_id uuid NOT NULL, customer_id uuid NOT NULL,
+  pickup_lat double precision NOT NULL, pickup_lng double precision NOT NULL,
+  dropoff_lat double precision NOT NULL, dropoff_lng double precision NOT NULL,
+  expires_at timestamptz NOT NULL,
+  PRIMARY KEY (delivery_id, expires_at)
+);
+CREATE INDEX IF NOT EXISTS route_offer_cooldowns_customer_expiry ON route_offer_cooldowns(customer_id, expires_at);
+CREATE OR REPLACE FUNCTION route_cooldown_distance(a double precision,b double precision,c double precision,d double precision)
+RETURNS double precision LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT 12742000 * asin(sqrt(least(1.0, greatest(0.0,
+ sin(radians(c-a)/2)^2 + cos(radians(a))*cos(radians(c))*sin(radians(d-b)/2)^2))))
+$$;
+CREATE OR REPLACE FUNCTION route_cooldown_until(cid uuid, plat double precision, plng double precision, dlat double precision, dlng double precision)
+RETURNS timestamptz LANGUAGE plpgsql AS $$
+DECLARE deadline timestamptz;
+BEGIN
+ PERFORM pg_advisory_xact_lock(hashtextextended(cid::text, 81271));
+ DELETE FROM route_offer_cooldowns WHERE customer_id=cid AND expires_at <= clock_timestamp();
+ SELECT max(expires_at) INTO deadline FROM route_offer_cooldowns
+ WHERE customer_id=cid AND expires_at > clock_timestamp()
+ AND route_cooldown_distance(pickup_lat,pickup_lng,plat,plng)<=100
+ AND route_cooldown_distance(dropoff_lat,dropoff_lng,dlat,dlng)<=100;
+ SELECT greatest(deadline, max(offer_response_expires_at + interval '5 minutes')) INTO deadline FROM deliveries
+ WHERE customer_id=cid AND status='CREATED' AND offer_response_expires_at <= clock_timestamp() AND offer_response_expires_at + interval '5 minutes' > clock_timestamp()
+ AND route_cooldown_distance(pickup_latitude::double precision,pickup_longitude::double precision,plat,plng)<=100
+ AND route_cooldown_distance(dropoff_latitude::double precision,dropoff_longitude::double precision,dlat,dlng)<=100;
+ RETURN deadline;
+END $$;

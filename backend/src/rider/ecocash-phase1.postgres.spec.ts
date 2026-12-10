@@ -8,7 +8,7 @@ import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { AccessTokenService } from '../auth/access-token.service.js';
 import { RiderAccessGuard } from '../auth/rider-access.guard.js';
 import { RiderAccessService } from '../auth/rider-access.service.js';
@@ -16,6 +16,7 @@ import { PrismaClient, WalletPaymentStatus } from '../generated/prisma/client.js
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EcocashPaymentProvider, type EcocashChargeRequest, type EcocashProviderResult, type EcocashTransaction } from './ecocash-client.js';
 import { EcocashReconciliationWorker } from './ecocash-reconciliation.worker.js';
+import { ecocashAutoCreditEnabled } from './ecocash-config.js';
 import { LOOKUP_AGE_EXCEEDED, LOOKUP_AGE_PARKED_AT, reconcileEcocashTopUps, lookupEcocashTopUp, type PrismaClientLike } from './ecocash-top-up.js';
 import { postEcocashCredit, reconcileUncreditedEcocashCredits, type EcocashCreditClient } from './ecocash-credit.js';
 import { signedCentsFromDecimal } from './wallet-money.js';
@@ -1102,6 +1103,83 @@ it('keeps sandbox pending and failed results uncredited, then protects a verifie
   const wallet = await prisma.riderWallet.findUniqueOrThrow({ where: { riderProfileId_currency: { riderProfileId: PROFILE_A, currency: 'USD' } } });
   expect(await ledgerMatchesBalance(wallet.id)).toBe(true);
   expect(process.env.ECOCASH_AUTO_CREDIT_ENABLED).toBe('false');
+});
+
+it('gates Railway sandbox initiation and only credits verified evidence from the worker', async () => {
+  await releaseWallet(PROFILE_A);
+  await parkDuePayments();
+  const projectId = '00000000-0000-4000-8000-000000000001';
+  const environmentId = '00000000-0000-4000-8000-000000000002';
+  const serviceId = '00000000-0000-4000-8000-000000000003';
+  const databaseHost = 'postgres-sandbox.railway.internal';
+  const env = {
+    NODE_ENV: 'production',
+    RAILWAY_ENVIRONMENT_NAME: 'ecocash-sandbox',
+    RAILWAY_PROJECT_ID: projectId,
+    RAILWAY_ENVIRONMENT_ID: environmentId,
+    RAILWAY_SERVICE_ID: serviceId,
+    ECOCASH_RAILWAY_SANDBOX_ENABLED: 'true',
+    ECOCASH_RAILWAY_SANDBOX_PROJECT_ID: projectId,
+    ECOCASH_RAILWAY_SANDBOX_ENVIRONMENT_ID: environmentId,
+    ECOCASH_RAILWAY_SANDBOX_SERVICE_ID: serviceId,
+    ECOCASH_RAILWAY_SANDBOX_DATABASE_HOST: databaseHost,
+    // The running app and worker use the injected disposable PostgreSQL client.
+    DATABASE_URL: `postgresql://test:test@${databaseHost}/riders_ecocash_sandbox`,
+    ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS: PROFILE_A,
+    ECOCASH_TOP_UP_ENABLED: 'true',
+    ECOCASH_RECONCILIATION_ENABLED: 'true',
+    ECOCASH_AUTO_CREDIT_ENABLED: 'true',
+  };
+  for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+  try {
+    provider.reset(subscriberValidation());
+    const body = { amount: '1.00', endUserId: '0771234567' };
+    const disallowed = await postTopUp(USER_B, SESSION_B, 'RIDER', 'railway-other-rider', body);
+    expect(disallowed.status).toBe(403);
+    vi.stubEnv('RAILWAY_ENVIRONMENT_NAME', 'production');
+    const production = await postTopUp(USER_A, SESSION_A, 'RIDER', 'railway-production', body);
+    expect(production.status).toBe(503);
+    expect(provider.charges).toBe(0);
+    vi.stubEnv('RAILWAY_ENVIRONMENT_NAME', 'ecocash-sandbox');
+    expect(ecocashAutoCreditEnabled()).toBe(true);
+
+    const started = await postTopUp(USER_A, SESSION_A, 'RIDER', 'railway-sandbox', body);
+    expect(started.status).toBe(200);
+    expect(started.body).toMatchObject({ status: 'PENDING', credited: false });
+    const payment = await prisma.walletPayment.findUniqueOrThrow({ where: { id: started.body.paymentId } });
+    expect(await ledgerMatchesBalance(payment.riderWalletId)).toBe(true);
+    const walletBalance = async () => (await prisma.riderWallet.findUniqueOrThrow({ where: { id: payment.riderWalletId } })).balance;
+    const before = await walletBalance();
+    const creditedEntries = () => prisma.riderWalletEntry.count({ where: { walletPaymentId: payment.id } });
+    const correlator = payment.clientCorrelator ?? '';
+    const referenceCode = payment.referenceCode ?? '';
+    const worker = reconciliationWorker();
+    await parkOtherCredits(payment.id);
+    const runDue = async (result: EcocashProviderResult) => {
+      const now = new Date();
+      provider.use(result);
+      await prisma.walletPayment.update({ where: { id: payment.id }, data: { nextLookupAt: now } });
+      expect(await worker.run(now)).toBeGreaterThan(0);
+    };
+
+    await runDue(subscriberValidation(correlator, referenceCode));
+    const storedPayment = () => prisma.walletPayment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(await storedPayment()).toMatchObject({ status: 'PENDING' });
+    expect(await creditedEntries()).toBe(0);
+    await runDue(charged(correlator, referenceCode, 'MP-RAILWAY-TEST', null, 'USD'));
+    expect(await storedPayment()).toMatchObject({ status: 'UNRESOLVED', lastProviderResponseCode: 'AMOUNT_CURRENCY_UNVERIFIED' });
+    expect(await creditedEntries()).toBe(0);
+    expect((await walletBalance()).equals(before)).toBe(true);
+    await runDue(charged(correlator, referenceCode, 'MP-RAILWAY-TEST', 100, 'USD'));
+    expect(await storedPayment()).toMatchObject({ status: 'VERIFIED', providerTransactionId: 'MP-RAILWAY-TEST' });
+    await worker.run();
+    expect(await creditedEntries()).toBe(1);
+    expect(signedDifference(before, await walletBalance())).toBe(100);
+    expect(await ledgerMatchesBalance(payment.riderWalletId)).toBe(true);
+    expect(provider.charges).toBe(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it('lists one page of the authenticated rider EcoCash attempts without calling the provider', async () => {
