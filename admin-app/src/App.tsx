@@ -11,6 +11,7 @@ import { MotorcyclesPage } from './pages/MotorcyclesPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { RiderPage } from './pages/RiderPage';
 import { RidersPage } from './pages/RidersPage';
+import { DeveloperToolsPage } from './pages/DeveloperTools';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
 import { VerifyPage } from './pages/VerifyPage';
@@ -39,6 +40,7 @@ export function App() {
         <Route path="wallet/ecocash-payments/:paymentId" element={<EcocashPaymentPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="developer-tools" element={<DeveloperToolsPage />} />
       </Route>
       <Route path="*" element={<Navigate to={auth.signedIn ? '/' : '/sign-in'} replace />} />
     </Routes>

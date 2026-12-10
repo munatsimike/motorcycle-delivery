@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from './auth';
+import { useDeveloperToolsAccess } from './pages/DeveloperTools';
 import { AdminIcon } from './AdminIcon';
 import brandR from './assets/riders-brand-r.webp';
 import riderCutout from './assets/rider-cutout.webp';
@@ -18,6 +19,7 @@ const LINKS = [
 
 export function Shell() {
   const auth = useAuth();
+  const developerToolsAccess = useDeveloperToolsAccess();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
@@ -49,6 +51,7 @@ export function Shell() {
           {LINKS.map(([to, name, icon]) => (
             <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)}><AdminIcon name={icon}/><span>{name}</span></NavLink>
           ))}
+          {developerToolsAccess ? <NavLink to="/developer-tools" onClick={() => setOpen(false)}><AdminIcon name="developer"/><span>Developer Tools</span></NavLink> : null}
         </nav>
         <footer>
           <img className="sidebar-rider" src={riderCutout} alt="" width={180} height={161} />
@@ -58,7 +61,7 @@ export function Shell() {
       <div className="workspace">
         <button className="menu-button" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}><AdminIcon name="menu"/>Menu</button>
         <main id="content">
-          <Outlet />
+          <Outlet context={developerToolsAccess} />
         </main>
       </div>
     </div>

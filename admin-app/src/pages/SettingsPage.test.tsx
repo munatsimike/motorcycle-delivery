@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, Outlet } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/client';
 import { dispatchPreviewKilometres, formatDispatchKilometres } from '../lib/dispatch-radius';
 import { when } from '../lib/labels';
 import type { BorrowingLimitAudit, ClassTariff, DispatchConfig, DispatchConfigAudit, ExchangeRate, ExchangeRateAudit, Page, RiderRow, V2CommissionAudit, V2CommissionRate, WalletConfigAudit } from '../lib/types';
+import { DeveloperToolsPage, useDeveloperToolsAccess } from './DeveloperTools';
 import { SettingsPage } from './SettingsPage';
 
 const request = vi.hoisted(() => vi.fn());
@@ -827,8 +828,8 @@ function v2Section() {
 
 describe('Developer Tools access', () => {
   it('keeps the tab hidden when the backend denies access', async () => {
-    renderSettings();
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/admin/developer-tools'));
+    renderDeveloperTools();
+    await screen.findByText('Developer Tools access is unavailable.');
     expect(screen.queryByRole('tab', { name: 'Developer Tools' })).toBeNull();
     expect(screen.queryByRole('link', { name: /Open Customer PWA/ })).toBeNull();
   });
@@ -843,8 +844,8 @@ describe('Developer Tools access', () => {
       customerPwaUrl: `https://customer.${environment}.example.test`,
       otherAdminUrl: `https://admin.${other}.example.test/settings`,
     };
-    renderSettings();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Developer Tools' }));
+    renderDeveloperTools();
+    await screen.findByRole('heading', { name: 'Developer Tools', level: 1 });
     expect(screen.getByText(world.developerTools.backendUrl)).toBeTruthy();
     const switchLink = screen.getByRole('link', { name: label });
     expect(switchLink.getAttribute('href')).toBe(world.developerTools.otherAdminUrl);
@@ -855,6 +856,15 @@ describe('Developer Tools access', () => {
     expect(customer.getAttribute('rel')).toBe('noopener noreferrer');
   });
 });
+
+function DeveloperToolsTestShell() {
+  const access = useDeveloperToolsAccess();
+  return <Outlet context={access} />;
+}
+
+function renderDeveloperTools() {
+  render(<MemoryRouter initialEntries={['/developer-tools']}><Routes><Route element={<DeveloperToolsTestShell />}><Route path="developer-tools" element={<DeveloperToolsPage />} /></Route></Routes></MemoryRouter>);
+}
 
 function renderSettings(tab: 'wallet' | 'pricing' | 'dispatch' | 'commission' | 'exchange' = 'wallet') {
   const client = new QueryClient({
