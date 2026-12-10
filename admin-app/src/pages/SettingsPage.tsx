@@ -22,6 +22,7 @@ import { dispatchPreviewKilometres, formatDispatchKilometres, wholeDispatchKilom
 import { basisPointsFromCommissionPercentage } from '../lib/v2-commission';
 import { ClickableTableRow, Dialog, Empty, ErrorNote, Loading, Pager, SuccessNote, textOf } from '../ui';
 import { ClassPricingPanel } from './ClassPricingPanel';
+import { DeveloperTools, useDeveloperToolsAccess } from './DeveloperTools';
 
 type Draft =
   | { kind: 'wallet'; welcomeBonus: string; defaultBorrowingLimit: string; platformFee: string }
@@ -30,20 +31,22 @@ type Draft =
   | { kind: 'exchange-rate'; zigPerUsd: string }
   | null;
 
-type SettingsTab = 'wallet' | 'pricing' | 'dispatch' | 'commission' | 'exchange';
+type SettingsTab = 'wallet' | 'pricing' | 'dispatch' | 'commission' | 'exchange' | 'developer';
 
-const SETTINGS_TABS = [
+const SETTINGS_TABS: readonly (readonly [SettingsTab, string])[] = [
   ['wallet', 'Wallet'],
   ['pricing', 'Pricing'],
   ['dispatch', 'Dispatch'],
   ['commission', 'Commission'],
   ['exchange', 'Exchange rate'],
-] as const;
+];
+const DEVELOPER_TAB = ['developer', 'Developer Tools'] as const;
 
 const DISPATCH_RADIUS_INVALID = 'Enter a maximum pickup radius from 1 to 30 kilometres';
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
+  const developerToolsAccess = useDeveloperToolsAccess();
   const [tab, setTab] = useState<SettingsTab>('wallet');
   const [draft, setDraft] = useState<Draft>(null);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +99,7 @@ export function SettingsPage() {
         <p className="muted">Manage wallet rules, delivery pricing, rider dispatch, commission and exchange rates.</p>
       </header>
       <div className="settings-tabs" role="tablist" aria-label="Settings">
-        {SETTINGS_TABS.map(([id, title]) => (
+        {(developerToolsAccess ? [...SETTINGS_TABS, DEVELOPER_TAB] : SETTINGS_TABS).map(([id, title]) => (
           <button
             key={id}
             id={`settings-tab-${id}`}
@@ -123,6 +126,7 @@ export function SettingsPage() {
         {tab === 'dispatch' ? <DispatchSettings setError={setError} setDraft={setDraft} /> : null}
         {tab === 'commission' ? <CommissionSettings setError={setError} setDraft={setDraft} /> : null}
         {tab === 'exchange' ? <ExchangeSettings setError={setError} setDraft={setDraft} /> : null}
+        {tab === 'developer' && developerToolsAccess ? <DeveloperTools access={developerToolsAccess} /> : null}
       </div>
       {draft ? (
         <Dialog

@@ -1,16 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import html from '../index.html?raw';
-import config from '../vercel.json';
+import { deploymentConfig } from '../vercel.mjs';
 
 type Header = { key: string; value: string };
 type DeployConfig = {
   rewrites: { source: string; destination: string }[];
   headers: { source: string; headers: Header[] }[];
 };
-
-function loadConfig(): DeployConfig {
-  return config;
-}
 
 function headers(config: DeployConfig): Header[] {
   return config.headers.flatMap((group) => group.headers);
@@ -27,7 +23,7 @@ function directive(value: string, name: string): string {
 }
 
 describe('admin browser security headers', () => {
-  const config = loadConfig();
+  const config = deploymentConfig({ VERCEL_GIT_COMMIT_REF: 'main' });
   const value = policy(config);
   const sent = headers(config);
 
@@ -36,6 +32,18 @@ describe('admin browser security headers', () => {
     expect(config.rewrites[0]?.destination).toBe('https://motorcycle-delivery-production.up.railway.app/auth/:path*');
     expect(config.rewrites[1]?.destination).toBe('https://motorcycle-delivery-production.up.railway.app/admin/:path*');
     expect(config.rewrites[2]?.destination).toBe('/index.html');
+  });
+
+  it('uses only the Railway development API and refuses to fall back to production', () => {
+    const env = { VERCEL_GIT_COMMIT_REF: 'development' };
+    const backend = 'https://railway-development.example.test';
+    const config = deploymentConfig({ ...env, RIDERS_DEVELOPMENT_BACKEND_ORIGIN: backend });
+    expect(config.rewrites.map((rule) => rule.destination)).toEqual([
+      `${backend}/auth/:path*`, `${backend}/admin/:path*`, '/index.html',
+    ]);
+    expect(directive(policy(config), 'connect-src')).toBe(`connect-src 'self' ${backend}`);
+    expect(() => deploymentConfig(env)).toThrow();
+    expect(() => deploymentConfig({ ...env, RIDERS_DEVELOPMENT_BACKEND_ORIGIN: 'https://motorcycle-delivery-production.up.railway.app' })).toThrow();
   });
 
   it('enforces one policy without script exceptions', () => {

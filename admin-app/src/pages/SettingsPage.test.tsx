@@ -25,6 +25,7 @@ const openingRate: ExchangeRate = { rateVersion: 1, zigPerUsd: '33.0000', usd: '
 const emptyRateAudits: Page<ExchangeRateAudit> = { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
 
 const world = {
+  developerTools: null as null | { environment: 'development' | 'production'; backendUrl: string; customerPwaUrl: string; otherAdminUrl: string },
   express: null as ClassTariff | null,
   flexible: null as ClassTariff | null,
   expressError: null as Error | null,
@@ -49,6 +50,7 @@ const world = {
 };
 
 beforeEach(() => {
+  world.developerTools = null;
   world.express = null;
   world.flexible = null;
   world.expressError = null;
@@ -72,6 +74,10 @@ beforeEach(() => {
   world.riders = { data: [], pagination: { page: 1, limit: 8, total: 0, totalPages: 0 } };
   request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
+    if (path === '/admin/developer-tools') {
+      if (!world.developerTools) throw new ApiError('Forbidden', 403);
+      return world.developerTools;
+    }
     if (method === 'PUT' && path === '/admin/delivery-pricing') {
       world.puts.push(options?.body);
       return classTariff('EXPRESS', 5);
@@ -818,6 +824,32 @@ describe('admin dispatch settings', () => {
 function v2Section() {
   return screen.getByRole('heading', { name: 'Commission percentage' }).closest('section') as HTMLElement;
 }
+
+describe('Developer Tools access', () => {
+  it('keeps the tab hidden when the backend denies access', async () => {
+    renderSettings();
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/admin/developer-tools'));
+    expect(screen.queryByRole('tab', { name: 'Developer Tools' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Open Customer PWA/ })).toBeNull();
+  });
+
+  it('shows the backend and navigates to the other admin site when authorized', async () => {
+    world.developerTools = {
+      environment: 'development',
+      backendUrl: 'https://backend.development.example.test',
+      customerPwaUrl: 'https://customer.development.example.test',
+      otherAdminUrl: 'https://admin.production.example.test/settings',
+    };
+    renderSettings();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Developer Tools' }));
+    expect(screen.getByText(world.developerTools.backendUrl)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open Production Admin' }).getAttribute('href')).toBe(world.developerTools.otherAdminUrl);
+    const customer = screen.getByRole('link', { name: /Open Customer PWA/ });
+    expect(customer.getAttribute('href')).toBe(world.developerTools.customerPwaUrl);
+    expect(customer.getAttribute('target')).toBe('_blank');
+    expect(customer.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+});
 
 function renderSettings(tab: 'wallet' | 'pricing' | 'dispatch' | 'commission' | 'exchange' = 'wallet') {
   const client = new QueryClient({

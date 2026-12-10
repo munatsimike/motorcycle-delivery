@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { deploymentConfig } from '../../vercel.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -12,10 +13,7 @@ test('the enforced policy allows the theme script and the map resources it needs
   const script = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(script);
   const hash = createHash('sha256').update(script[1]).digest('base64');
-  const config = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')) as {
-    rewrites: { source: string; destination: string }[];
-    headers: { source: string; headers: { key: string; value: string }[] }[];
-  };
+  const config = deploymentConfig({ VERCEL_GIT_COMMIT_REF: 'main' });
   assert.equal(config.rewrites[0]?.destination.includes('motorcycle-delivery-production.up.railway.app'), true);
   assert.equal(config.rewrites.some((rule) => rule.source === '/service-area' && rule.destination.endsWith('/service-area')), true);
   assert.equal(config.rewrites.some((rule) => rule.destination === '/index.html'), true);
@@ -64,4 +62,16 @@ test('the enforced policy allows the theme script and the map resources it needs
     'accelerometer=(), camera=(), geolocation=(self), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
   );
   assert.equal(headers.some((header) => header.key === 'Strict-Transport-Security'), false);
+});
+
+test('the development branch rewrites customer and authentication requests to its own backend', () => {
+  const env = { VERCEL_GIT_COMMIT_REF: 'development' };
+  const backend = 'https://railway-development.example.test';
+  const development = deploymentConfig({ ...env, RIDERS_DEVELOPMENT_BACKEND_ORIGIN: backend });
+  assert.deepEqual(development.rewrites.slice(0, 3).map((rule) => rule.destination), [
+    `${backend}/auth/:path*`, `${backend}/customers/:path*`, `${backend}/service-area`,
+  ]);
+  assert.throws(() => deploymentConfig(env));
+  assert.throws(() => deploymentConfig({ ...env, RIDERS_DEVELOPMENT_BACKEND_ORIGIN: 'https://motorcycle-delivery-production.up.railway.app' }));
+  assert.throws(() => deploymentConfig({ ...env, RIDERS_DEVELOPMENT_BACKEND_ORIGIN: backend, VITE_API_BASE_URL: backend }));
 });
