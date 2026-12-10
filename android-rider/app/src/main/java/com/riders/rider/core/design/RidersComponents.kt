@@ -639,14 +639,17 @@ fun RidersTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     prefix: String? = null,
     compact: Boolean = false,
+    bringIntoViewOnFocus: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val bringIntoView = remember { BringIntoViewRequester() }
-    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(focused, imeBottom) {
-        if (focused && enabled) {
-            bringIntoView.bringIntoView()
+    if (bringIntoViewOnFocus) {
+        val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+        LaunchedEffect(focused, enabled, imeBottom) {
+            if (focused && enabled) {
+                bringIntoView.bringIntoView()
+            }
         }
     }
     val shape = RoundedCornerShape(RidersRadius.md)

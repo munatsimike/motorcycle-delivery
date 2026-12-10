@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -353,6 +354,7 @@ private fun RegisterContent(
             onValueChange = onPhone,
             enabled = !loading,
             countryCode = if (BuildConfig.DEBUG && looksLikeDutchTestNumber(phone)) "+31" else "+263",
+            revealOnFocus = true,
         )
         Spacer(Modifier.height(RidersSpacing.lg))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -407,7 +409,8 @@ private fun AccountContent(
     error: String?,
     onSubmit: () -> Unit,
 ) {
-    AuthScaffold {
+    var nameFocused by remember { mutableStateOf(false) }
+    AuthScaffold(keepStatusBarClear = true) { viewportHeight ->
         RidersBrandMark()
         Spacer(Modifier.height(RidersSpacing.xxxl))
         Text(
@@ -438,12 +441,15 @@ private fun AccountContent(
             label = "Full name",
             value = name,
             onValueChange = onName,
+            modifier = Modifier.onFocusChanged { nameFocused = it.hasFocus }
+                .revealFocusedContent(nameFocused && !loading && !locked),
             placeholder = "Tendai Moyo",
             enabled = !loading && !locked,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
                 imeAction = ImeAction.Next,
             ),
+            bringIntoViewOnFocus = false,
         )
         RegistrationAddressField(
             value = address,
@@ -451,6 +457,7 @@ private fun AccountContent(
             enabled = !loading,
             placeholder = "12 Samora Machel Avenue",
             imeAction = ImeAction.Done,
+            registrationViewportHeight = viewportHeight,
         )
         Spacer(Modifier.height(RidersSpacing.sm))
         AuthFeedback(error = error, onRetry = onSubmit)
@@ -558,12 +565,18 @@ private fun ZimbabwePhoneField(
     onValueChange: (String) -> Unit,
     enabled: Boolean,
     countryCode: String = "+263",
+    revealOnFocus: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(RidersRadius.md)
     val borderColor = if (focused) RidersColors.primary else RidersColors.border
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Zimbabwe mobile number" }) {
+    val reveal = if (revealOnFocus) Modifier.revealFocusedContent(focused && enabled) else Modifier
+    Column(
+        Modifier.fillMaxWidth()
+            .then(reveal)
+            .semantics { contentDescription = "Zimbabwe mobile number" },
+    ) {
         Text("WhatsApp number", style = RidersType.captionStrong, color = RidersColors.text)
         Spacer(Modifier.height(RidersSpacing.md))
         Row(
@@ -697,7 +710,8 @@ private fun OtpDigitRow(
 private fun AuthScaffold(
     incoming: NotificationMessage? = null,
     onConsumed: (NotificationMessage) -> Unit = {},
-    content: @Composable ColumnScope.() -> Unit,
+    keepStatusBarClear: Boolean = false,
+    content: @Composable ColumnScope.(Dp) -> Unit,
 ) {
     val link by RiderNetwork.link.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(RidersColors.background).imePadding()) {
@@ -706,17 +720,21 @@ private fun AuthScaffold(
             onConsumed = onConsumed,
             suppress = link == NetworkLink.Disconnected,
         ) {
-            val horizontal = RidersSpacing.lg
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = horizontal)
-                    .padding(top = RidersSpacing.lg, bottom = RidersSpacing.xxl),
-                content = content,
-            )
+            val statusBarPadding = Modifier.statusBarsPadding()
+            BoxWithConstraints(Modifier.fillMaxSize().then(if (keepStatusBarClear) statusBarPadding else Modifier)) {
+                val viewportHeight = maxHeight
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .then(if (keepStatusBarClear) Modifier else statusBarPadding)
+                        .navigationBarsPadding()
+                        .padding(horizontal = RidersSpacing.lg)
+                        .padding(top = RidersSpacing.lg, bottom = RidersSpacing.xxl),
+                ) {
+                    content(viewportHeight)
+                }
+            }
         }
     }
 }

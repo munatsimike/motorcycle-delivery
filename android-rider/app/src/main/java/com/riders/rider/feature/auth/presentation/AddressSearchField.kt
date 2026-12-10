@@ -5,22 +5,34 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -147,27 +159,91 @@ fun RegistrationAddressField(
     placeholder: String? = null,
     imeAction: ImeAction = ImeAction.Next,
     model: AddressSearchViewModel = hiltViewModel(),
+    registrationViewportHeight: Dp? = null,
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
+    val visibleSuggestions = if (enabled && ui.query == value.trim()) ui.suggestions else emptyList()
+    val onTyped: (String) -> Unit = { next ->
+        onValueChange(next)
+        if (enabled) model.onTyped(next)
+    }
+    val onSelect: (AddressMatch) -> Unit = { model.select(it, onValueChange) }
+    val onDismiss = { model.dismiss(value) }
+
+    if (registrationViewportHeight == null) {
+        AddressSearchInput(value, onTyped, enabled, placeholder, imeAction)
+        if (!enabled) return
+        AddressSearchFeedback(ui, value)
+        AddressSuggestions(visibleSuggestions, onSelect)
+        if (visibleSuggestions.isNotEmpty()) {
+            CloseAddressSuggestions(onDismiss)
+            AddressAttribution()
+        }
+        return
+    }
+
+    var focused by remember { mutableStateOf(false) }
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val hasSuggestions = visibleSuggestions.isNotEmpty()
+    val boundSuggestions = enabled && focused && keyboardOpen && hasSuggestions
+    Column(
+        Modifier.revealFocusedContent(focused && enabled)
+            .then(if (boundSuggestions) Modifier.heightIn(max = registrationViewportHeight) else Modifier),
+    ) {
+        AddressSearchInput(
+            value, onTyped, enabled, placeholder, imeAction,
+            modifier = Modifier.onFocusChanged { focused = it.hasFocus },
+            bringIntoViewOnFocus = false,
+        )
+        if (enabled) AddressSearchFeedback(ui, value)
+        if (enabled) {
+            AddressSuggestions(
+                visibleSuggestions,
+                onSelect,
+                modifier = if (boundSuggestions) {
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                } else {
+                    Modifier
+                },
+            )
+        }
+        if (hasSuggestions) {
+            if (!boundSuggestions) CloseAddressSuggestions(onDismiss)
+            AddressAttribution()
+        }
+    }
+    if (boundSuggestions) CloseAddressSuggestions(onDismiss)
+}
+
+@Composable
+private fun AddressSearchInput(
+    value: String,
+    onTyped: (String) -> Unit,
+    enabled: Boolean,
+    placeholder: String?,
+    imeAction: ImeAction,
+    modifier: Modifier = Modifier,
+    bringIntoViewOnFocus: Boolean = true,
+) {
     RidersTextField(
         label = "Address",
         value = value,
-        onValueChange = { next ->
-            onValueChange(next)
-            if (enabled) {
-                model.onTyped(next)
-            }
-        },
+        onValueChange = onTyped,
+        modifier = modifier,
         placeholder = placeholder,
         enabled = enabled,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
             imeAction = imeAction,
         ),
+        bringIntoViewOnFocus = bringIntoViewOnFocus,
     )
-    if (!enabled) {
-        return
-    }
+}
+
+@Composable
+private fun AddressSearchFeedback(ui: AddressSearchState, value: String) {
     if (ui.searching) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(
@@ -193,9 +269,16 @@ fun RegistrationAddressField(
         )
         Spacer(Modifier.height(RidersSpacing.sm))
     }
-    val visibleSuggestions = if (ui.query == value.trim()) ui.suggestions else emptyList()
-    Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.sm)) {
-        visibleSuggestions.forEach { suggestion ->
+}
+
+@Composable
+private fun AddressSuggestions(
+    suggestions: List<AddressMatch>,
+    onSelect: (AddressMatch) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(RidersSpacing.sm)) {
+        suggestions.forEach { suggestion ->
             Text(
                 suggestion.label,
                 style = RidersType.body,
@@ -203,26 +286,32 @@ fun RegistrationAddressField(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(RidersColors.primaryLight, RoundedCornerShape(RidersRadius.md))
-                    .clickable { model.select(suggestion, onValueChange) }
+                    .clickable { onSelect(suggestion) }
                     .padding(horizontal = RidersSpacing.lg, vertical = RidersSpacing.sm),
             )
         }
     }
-    if (visibleSuggestions.isNotEmpty()) {
-        Spacer(Modifier.height(RidersSpacing.xs))
-        RidersSecondaryButton(
-            label = "Close suggestions",
-            onClick = { model.dismiss(value) },
-            compact = true,
-            bordered = false,
-            containerColor = RidersColors.dangerSurface,
-            contentColor = RidersColors.destructive,
-            regular = true,
-            icon = R.drawable.ic_close,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(RidersSpacing.xs))
-        Text("Google Maps", style = RidersType.small, color = RidersColors.textSecondary)
-        Spacer(Modifier.height(RidersSpacing.sm))
-    }
+}
+
+@Composable
+private fun CloseAddressSuggestions(onDismiss: () -> Unit) {
+    Spacer(Modifier.height(RidersSpacing.xs))
+    RidersSecondaryButton(
+        label = "Close suggestions",
+        onClick = onDismiss,
+        compact = true,
+        bordered = false,
+        containerColor = RidersColors.dangerSurface,
+        contentColor = RidersColors.destructive,
+        regular = true,
+        icon = R.drawable.ic_close,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun AddressAttribution() {
+    Spacer(Modifier.height(RidersSpacing.xs))
+    Text("Google Maps", style = RidersType.small, color = RidersColors.textSecondary)
+    Spacer(Modifier.height(RidersSpacing.sm))
 }
