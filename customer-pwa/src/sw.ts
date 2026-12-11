@@ -5,10 +5,11 @@ import { initializeApp } from 'firebase/app';
 import { getMessaging, onBackgroundMessage } from 'firebase/messaging/sw';
 import { firebaseVapidKey, firebaseWebConfig } from './config/firebaseWeb';
 import { NAVIGATION_FALLBACK_DENYLIST } from './pwa/navigationFallback';
-import { readPushAccount } from './pwa/pushAccount';
+import { readMutedPushAccounts, readPushAccount } from './pwa/pushAccount';
 import {
   backgroundDisplaysAutomatically,
   backgroundNoticeAction,
+  customerBackgroundNotificationOptions,
   customerPushVisible,
   deliveryPathFromPushData,
   logCustomerPush,
@@ -48,24 +49,33 @@ if (firebaseConfig && firebaseVapidKey()) {
   onBackgroundMessage(messaging, async (payload) => {
     const copy = pushCopy(payload.data);
     const activeAccountId = await readPushAccount().catch(() => null);
+    const muted = await readMutedPushAccounts().catch(() => []);
     const accountVisible = customerPushVisible(activeAccountId, copy.accountId);
+    const suppressed = Boolean(copy.accountId && muted.includes(copy.accountId.toLowerCase()));
     if (copy.accountId && !accountVisible) logCustomerPush('identity_mismatch');
     const action = backgroundNoticeAction({
       accountVisible,
       displaysAutomatically: backgroundDisplaysAutomatically(payload),
       hasTitle: Boolean(copy.title ?? payload.notification?.title),
+      suppressed,
     });
     if (action === 'close') {
       const shown = await self.registration.getNotifications();
-      shown.forEach((notification) => notification.close());
+      shown.forEach((notification) => {
+        if (!suppressed) {
+          notification.close();
+          return;
+        }
+        const accountId = pushCopy(notification.data).accountId;
+        if (accountId && copy.accountId && accountId.toLowerCase() === copy.accountId.toLowerCase()) {
+          notification.close();
+        }
+      });
       return;
     }
     if (action !== 'show') return;
-    await self.registration.showNotification(copy.title ?? 'Riders Delivery', {
-      body: copy.body ?? '',
-      icon: '/notification-icon.png',
-      data: payload.data,
-    });
+    const options = customerBackgroundNotificationOptions(copy.body ?? '', payload.data);
+    await self.registration.showNotification(copy.title ?? 'Riders Delivery', options);
   });
 } else {
   logCustomerPush('firebase_config_missing');

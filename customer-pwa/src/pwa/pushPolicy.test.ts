@@ -8,10 +8,16 @@ import {
   deliveryPathFromPushData,
   foregroundNoticeKey,
   notificationAccountIdFromAccessToken,
+  applyNotificationToggle,
   bookingNotificationRequest,
   bookingPushAlreadyAsked,
+  customerBackgroundNotificationOptions,
+  mutedPushAccountIds,
   notificationPermission,
   notificationSettingsAction,
+  PUSH_PREFERENCE_KEY,
+  pushNotificationsDisabled,
+  setPushNotificationsDisabled,
   pushCopy,
   pushDeviceSyncNeeded,
   pushRegistrationAction,
@@ -256,6 +262,185 @@ test('a customer notification uses the account id and still hides another accoun
   assert.equal(cached, 'keep');
   assert.equal(pushDeviceSyncNeeded(cached), true);
   assert.equal(pushDeviceSyncNeeded('wait'), false);
+  assert.equal(pushRegistrationAction({
+    signedIn: true,
+    permission: 'granted',
+    configured: true,
+    accountId: ACCOUNT,
+    token: 'device-1',
+    binding: null,
+    pendingDetach: true,
+    notificationsEnabled: false,
+  }), 'wait');
+});
+
+test('background notifications keep the message and leave the second logo unset', () => {
+  const options = customerBackgroundNotificationOptions('A rider sent an offer on your delivery.', {
+    deliveryId: DELIVERY,
+  });
+  assert.equal(options.body, 'A rider sent an offer on your delivery.');
+  assert.deepEqual(options.data, { deliveryId: DELIVERY });
+  assert.equal('icon' in options, false);
+  assert.equal('image' in options, false);
+  assert.equal('silent' in options, false);
+  assert.equal(backgroundNoticeAction({
+    accountVisible: true,
+    displaysAutomatically: false,
+    hasTitle: true,
+    suppressed: true,
+  }), 'skip');
+  assert.equal(backgroundNoticeAction({
+    accountVisible: true,
+    displaysAutomatically: true,
+    hasTitle: true,
+    suppressed: true,
+  }), 'close');
+});
+
+test('notification preference is per account and an explicit off blocks registration and the booking prompt', () => {
+  const storage = memoryStorage();
+  const other = '33333333-3333-4333-8333-333333333333';
+  assert.equal(pushNotificationsDisabled(storage, ACCOUNT), false);
+  setPushNotificationsDisabled(storage, ACCOUNT, true);
+  assert.equal(pushNotificationsDisabled(storage, ACCOUNT), true);
+  assert.equal(pushNotificationsDisabled(storage, other), false);
+  assert.deepEqual(mutedPushAccountIds(storage), [ACCOUNT]);
+  assert.equal(storage.getItem(PUSH_PREFERENCE_KEY)?.includes(other), false);
+  setPushNotificationsDisabled(storage, ACCOUNT, false);
+  assert.equal(pushNotificationsDisabled(storage, ACCOUNT), false);
+  assert.equal(bookingNotificationRequest({
+    configured: true,
+    permission: 'default',
+    alreadyAsked: false,
+    explicitlyDisabled: true,
+  }), 'skip');
+  assert.equal(requestBookingPushPermission({
+    configured: true,
+    permission: 'default',
+    alreadyAsked: false,
+    explicitlyDisabled: true,
+    remember: () => assert.fail('a disabled preference must not ask'),
+    request: () => Promise.reject(new Error('permission failed')),
+  }), null);
+});
+
+test('turning notifications off or on reports failure without saving the opposite preference', async () => {
+  let disabled = false;
+  const removed: string[] = [];
+  const added: string[] = [];
+  const off = await applyNotificationToggle({
+    target: 'off',
+    permission: 'granted',
+    token: 'device-1',
+    stillCurrent: () => true,
+    requestPermission: () => Promise.reject(new Error('permission failed')),
+    unregister: async () => {
+      throw new Error('offline');
+    },
+    register: async (token) => {
+      added.push(token);
+    },
+    obtainToken: async () => 'device-live',
+    persistDisabled: async (next) => {
+      disabled = next;
+    },
+    clearBinding: () => undefined,
+    rememberBinding: () => undefined,
+  });
+  assert.equal(off, 'failed');
+  assert.equal(disabled, false);
+  assert.deepEqual(removed, []);
+
+  const on = await applyNotificationToggle({
+    target: 'on',
+    permission: 'granted',
+    token: 'device-1',
+    stillCurrent: () => true,
+    requestPermission: () => {
+      assert.fail('granted permission must not ask again');
+      return Promise.resolve('granted');
+    },
+    unregister: async (token) => {
+      removed.push(token);
+    },
+    register: async () => {
+      throw new Error('offline');
+    },
+    obtainToken: async () => null,
+    persistDisabled: async (next) => {
+      disabled = next;
+    },
+    clearBinding: () => undefined,
+    rememberBinding: () => undefined,
+  });
+  assert.equal(on, 'failed');
+  assert.equal(disabled, false);
+  assert.deepEqual(added, []);
+});
+
+test('a stale notification toggle does not save over a newer one', async () => {
+  let current = true;
+  let saved: boolean | null = null;
+  const result = await applyNotificationToggle({
+    target: 'off',
+    permission: 'granted',
+    token: 'device-1',
+    stillCurrent: () => current,
+    requestPermission: () => Promise.resolve('granted'),
+    unregister: async () => {
+      current = false;
+    },
+    register: async () => undefined,
+    obtainToken: async () => null,
+    persistDisabled: async (next) => {
+      saved = next;
+    },
+    clearBinding: () => undefined,
+    rememberBinding: () => undefined,
+  });
+  assert.equal(result, 'stale');
+  assert.equal(saved, null);
+});
+
+test('turning notifications on asks only while permission is undecided', async () => {
+  let asked = 0;
+  let saved = true;
+  const dismissed = await applyNotificationToggle({
+    target: 'on',
+    permission: 'default',
+    token: null,
+    stillCurrent: () => true,
+    requestPermission: async () => {
+      asked += 1;
+      return 'default';
+    },
+    unregister: async () => undefined,
+    register: async () => undefined,
+    obtainToken: async () => 'device-1',
+    persistDisabled: async (next) => {
+      saved = next;
+    },
+    clearBinding: () => undefined,
+    rememberBinding: () => undefined,
+  });
+  assert.equal(dismissed, 'off');
+  assert.equal(asked, 1);
+  assert.equal(saved, true);
+  const blocked = await applyNotificationToggle({
+    target: 'on',
+    permission: 'denied',
+    token: null,
+    stillCurrent: () => true,
+    requestPermission: () => Promise.reject(new Error('permission failed')),
+    unregister: async () => undefined,
+    register: async () => undefined,
+    obtainToken: async () => null,
+    persistDisabled: async () => undefined,
+    clearBinding: () => undefined,
+    rememberBinding: () => undefined,
+  });
+  assert.equal(blocked, 'blocked');
+  assert.equal(asked, 1);
 });
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {

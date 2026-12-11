@@ -21,6 +21,22 @@ export async function readPushAccount(): Promise<string | null> {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
 }
 
+const MUTED_KEY = 'muted';
+
+export async function writeMutedPushAccounts(accountIds: readonly string[]): Promise<void> {
+  const database = await openPushAccountDb();
+  await requestToPromise(database.transaction(STORE, 'readwrite').objectStore(STORE).put([...accountIds], MUTED_KEY));
+  database.close();
+}
+
+export async function readMutedPushAccounts(): Promise<string[]> {
+  const database = await openPushAccountDb();
+  const value = await requestToPromise(database.transaction(STORE, 'readonly').objectStore(STORE).get(MUTED_KEY));
+  database.close();
+  if (!Array.isArray(value)) return [];
+  return value.filter((accountId): accountId is string => typeof accountId === 'string' && accountId.trim().length > 0);
+}
+
 function openPushAccountDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1);

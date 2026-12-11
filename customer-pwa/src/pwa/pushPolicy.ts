@@ -30,12 +30,14 @@ export function notificationSettingsAction(input: {
   return 'enable';
 }
 
-/** The first booking tap may ask. A later tap, or a decision already made, must not. */
+/** The first booking tap may ask. A later tap, a decision already made, or an explicit off must not. */
 export function bookingNotificationRequest(input: {
   configured: boolean;
   permission: PushPermission;
   alreadyAsked: boolean;
+  explicitlyDisabled?: boolean;
 }): 'request' | 'skip' {
+  if (input.explicitlyDisabled) return 'skip';
   if (!input.configured || input.permission !== 'default' || input.alreadyAsked) return 'skip';
   return 'request';
 }
@@ -47,6 +49,7 @@ export function requestBookingPushPermission(input: {
   configured: boolean;
   permission: PushPermission;
   alreadyAsked: boolean;
+  explicitlyDisabled?: boolean;
   remember: () => void;
   request: () => Promise<PushPermission>;
 }): Promise<void> | null {
@@ -127,8 +130,10 @@ export function pushRegistrationAction(input: {
   token: string | null;
   binding: PushBinding | null;
   pendingDetach: boolean;
+  notificationsEnabled?: boolean;
 }): 'register' | 'keep' | 'wait' {
   if (!input.signedIn || input.permission !== 'granted' || !input.configured) return 'wait';
+  if (input.notificationsEnabled === false) return 'wait';
   if (!input.accountId || !input.token) return 'wait';
   if (
     input.pendingDetach
@@ -182,10 +187,195 @@ export function backgroundNoticeAction(input: {
   accountVisible: boolean;
   displaysAutomatically: boolean;
   hasTitle: boolean;
+  suppressed?: boolean;
 }): 'close' | 'skip' | 'show' {
+  if (input.suppressed) return input.displaysAutomatically ? 'close' : 'skip';
   if (input.displaysAutomatically) return input.accountVisible ? 'skip' : 'close';
   if (!input.accountVisible || !input.hasTitle) return 'skip';
   return 'show';
+}
+
+/**
+ * Options for a background notification this service worker displays itself.
+ * `icon` and `image` stay unset: an installed Android PWA already draws the
+ * manifest icon on the left, and those fields paint a second logo on the right.
+ * Sound and vibration stay at the browser default.
+ */
+export function customerBackgroundNotificationOptions(body: string, data: unknown): { body: string; data: unknown } {
+  return { body, data };
+}
+
+export const PUSH_PREFERENCE_KEY = 'riders.customer.push.preference';
+
+const preferenceListeners = new Set<() => void>();
+
+export function subscribePushPreference(listener: () => void): () => void {
+  preferenceListeners.add(listener);
+  return () => preferenceListeners.delete(listener);
+}
+
+export function notifyPushPreference(): void {
+  preferenceListeners.forEach((listener) => listener());
+}
+
+export function pushNotificationsDisabled(
+  storage: Pick<Storage, 'getItem'>,
+  accountId: string | null,
+): boolean {
+  if (!accountId) return false;
+  return readPushPreferenceMap(storage)[accountId.toLowerCase()] === 'off';
+}
+
+export function mutedPushAccountIds(storage: Pick<Storage, 'getItem'>): string[] {
+  return Object.entries(readPushPreferenceMap(storage))
+    .filter(([, value]) => value === 'off')
+    .map(([accountId]) => accountId);
+}
+
+export function setPushNotificationsDisabled(
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  accountId: string,
+  disabled: boolean,
+): void {
+  const map = readPushPreferenceMap(storage);
+  const id = accountId.toLowerCase();
+  if (disabled) map[id] = 'off';
+  else delete map[id];
+  storage.setItem(PUSH_PREFERENCE_KEY, JSON.stringify(map));
+  notifyPushPreference();
+}
+
+export type NotificationToggleResult = 'on' | 'off' | 'blocked' | 'failed' | 'stale';
+
+export function applyNotificationToggle(input: {
+  target: 'on' | 'off';
+  permission: PushPermission;
+  token: string | null;
+  stillCurrent: () => boolean;
+  requestPermission: () => Promise<PushPermission>;
+  unregister: (token: string) => Promise<void>;
+  register: (token: string) => Promise<void>;
+  obtainToken: () => Promise<string | null>;
+  persistDisabled: (disabled: boolean) => Promise<void>;
+  clearBinding: () => void;
+  rememberBinding: (token: string) => void;
+}): Promise<NotificationToggleResult> {
+  if (!input.stillCurrent()) return Promise.resolve('stale');
+  if (input.target === 'off') return finishNotificationDisable(input);
+  if (input.permission === 'denied' || input.permission === 'unsupported') return Promise.resolve('blocked');
+  const pending = input.permission === 'default'
+    ? input.requestPermission()
+    : Promise.resolve(input.permission);
+  return pending.then(
+    (permission) => finishNotificationEnable(input, permission),
+    () => (input.stillCurrent() ? 'failed' : 'stale'),
+  );
+}
+
+async function finishNotificationDisable(input: {
+  permission: PushPermission;
+  token: string | null;
+  stillCurrent: () => boolean;
+  unregister: (token: string) => Promise<void>;
+  register: (token: string) => Promise<void>;
+  obtainToken: () => Promise<string | null>;
+  persistDisabled: (disabled: boolean) => Promise<void>;
+  clearBinding: () => void;
+}): Promise<NotificationToggleResult> {
+  if (!input.stillCurrent()) return 'stale';
+  let live: string | null = null;
+  let liveFailed = false;
+  if (input.permission === 'granted') {
+    try {
+      live = await input.obtainToken();
+    } catch {
+      liveFailed = true;
+    }
+  }
+  if (!input.stillCurrent()) return 'stale';
+  const tokens = [...new Set([live, input.token].filter((token): token is string => Boolean(token)))];
+  if (tokens.length === 0 && liveFailed) return 'failed';
+  for (const token of tokens) {
+    try {
+      await input.unregister(token);
+    } catch {
+      return input.stillCurrent() ? 'failed' : 'stale';
+    }
+  }
+  if (!input.stillCurrent()) return 'stale';
+  try {
+    await input.persistDisabled(true);
+  } catch {
+    const restore = tokens[0];
+    if (restore) {
+      try {
+        await input.register(restore);
+      } catch {
+        // The preference was not saved. The next registration can restore the device.
+      }
+    }
+    return input.stillCurrent() ? 'failed' : 'stale';
+  }
+  if (!input.stillCurrent()) return 'stale';
+  input.clearBinding();
+  return 'off';
+}
+
+async function finishNotificationEnable(input: {
+  token: string | null;
+  stillCurrent: () => boolean;
+  unregister: (token: string) => Promise<void>;
+  register: (token: string) => Promise<void>;
+  obtainToken: () => Promise<string | null>;
+  persistDisabled: (disabled: boolean) => Promise<void>;
+  rememberBinding: (token: string) => void;
+}, permission: PushPermission): Promise<NotificationToggleResult> {
+  if (!input.stillCurrent()) return 'stale';
+  if (permission === 'denied' || permission === 'unsupported') return 'blocked';
+  if (permission !== 'granted') return 'off';
+  let token = input.token;
+  if (!token) {
+    try {
+      token = await input.obtainToken();
+    } catch {
+      return input.stillCurrent() ? 'failed' : 'stale';
+    }
+  }
+  if (!input.stillCurrent()) return 'stale';
+  if (!token) return 'failed';
+  try {
+    await input.register(token);
+  } catch {
+    return input.stillCurrent() ? 'failed' : 'stale';
+  }
+  if (!input.stillCurrent()) return 'stale';
+  try {
+    await input.persistDisabled(false);
+  } catch {
+    try {
+      await input.unregister(token);
+    } catch {
+      // Registration did not stick in local preference, so the device is removed again.
+    }
+    return input.stillCurrent() ? 'failed' : 'stale';
+  }
+  if (!input.stillCurrent()) return 'stale';
+  input.rememberBinding(token);
+  return 'on';
+}
+
+function readPushPreferenceMap(storage: Pick<Storage, 'getItem'>): Record<string, 'off'> {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(PUSH_PREFERENCE_KEY) ?? '');
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const map: Record<string, 'off'> = {};
+    for (const [accountId, value] of Object.entries(parsed)) {
+      if (value === 'off' && CUSTOMER_ACCOUNT_ID.test(accountId)) map[accountId.toLowerCase()] = 'off';
+    }
+    return map;
+  } catch {
+    return {};
+  }
 }
 
 export function foregroundNoticeKey(payload: {

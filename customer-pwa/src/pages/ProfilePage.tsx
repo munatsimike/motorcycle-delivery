@@ -19,8 +19,9 @@ import { TopSpinner } from '../components/TopSpinner';
 import { appearanceLabel, profileSignOutRequest, type AppearanceMode } from '../theme/appearance';
 import { useAppearance } from '../theme/appearanceContext';
 import { firebasePushConfigured } from '../config/firebaseWeb';
-import { notificationSettingsAction } from '../pwa/pushPolicy';
-import { readCustomerPushPermission, requestCustomerPushPermission, subscribeCustomerPushPermission } from '../pwa/pushPermission';
+import { notificationAccountIdFromAccessToken, notificationSettingsAction, pushNotificationsDisabled, subscribePushPreference } from '../pwa/pushPolicy';
+import { readCustomerPushPermission, subscribeCustomerPushPermission } from '../pwa/pushPermission';
+import { setCustomerNotificationsEnabled } from '../pwa/pushSync';
 import { motionClass, usePresence } from '../motion/usePresence';
 import { useContainedScroll } from '../app/useContainedScroll';
 
@@ -325,38 +326,69 @@ export function ProfilePage() {
 }
 
 function NotificationsRow() {
+  const { session, accessToken } = useSession();
+  const accountId = notificationAccountIdFromAccessToken(session?.accessToken ?? null);
   const [permission, setPermission] = useState(readCustomerPushPermission);
-  const [pending, setPending] = useState(false);
+  const [preferenceTick, setPreferenceTick] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef<Promise<unknown> | null>(null);
   useEffect(() => subscribeCustomerPushPermission(setPermission), []);
-  const action = notificationSettingsAction({
+  useEffect(() => subscribePushPreference(() => setPreferenceTick((value) => value + 1)), []);
+  const available = notificationSettingsAction({
     configured: firebasePushConfigured(),
     permission,
-  });
-  if (action === 'unavailable') return null;
-  if (action !== 'enable') {
-    return (
-      <div className="profile-row">
-        <MoreRowIcon kind="notifications" />
-        <span><small>Notifications</small><strong>{action === 'enabled' ? 'On' : 'Blocked in browser settings'}</strong></span>
-      </div>
-    );
-  }
+  }) !== 'unavailable';
+  if (!available || !accountId) return null;
+  const disabled = preferenceTick >= 0 && pushNotificationsDisabled(localStorage, accountId);
+  const on = permission === 'granted' && !disabled;
+  const blocked = permission === 'denied';
+  const label = blocked ? 'Blocked in browser settings' : on ? 'On' : 'Off';
+  const control = (
+    <>
+      <NotificationBell off={!on} />
+      <span><small>Notifications</small><strong>{label}</strong></span>
+      <span className={on ? 'notification-switch is-on' : 'notification-switch'} aria-hidden="true"><span /></span>
+    </>
+  );
   return (
-    <button
-      type="button"
-      className="profile-row"
-      disabled={pending}
-      onClick={() => {
-        setPending(true);
-        void requestCustomerPushPermission().then((next) => {
-          setPermission(next);
-          setPending(false);
-        });
-      }}
-    >
-      <MoreRowIcon kind="notifications" />
-      <span><small>Notifications</small><strong>{pending ? 'Waiting for your choice' : 'Enable'}</strong></span>
-    </button>
+    <>
+      {blocked ? (
+        <div className="profile-row">{control}</div>
+      ) : (
+        <button
+          type="button"
+          className="profile-row"
+          aria-pressed={on}
+          onClick={() => {
+            const pending = setCustomerNotificationsEnabled({
+              target: on ? 'off' : 'on',
+              accountId,
+              accessToken,
+            });
+            latest.current = pending;
+            setError(null);
+            void pending.then((result) => {
+              if (latest.current !== pending) return;
+              setPermission(readCustomerPushPermission());
+              setError(result === 'failed' ? 'Could not update notifications. Try again.' : null);
+            });
+          }}
+        >
+          {control}
+        </button>
+      )}
+      {error ? <p className="notification-toggle-error" role="alert">{error}</p> : null}
+    </>
+  );
+}
+
+function NotificationBell({ off }: { off: boolean }) {
+  return (
+    <svg className="notification-bell" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
+      <path d="M10 21a2 2 0 0 0 4 0" />
+      {off ? <path d="M4.5 4.5 19.5 19.5" /> : null}
+    </svg>
   );
 }
 

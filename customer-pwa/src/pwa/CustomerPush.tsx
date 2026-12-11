@@ -2,13 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pushNoticeToast, showSuccessToast } from '../components/successToast';
 import { useSession } from '../auth/sessionContext';
-import { firebasePushConfigured, firebaseVapidKey, firebaseWebConfig } from '../config/firebaseWeb';
-import {
-  pushDetachPending,
-  readPushBinding,
-  registerCustomerPushDevice,
-  writePushBinding,
-} from './pushApi';
+import { firebasePushConfigured, firebaseWebConfig } from '../config/firebaseWeb';
 import {
   customerPushVisible,
   deliveryPathFromPushData,
@@ -16,19 +10,21 @@ import {
   logCustomerPush,
   notificationAccountIdFromAccessToken,
   pushCopy,
-  pushDeviceSyncNeeded,
-  pushRegistrationAction,
+  pushNotificationsDisabled,
   shouldShowForegroundNotice,
+  subscribePushPreference,
 } from './pushPolicy';
 import { readCustomerPushPermission, subscribeCustomerPushPermission } from './pushPermission';
-import { writePushAccount } from './pushAccount';
+import { requestCustomerPushSync } from './pushSync';
 
 export function CustomerPush() {
   const { status, accessToken } = useSession();
   const navigate = useNavigate();
   const [permission, setPermission] = useState(readCustomerPushPermission);
+  const [preferenceTick, setPreferenceTick] = useState(0);
 
   useEffect(() => subscribeCustomerPushPermission(setPermission), []);
+  useEffect(() => subscribePushPreference(() => setPreferenceTick((value) => value + 1)), []);
 
   useEffect(() => {
     if (!navigator.permissions?.query) return undefined;
@@ -61,7 +57,7 @@ export function CustomerPush() {
     if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
     let stopped = false;
     const refresh = () => {
-      void registerCurrentToken(accessToken, () => stopped);
+      void requestCustomerPushSync(accessToken, () => stopped);
     };
     refresh();
     function onMessage(event: MessageEvent) {
@@ -80,7 +76,7 @@ export function CustomerPush() {
       navigator.serviceWorker?.removeEventListener('message', onMessage);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [accessToken, navigate, permission, status]);
+  }, [accessToken, navigate, permission, preferenceTick, status]);
 
   useEffect(() => {
     if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
@@ -117,54 +113,6 @@ export function CustomerPush() {
   return null;
 }
 
-async function registerCurrentToken(
-  accessToken: () => Promise<string | null>,
-  stopped: () => boolean,
-): Promise<void> {
-  if (!('serviceWorker' in navigator)) {
-    logCustomerPush('browser_unsupported');
-    return;
-  }
-  if (!firebasePushConfigured()) {
-    logCustomerPush('firebase_config_missing');
-    return;
-  }
-  const registration = await serviceWorkerRegistration(stopped);
-  if (stopped()) return;
-  if (!registration) {
-    logCustomerPush('service_worker_unavailable');
-    return;
-  }
-  const token = await messagingToken(registration);
-  const sessionToken = await accessToken();
-  if (stopped() || !sessionToken) return;
-  if (!token) return;
-  const accountId = notificationAccountIdFromAccessToken(sessionToken);
-  if (!accountId) {
-    logCustomerPush('identity_unavailable');
-    return;
-  }
-  const action = pushRegistrationAction({
-    signedIn: true,
-    permission: 'granted',
-    configured: true,
-    accountId,
-    token,
-    binding: readPushBinding(localStorage),
-    pendingDetach: pushDetachPending(localStorage),
-  });
-  if (!pushDeviceSyncNeeded(action)) return;
-  try {
-    await registerCustomerPushDevice(sessionToken, token);
-  } catch {
-    if (!stopped()) logCustomerPush('device_registration_failed');
-    return;
-  }
-  if (stopped()) return;
-  if (action === 'register') writePushBinding(localStorage, { accountId, token });
-  await writePushAccount(accountId);
-}
-
 async function showForegroundNotice(
   payload: { messageId?: string; data?: Record<string, string>; notification?: { title?: string; body?: string } | null },
   accessToken: () => Promise<string | null>,
@@ -177,6 +125,10 @@ async function showForegroundNotice(
   const sessionToken = await accessToken();
   if (stopped() || !sessionToken) return;
   const accountId = notificationAccountIdFromAccessToken(sessionToken);
+  if (
+    pushNotificationsDisabled(localStorage, accountId)
+    || pushNotificationsDisabled(localStorage, copy.accountId)
+  ) return;
   if (!customerPushVisible(accountId, copy.accountId)) {
     if (copy.accountId) logCustomerPush('identity_mismatch');
     return;
@@ -191,42 +143,6 @@ async function showForegroundNotice(
     href: deliveryPathFromPushData(payload.data),
   });
   if (toast) showSuccessToast(toast);
-}
-
-async function serviceWorkerRegistration(stopped: () => boolean): Promise<ServiceWorkerRegistration | null> {
-  const started = Date.now();
-  while (!stopped() && Date.now() - started < 4_000) {
-    const registration = await navigator.serviceWorker.getRegistration();
-    if (registration) return registration;
-    await new Promise((resolve) => window.setTimeout(resolve, 250));
-  }
-  return null;
-}
-
-async function messagingToken(registration: ServiceWorkerRegistration): Promise<string | null> {
-  try {
-    const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
-    if (!(await isSupported())) {
-      logCustomerPush('fcm_unsupported');
-      return null;
-    }
-    const config = firebaseWebConfig();
-    if (!config) {
-      logCustomerPush('firebase_config_missing');
-      return null;
-    }
-    const { initializeApp, getApps } = await import('firebase/app');
-    const app = getApps()[0] ?? initializeApp(config);
-    const token = await getToken(getMessaging(app), {
-      vapidKey: firebaseVapidKey(),
-      serviceWorkerRegistration: registration,
-    });
-    if (!token) logCustomerPush('fcm_token_failed');
-    return token || null;
-  } catch {
-    logCustomerPush('fcm_token_failed');
-    return null;
-  }
 }
 
 function pathId(path: unknown): string | null {

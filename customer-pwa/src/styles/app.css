@@ -3412,7 +3412,7 @@ button.home-status:disabled {
 .profile-wash {
   position: absolute;
   inset: 0 0 auto;
-  height: 200px;
+  height: 100px;
   background: linear-gradient(rgba(201, 239, 217, 0.72), rgba(229, 247, 238, 0.35) 62%, rgba(247, 252, 249, 0.55));
   pointer-events: none;
 }
@@ -3428,7 +3428,7 @@ button.home-status:disabled {
   flex: 1 0 auto;
   gap: var(--space-md);
   width: min(100%, var(--max-width));
-  margin: 120px auto 0;
+  margin: 60px auto 0;
   padding: calc(40px + var(--space-sm)) var(--space-lg) var(--space-xxl);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--background);
@@ -3577,7 +3577,7 @@ button.home-status:disabled {
   text-align: left;
 }
 
-.profile-row > span:not(.profile-chevron):not(.more-address-chevron) {
+.profile-row > span:not(.profile-chevron):not(.more-address-chevron):not(.notification-switch) {
   display: grid;
   flex: 1;
   min-width: 0;
@@ -3604,6 +3604,54 @@ button.home-status:disabled {
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.notification-bell {
+  flex: none;
+  color: var(--text);
+}
+
+.notification-switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: #c5cdc8;
+}
+
+.notification-switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.notification-switch.is-on {
+  background: var(--primary);
+}
+
+.notification-switch.is-on span {
+  transform: translateX(18px);
+}
+
+:root[data-theme="dark"] .notification-switch {
+  background: #5c6b64;
+}
+
+:root[data-theme="dark"] .notification-switch.is-on {
+  background: var(--primary);
+}
+
+.notification-toggle-error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--caption);
+  line-height: 1.35;
 }
 
 .profile-sheet > .button.profile-logout {
