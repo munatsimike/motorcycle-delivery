@@ -28,7 +28,8 @@ import {
 import { readPersistedSession } from '../auth/contracts';
 import { useSession } from '../auth/sessionContext';
 import { clearReturnPath, readReturnPath, rememberReturnPath } from '../auth/returnPath';
-import { shouldPrefetchHome, signedOutDestination, visibleTree } from './navigation';
+import { customerLogoutHeld, holdCustomerLogout, subscribeCustomerLogoutHold } from '../auth/logoutHold';
+import { shouldPrefetchHome, signedOutDestination, visibleTreeDuringLogout } from './navigation';
 import { ScreenErrorBoundary } from './screenError';
 import { Shell } from './Shell';
 import { clearReplacementSignOut, replacementSignOutPending, subscribeReplacementSignOut } from '../auth/replacementSignOut';
@@ -37,6 +38,8 @@ import { useAppearance } from '../theme/appearanceContext';
 
 export function App() {
   const { status } = useSession();
+  const logoutHold = useSyncExternalStore(subscribeCustomerLogoutHold, customerLogoutHeld, () => false);
+  const tree = visibleTreeDuringLogout(status, logoutHold);
   useEffect(() => {
     prefetchStoredHome();
   }, []);
@@ -50,7 +53,7 @@ export function App() {
       <UpdateNotice />
       <CustomerPush />
       <SuccessToastHost />
-      {visibleTree(status) === 'session-check' ? <SessionCheck /> : status === 'signed-in' ? <SignedInRoutes /> : <SignedOutRoutes />}
+      {tree === 'session-check' ? <SessionCheck /> : tree === 'signed-in' ? <SignedInRoutes /> : <SignedOutRoutes />}
       {status === 'signed-out' ? <ReplacementSignOutDialog /> : null}
     </>
   );
@@ -60,6 +63,10 @@ function StatusBarColor() {
   const { pathname } = useLocation();
   const { scheme } = useAppearance();
   const { status } = useSession();
+  const logoutHold = useSyncExternalStore(subscribeCustomerLogoutHold, customerLogoutHeld, () => false);
+  useLayoutEffect(() => {
+    if (logoutHold && pathname === '/' && status === 'signed-out') holdCustomerLogout(false);
+  }, [logoutHold, pathname, status]);
   useLayoutEffect(() => {
     let restoring = false;
     if (status === 'loading') {
@@ -181,11 +188,7 @@ function SignedInHomeRedirect() {
     }
   }, [leaving]);
   if (leaving) {
-    return (
-      <div className="auth-screen page-stage">
-        <Loading label="Signing out" />
-      </div>
-    );
+    return <WelcomePage />;
   }
   return <Navigate to={returnPath} replace />;
 }

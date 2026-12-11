@@ -7,6 +7,7 @@ import {
   shouldPrefetchHome,
   showsTabBar,
   visibleTree,
+  visibleTreeDuringLogout,
   signedInDestination,
   signedOutDestination,
 } from './navigation.ts';
@@ -75,4 +76,11 @@ test('session restoration stays on the session check instead of a protected scre
   assert.notEqual(visibleTree('loading'), 'signed-in');
   assert.equal(visibleTree('signed-out'), 'signed-out');
   assert.equal(visibleTree('signed-in'), 'signed-in');
+});
+
+test('logout keeps the authenticated screen until the welcome transition', () => {
+  assert.equal(visibleTreeDuringLogout('signed-out', true), 'signed-in');
+  assert.equal(visibleTreeDuringLogout('signed-in', true), 'signed-in');
+  assert.equal(visibleTreeDuringLogout('signed-out', false), 'signed-out');
+  assert.equal(visibleTreeDuringLogout('loading', false), 'session-check');
 });

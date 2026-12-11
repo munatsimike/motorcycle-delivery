@@ -53,3 +53,12 @@ export function visibleTree(status: 'loading' | 'signed-in' | 'signed-out'): 'se
   }
   return status;
 }
+
+/** Keep the current authenticated screen painted until logout navigates to Welcome. */
+export function visibleTreeDuringLogout(
+  status: 'loading' | 'signed-in' | 'signed-out',
+  holdAuthenticatedScreen: boolean,
+): 'session-check' | 'signed-in' | 'signed-out' {
+  if (holdAuthenticatedScreen) return 'signed-in';
+  return visibleTree(status);
+}

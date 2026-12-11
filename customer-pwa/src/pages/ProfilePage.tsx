@@ -8,6 +8,7 @@ import { customerAvatarColors, customerPhotoFileIssue, profileAvatarMark, profil
 import { clearStoredProfilePhoto, readStoredProfile, storeProfileAccount, storeProfilePhoto } from '../account/profileLoad';
 import { isSessionRejection, type CustomerAccount } from '../auth/contracts';
 import { isReplacementSignOut } from '../auth/replacementSignOut';
+import { holdCustomerLogout } from '../auth/logoutHold';
 import { rememberReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
 import { Button } from '../components/Button';
@@ -22,6 +23,7 @@ import { firebasePushConfigured } from '../config/firebaseWeb';
 import { notificationAccountIdFromAccessToken, notificationSettingsAction, pushNotificationsDisabled, subscribePushPreference } from '../pwa/pushPolicy';
 import { readCustomerPushPermission, subscribeCustomerPushPermission } from '../pwa/pushPermission';
 import { setCustomerNotificationsEnabled } from '../pwa/pushSync';
+import { beginPageTransition } from '../motion/pageTransition';
 import { motionClass, usePresence } from '../motion/usePresence';
 import { useContainedScroll } from '../app/useContainedScroll';
 
@@ -54,10 +56,13 @@ export function ProfilePage() {
   const [progress, setProgress] = useState(0);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const removeMotion = usePresence(removeOpen, 150);
+  const logoutMotion = usePresence(logoutOpen, 150);
   const appearanceMotion = usePresence(appearanceOpen, 220);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const photoRequest = useRef(0);
+  const logoutRequest = useRef(false);
   const screenRef = useContainedScroll<HTMLElement>();
 
   useEffect(() => {
@@ -81,6 +86,7 @@ export function ProfilePage() {
         }
         if (!token) {
           settle('discarded');
+          if (logoutRequest.current) return;
           rememberReturnPath('/more');
           navigate('/sign-in', { replace: true, state: { from: '/more' } });
           return;
@@ -115,6 +121,7 @@ export function ProfilePage() {
         }
         if (isSessionRejection(caught)) {
           settle('discarded');
+          if (logoutRequest.current) return;
           rememberReturnPath('/more');
           const signedOut = await signOut();
           if (!signedOut) return;
@@ -144,13 +151,36 @@ export function ProfilePage() {
     };
   }, [accessToken, navigate, signOut]);
 
+  useEffect(() => {
+    if (!logoutOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !logoutRequest.current) setLogoutOpen(false);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [logoutOpen]);
+
+  function dismissLogout() {
+    if (logoutRequest.current) return;
+    setLogoutOpen(false);
+  }
+
   async function handleSignOut() {
-    if (isSigningOut) return;
+    if (logoutRequest.current) return;
+    logoutRequest.current = true;
     setIsSigningOut(true);
+    holdCustomerLogout(true);
     const destination = profileSignOutRequest();
     const signedOut = await signOut();
-    if (!signedOut) return;
-    navigate(destination.path, { replace: destination.replace, state: { leftAccount: destination.leftAccount } });
+    if (!signedOut) {
+      holdCustomerLogout(false);
+      logoutRequest.current = false;
+      setIsSigningOut(false);
+      return;
+    }
+    beginPageTransition(() => {
+      navigate(destination.path, { replace: destination.replace, state: { leftAccount: destination.leftAccount } });
+    }, destination.path);
   }
 
   async function changePhoto(file: File | undefined) {
@@ -280,11 +310,26 @@ export function ProfilePage() {
         <div className="message-with-action profile-actions">
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
         {photoError ? <ErrorMessage>{photoError}</ErrorMessage> : null}
-        <Button type="button" variant="destructive" className="profile-logout" disabled={isSigningOut} onClick={() => { void handleSignOut(); }}>
-          <MoreRowIcon kind="logout" />{isSigningOut ? <><ButtonSpinner />{pageActionFeedback('signOut', true)?.label}</> : 'Log out'}
+        <Button type="button" variant="destructive" className="profile-logout" disabled={isSigningOut} onClick={() => setLogoutOpen(true)}>
+          <MoreRowIcon kind="logout" />Log out
         </Button>
         </div>
       </div>
+      {logoutMotion.mounted ? (
+        <div className={motionClass('confirm-dialog-backdrop', 'dialog', logoutMotion.visible)} onClick={dismissLogout}>
+          <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="logout-title" aria-describedby="logout-copy" onClick={(event) => event.stopPropagation()}>
+            <div className="confirm-destructive-mark"><MoreRowIcon kind="logout" /></div>
+            <h2 id="logout-title">Log out?</h2>
+            <p id="logout-copy">Are you sure you want to log out of your account?</p>
+            <div className="confirm-dialog-actions">
+              <button type="button" className="confirm-keep confirm-dismiss" disabled={isSigningOut} onClick={dismissLogout}>Cancel</button>
+              <button type="button" className="confirm-cancel" disabled={isSigningOut} onClick={() => { void handleSignOut(); }}>
+                {isSigningOut ? <><ButtonSpinner />{pageActionFeedback('signOut', true)?.label}</> : 'Log out'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {removeMotion.mounted ? (
         <div className={motionClass('confirm-dialog-backdrop', 'dialog', removeMotion.visible)} onClick={() => setRemoveOpen(false)}>
           <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="remove-photo-title" aria-describedby="remove-photo-copy" onClick={(event) => event.stopPropagation()}>
