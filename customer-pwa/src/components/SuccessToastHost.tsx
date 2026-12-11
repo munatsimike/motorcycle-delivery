@@ -53,7 +53,12 @@ export function SuccessToastHost() {
         <span className="success-toast-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M21 7 9 19l-5.5-5.5 1.41-1.41L9 16.17 19.59 5.59 21 7Z" fill="currentColor" /></svg>
         </span>
-        <p>{rendered.message}</p>
+        <p>
+          {rendered.title ? <strong>{rendered.title}</strong> : null}
+          {rendered.title ? ' ' : null}
+          {rendered.message}
+          {rendered.action ? <> <a href={rendered.action.href}>{rendered.action.label}</a></> : null}
+        </p>
       </div>
     </div>
   );

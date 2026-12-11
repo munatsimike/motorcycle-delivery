@@ -924,6 +924,13 @@ button.home-status:disabled {
   line-height: 1.3;
 }
 
+.success-toast a {
+  color: inherit;
+  font-weight: 700;
+  pointer-events: auto;
+  text-underline-offset: 2px;
+}
+
 .success-toast-mark {
   display: grid;
   flex: 0 0 18px;

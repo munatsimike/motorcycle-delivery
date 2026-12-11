@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { pushNoticeToast, showSuccessToast } from '../components/successToast';
 import { motionClass, usePresence } from '../motion/usePresence';
 import { useSession } from '../auth/sessionContext';
 import { firebasePushConfigured, firebaseVapidKey, firebaseWebConfig } from '../config/firebaseWeb';
@@ -25,8 +26,6 @@ import {
 } from './pushPolicy';
 import { writePushAccount } from './pushAccount';
 
-type Notice = { title: string; body: string; path: string | null };
-
 const PUSH_PROMPT_SESSION_KEY = 'riders.customer.push.prompt.session';
 
 export function CustomerPush() {
@@ -35,7 +34,6 @@ export function CustomerPush() {
   const location = useLocation();
   const [permission, setPermission] = useState(() => currentPermission());
   const [dismissed, setDismissed] = useState(promptDismissed);
-  const [notice, setNotice] = useState<Notice | null>(null);
   const [shownThisSession, setShownThisSession] = useState(promptShownThisSession);
   const [presented, setPresented] = useState(false);
   const onHome = location.pathname === '/home';
@@ -117,7 +115,7 @@ export function CustomerPush() {
       unsubscribe = onMessage(getMessaging(app), (payload) => {
         void showForegroundNotice(payload, accessToken, () => stopped, previousKey, (key) => {
           previousKey = key;
-        }, setNotice);
+        });
       });
     }).catch(() => {
       logCustomerPush('fcm_unsupported');
@@ -133,12 +131,6 @@ export function CustomerPush() {
   return (
     <>
       {presented ? <PushPromptSheet open={sheetOpen} onEnable={enable} onDismiss={dismiss} /> : null}
-      {notice ? (
-        <div className="banner banner-push" role="status">
-          <span><strong>{notice.title}</strong>{notice.body ? ` ${notice.body}` : ''}</span>
-          {notice.path ? <Link to={notice.path} onClick={() => setNotice(null)}>Open delivery</Link> : null}
-        </div>
-      ) : null}
     </>
   );
 }
@@ -304,7 +296,6 @@ async function showForegroundNotice(
   stopped: () => boolean,
   previousKey: string | null,
   rememberKey: (key: string) => void,
-  setNotice: (notice: Notice) => void,
 ): Promise<void> {
   if (stopped() || document.visibilityState !== 'visible') return;
   const copy = pushCopy(payload.data ?? payload);
@@ -318,12 +309,13 @@ async function showForegroundNotice(
   const key = foregroundNoticeKey(payload);
   if (!shouldShowForegroundNotice(previousKey, key, true) || !key) return;
   rememberKey(key);
-  const path = deliveryPathFromPushData(payload.data);
-  setNotice({
+  const toast = pushNoticeToast({
+    id: key,
     title: copy.title ?? payload.notification?.title ?? 'Riders Delivery',
-    body: copy.body ?? payload.notification?.body ?? '',
-    path,
+    message: copy.body ?? payload.notification?.body ?? '',
+    href: deliveryPathFromPushData(payload.data),
   });
+  if (toast) showSuccessToast(toast);
 }
 
 async function serviceWorkerRegistration(stopped: () => boolean): Promise<ServiceWorkerRegistration | null> {

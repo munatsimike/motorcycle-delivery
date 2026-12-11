@@ -7,6 +7,7 @@ import {
   deliveryCancelledToast,
   dismissSuccessToast,
   resetSuccessToastForTests,
+  pushNoticeToast,
   riderConfirmedToast,
   showSuccessToast,
   toastDismissed,
@@ -39,4 +40,38 @@ test('cancellation and rider confirmation each show once and stay until dismisse
   assert.equal(showSuccessToast(deliveryCancelledToast('1')), false);
   assert.equal(showSuccessToast(riderConfirmedToast('1')), true);
   assert.deepEqual(currentSuccessToast(), { id: 'rider-confirmed:1', message: 'Rider confirmed' });
+});
+
+test('a foreground push reuses the toast once, with its title, message, and delivery link', () => {
+  resetSuccessToastForTests();
+  const offer = pushNoticeToast({
+    id: 'offer-1',
+    title: 'New offer',
+    message: 'A rider offered to collect your parcel.',
+    href: '/deliveries/delivery-1',
+  });
+  assert.deepEqual(offer, {
+    id: 'offer-1',
+    title: 'New offer',
+    message: 'A rider offered to collect your parcel.',
+    action: { label: 'Open delivery', href: '/deliveries/delivery-1' },
+  });
+  assert.equal(offer ? showSuccessToast(offer) : false, true);
+  assert.equal(showSuccessToast(offer!), false);
+  assert.equal(currentSuccessToast()?.title, 'New offer');
+  assert.equal(currentSuccessToast()?.action?.href, '/deliveries/delivery-1');
+  const status = pushNoticeToast({
+    id: 'status-1',
+    title: 'Parcel collected',
+    message: '',
+    href: null,
+  });
+  assert.deepEqual(status, { id: 'status-1', message: 'Parcel collected' });
+  assert.equal(pushNoticeToast({ id: 'empty', title: '  ', message: ' ', href: '/deliveries/1' }), null);
+  assert.equal(pushNoticeToast({
+    id: 'external',
+    title: 'Update',
+    message: 'On the way',
+    href: 'https://example.test/deliveries/1',
+  })?.action, undefined);
 });
