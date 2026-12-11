@@ -32,6 +32,41 @@ export function accountIdFromAccessToken(accessToken: string): string | null {
   }
 }
 
+const CUSTOMER_ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Customer account id from the `cid` claim. Never falls back to the user id in `sub`. */
+export function notificationAccountIdFromAccessToken(accessToken: string | null): string | null {
+  if (!accessToken) return null;
+  const payload = accessToken.split('.')[1];
+  if (!payload) return null;
+  try {
+    const parsed: unknown = JSON.parse(decodeBase64Url(payload));
+    if (typeof parsed !== 'object' || parsed === null || !('cid' in parsed)) return null;
+    const accountId = typeof parsed.cid === 'string' ? parsed.cid.trim().toLowerCase() : '';
+    return CUSTOMER_ACCOUNT_ID.test(accountId) ? accountId : null;
+  } catch {
+    return null;
+  }
+}
+
+const PUSH_DIAGNOSTICS = new Set([
+  'firebase_config_missing',
+  'permission_denied',
+  'permission_default',
+  'browser_unsupported',
+  'service_worker_unavailable',
+  'fcm_unsupported',
+  'fcm_token_failed',
+  'device_registration_failed',
+  'identity_unavailable',
+  'identity_mismatch',
+]);
+
+export function logCustomerPush(reason: string): void {
+  if (!PUSH_DIAGNOSTICS.has(reason)) return;
+  console.info(`customer-push ${reason}`);
+}
+
 export function pushRegistrationAction(input: {
   signedIn: boolean;
   permission: PushPermission;
@@ -54,6 +89,11 @@ export function pushRegistrationAction(input: {
   return 'keep';
 }
 
+/** A cached binding can still name a token the server has invalidated. */
+export function pushDeviceSyncNeeded(action: 'register' | 'keep' | 'wait'): boolean {
+  return action !== 'wait';
+}
+
 export function readPushData(value: unknown): { type: string | null; deliveryId: string | null } {
   const record = nestedPushData(value);
   return {
@@ -73,7 +113,8 @@ export function backgroundDisplaysAutomatically(payload: { notification?: { titl
 }
 
 export function customerPushVisible(activeAccountId: string | null, messageAccountId: string | null): boolean {
-  return activeAccountId !== null && messageAccountId !== null && activeAccountId === messageAccountId;
+  if (!activeAccountId || !messageAccountId) return false;
+  return activeAccountId.toLowerCase() === messageAccountId.toLowerCase();
 }
 
 export function pushCopy(value: unknown): { title: string | null; body: string | null; accountId: string | null } {

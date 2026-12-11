@@ -43,6 +43,41 @@ describe('AccessTokenService', () => {
     expect(service.verify(signed.token, later, { ignoreExpiration: true }).sid).toBe('session-1');
   });
 
+  it('puts the customer account id in cid and still authorizes the user id', () => {
+    const userId = '11111111-1111-4111-8111-111111111111';
+    const customerAccountId = '22222222-2222-4222-8222-222222222222';
+    const signed = service.sign({
+      sub: userId,
+      role: 'CUSTOMER',
+      sid: 'session-1',
+      customerAccountId,
+    }, issuedAt);
+    const payload = JSON.parse(Buffer.from(signed.token.split('.')[1] ?? '', 'base64url').toString('utf8')) as {
+      sub: string;
+      cid: string;
+    };
+    expect(payload.sub).toBe(userId);
+    expect(payload.cid).toBe(customerAccountId);
+    expect(payload.sub).not.toBe(payload.cid);
+    expect(service.verify(signed.token, issuedAt)).toEqual({
+      sub: userId,
+      role: 'CUSTOMER',
+      sid: 'session-1',
+    });
+  });
+
+  it('omits cid for a rider token and for a customer token without an account id', () => {
+    const rider = service.sign({
+      sub: 'user-1',
+      role: 'RIDER',
+      sid: 'session-1',
+      customerAccountId: '22222222-2222-4222-8222-222222222222',
+    }, issuedAt);
+    const customer = service.sign({ sub: 'user-1', role: 'CUSTOMER', sid: 'session-1' }, issuedAt);
+    expect(JSON.parse(Buffer.from(rider.token.split('.')[1] ?? '', 'base64url').toString('utf8'))).not.toHaveProperty('cid');
+    expect(JSON.parse(Buffer.from(customer.token.split('.')[1] ?? '', 'base64url').toString('utf8'))).not.toHaveProperty('cid');
+  });
+
   it('rejects a token signed with a different secret', () => {
     const signed = service.sign({ sub: 'user-1', role: 'RIDER', sid: 'session-1' }, issuedAt);
     process.env.JWT_ACCESS_SECRET = 'fedcba9876543210fedcba9876543210';

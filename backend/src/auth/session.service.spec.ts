@@ -44,6 +44,36 @@ describe('SessionService', () => {
     delete process.env.JWT_ACCESS_SECRET;
   });
 
+  it('puts the customer account id on a customer access token', async () => {
+    const user = account(UserRole.CUSTOMER);
+    const store = memoryStore(user);
+    const service = new SessionService(store.db as unknown as PrismaService, tokens);
+    const issued = await service.issue(store.db as unknown as Prisma.TransactionClient, user.id, UserRole.CUSTOMER, new Date(), { app: UserRole.CUSTOMER });
+    const payload = tokenPayload(issued.accessToken);
+    expect(payload.sub).toBe(user.id);
+    expect(payload.cid).toBe(store.customerAccountId(user.id));
+    expect(payload.cid).not.toBe(user.id);
+
+    const refreshed = await service.refresh(issued.refreshToken);
+    const next = tokenPayload(refreshed.accessToken);
+    expect(next.sub).toBe(user.id);
+    expect(next.cid).toBe(payload.cid);
+  });
+
+  it('leaves rider and admin access tokens without a customer account id', async () => {
+    for (const role of [UserRole.RIDER, UserRole.ADMIN]) {
+      const user = account(role);
+      const store = memoryStore(user);
+      const service = new SessionService(store.db as unknown as PrismaService, tokens);
+      const issued = await service.issue(store.db as unknown as Prisma.TransactionClient, user.id, role);
+      expect(tokenPayload(issued.accessToken).sub).toBe(user.id);
+      expect(tokenPayload(issued.accessToken)).not.toHaveProperty('cid');
+      const refreshed = await service.refresh(issued.refreshToken);
+      expect(tokenPayload(refreshed.accessToken).sub).toBe(user.id);
+      expect(tokenPayload(refreshed.accessToken)).not.toHaveProperty('cid');
+    }
+  });
+
   it('stores only the hash of a new refresh token', async () => {
     const store = memoryStore(rider());
     const service = new SessionService(store.db as unknown as PrismaService, tokens);
@@ -475,11 +505,16 @@ function account(role: UserRole): UserRow {
   };
 }
 
+function tokenPayload(token: string): { sub: string; cid?: string } {
+  return JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { sub: string; cid?: string };
+}
+
 function memoryStore(user: UserRow) {
   const users = [user];
   const sessions: SessionRow[] = [];
   const queries: string[] = [];
   const statements: string[] = [];
+  const customerAccounts = new Map<string, string>();
   const db = {
     users,
     sessions,
@@ -526,9 +561,29 @@ function memoryStore(user: UserRow) {
         return users.find((item) => item.id === where.id) ?? null;
       },
     },
+    customerAccount: {
+      async findUnique({ where }: { where: { userId: string } }) {
+        const owner = users.find((item) => item.id === where.userId);
+        if (!owner || owner.role !== UserRole.CUSTOMER) return null;
+        const existing = customerAccounts.get(owner.id);
+        if (existing) return { id: existing };
+        const id = randomUUID();
+        customerAccounts.set(owner.id, id);
+        return { id };
+      },
+    },
     async $transaction<T>(callback: (tx: object) => Promise<T>) {
       return callback(db);
     },
   };
-  return { db, sessions, users, queries, statements };
+  return {
+    db,
+    sessions,
+    users,
+    queries,
+    statements,
+    customerAccountId(userId: string) {
+      return customerAccounts.get(userId);
+    },
+  };
 }

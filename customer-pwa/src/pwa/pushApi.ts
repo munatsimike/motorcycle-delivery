@@ -1,6 +1,6 @@
 import { apiRequest } from '../api/client.ts';
 import { clearPushAccount } from './pushAccount.ts';
-import { accountIdFromAccessToken, type PushBinding } from './pushPolicy.ts';
+import { type PushBinding } from './pushPolicy.ts';
 
 export const PUSH_BINDING_KEY = 'riders.customer.push.binding';
 export const PUSH_DETACH_KEY = 'riders.customer.push.pendingDetach';
@@ -83,13 +83,6 @@ export async function detachCustomerPush(
   const pending = storage.getItem(PUSH_DETACH_KEY);
   const token = binding?.token ?? pending;
   if (!token) return;
-  const accountId = accountIdFromAccessToken(accessToken);
-  if (binding && accountId && binding.accountId !== accountId) {
-    if (!stillCurrent() || options?.signal?.aborted) return;
-    storage.setItem(PUSH_DETACH_KEY, token);
-    storage.removeItem(PUSH_BINDING_KEY);
-    return;
-  }
   const bindingSnapshot = storage.getItem(PUSH_BINDING_KEY);
   const pendingSnapshot = storage.getItem(PUSH_DETACH_KEY);
   const registrationRemains = () => stillCurrent()

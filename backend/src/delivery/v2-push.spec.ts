@@ -37,6 +37,44 @@ describe('V2 push payload', () => {
     }
   });
 
+  it('addresses customer notices with the customer account id', () => {
+    const userId = '11111111-1111-4111-8111-111111111111';
+    const customerAccountId = '33333333-3333-4333-8333-333333333333';
+    const types = [
+      'v2_bid_received',
+      'v2_counteroffer',
+      'v2_collecting',
+      'v2_collected',
+      'v2_out_for_delivery',
+      'v2_delivered',
+      'v2_rider_cancelled',
+    ];
+    for (const type of types) {
+      const message = v2FcmBody({
+        token: 'device-token',
+        type,
+        deliveryId: 'delivery-1',
+        assignmentId: 'assignment-1',
+        audience: 'customer',
+        accountId: customerAccountId,
+      });
+      expect(message.message.data.accountId).toBe(customerAccountId);
+      expect(message.message.data.accountId).not.toBe(userId);
+      expect(message.message.data.type).toBe(type);
+      expect(message.message.data.title).toBeTruthy();
+      expect(message.message).not.toHaveProperty('notification');
+    }
+    const rider = v2FcmBody({
+      token: 'device-token',
+      type: 'v2_customer_cancelled',
+      deliveryId: 'delivery-1',
+      assignmentId: 'assignment-1',
+      audience: 'rider',
+      accountId: customerAccountId,
+    });
+    expect(rider.message.data).not.toHaveProperty('accountId');
+  });
+
   it('leaves rider bid acceptance as a data message', () => {
     const body = v2FcmBody({
       token: 'device-token',

@@ -10,12 +10,14 @@ import {
   writePushBinding,
 } from './pushApi';
 import {
-  accountIdFromAccessToken,
   customerPushVisible,
   deliveryPathFromPushData,
   foregroundNoticeKey,
+  logCustomerPush,
+  notificationAccountIdFromAccessToken,
   notificationPermission,
   pushCopy,
+  pushDeviceSyncNeeded,
   pushRegistrationAction,
   shouldShowForegroundNotice,
 } from './pushPolicy';
@@ -29,6 +31,14 @@ export function CustomerPush() {
   const [permission, setPermission] = useState(() => currentPermission());
   const [dismissed, setDismissed] = useState(promptDismissed);
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  useEffect(() => {
+    if (status !== 'signed-in') return;
+    if (!firebasePushConfigured()) logCustomerPush('firebase_config_missing');
+    if (permission === 'unsupported') logCustomerPush('browser_unsupported');
+    else if (permission === 'denied') logCustomerPush('permission_denied');
+    else if (permission === 'default') logCustomerPush('permission_default');
+  }, [permission, status]);
 
   useEffect(() => {
     if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
@@ -61,9 +71,16 @@ export function CustomerPush() {
     let previousKey: string | null = null;
     let unsubscribe: () => void = () => undefined;
     void import('firebase/messaging').then(async ({ getMessaging, isSupported, onMessage }) => {
-      if (stopped || !(await isSupported())) return;
+      if (stopped) return;
+      if (!(await isSupported())) {
+        logCustomerPush('fcm_unsupported');
+        return;
+      }
       const config = firebaseWebConfig();
-      if (!config) return;
+      if (!config) {
+        logCustomerPush('firebase_config_missing');
+        return;
+      }
       const { initializeApp, getApps } = await import('firebase/app');
       const app = getApps()[0] ?? initializeApp(config);
       unsubscribe = onMessage(getMessaging(app), (payload) => {
@@ -71,7 +88,9 @@ export function CustomerPush() {
           previousKey = key;
         }, setNotice);
       });
-    }).catch(() => undefined);
+    }).catch(() => {
+      logCustomerPush('fcm_unsupported');
+    });
     return () => {
       stopped = true;
       unsubscribe();
@@ -135,13 +154,29 @@ async function registerCurrentToken(
   accessToken: () => Promise<string | null>,
   stopped: () => boolean,
 ): Promise<void> {
-  if (!('serviceWorker' in navigator) || !firebasePushConfigured()) return;
+  if (!('serviceWorker' in navigator)) {
+    logCustomerPush('browser_unsupported');
+    return;
+  }
+  if (!firebasePushConfigured()) {
+    logCustomerPush('firebase_config_missing');
+    return;
+  }
   const registration = await serviceWorkerRegistration(stopped);
-  if (!registration || stopped()) return;
+  if (stopped()) return;
+  if (!registration) {
+    logCustomerPush('service_worker_unavailable');
+    return;
+  }
   const token = await messagingToken(registration);
   const sessionToken = await accessToken();
-  if (!token || !sessionToken || stopped()) return;
-  const accountId = accountIdFromAccessToken(sessionToken);
+  if (stopped() || !sessionToken) return;
+  if (!token) return;
+  const accountId = notificationAccountIdFromAccessToken(sessionToken);
+  if (!accountId) {
+    logCustomerPush('identity_unavailable');
+    return;
+  }
   const action = pushRegistrationAction({
     signedIn: true,
     permission: 'granted',
@@ -151,10 +186,15 @@ async function registerCurrentToken(
     binding: readPushBinding(localStorage),
     pendingDetach: pushDetachPending(localStorage),
   });
-  if (action !== 'register' || !accountId) return;
-  await registerCustomerPushDevice(sessionToken, token);
+  if (!pushDeviceSyncNeeded(action)) return;
+  try {
+    await registerCustomerPushDevice(sessionToken, token);
+  } catch {
+    if (!stopped()) logCustomerPush('device_registration_failed');
+    return;
+  }
   if (stopped()) return;
-  writePushBinding(localStorage, { accountId, token });
+  if (action === 'register') writePushBinding(localStorage, { accountId, token });
   await writePushAccount(accountId);
 }
 
@@ -170,7 +210,11 @@ async function showForegroundNotice(
   const copy = pushCopy(payload.data ?? payload);
   const sessionToken = await accessToken();
   if (stopped() || !sessionToken) return;
-  if (!customerPushVisible(accountIdFromAccessToken(sessionToken), copy.accountId)) return;
+  const accountId = notificationAccountIdFromAccessToken(sessionToken);
+  if (!customerPushVisible(accountId, copy.accountId)) {
+    if (copy.accountId) logCustomerPush('identity_mismatch');
+    return;
+  }
   const key = foregroundNoticeKey(payload);
   if (!shouldShowForegroundNotice(previousKey, key, true) || !key) return;
   rememberKey(key);
@@ -195,16 +239,25 @@ async function serviceWorkerRegistration(stopped: () => boolean): Promise<Servic
 async function messagingToken(registration: ServiceWorkerRegistration): Promise<string | null> {
   try {
     const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
-    if (!(await isSupported())) return null;
+    if (!(await isSupported())) {
+      logCustomerPush('fcm_unsupported');
+      return null;
+    }
     const config = firebaseWebConfig();
-    if (!config) return null;
+    if (!config) {
+      logCustomerPush('firebase_config_missing');
+      return null;
+    }
     const { initializeApp, getApps } = await import('firebase/app');
     const app = getApps()[0] ?? initializeApp(config);
-    return await getToken(getMessaging(app), {
+    const token = await getToken(getMessaging(app), {
       vapidKey: firebaseVapidKey(),
       serviceWorkerRegistration: registration,
     });
+    if (!token) logCustomerPush('fcm_token_failed');
+    return token || null;
   } catch {
+    logCustomerPush('fcm_token_failed');
     return null;
   }
 }

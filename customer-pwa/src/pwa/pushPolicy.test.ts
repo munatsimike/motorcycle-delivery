@@ -7,7 +7,10 @@ import {
   customerPushVisible,
   deliveryPathFromPushData,
   foregroundNoticeKey,
+  notificationAccountIdFromAccessToken,
   notificationPermission,
+  pushCopy,
+  pushDeviceSyncNeeded,
   pushRegistrationAction,
   shouldShowForegroundNotice,
 } from './pushPolicy.ts';
@@ -144,7 +147,63 @@ test('a background notification is not shown twice and a click stays on the deli
   }), 'skip');
 });
 
-function accessToken(accountId: string): string {
-  const body = Buffer.from(JSON.stringify({ sub: accountId })).toString('base64url');
+const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+test('a customer notification uses the account id and still hides another account', () => {
+  const token = accessToken(USER, ACCOUNT);
+  assert.equal(accountIdFromAccessToken(token), USER);
+  assert.equal(notificationAccountIdFromAccessToken(token), ACCOUNT);
+  assert.equal(notificationAccountIdFromAccessToken(accessToken(USER)), null);
+  assert.notEqual(notificationAccountIdFromAccessToken(token), accountIdFromAccessToken(token));
+  const notices = [
+    ['v2_bid_received', 'New offer', 'A rider sent an offer on your delivery.'],
+    ['v2_counteroffer', 'Counteroffer', 'A rider sent a different offer on your delivery.'],
+    ['v2_collecting', 'Rider collecting', 'Your rider is collecting your parcel.'],
+    ['v2_collected', 'Parcel collected', 'Your parcel has been collected.'],
+    ['v2_out_for_delivery', 'On the way', 'Your parcel is on its way.'],
+    ['v2_delivered', 'Delivered', 'Your parcel has been delivered.'],
+    ['v2_rider_cancelled', 'Rider cancelled', 'Your rider cancelled the delivery.'],
+  ] as const;
+  for (const [type, title, body] of notices) {
+    const copy = pushCopy({ type, title, body, accountId: ACCOUNT, deliveryId: DELIVERY });
+    assert.equal(copy.accountId, ACCOUNT);
+    assert.equal(customerPushVisible(notificationAccountIdFromAccessToken(token), copy.accountId), true);
+    assert.equal(customerPushVisible(accountIdFromAccessToken(token), copy.accountId), false);
+    assert.equal(customerPushVisible(notificationAccountIdFromAccessToken(token), USER), false);
+    assert.equal(deliveryPathFromPushData({ type, deliveryId: DELIVERY, accountId: ACCOUNT }), `/deliveries/${DELIVERY}`);
+    assert.equal(backgroundNoticeAction({
+      accountVisible: customerPushVisible(notificationAccountIdFromAccessToken(token), copy.accountId),
+      displaysAutomatically: false,
+      hasTitle: Boolean(title),
+    }), 'show');
+  }
+  assert.equal(pushRegistrationAction({
+    signedIn: true,
+    permission: 'granted',
+    configured: true,
+    accountId: notificationAccountIdFromAccessToken(token),
+    token: 'device-1',
+    binding: { accountId: USER, token: 'device-1' },
+    pendingDetach: false,
+  }), 'register');
+  const cached = pushRegistrationAction({
+    signedIn: true,
+    permission: 'granted',
+    configured: true,
+    accountId: ACCOUNT,
+    token: 'device-1',
+    binding: { accountId: ACCOUNT, token: 'device-1' },
+    pendingDetach: false,
+  });
+  assert.equal(cached, 'keep');
+  assert.equal(pushDeviceSyncNeeded(cached), true);
+  assert.equal(pushDeviceSyncNeeded('wait'), false);
+});
+
+function accessToken(userId: string, customerAccountId?: string): string {
+  const body = Buffer.from(JSON.stringify({
+    sub: userId,
+    ...(customerAccountId ? { cid: customerAccountId } : {}),
+  })).toString('base64url');
   return `header.${body}.signature`;
 }

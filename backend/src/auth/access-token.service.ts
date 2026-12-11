@@ -10,6 +10,8 @@ export type AccessTokenClaims = {
   sub: string;
   role: UserRole;
   sid: string;
+  /** Customer account id. Present only on customer access tokens. Authorization still uses `sub`. */
+  customerAccountId?: string;
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -20,12 +22,14 @@ export class AccessTokenService {
     const issuedAt = Math.floor(now.getTime() / 1000);
     const expiresAtSeconds = issuedAt + this.ttlSeconds();
     const header = base64UrlJson({ alg: 'HS256', typ: 'JWT' });
+    const customerAccountId = claims.role === 'CUSTOMER' ? customerAccountClaim(claims.customerAccountId) : undefined;
     const payload = base64UrlJson({
       sub: claims.sub,
       role: claims.role,
       sid: claims.sid,
       iat: issuedAt,
       exp: expiresAtSeconds,
+      ...(customerAccountId ? { cid: customerAccountId } : {}),
     });
     const unsigned = `${header}.${payload}`;
     return {
@@ -138,4 +142,11 @@ function decodeJson(value: string): JsonRecord {
 
 function isRole(value: unknown): value is UserRole {
   return value === 'CUSTOMER' || value === 'RIDER' || value === 'ADMIN';
+}
+
+const CUSTOMER_ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function customerAccountClaim(value: string | undefined): string | undefined {
+  const accountId = value?.trim().toLowerCase();
+  return accountId && CUSTOMER_ACCOUNT_ID.test(accountId) ? accountId : undefined;
 }

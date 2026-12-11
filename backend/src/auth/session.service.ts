@@ -126,7 +126,7 @@ export class SessionService {
         where: { id: current.id },
         data: { replacedBySessionId: created.id },
       });
-      return this.tokens(user.id, user.role, created, now);
+      return this.tokens(user.id, user.role, created, now, await this.customerAccountId(tx, user.id, user.role));
     });
   }
 
@@ -211,7 +211,7 @@ export class SessionService {
       familyExpiresAt: familyExpiry(role, now),
       now,
     });
-    return this.tokens(userId, role, created, now);
+    return this.tokens(userId, role, created, now, await this.customerAccountId(writer, userId, role));
   }
 
   private async insertSession(
@@ -233,13 +233,27 @@ export class SessionService {
     return { id: session.id, rawToken, expiresAt };
   }
 
+  private async customerAccountId(
+    writer: SessionWriter,
+    userId: string,
+    role: UserRole,
+  ): Promise<string | undefined> {
+    if (role !== UserRole.CUSTOMER) return undefined;
+    const account = await writer.customerAccount.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    return account?.id;
+  }
+
   private tokens(
     userId: string,
     role: UserRole,
     created: { id: string; rawToken: string; expiresAt: Date },
     now: Date,
+    customerAccountId?: string,
   ): AuthTokens {
-    const access = this.accessTokens.sign({ sub: userId, role, sid: created.id }, now);
+    const access = this.accessTokens.sign({ sub: userId, role, sid: created.id, customerAccountId }, now);
     return {
       accessToken: access.token,
       refreshToken: created.rawToken,

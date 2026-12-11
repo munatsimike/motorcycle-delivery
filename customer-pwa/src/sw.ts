@@ -11,6 +11,7 @@ import {
   backgroundNoticeAction,
   customerPushVisible,
   deliveryPathFromPushData,
+  logCustomerPush,
   pushCopy,
 } from './pwa/pushPolicy';
 
@@ -47,8 +48,10 @@ if (firebaseConfig && firebaseVapidKey()) {
   onBackgroundMessage(messaging, async (payload) => {
     const copy = pushCopy(payload.data);
     const activeAccountId = await readPushAccount().catch(() => null);
+    const accountVisible = customerPushVisible(activeAccountId, copy.accountId);
+    if (copy.accountId && !accountVisible) logCustomerPush('identity_mismatch');
     const action = backgroundNoticeAction({
-      accountVisible: customerPushVisible(activeAccountId, copy.accountId),
+      accountVisible,
       displaysAutomatically: backgroundDisplaysAutomatically(payload),
       hasTitle: Boolean(copy.title ?? payload.notification?.title),
     });
@@ -64,6 +67,8 @@ if (firebaseConfig && firebaseVapidKey()) {
       data: payload.data,
     });
   });
+} else {
+  logCustomerPush('firebase_config_missing');
 }
 
 async function openDelivery(path: string | null): Promise<void> {
