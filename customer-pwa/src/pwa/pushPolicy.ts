@@ -19,21 +19,56 @@ export function notificationPermission(input: {
   return 'unsupported';
 }
 
-/** Home prompt only. Dismissal, a decision, and a session that already showed it stay closed. */
-export function pushPromptSheetOpen(input: {
-  signedIn: boolean;
-  permission: PushPermission;
+/** More can ask only while the customer has not decided. Granted and denied stay quiet. */
+export function notificationSettingsAction(input: {
   configured: boolean;
-  dismissed: boolean;
-  onHome: boolean;
-  shownThisSession: boolean;
-}): boolean {
-  return input.signedIn
-    && input.permission === 'default'
-    && input.configured
-    && !input.dismissed
-    && input.onHome
-    && !input.shownThisSession;
+  permission: PushPermission;
+}): 'enable' | 'enabled' | 'blocked' | 'unavailable' {
+  if (!input.configured || input.permission === 'unsupported') return 'unavailable';
+  if (input.permission === 'granted') return 'enabled';
+  if (input.permission === 'denied') return 'blocked';
+  return 'enable';
+}
+
+/** The first booking tap may ask. A later tap, or a decision already made, must not. */
+export function bookingNotificationRequest(input: {
+  configured: boolean;
+  permission: PushPermission;
+  alreadyAsked: boolean;
+}): 'request' | 'skip' {
+  if (!input.configured || input.permission !== 'default' || input.alreadyAsked) return 'skip';
+  return 'request';
+}
+
+export const BOOKING_PUSH_ASKED_KEY = 'riders.customer.push.bookingAsked';
+
+/** Starts the native prompt in the click turn. Null means this tap must not ask. */
+export function requestBookingPushPermission(input: {
+  configured: boolean;
+  permission: PushPermission;
+  alreadyAsked: boolean;
+  remember: () => void;
+  request: () => Promise<PushPermission>;
+}): Promise<void> | null {
+  if (bookingNotificationRequest(input) !== 'request') return null;
+  input.remember();
+  return input.request().then(() => undefined, () => undefined);
+}
+
+export function bookingPushAlreadyAsked(storage: Pick<Storage, 'getItem'>): boolean {
+  try {
+    return storage.getItem(BOOKING_PUSH_ASKED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function rememberBookingPushAsked(storage: Pick<Storage, 'setItem'>): void {
+  try {
+    storage.setItem(BOOKING_PUSH_ASKED_KEY, '1');
+  } catch {
+    // Private browsing can reject storage. Booking still continues.
+  }
 }
 
 export function accountIdFromAccessToken(accessToken: string): string | null {

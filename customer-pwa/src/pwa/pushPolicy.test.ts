@@ -8,11 +8,15 @@ import {
   deliveryPathFromPushData,
   foregroundNoticeKey,
   notificationAccountIdFromAccessToken,
+  bookingNotificationRequest,
+  bookingPushAlreadyAsked,
   notificationPermission,
+  notificationSettingsAction,
   pushCopy,
-  pushPromptSheetOpen,
   pushDeviceSyncNeeded,
   pushRegistrationAction,
+  rememberBookingPushAsked,
+  requestBookingPushPermission,
   shouldShowForegroundNotice,
 } from './pushPolicy.ts';
 
@@ -47,24 +51,57 @@ test('notification permission is requested only from an explicit grant', () => {
   }), 'unsupported');
 });
 
-test('the notification sheet opens on Home until the customer decides or has already seen it', () => {
-  const open = {
-    signedIn: true,
-    permission: 'default' as const,
+test('More asks for notification permission only while the customer has not decided', () => {
+  assert.equal(notificationSettingsAction({ configured: true, permission: 'default' }), 'enable');
+  assert.equal(notificationSettingsAction({ configured: true, permission: 'granted' }), 'enabled');
+  assert.equal(notificationSettingsAction({ configured: true, permission: 'denied' }), 'blocked');
+  assert.equal(notificationSettingsAction({ configured: true, permission: 'unsupported' }), 'unavailable');
+  assert.equal(notificationSettingsAction({ configured: false, permission: 'default' }), 'unavailable');
+});
+
+test('the first Send a Parcel tap asks once and booking continues after every answer', async () => {
+  assert.equal(bookingNotificationRequest({ configured: true, permission: 'default', alreadyAsked: false }), 'request');
+  assert.equal(bookingNotificationRequest({ configured: true, permission: 'default', alreadyAsked: true }), 'skip');
+  assert.equal(bookingNotificationRequest({ configured: true, permission: 'granted', alreadyAsked: false }), 'skip');
+  assert.equal(bookingNotificationRequest({ configured: true, permission: 'denied', alreadyAsked: false }), 'skip');
+  assert.equal(bookingNotificationRequest({ configured: false, permission: 'default', alreadyAsked: false }), 'skip');
+
+  const storage = memoryStorage();
+  assert.equal(bookingPushAlreadyAsked(storage), false);
+  for (const answer of ['granted', 'denied', 'default'] as const) {
+    const calls: string[] = [];
+    const pending = requestBookingPushPermission({
+      configured: true,
+      permission: 'default',
+      alreadyAsked: false,
+      remember: () => {
+        calls.push('remember');
+        rememberBookingPushAsked(storage);
+      },
+      request: () => {
+        calls.push('request');
+        return Promise.resolve(answer);
+      },
+    });
+    assert.deepEqual(calls, ['remember', 'request']);
+    await pending;
+  }
+  assert.equal(bookingPushAlreadyAsked(storage), true);
+  assert.equal(requestBookingPushPermission({
     configured: true,
-    dismissed: false,
-    onHome: true,
-    shownThisSession: false,
-  };
-  assert.equal(pushPromptSheetOpen(open), true);
-  assert.equal(pushPromptSheetOpen({ ...open, onHome: false }), false);
-  assert.equal(pushPromptSheetOpen({ ...open, shownThisSession: true }), false);
-  assert.equal(pushPromptSheetOpen({ ...open, dismissed: true }), false);
-  assert.equal(pushPromptSheetOpen({ ...open, permission: 'granted' }), false);
-  assert.equal(pushPromptSheetOpen({ ...open, permission: 'denied' }), false);
-  assert.equal(pushPromptSheetOpen({ ...open, permission: 'unsupported' }), false);
-  assert.equal(pushPromptSheetOpen({ ...open, configured: false }), false);
-  assert.equal(pushPromptSheetOpen({ ...open, signedIn: false }), false);
+    permission: 'default',
+    alreadyAsked: bookingPushAlreadyAsked(storage),
+    remember: () => assert.fail('a later tap must not ask again'),
+    request: () => Promise.reject(new Error('permission failed')),
+  }), null);
+  const failed = requestBookingPushPermission({
+    configured: true,
+    permission: 'default',
+    alreadyAsked: false,
+    remember: () => undefined,
+    request: () => Promise.reject(new Error('permission failed')),
+  });
+  await failed;
 });
 
 test('a restored session registers a granted token and a new account replaces the old binding', () => {
@@ -220,6 +257,16 @@ test('a customer notification uses the account id and still hides another accoun
   assert.equal(pushDeviceSyncNeeded(cached), true);
   assert.equal(pushDeviceSyncNeeded('wait'), false);
 });
+
+function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+  };
+}
 
 function accessToken(userId: string, customerAccountId?: string): string {
   const body = Buffer.from(JSON.stringify({

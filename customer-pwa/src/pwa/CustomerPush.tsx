@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { pushNoticeToast, showSuccessToast } from '../components/successToast';
-import { motionClass, usePresence } from '../motion/usePresence';
 import { useSession } from '../auth/sessionContext';
 import { firebasePushConfigured, firebaseVapidKey, firebaseWebConfig } from '../config/firebaseWeb';
 import {
-  PUSH_PROMPT_KEY,
   pushDetachPending,
   readPushBinding,
   registerCustomerPushDevice,
@@ -17,49 +15,39 @@ import {
   foregroundNoticeKey,
   logCustomerPush,
   notificationAccountIdFromAccessToken,
-  notificationPermission,
   pushCopy,
   pushDeviceSyncNeeded,
-  pushPromptSheetOpen,
   pushRegistrationAction,
   shouldShowForegroundNotice,
 } from './pushPolicy';
+import { readCustomerPushPermission, subscribeCustomerPushPermission } from './pushPermission';
 import { writePushAccount } from './pushAccount';
-
-const PUSH_PROMPT_SESSION_KEY = 'riders.customer.push.prompt.session';
 
 export function CustomerPush() {
   const { status, accessToken } = useSession();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [permission, setPermission] = useState(() => currentPermission());
-  const [dismissed, setDismissed] = useState(promptDismissed);
-  const [shownThisSession, setShownThisSession] = useState(promptShownThisSession);
-  const [presented, setPresented] = useState(false);
-  const onHome = location.pathname === '/home';
-  const configured = firebasePushConfigured();
-  const dismiss = useCallback(() => dismissPrompt(setDismissed), []);
-  const enable = useCallback(() => { void enableNotifications(setPermission); }, []);
-  const promptStillAvailable = pushPromptSheetOpen({
-    signedIn: status === 'signed-in',
-    permission,
-    configured,
-    dismissed,
-    onHome: true,
-    shownThisSession,
-  });
-  const sheetOpen = presented && promptStillAvailable && onHome;
+  const [permission, setPermission] = useState(readCustomerPushPermission);
+
+  useEffect(() => subscribeCustomerPushPermission(setPermission), []);
 
   useEffect(() => {
-    if (shownThisSession || presented || !promptStillAvailable || !onHome) return;
-    setPresented(true);
-  }, [onHome, presented, promptStillAvailable, shownThisSession]);
-
-  useEffect(() => {
-    if (!presented || onHome || shownThisSession) return;
-    markPromptShownThisSession();
-    setShownThisSession(true);
-  }, [onHome, presented, shownThisSession]);
+    if (!navigator.permissions?.query) return undefined;
+    let active = true;
+    let statusHandle: PermissionStatus | undefined;
+    const apply = () => {
+      if (active) setPermission(readCustomerPushPermission());
+    };
+    void navigator.permissions.query({ name: 'notifications' }).then((next) => {
+      if (!active) return;
+      statusHandle = next;
+      next.addEventListener('change', apply);
+      apply();
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+      statusHandle?.removeEventListener('change', apply);
+    };
+  }, []);
 
   useEffect(() => {
     if (status !== 'signed-in') return;
@@ -126,120 +114,7 @@ export function CustomerPush() {
     };
   }, [accessToken, permission, status]);
 
-  if (status !== 'signed-in') return null;
-
-  return (
-    <>
-      {presented ? <PushPromptSheet open={sheetOpen} onEnable={enable} onDismiss={dismiss} /> : null}
-    </>
-  );
-}
-
-async function enableNotifications(setPermission: (permission: ReturnType<typeof currentPermission>) => void): Promise<void> {
-  if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) {
-    setPermission('unsupported');
-    return;
-  }
-  try {
-    const result = await Notification.requestPermission();
-    setPermission(result === 'granted' || result === 'denied' ? result : 'default');
-  } catch {
-    setPermission('denied');
-  }
-}
-
-function PushPromptSheet({ open, onEnable, onDismiss }: { open: boolean; onEnable: () => void; onDismiss: () => void }) {
-  const presence = usePresence(open, 220);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const enableRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!presence.mounted) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    enableRef.current?.focus();
-    const dialog = dialogRef.current;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onDismiss();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialog) return;
-      const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled])')];
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      if (previous && document.contains(previous)) previous.focus();
-    };
-  }, [onDismiss, presence.mounted]);
-
-  if (!presence.mounted) return null;
-
-  return (
-    <div className={motionClass('push-prompt', 'sheet', presence.visible)}>
-      <div
-        className="push-prompt-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="push-prompt-title"
-        aria-describedby="push-prompt-copy"
-        ref={dialogRef}
-      >
-        <div className="push-prompt-handle" aria-hidden="true" />
-        <div className="push-prompt-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
-            <path d="M10 21a2 2 0 0 0 4 0" />
-          </svg>
-        </div>
-        <h2 id="push-prompt-title">Stay updated</h2>
-        <p id="push-prompt-copy">Get notified when riders send offers, collect or deliver your parcel.</p>
-        <button type="button" className="button" ref={enableRef} onClick={onEnable}>Enable notifications</button>
-        <button type="button" className="push-prompt-later" onClick={onDismiss}>Not now</button>
-      </div>
-    </div>
-  );
-}
-
-function promptDismissed(): boolean {
-  try {
-    return localStorage.getItem(PUSH_PROMPT_KEY) === 'dismissed';
-  } catch {
-    return false;
-  }
-}
-
-function dismissPrompt(setDismissed: (dismissed: boolean) => void): void {
-  localStorage.setItem(PUSH_PROMPT_KEY, 'dismissed');
-  setDismissed(true);
-}
-
-function promptShownThisSession(): boolean {
-  try {
-    return sessionStorage.getItem(PUSH_PROMPT_SESSION_KEY) === 'shown';
-  } catch {
-    return false;
-  }
-}
-
-function markPromptShownThisSession(): void {
-  try {
-    sessionStorage.setItem(PUSH_PROMPT_SESSION_KEY, 'shown');
-  } catch {
-    /* A private session can still dismiss the prompt for this page. */
-  }
+  return null;
 }
 
 async function registerCurrentToken(
@@ -352,14 +227,6 @@ async function messagingToken(registration: ServiceWorkerRegistration): Promise<
     logCustomerPush('fcm_token_failed');
     return null;
   }
-}
-
-function currentPermission(): ReturnType<typeof notificationPermission> {
-  return notificationPermission({
-    notification: typeof Notification !== 'undefined',
-    serviceWorker: typeof navigator !== 'undefined' && 'serviceWorker' in navigator,
-    permission: typeof Notification === 'undefined' ? null : Notification.permission,
-  });
 }
 
 function pathId(path: unknown): string | null {

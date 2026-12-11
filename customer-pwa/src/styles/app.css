@@ -961,113 +961,6 @@ button.home-status:disabled {
   }
 }
 
-.push-prompt {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  align-items: flex-end;
-  background: rgba(23, 33, 29, 0.32);
-}
-
-.push-prompt-card {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px max(var(--space-xl), env(safe-area-inset-right, 0px)) calc(var(--space-xl) + env(safe-area-inset-bottom, 0px)) max(var(--space-xl), env(safe-area-inset-left, 0px));
-  border-radius: 24px 24px 0 0;
-  background: #ffffff;
-  color: #17211d;
-  text-align: center;
-}
-
-.push-prompt-handle {
-  width: 36px;
-  height: 4px;
-  margin: 0 auto var(--space-lg);
-  border-radius: 999px;
-  background: #d3dbd6;
-}
-
-.push-prompt-icon {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  margin: 0 auto var(--space-lg);
-  border-radius: 50%;
-  background: #e9f8ef;
-  color: #169b62;
-}
-
-.push-prompt-icon svg {
-  width: 28px;
-  height: 28px;
-}
-
-.push-prompt-card h2 {
-  margin: 0;
-  color: #17211d;
-  font-size: var(--heading);
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.push-prompt-card p {
-  margin: var(--space-sm) 0 var(--space-xl);
-  color: #66746d;
-  font-size: var(--body);
-  line-height: 1.45;
-}
-
-.push-prompt-card .button,
-.push-prompt-later {
-  appearance: none;
-  -webkit-appearance: none;
-  border: 0;
-  box-shadow: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.push-prompt-card .button {
-  background: #169b62;
-  color: #ffffff;
-  font-weight: 700;
-  border-radius: 999px;
-}
-
-.push-prompt-later {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 56px;
-  margin-top: 12px;
-  padding: 0 var(--space-lg);
-  border-radius: 999px;
-  background: #e5f6ed;
-  color: #169b62;
-  font-family: inherit;
-  font-size: var(--button);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.push-prompt-card .button:focus,
-.push-prompt-later:focus,
-.push-prompt-card .button:focus-visible,
-.push-prompt-later:focus-visible {
-  outline: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .push-prompt-card .button:focus-visible,
-  .push-prompt-later:focus-visible {
-    outline: 3px solid #087a4a;
-    outline-offset: 3px;
-  }
-}
-
 .banner-update-refresh,
 .banner-update-refresh:hover,
 .banner-update-refresh:active,
@@ -3876,15 +3769,13 @@ html.is-auth-transition::view-transition-new(customer-page) {
 }
 
 .motion-sheet .deliveries-sheet,
-.motion-sheet .profile-appearance,
-.motion-sheet .push-prompt-card {
+.motion-sheet .profile-appearance {
   transform: translateY(100%);
   transition: transform 220ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 .motion-sheet.is-open .deliveries-sheet,
-.motion-sheet.is-open .profile-appearance,
-.motion-sheet.is-open .push-prompt-card {
+.motion-sheet.is-open .profile-appearance {
   transform: translateY(0);
   transition-duration: 280ms;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
@@ -3959,8 +3850,6 @@ html.is-auth-transition::view-transition-new(customer-page) {
   .motion-dialog,
   .motion-sheet .deliveries-sheet,
   .motion-sheet .profile-appearance,
-  .motion-sheet .push-prompt-card,
-  .motion-sheet.is-open .push-prompt-card,
   .motion-dialog .confirm-dialog,
   .motion-dialog .profile-dialog-card,
   .motion-dialog .deliveries-sheet,
@@ -5708,7 +5597,6 @@ body,
 .deliveries-sheet-backdrop,
 .rider-confirmed-backdrop,
 .profile-sheet-backdrop,
-.push-prompt,
 .profile-dialog,
 .book-address-selection,
 .rider-photo-viewer {
@@ -5723,7 +5611,6 @@ body,
   .deliveries-sheet-backdrop,
   .rider-confirmed-backdrop,
   .profile-sheet-backdrop,
-  .push-prompt,
   .profile-dialog,
   .book-address-selection,
   .rider-photo-viewer {

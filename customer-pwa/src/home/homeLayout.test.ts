@@ -44,35 +44,6 @@ test('the home map keeps its height above the rider card in portrait and landsca
   assert.ok(tracking.screenHeight >= tracking.viewportHeight);
 });
 
-test('the notification sheet overlays Home without moving the map', async () => {
-  assert.ok(browsers[0], 'Chrome or Edge is required to measure the notification sheet');
-  for (const [width, height] of [[390, 844], [390, 700], [1280, 900]]) {
-    const layout = await render(browsers[0], width, height, notificationSheetMarkup());
-    assert.ok(layout.prompt);
-    const { closed, open } = layout.prompt;
-    assert.equal(open.position, 'fixed');
-    assert.equal(open.background, 'rgb(255, 255, 255)');
-    assert.equal(open.radius, '24px 24px 0px 0px');
-    assert.equal(open.align, 'center');
-    assert.equal(open.buttonRadius, '999px');
-    assert.equal(open.buttonWeight, '700');
-    assert.equal(open.buttonShadow, 'none');
-    assert.equal(open.laterBackground, 'rgb(229, 246, 237)');
-    assert.equal(open.laterColor, 'rgb(22, 155, 98)');
-    assert.equal(open.laterRadius, '999px');
-    assert.equal(open.laterWeight, '700');
-    assert.equal(open.laterMinHeight, '56px');
-    assert.equal(open.laterMargin, '12px');
-    assert.equal(open.laterBorder, '0px');
-    assert.equal(open.laterShadow, 'none');
-    assert.equal(open.laterWidth, open.buttonWidth);
-    assert.ok(open.paddingBottom >= 24);
-    assert.deepEqual(open.map, closed.map);
-    assert.ok(open.cardTop < open.viewportHeight);
-    assert.ok(open.cardTop > open.map.top);
-  }
-});
-
 test('drop-off arrival keeps the live map at full size behind the bottom sheet', async () => {
   assert.ok(browsers[0], 'Chrome or Edge is required to measure live tracking');
   for (const [width, height] of [[390, 900], [900, 420], [900, 620], [1280, 900]]) {
@@ -120,32 +91,6 @@ type Measurement = {
   viewportWidth: number;
   viewportHeight: number;
   arrival?: { before: LiveTrackingMeasurement; after: LiveTrackingMeasurement };
-  prompt?: {
-    closed: { map: Box };
-    open: {
-      map: Box;
-      position: string;
-      background: string;
-      radius: string;
-      align: string;
-      buttonRadius: string;
-      buttonWeight: string;
-      buttonShadow: string;
-      buttonWidth: number;
-      laterBackground: string;
-      laterColor: string;
-      laterRadius: string;
-      laterWeight: string;
-      laterMinHeight: string;
-      laterMargin: string;
-      laterBorder: string;
-      laterShadow: string;
-      laterWidth: number;
-      paddingBottom: number;
-      cardTop: number;
-      viewportHeight: number;
-    };
-  };
 };
 
 async function render(browser: string, width: number, height: number, body: string): Promise<Measurement> {
@@ -192,42 +137,6 @@ async function render(browser: string, width: number, height: number, body: stri
         liveSheet.querySelector('p').textContent = 'Waiting for the rider to confirm delivery.';
         arrival = { before, after: measureLiveTracking() };
       }
-      const promptCard = document.querySelector('.push-prompt-card');
-      let prompt;
-      if (promptCard) {
-        const sheet = promptCard.closest('.push-prompt');
-        const measureMap = () => box('.home-map');
-        const openMap = measureMap();
-        const cardStyle = getComputedStyle(promptCard);
-        const buttonStyle = getComputedStyle(promptCard.querySelector('.button'));
-        const laterStyle = getComputedStyle(promptCard.querySelector('.push-prompt-later'));
-        const open = {
-          map: openMap,
-          position: getComputedStyle(sheet).position,
-          background: cardStyle.backgroundColor,
-          radius: cardStyle.borderRadius,
-          align: cardStyle.textAlign,
-          buttonRadius: buttonStyle.borderRadius,
-          buttonWeight: buttonStyle.fontWeight,
-          buttonShadow: buttonStyle.boxShadow,
-          buttonWidth: promptCard.querySelector('.button').getBoundingClientRect().width,
-          laterBackground: laterStyle.backgroundColor,
-          laterColor: laterStyle.color,
-          laterRadius: laterStyle.borderRadius,
-          laterWeight: laterStyle.fontWeight,
-          laterMinHeight: laterStyle.minHeight,
-          laterMargin: laterStyle.marginTop,
-          laterBorder: laterStyle.borderTopWidth,
-          laterShadow: laterStyle.boxShadow,
-          laterWidth: promptCard.querySelector('.push-prompt-later').getBoundingClientRect().width,
-          paddingBottom: Number.parseFloat(cardStyle.paddingBottom),
-          cardTop: promptCard.getBoundingClientRect().top,
-          viewportHeight: window.innerHeight,
-        };
-        sheet.remove();
-        const closed = { map: measureMap() };
-        prompt = { closed, open };
-      }
       document.documentElement.dataset.layout = JSON.stringify({
         appWidth: box('.customer-app').width,
         appLeft: box('.customer-app').left,
@@ -244,7 +153,6 @@ async function render(browser: string, width: number, height: number, body: stri
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
         arrival,
-        prompt,
       });
     });
   </script></body></html>`);
@@ -284,10 +192,6 @@ function dumpDom(browser: string, file: string, width: number, height: number): 
 
 function homeMarkup(): string {
   return `<div id="root"><div class="customer-app"><a class="skip" href="#main">Skip</a><div class="shell"><div class="shell-main"><main class="home" id="main"><div class="home-map"><div class="home-map-canvas"></div></div><section class="home-card" style="height:160px">Nearby riders</section></main></div><nav class="shell-nav">Home</nav><div class="confirm-dialog-backdrop" style="visibility:hidden"></div></div></div></div>`;
-}
-
-function notificationSheetMarkup(): string {
-  return `<div id="root"><div class="customer-app"><div class="push-prompt motion-sheet is-open"><div class="push-prompt-card" role="dialog"><div class="push-prompt-handle"></div><h2>Stay updated</h2><p>Get notified when riders send offers, collect or deliver your parcel.</p><button class="button" type="button">Enable notifications</button><button class="push-prompt-later" type="button">Not now</button></div></div><div class="shell"><div class="shell-main"><main class="home" id="main"><div class="home-map"><div class="home-map-canvas"></div></div><section class="home-card" style="height:160px">Nearby riders</section></main></div><nav class="shell-nav">Home</nav></div></div></div>`;
 }
 
 function signedOutMarkup(): string {

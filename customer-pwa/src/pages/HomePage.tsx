@@ -1,9 +1,17 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { CrosshairIcon } from '../components/CrosshairIcon';
 import riderCutout from '../assets/rider-cutout.webp';
+import { firebasePushConfigured } from '../config/firebaseWeb';
 import { nearbyHomeCountLabel } from '../home/nearby';
 import { useCustomerHome } from '../home/useCustomerHome';
+import {
+  bookingPushAlreadyAsked,
+  rememberBookingPushAsked,
+  requestBookingPushPermission,
+} from '../pwa/pushPolicy';
+import { readCustomerPushPermission, requestCustomerPushPermission } from '../pwa/pushPermission';
 
 export function HomePage() {
   const [mapNode, setMapNode] = useState<HTMLDivElement | null>(null);
@@ -17,6 +25,24 @@ export function HomePage() {
     return () => observer.disconnect();
   }, []);
   const home = useCustomerHome(mapNode, cardHeight);
+  const navigate = useNavigate();
+  const openingBooking = useRef(false);
+  function sendParcel() {
+    if (openingBooking.current) return;
+    const pending = requestBookingPushPermission({
+      configured: firebasePushConfigured(),
+      permission: readCustomerPushPermission(),
+      alreadyAsked: bookingPushAlreadyAsked(localStorage),
+      remember: () => rememberBookingPushAsked(localStorage),
+      request: requestCustomerPushPermission,
+    });
+    if (!pending) {
+      navigate('/book');
+      return;
+    }
+    openingBooking.current = true;
+    void pending.finally(() => navigate('/book'));
+  }
   const loading = home.availability.status === 'loading';
   const actionable = !loading && home.availability.status !== 'ready';
   const label = nearbyHomeCountLabel(home.availability);
@@ -71,7 +97,7 @@ export function HomePage() {
           </div>
           <img className="home-rider" src={riderCutout} alt="" />
         </div>
-        <Button to="/book">
+        <Button onClick={sendParcel}>
           <SendIcon />
           Send a Parcel
         </Button>
