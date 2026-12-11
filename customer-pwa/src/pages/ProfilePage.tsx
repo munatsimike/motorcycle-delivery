@@ -318,7 +318,6 @@ export function ProfilePage() {
       {logoutMotion.mounted ? (
         <div className={motionClass('confirm-dialog-backdrop', 'dialog', logoutMotion.visible)} onClick={dismissLogout}>
           <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="logout-title" aria-describedby="logout-copy" onClick={(event) => event.stopPropagation()}>
-            <div className="confirm-destructive-mark"><MoreRowIcon kind="logout" /></div>
             <h2 id="logout-title">Log out?</h2>
             <p id="logout-copy">Are you sure you want to log out of your account?</p>
             <div className="confirm-dialog-actions">

@@ -1472,21 +1472,6 @@ button.home-status:disabled {
   box-shadow: var(--shadow);
 }
 
-.confirm-destructive-mark {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  margin-bottom: var(--space-md);
-  border-radius: 999px;
-  background: var(--error-surface);
-  color: var(--error);
-}
-
-.confirm-destructive-mark .more-row-icon {
-  color: inherit;
-}
-
 .confirm-dialog h2 {
   margin: 0 0 var(--space-sm);
   font-size: var(--heading);
