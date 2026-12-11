@@ -1012,38 +1012,53 @@ button.home-status:disabled {
   line-height: 1.45;
 }
 
+.push-prompt-card .button,
+.push-prompt-later {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 .push-prompt-card .button {
-  background: var(--primary);
-  color: var(--text-inverse);
+  background: #169b62;
+  color: #ffffff;
   font-weight: 700;
   border-radius: 999px;
 }
 
 .push-prompt-later {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   width: 100%;
-  min-height: 44px;
-  margin-top: var(--space-sm);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #66746d;
-  font: inherit;
-  font-size: var(--body);
-  font-weight: 650;
+  min-height: 56px;
+  margin-top: 12px;
+  padding: 0 var(--space-lg);
+  border-radius: 999px;
+  background: #e5f6ed;
+  color: #169b62;
+  font-family: inherit;
+  font-size: var(--button);
+  font-weight: 700;
   cursor: pointer;
 }
 
-.push-prompt-later:hover,
-.push-prompt-later:focus-visible {
-  color: #17211d;
-}
-
+.push-prompt-card .button:focus,
+.push-prompt-later:focus,
 .push-prompt-card .button:focus-visible,
 .push-prompt-later:focus-visible {
-  outline: 2px solid #169b62;
-  outline-offset: 2px;
+  outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .push-prompt-card .button:focus-visible,
+  .push-prompt-later:focus-visible {
+    outline: 3px solid #087a4a;
+    outline-offset: 3px;
+  }
 }
 
 .banner-update-refresh,

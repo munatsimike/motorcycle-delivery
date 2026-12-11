@@ -49,15 +49,23 @@ test('the notification sheet overlays Home without moving the map', async () => 
   for (const [width, height] of [[390, 844], [390, 700], [1280, 900]]) {
     const layout = await render(browsers[0], width, height, notificationSheetMarkup());
     assert.ok(layout.prompt);
-    const { closed, open, reduced } = layout.prompt;
+    const { closed, open } = layout.prompt;
     assert.equal(open.position, 'fixed');
     assert.equal(open.background, 'rgb(255, 255, 255)');
     assert.equal(open.radius, '24px 24px 0px 0px');
     assert.equal(open.align, 'center');
     assert.equal(open.buttonRadius, '999px');
     assert.equal(open.buttonWeight, '700');
-    assert.equal(open.laterBackground, 'rgba(0, 0, 0, 0)');
+    assert.equal(open.buttonShadow, 'none');
+    assert.equal(open.laterBackground, 'rgb(229, 246, 237)');
+    assert.equal(open.laterColor, 'rgb(22, 155, 98)');
+    assert.equal(open.laterRadius, '999px');
+    assert.equal(open.laterWeight, '700');
+    assert.equal(open.laterMinHeight, '56px');
+    assert.equal(open.laterMargin, '12px');
     assert.equal(open.laterBorder, '0px');
+    assert.equal(open.laterShadow, 'none');
+    assert.equal(open.laterWidth, open.buttonWidth);
     assert.ok(open.paddingBottom >= 24);
     assert.deepEqual(open.map, closed.map);
     assert.ok(open.cardTop < open.viewportHeight);
@@ -122,8 +130,17 @@ type Measurement = {
       align: string;
       buttonRadius: string;
       buttonWeight: string;
+      buttonShadow: string;
+      buttonWidth: number;
       laterBackground: string;
+      laterColor: string;
+      laterRadius: string;
+      laterWeight: string;
+      laterMinHeight: string;
+      laterMargin: string;
       laterBorder: string;
+      laterShadow: string;
+      laterWidth: number;
       paddingBottom: number;
       cardTop: number;
       viewportHeight: number;
@@ -192,8 +209,17 @@ async function render(browser: string, width: number, height: number, body: stri
           align: cardStyle.textAlign,
           buttonRadius: buttonStyle.borderRadius,
           buttonWeight: buttonStyle.fontWeight,
+          buttonShadow: buttonStyle.boxShadow,
+          buttonWidth: promptCard.querySelector('.button').getBoundingClientRect().width,
           laterBackground: laterStyle.backgroundColor,
+          laterColor: laterStyle.color,
+          laterRadius: laterStyle.borderRadius,
+          laterWeight: laterStyle.fontWeight,
+          laterMinHeight: laterStyle.minHeight,
+          laterMargin: laterStyle.marginTop,
           laterBorder: laterStyle.borderTopWidth,
+          laterShadow: laterStyle.boxShadow,
+          laterWidth: promptCard.querySelector('.push-prompt-later').getBoundingClientRect().width,
           paddingBottom: Number.parseFloat(cardStyle.paddingBottom),
           cardTop: promptCard.getBoundingClientRect().top,
           viewportHeight: window.innerHeight,
