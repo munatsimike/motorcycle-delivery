@@ -3606,11 +3606,6 @@ button.home-status:disabled {
   overflow-wrap: anywhere;
 }
 
-.notification-bell {
-  flex: none;
-  color: var(--text);
-}
-
 .notification-switch {
   position: relative;
   flex: none;

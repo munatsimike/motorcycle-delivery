@@ -384,7 +384,7 @@ function NotificationsRow() {
 
 function NotificationBell({ off }: { off: boolean }) {
   return (
-    <svg className="notification-bell" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="more-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
       <path d="M10 21a2 2 0 0 0 4 0" />
       {off ? <path d="M4.5 4.5 19.5 19.5" /> : null}
