@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
+import { productionLaunchHoldEnabled } from '../http/production-launch-hold.js';
 import { RIDER_ALERT_POLL_MS } from './rider-availability-alert.constants.js';
 import { RiderAvailabilityAlertService } from './rider-availability-alert.service.js';
 
@@ -29,7 +30,7 @@ export class RiderAvailabilityAlertWorker implements OnModuleInit, OnModuleDestr
   }
 
   async run(now = new Date()): Promise<void> {
-    if (this.running) {
+    if (this.running || productionLaunchHoldEnabled()) {
       return;
     }
     this.running = true;

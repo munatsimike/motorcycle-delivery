@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
+import { productionLaunchHoldEnabled } from '../http/production-launch-hold.js';
 import { DISPATCH_POLL_MS } from './dispatch.constants.js';
 import { V2OutboxSender } from './v2-outbox-sender.service.js';
 
@@ -29,7 +30,7 @@ export class V2NoticeWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   async run(now = new Date()): Promise<void> {
-    if (this.running) {
+    if (this.running || productionLaunchHoldEnabled()) {
       return;
     }
     this.running = true;

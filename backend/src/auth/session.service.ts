@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { AccountStatus, Prisma, UserRole } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertPublicLaunchAvailable, productionLaunchHoldEnabled } from '../http/production-launch-hold.js';
 import { AccessTokenService } from './access-token.service.js';
 import { REFRESH_ABSOLUTE_MS, REFRESH_INACTIVITY_MS, REFRESH_REUSE_GRACE_MS } from './auth.constants.js';
 import { hasAccountCredential } from './account-credential.js';
@@ -42,6 +43,7 @@ export class SessionService {
     if (app === UserRole.ADMIN) {
       return this.createSession(writer, userId, role, UserRole.ADMIN, now);
     }
+    assertPublicLaunchAvailable();
     return withAppIssueLock(userId, async () => {
       await writer.$queryRaw`SELECT "id" FROM "users" WHERE "id" = CAST(${userId} AS uuid) FOR UPDATE`;
       await this.revokeApp(userId, app, writer);
@@ -77,6 +79,9 @@ export class SessionService {
       const current = await tx.refreshSession.findUnique({ where: { tokenHash } });
       if (!current) {
         throw new UnauthorizedException('Authentication failed');
+      }
+      if (current.appRole !== UserRole.ADMIN) {
+        assertPublicLaunchAvailable();
       }
       if (current.revokedAt || current.replacedBySessionId) {
         const withinGrace = current.revokedAt !== null
@@ -173,6 +178,22 @@ export class SessionService {
     await writer.refreshSession.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
+    });
+  }
+
+  async revokePublicSessionsForLaunchHold(now = new Date()): Promise<number> {
+    if (!productionLaunchHoldEnabled()) {
+      return 0;
+    }
+    return this.prisma.$transaction(async (tx) => {
+      // Wait for any old replica's in-flight refresh rotations before sweeping
+      // the active sessions. A second statement sees rows they just inserted.
+      await tx.$executeRaw`LOCK TABLE "refresh_sessions" IN SHARE ROW EXCLUSIVE MODE`;
+      const { count } = await tx.refreshSession.updateMany({
+        where: { appRole: { in: [UserRole.CUSTOMER, UserRole.RIDER] }, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      return count;
     });
   }
 

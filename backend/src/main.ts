@@ -1,11 +1,13 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { SessionService } from './auth/session.service.js';
 import { firebaseAccountReady } from './delivery/fcm-v2-sender.js';
 import { assertSelectedWhatsAppProvider } from './auth/whatsapp-verification.js';
 import { assertEcocashConfiguration, ecocashEnabled } from './rider/ecocash-config.js';
 import { loadBackendEnv } from './load-env.js';
 import { adminCorsOptions } from './http/admin-cors.js';
+import { launchHoldMiddleware, productionLaunchHoldEnabled, rejectLaunchHoldUpgrades } from './http/production-launch-hold.js';
 import { configureHttpSecurity, configureSwagger } from './openapi/setup.js';
 
 loadBackendEnv();
@@ -24,6 +26,12 @@ startup.log(firebaseAccountReady(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  if (productionLaunchHoldEnabled()) {
+    app.use(launchHoldMiddleware());
+    rejectLaunchHoldUpgrades(app.getHttpServer());
+    const revoked = await app.get(SessionService).revokePublicSessionsForLaunchHold();
+    startup.log(`Production launch hold enabled. Revoked ${revoked} customer and rider sessions.`);
+  }
   const cors = adminCorsOptions(process.env);
   if (cors) {
     app.enableCors(cors);

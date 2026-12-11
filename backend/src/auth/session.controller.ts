@@ -1,6 +1,7 @@
 import { Body, Controller, Headers, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { RefreshBody, SessionResponse } from '../openapi/schemas.js';
+import { assertPublicLaunchAvailable } from '../http/production-launch-hold.js';
 import { AccessTokenService, readBearerToken } from './access-token.service.js';
 import { SessionService } from './session.service.js';
 
@@ -35,6 +36,7 @@ export class SessionController {
     const claims = this.accessTokens.verify(readBearerToken(singleHeader(authorization)), new Date(), {
       ignoreExpiration: true,
     });
+    if (claims.role !== 'ADMIN') assertPublicLaunchAvailable();
     await this.sessions.revokeCurrent(claims.sid, claims.sub);
   }
 
@@ -48,6 +50,7 @@ export class SessionController {
     const claims = this.accessTokens.verify(readBearerToken(singleHeader(authorization)), new Date(), {
       ignoreExpiration: true,
     });
+    if (claims.role !== 'ADMIN') assertPublicLaunchAvailable();
     await this.sessions.revokeAllCurrent(claims.sid, claims.sub);
   }
 }
