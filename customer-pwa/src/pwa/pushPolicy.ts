@@ -19,6 +19,23 @@ export function notificationPermission(input: {
   return 'unsupported';
 }
 
+/** Home prompt only. Dismissal, a decision, and a session that already showed it stay closed. */
+export function pushPromptSheetOpen(input: {
+  signedIn: boolean;
+  permission: PushPermission;
+  configured: boolean;
+  dismissed: boolean;
+  onHome: boolean;
+  shownThisSession: boolean;
+}): boolean {
+  return input.signedIn
+    && input.permission === 'default'
+    && input.configured
+    && !input.dismissed
+    && input.onHome
+    && !input.shownThisSession;
+}
+
 export function accountIdFromAccessToken(accessToken: string): string | null {
   const payload = accessToken.split('.')[1];
   if (!payload) return null;

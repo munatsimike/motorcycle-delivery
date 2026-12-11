@@ -10,6 +10,7 @@ import {
   notificationAccountIdFromAccessToken,
   notificationPermission,
   pushCopy,
+  pushPromptSheetOpen,
   pushDeviceSyncNeeded,
   pushRegistrationAction,
   shouldShowForegroundNotice,
@@ -44,6 +45,26 @@ test('notification permission is requested only from an explicit grant', () => {
     serviceWorker: false,
     permission: null,
   }), 'unsupported');
+});
+
+test('the notification sheet opens on Home until the customer decides or has already seen it', () => {
+  const open = {
+    signedIn: true,
+    permission: 'default' as const,
+    configured: true,
+    dismissed: false,
+    onHome: true,
+    shownThisSession: false,
+  };
+  assert.equal(pushPromptSheetOpen(open), true);
+  assert.equal(pushPromptSheetOpen({ ...open, onHome: false }), false);
+  assert.equal(pushPromptSheetOpen({ ...open, shownThisSession: true }), false);
+  assert.equal(pushPromptSheetOpen({ ...open, dismissed: true }), false);
+  assert.equal(pushPromptSheetOpen({ ...open, permission: 'granted' }), false);
+  assert.equal(pushPromptSheetOpen({ ...open, permission: 'denied' }), false);
+  assert.equal(pushPromptSheetOpen({ ...open, permission: 'unsupported' }), false);
+  assert.equal(pushPromptSheetOpen({ ...open, configured: false }), false);
+  assert.equal(pushPromptSheetOpen({ ...open, signedIn: false }), false);
 });
 
 test('a restored session registers a granted token and a new account replaces the old binding', () => {
