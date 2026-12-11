@@ -5070,30 +5070,6 @@ html:has(.home) .shell-main:has(> .home) {
   gap: 8px;
 }
 
-/* Brief offer expiry transition; no active search controls remain visible. */
-.offer-expiry-screen {
-  flex: 1;
-  min-height: 60dvh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 32px 24px;
-  gap: 12px;
-}
-.offer-expiry-icon {
-  display: grid;
-  place-items: center;
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  background: var(--warning-surface);
-  color: var(--warning);
-  margin-bottom: 8px;
-}
-.offer-expiry-screen h1 { margin: 0; font-size: var(--title); line-height: 1.2; overflow-wrap: anywhere; }
-.offer-expiry-screen p { margin: 0; color: var(--text); opacity: .72; font-size: var(--body); line-height: 1.45; overflow-wrap: anywhere; }
 .book-existing-dialog { display:flex; flex-direction:column; align-items:stretch; gap:14px; text-align:center; }
 .book-existing-dialog h2,.book-existing-dialog p { margin:0; }
 .book-existing-dialog .offer-response-timer { margin:0; }
