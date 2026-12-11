@@ -1,12 +1,19 @@
 package com.riders.rider.feature.profile.presentation
 
+import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.foundation.Image
@@ -42,7 +49,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -68,7 +77,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.R
 import com.riders.rider.core.design.RiderTransition
@@ -97,6 +111,12 @@ import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersType
 import com.riders.rider.feature.auth.presentation.AddressSearchViewModel
 import com.riders.rider.feature.auth.presentation.RegistrationAddressField
+import com.riders.rider.feature.offers.domain.RiderNotificationAccess
+import com.riders.rider.feature.offers.domain.riderNotificationAccess
+import com.riders.rider.feature.offers.domain.riderNotificationStatus
+import com.riders.rider.feature.offers.domain.riderNotificationSwitchOn
+import com.riders.rider.feature.offers.notification.markNotificationPermissionAsked
+import com.riders.rider.feature.offers.notification.notificationPermissionWasAsked
 import com.riders.rider.feature.onboarding.domain.MotorcycleDetails
 import com.riders.rider.feature.onboarding.domain.RiderOnboarding
 import com.riders.rider.feature.onboarding.domain.approvalStatusTitle
@@ -268,12 +288,19 @@ fun ProfileScreen(
                     onAppearance = appearance::select,
                     onMotorcycles = onMotorcycles,
                     onHelpSupport = onHelpSupport,
+                    notificationsOn = ui.notificationsOn,
+                    notificationsError = ui.notificationsError,
+                    onNotificationsEnabled = { model.setNotificationsEnabled(true) },
+                    onNotificationsDisabled = { model.setNotificationsEnabled(false) },
                     onEditAddress = { editingAddress = true },
                     modifier = Modifier.padding(horizontal = RidersSpacing.lg),
                 )
             }
             if (!hasProfile) {
-                Box(Modifier.padding(horizontal = RidersSpacing.lg)) { HelpSupportRow(onHelpSupport) }
+                Column(Modifier.padding(horizontal = RidersSpacing.lg)) {
+                    NotificationsRow(ui.notificationsOn, ui.notificationsError, { model.setNotificationsEnabled(true) }, { model.setNotificationsEnabled(false) })
+                    HelpSupportRow(onHelpSupport)
+                }
             }
             if (!hasProfile && (ui.loading || !board.loaded)) {
                 Box(
@@ -641,6 +668,10 @@ private fun DetailsCard(
     onAppearance: (AppearanceMode) -> Unit,
     onMotorcycles: () -> Unit,
     onHelpSupport: () -> Unit,
+    notificationsOn: Boolean,
+    notificationsError: String?,
+    onNotificationsEnabled: () -> Unit,
+    onNotificationsDisabled: () -> Unit,
     onEditAddress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -691,6 +722,7 @@ private fun DetailsCard(
             onClick = { appearanceOpen = true },
             sheet = true,
         )
+        NotificationsRow(notificationsOn, notificationsError, onNotificationsEnabled, onNotificationsDisabled)
         HelpSupportRow(onHelpSupport)
     }
     AppearanceSheet(
@@ -699,6 +731,115 @@ private fun DetailsCard(
         onSelect = onAppearance,
         onDismiss = { appearanceOpen = false },
     )
+}
+
+@Composable
+private fun NotificationsRow(
+    preferenceOn: Boolean,
+    error: String?,
+    onEnable: () -> Unit,
+    onDisable: () -> Unit,
+) {
+    val context = LocalContext.current
+    val dark = LocalAppDark.current
+    var permissionTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permissionTick += 1
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val permissionRequest = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        permissionTick += 1
+        if (granted) onEnable()
+    }
+    val access = riderNotificationAccess(
+        sdkInt = Build.VERSION.SDK_INT,
+        permissionGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED,
+        systemNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+        alreadyAsked = notificationPermissionWasAsked(context),
+    ).let { if (permissionTick < 0) RiderNotificationAccess.Blocked else it }
+    val status = riderNotificationStatus(preferenceOn, access)
+    val on = riderNotificationSwitchOn(preferenceOn, access)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Switch, onClick = {
+                    if (preferenceOn && access != RiderNotificationAccess.Blocked) {
+                        onDisable()
+                    } else when (access) {
+                        RiderNotificationAccess.Granted -> onEnable()
+                        RiderNotificationAccess.CanAsk -> {
+                            markNotificationPermissionAsked(context)
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                permissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                        RiderNotificationAccess.Blocked -> openNotificationSettings(context)
+                    }
+                })
+                .semantics { contentDescription = "Notifications $status" }
+                .padding(vertical = RidersSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(if (on) R.drawable.ic_notification_bell else R.drawable.ic_notification_bell_off),
+                contentDescription = null,
+                tint = RidersColors.text,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
+                Text("Notifications", style = ProfileLabel, color = RidersColors.textSecondary)
+                Text(status, style = ProfileValue, color = RidersColors.text)
+            }
+            Box(
+                Modifier
+                    .size(width = 44.dp, height = 26.dp)
+                    .clip(CircleShape)
+                    .background(if (on) RidersColors.primary else if (dark) Color(0xFF5C6B64) else Color(0xFFC5CDC8)),
+            ) {
+                Box(
+                    Modifier
+                        .padding(3.dp)
+                        .size(20.dp)
+                        .offset(x = if (on) 18.dp else 0.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                )
+            }
+        }
+        if (error != null) {
+            Text(error, style = RidersType.caption, color = RidersColors.error, modifier = Modifier.padding(start = 34.dp, bottom = RidersSpacing.sm))
+        }
+    }
+}
+
+private fun openNotificationSettings(context: Context) {
+    val intent = if (Build.VERSION.SDK_INT >= 26) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        }
+    } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+        }
+    }
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }.onFailure {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+    }
 }
 
 @Composable

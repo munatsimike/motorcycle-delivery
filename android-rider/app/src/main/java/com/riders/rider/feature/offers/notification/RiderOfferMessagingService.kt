@@ -32,29 +32,30 @@ class RiderOfferMessagingService : FirebaseMessagingService() {
                 RiderNoticeAction.Ignore -> false
             }
             if (!fresh) return@synchronized
+            val showNotification = coordinator.notificationsEnabled()
             // A new opportunity only schedules the existing background board refresh.
             // Do not temporarily revoke known bid status for the request already open.
             if (action.requiresOwnBidInvalidation()) bids.invalidateOwnBids()
             when (action) {
                 is RiderNoticeAction.ShowOffer -> {
                     pending.offerArrived(action.deliveryId)
-                    poster.show(action.deliveryId)
+                    if (showNotification) poster.show(action.deliveryId)
                 }
                 is RiderNoticeAction.ShowAccepted -> {
                     assignments.invalidateAssignments()
                     pending.acceptedBidArrived(action.deliveryId)
-                    poster.showAccepted(action.deliveryId)
+                    if (showNotification) poster.showAccepted(action.deliveryId)
                 }
                 is RiderNoticeAction.ShowBidExpired -> {
                     pending.bidExpiredArrived(action.deliveryId)
-                    poster.showBidExpired(action.deliveryId)
+                    if (showNotification) poster.showBidExpired(action.deliveryId)
                 }
                 is RiderNoticeAction.ShowCustomerCancelled -> {
                     assignments.invalidateAssignments()
                     pending.customerCancelledArrived(action.deliveryId)
-                    poster.showCustomerCancelled(action.deliveryId)
+                    if (showNotification) poster.showCustomerCancelled(action.deliveryId)
                 }
-                is RiderNoticeAction.ShowApproved -> poster.showApproved()
+                is RiderNoticeAction.ShowApproved -> if (showNotification) poster.showApproved()
                 RiderNoticeAction.Ignore -> Unit
             }
         }

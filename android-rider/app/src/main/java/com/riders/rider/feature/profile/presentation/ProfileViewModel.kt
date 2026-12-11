@@ -15,6 +15,7 @@ import com.riders.rider.feature.availability.data.AvailabilityRepository
 import com.riders.rider.feature.delivery.data.ActiveDeliveryStore
 import com.riders.rider.feature.delivery.data.AssignmentRepository
 import com.riders.rider.feature.offers.data.DataStoreAcceptKeyStore
+import com.riders.rider.feature.offers.domain.RiderPushToggleResult
 import com.riders.rider.feature.offers.notification.OfferPushCoordinator
 import com.riders.rider.feature.onboarding.data.VerificationRepository
 import com.riders.rider.core.network.ApiError
@@ -69,6 +70,8 @@ data class ProfileUi(
     val photo: ProfilePhotoState = ProfilePhotoState(),
     val photoBitmap: android.graphics.Bitmap? = null,
     val photoPreview: android.graphics.Bitmap? = null,
+    val notificationsOn: Boolean = true,
+    val notificationsError: String? = null,
 )
 
 @HiltViewModel
@@ -93,6 +96,29 @@ class ProfileViewModel @Inject constructor(
 
     fun onProfileVisible() {
         profileVisible = true
+        refreshNotificationPreference()
+    }
+
+    fun refreshNotificationPreference() {
+        state.update {
+            it.copy(notificationsOn = offerPush.notificationsEnabled(), notificationsError = null)
+        }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val result = offerPush.setNotificationsEnabled(enabled)
+            state.update {
+                it.copy(
+                    notificationsOn = offerPush.notificationsEnabled(),
+                    notificationsError = if (result == RiderPushToggleResult.Failed) {
+                        "Could not update notifications. Try again."
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
     }
 
     fun onProfileHidden() {

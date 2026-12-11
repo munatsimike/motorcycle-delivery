@@ -8,7 +8,13 @@ import com.riders.rider.core.network.PushDeviceRequest
 import com.riders.rider.core.network.RiderService
 import com.riders.rider.core.network.apiCall
 import com.riders.rider.core.session.SessionStore
+import com.riders.rider.feature.offers.domain.RiderPushToggleResult
+import com.riders.rider.feature.offers.domain.applyRiderPushToggle
 import com.riders.rider.feature.offers.domain.canRemovePushDevice
+import com.riders.rider.feature.offers.domain.riderAccountIdFromPayloadJson
+import com.riders.rider.feature.offers.domain.riderNotificationsEnabled
+import com.riders.rider.feature.offers.domain.riderPushPreferenceAfter
+import com.riders.rider.feature.offers.domain.riderPushRegistrationAllowed
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,6 +45,8 @@ class OfferPushCoordinator @Inject constructor(
     private var tokenGeneration = 0L
     private val prefs = context.getSharedPreferences(ShownOfferStore.PREFS, Context.MODE_PRIVATE)
     private val ownerKey = "registered_session"
+    private val disabledAccountsKey = "disabled_accounts"
+    private var toggleGeneration = 0L
     private val tokenPrefs by lazy { com.riders.rider.core.session.privateCache(context, "rider_push_private") }
     fun canReceive(identity: String): Boolean = sessions.isCurrent(identity) && prefs.getString(ownerKey, null) == identity
     private fun cancelDeliveryNotifications() {
@@ -70,8 +78,47 @@ class OfferPushCoordinator @Inject constructor(
             writeToken(token)
             registeredToken = null
         }
-        if (sessions.read() != null) {
+        if (sessions.read() != null && notificationsEnabled()) {
             scope.launch { registerCurrentToken() }
+        }
+    }
+
+    fun notificationsEnabled(): Boolean {
+        return riderNotificationsEnabled(readDisabledAccounts(), currentAccountId())
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean): RiderPushToggleResult {
+        val generation = synchronized(tokenLock) { ++toggleGeneration }
+        val accountId = currentAccountId() ?: return RiderPushToggleResult.Failed
+        val identity = sessions.snapshot().identity
+        return registrationLock.withLock {
+            val result = applyRiderPushToggle(
+                enabled = enabled,
+                token = readToken(),
+                stillCurrent = {
+                    synchronized(tokenLock) { toggleGeneration == generation } &&
+                        sessions.isCurrent(identity) &&
+                        currentAccountId() == accountId
+                },
+                resolveToken = { currentToken() },
+                unregister = { token ->
+                    apiCall { riders.removePushDevice(PushDeviceRequest(token)) } is ApiResult.Ok
+                },
+                register = { token ->
+                    apiCall { riders.registerPushDevice(PushDeviceRequest(token)) } is ApiResult.Ok
+                },
+                persistEnabled = { nowEnabled ->
+                    writeDisabledAccounts(riderPushPreferenceAfter(readDisabledAccounts(), accountId, nowEnabled))
+                    if (nowEnabled) {
+                        registeredToken = readToken()
+                        prefs.edit().putString(ownerKey, identity).apply()
+                    } else {
+                        registeredToken = null
+                        cancelDeliveryNotifications()
+                    }
+                },
+            )
+            result
         }
     }
 
@@ -94,7 +141,7 @@ class OfferPushCoordinator @Inject constructor(
 
     private suspend fun registerCurrentToken() {
         registrationLock.withLock {
-            if (sessions.read() == null) {
+            if (!riderPushRegistrationAllowed(sessions.read() != null, notificationsEnabled())) {
                 return
             }
             val identity = sessions.snapshot().identity
@@ -153,6 +200,31 @@ class OfferPushCoordinator @Inject constructor(
         }
         tokenPrefs.getString(ShownOfferStore.TOKEN, null)?.takeIf { it.isNotBlank() }
     }.getOrNull()
+
+    private fun readDisabledAccounts(): Set<String> {
+        return tokenPrefs.getString(disabledAccountsKey, null)
+            .orEmpty()
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+
+    private fun writeDisabledAccounts(accountIds: Set<String>) {
+        tokenPrefs.edit().putString(disabledAccountsKey, accountIds.joinToString("\n")).commit()
+    }
+
+    private fun currentAccountId(): String? {
+        val accessToken = sessions.read()?.accessToken ?: return null
+        val payload = accessToken.split('.').getOrNull(1) ?: return null
+        val json = runCatching {
+            String(
+                android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING),
+                Charsets.UTF_8,
+            )
+        }.getOrNull() ?: return null
+        return riderAccountIdFromPayloadJson(json)
+    }
 
     private fun writeToken(token: String?) {
         runCatching {
