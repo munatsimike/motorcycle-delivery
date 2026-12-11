@@ -34,6 +34,18 @@ test('the home map keeps its height above the rider card in portrait and landsca
   assert.ok(Math.abs(desktop.overlayWidth - desktop.appWidth) < 1);
   assert.ok(Math.abs(desktop.overlayLeft - desktop.appLeft) < 1);
   assert.ok(Math.abs(portrait.appWidth - portrait.viewportWidth) < 1);
+  assert.equal(portrait.touchAction, 'manipulation');
+  assert.equal(portrait.textSizeAdjust, '100%');
+  assert.equal(portrait.appOverflowX, 'clip');
+  assert.ok(portrait.scrollWidth <= portrait.clientWidth + 1);
+  assert.ok(landscape.scrollWidth <= landscape.clientWidth + 1);
+  const booking = await render(browsers[0], 390, 900, bookMarkup());
+  assert.equal(booking.touchAction, 'manipulation');
+  assert.equal(booking.bodyOverflowX, 'visible');
+  assert.equal(booking.appOverflowX, 'clip');
+  assert.ok(booking.scrollWidth <= booking.clientWidth + 1);
+  const bookingLandscape = await render(browsers[0], 900, 420, bookMarkup());
+  assert.ok(bookingLandscape.scrollWidth <= bookingLandscape.clientWidth + 1);
 
   const signedOut = await render(browsers[0], 390, 900, signedOutMarkup());
   assert.equal(signedOut.customerAppDisplay, 'block');
@@ -87,6 +99,12 @@ type Measurement = {
   cardTop: number;
   navBottom: number;
   customerAppDisplay: string;
+  touchAction: string;
+  textSizeAdjust: string;
+  bodyOverflowX: string;
+  appOverflowX: string;
+  scrollWidth: number;
+  clientWidth: number;
   screenHeight: number;
   viewportWidth: number;
   viewportHeight: number;
@@ -149,6 +167,12 @@ async function render(browser: string, width: number, height: number, body: stri
         cardTop: card.top,
         navBottom: nav.bottom,
         customerAppDisplay: app ? getComputedStyle(app).display : '',
+        touchAction: getComputedStyle(document.documentElement).touchAction,
+        textSizeAdjust: getComputedStyle(document.documentElement).webkitTextSizeAdjust || getComputedStyle(document.documentElement).textSizeAdjust,
+        bodyOverflowX: getComputedStyle(document.body).overflowX,
+        appOverflowX: app ? getComputedStyle(app).overflowX : '',
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
         screenHeight: screen.height,
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
@@ -192,6 +216,10 @@ function dumpDom(browser: string, file: string, width: number, height: number): 
 
 function homeMarkup(): string {
   return `<div id="root"><div class="customer-app"><a class="skip" href="#main">Skip</a><div class="shell"><div class="shell-main"><main class="home" id="main"><div class="home-map"><div class="home-map-canvas"></div></div><section class="home-card" style="height:160px">Nearby riders</section></main></div><nav class="shell-nav">Home</nav><div class="confirm-dialog-backdrop" style="visibility:hidden"></div></div></div></div>`;
+}
+
+function bookMarkup(): string {
+  return `<div id="root"><div class="customer-app"><main class="book" id="main"><header class="book-header"><h1>Send</h1></header><div class="book-scroll"><div class="book-column"><p>Pickup</p></div></div></main></div></div>`;
 }
 
 function signedOutMarkup(): string {
