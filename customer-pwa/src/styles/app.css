@@ -1896,6 +1896,11 @@ button.home-status:disabled {
   inset: 0;
 }
 
+.search-pulse-canvas {
+  position: absolute;
+  pointer-events: none;
+}
+
 .track-live .track-map-canvas {
   /* Keep the map behind the sheet without tying its height to the sheet's content. */
   bottom: auto;

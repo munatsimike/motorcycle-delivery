@@ -9,11 +9,7 @@ import { squareMotorcycleMarkerIcon } from "../home/motorcycleMarker";
 import { motorcycleDirection, type MotorcycleDirection } from "./motorcycleDirection";
 import { loadGoogleMaps } from "../home/googleMap";
 import { interpolateLiveCamera, liveTrackingCamera, liveTrackingViewport } from "./liveTrackingCamera";
-import {
-  SEARCH_PULSE_FRAME_MS,
-  SEARCH_PULSE_MS,
-  searchPulseRings,
-} from "./searchPulse";
+import { createSearchPulseOverlay } from "./searchPulseOverlay";
 import {
   advanceMotorcycleHeading,
   offersFrameHolds,
@@ -151,12 +147,9 @@ export function TrackingMap({
   const cameraAnimation = useRef<number | null>(null);
   const fractionalZoom = useRef(false);
   const offerOverlay = useRef<ReturnType<typeof createHomeMarkerOverlay> | null>(null);
-  const pulseCircles = useRef<Circle[]>([]);
   const pickupAreaCircle = useRef<Circle | null>(null);
   const dropoffAreaCircle = useRef<Circle | null>(null);
-  const pulseTimer = useRef<number | null>(null);
-  const pulseStarted = useRef(0);
-  const pulseElapsed = useRef(0);
+  const pulseOverlay = useRef<ReturnType<typeof createSearchPulseOverlay> | null>(null);
   const pausePulseRef = useRef<() => void>(() => undefined);
   const syncPulseRef = useRef<() => void>(() => undefined);
   const pickupMarker = useRef<Marker | null>(null);
@@ -886,20 +879,12 @@ export function TrackingMap({
   }
 
   function pauseSearchPulse() {
-    if (pulseTimer.current === null) return;
-    window.clearInterval(pulseTimer.current);
-    pulseTimer.current = null;
-    pulseElapsed.current = performance.now() - pulseStarted.current;
+    pulseOverlay.current?.pause();
   }
 
   function stopSearchPulse() {
-    if (pulseTimer.current !== null) {
-      window.clearInterval(pulseTimer.current);
-      pulseTimer.current = null;
-    }
-    pulseElapsed.current = 0;
-    for (const circle of pulseCircles.current) circle.setMap(null);
-    pulseCircles.current = [];
+    pulseOverlay.current?.destroy();
+    pulseOverlay.current = null;
   }
 
   function syncSearchPulse() {
@@ -910,70 +895,11 @@ export function TrackingMap({
       stopSearchPulse();
       return;
     }
-    if (document.visibilityState === "hidden") {
-      pauseSearchPulse();
-      return;
-    }
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const tick = () => {
-      const liveMap = mapRef.current;
-      const latest = props.current;
-      if (
-        !mapsRef.current ||
-        !liveMap ||
-        !latest.neighborhood ||
-        !latest.stop
-      ) {
-        stopSearchPulse();
-        return;
-      }
-      const progress = reduceMotion
-        ? 0
-        : ((performance.now() - pulseStarted.current) % SEARCH_PULSE_MS) /
-          SEARCH_PULSE_MS;
-      const rings = searchPulseRings(progress, reduceMotion);
-      while (pulseCircles.current.length < rings.length) {
-        pulseCircles.current.push(
-          new maps.Circle({
-            map: liveMap,
-            center: { lat: latest.stop.latitude, lng: latest.stop.longitude },
-            radius: 140,
-            clickable: false,
-            zIndex: 0,
-          }),
-        );
-      }
-      while (pulseCircles.current.length > rings.length) {
-        pulseCircles.current.pop()?.setMap(null);
-      }
-      rings.forEach((ring, index) => {
-        const circle = pulseCircles.current[index];
-        if (!circle || !latest.stop) return;
-        circle.setCenter({
-          lat: latest.stop.latitude,
-          lng: latest.stop.longitude,
-        });
-        circle.setRadius(ring.radius);
-        circle.setOptions({
-          fillColor: "#169B62",
-          fillOpacity: ring.opacity,
-          strokeColor: "#169B62",
-          strokeOpacity: Math.min(1, ring.opacity * 1.7),
-          strokeWeight: 2,
-        });
-      });
-    };
-    if (reduceMotion) {
-      pauseSearchPulse();
-      tick();
-      return;
-    }
-    if (pulseTimer.current !== null) return;
-    pulseStarted.current = performance.now() - pulseElapsed.current;
-    tick();
-    pulseTimer.current = window.setInterval(tick, SEARCH_PULSE_FRAME_MS);
+    pulseOverlay.current ??= createSearchPulseOverlay(maps.OverlayView, map);
+    pulseOverlay.current.sync({
+      center: { lat: current.stop.latitude, lng: current.stop.longitude },
+      hidden: document.visibilityState === "hidden",
+    });
   }
   pausePulseRef.current = pauseSearchPulse;
   syncPulseRef.current = syncSearchPulse;
