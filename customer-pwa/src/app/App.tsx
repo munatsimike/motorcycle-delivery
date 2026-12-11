@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { beginPageTransition, samePageLink } from '../motion/pageTransition';
+import { beginPreparedPageTransition, samePageLink } from '../motion/pageTransition';
 import { OfflineNotice } from '../components/OfflineNotice';
 import { SuccessToastHost } from '../components/SuccessToastHost';
 import { CustomerPush } from '../pwa/CustomerPush';
@@ -12,8 +12,6 @@ import { SignInPage } from '../pages/SignInPage';
 import { WelcomePage } from '../pages/WelcomePage';
 import { LazyScreen } from './lazyPages';
 import {
-  isChunkLoadError,
-  prepareLazyPage,
   loadAddressEditorPage,
   loadAddressesPage,
   loadBookPage,
@@ -22,7 +20,6 @@ import {
   loadHomePage,
   loadHelpSupportPage,
   loadProfilePage,
-  loaderForPath,
   prefetchHomePage,
 } from './lazyRoute';
 import { readPersistedSession } from '../auth/contracts';
@@ -100,7 +97,7 @@ function PageTransitionLinks() {
       event.preventDefault();
       event.stopPropagation();
       const destination = `${url.pathname}${url.search}${url.hash}`;
-      void openPreparedRoute(url.pathname, () => navigate(destination));
+      void openPreparedRoute(url.pathname, () => navigate(destination), `${url.pathname}${url.search}`);
     }
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
@@ -202,19 +199,8 @@ function ConsumedReturnPath() {
   return null;
 }
 
-async function openPreparedRoute(pathname: string, update: () => void): Promise<void> {
-  const load = loaderForPath(pathname);
-  if (!load) {
-    beginPageTransition(update, pathname);
-    return;
-  }
-  try {
-    await prepareLazyPage(load);
-    beginPageTransition(update, pathname);
-  } catch (error) {
-    if (!isChunkLoadError(error)) throw error;
-    update();
-  }
+async function openPreparedRoute(pathname: string, update: () => void, destination = pathname): Promise<void> {
+  await beginPreparedPageTransition(pathname, update, destination);
 }
 
 function prefetchStoredHome(): void {

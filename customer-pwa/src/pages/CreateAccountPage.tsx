@@ -12,6 +12,7 @@ import { clearRegistrationProof, readRegistrationProof, saveRegistrationProof, v
 import { readReturnPath, safeReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
 import { prefetchHomePage } from '../app/lazyRoute';
+import { beginPreparedPageTransition } from '../motion/pageTransition';
 import { VerificationForm } from './VerificationForm';
 import { AuthBack } from '../components/AuthBack';
 import { AuthScreen } from '../components/AuthScreen';
@@ -87,9 +88,11 @@ function RegistrationDetails() {
         address: place,
       });
       clearRegistrationProof();
-      saveSession(session);
       const destination = safeReturnPath(fromState(location.state)) ?? readReturnPath() ?? '/home';
-      navigate(destination, { replace: true });
+      void beginPreparedPageTransition(destination, () => {
+        saveSession(session);
+        navigate(destination, { replace: true });
+      }, destination);
     } catch (caught) {
       if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
         clearRegistrationProof();

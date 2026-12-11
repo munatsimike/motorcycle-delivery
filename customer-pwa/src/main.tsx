@@ -11,7 +11,7 @@ import './styles/app.css';
 function CustomerAccess() {
   return (
     <div className="customer-app">
-      <BrowserRouter>
+      <BrowserRouter useTransitions={false}>
         <AppearanceProvider>
           <SessionProvider>
             <App />

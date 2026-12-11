@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  authSlideDirection,
   isAuthPagePath,
   isProtectedPath,
   restoredSessionTree,
@@ -76,6 +77,25 @@ test('session restoration stays on the session check instead of a protected scre
   assert.notEqual(visibleTree('loading'), 'signed-in');
   assert.equal(visibleTree('signed-out'), 'signed-out');
   assert.equal(visibleTree('signed-in'), 'signed-in');
+});
+
+test('authentication moves slide forward and back', () => {
+  assert.equal(authSlideDirection('/', '/sign-in'), 'forward');
+  assert.equal(authSlideDirection('/', '/create-account'), 'forward');
+  assert.equal(authSlideDirection('/sign-in', '/create-account'), 'forward');
+  assert.equal(authSlideDirection('/create-account', '/sign-in'), 'back');
+  assert.equal(authSlideDirection('/sign-in', '/'), 'back');
+  assert.equal(authSlideDirection('/create-account', '/'), 'back');
+  assert.equal(authSlideDirection('/sign-in', '/sign-in?step=code'), 'forward');
+  assert.equal(authSlideDirection('/create-account', '/create-account?step=code'), 'forward');
+  assert.equal(authSlideDirection('/sign-in?step=code', '/sign-in'), 'back');
+  assert.equal(authSlideDirection('/create-account?step=code', '/create-account?step=details'), 'forward');
+  assert.equal(authSlideDirection('/create-account?step=details', '/create-account'), 'back');
+  assert.equal(authSlideDirection('/sign-in?step=code', '/home'), 'forward');
+  assert.equal(authSlideDirection('/create-account?step=details', '/home'), 'forward');
+  assert.equal(authSlideDirection('/more', '/'), 'back');
+  assert.equal(authSlideDirection('/home', '/deliveries'), null);
+  assert.equal(authSlideDirection('/sign-in', '/sign-in'), null);
 });
 
 test('logout keeps the authenticated screen until the welcome transition', () => {

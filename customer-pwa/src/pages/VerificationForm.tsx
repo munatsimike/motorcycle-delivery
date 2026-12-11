@@ -16,6 +16,7 @@ import { saveRegistrationProof, storeProof } from '../auth/proof';
 import { clearReturnPath, readReturnPath, safeReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
 import { prefetchHomePage } from '../app/lazyRoute';
+import { beginPageTransition, beginPreparedPageTransition } from '../motion/pageTransition';
 import { AuthBack } from '../components/AuthBack';
 import { BrandMark } from '../components/BrandMark';
 import { Button } from '../components/Button';
@@ -107,7 +108,8 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
         await startWhatsAppRegistration(normalized);
       }
       savePendingVerification({ flow, phone: normalized });
-      navigate(flow === 'whatsapp_login' ? '/sign-in?step=code' : '/create-account?step=code', { replace: true });
+      const destination = flow === 'whatsapp_login' ? '/sign-in?step=code' : '/create-account?step=code';
+      beginPageTransition(() => navigate(destination, { replace: true }), destination);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not send the code. Try again.');
     } finally {
@@ -205,8 +207,11 @@ function CodeStep({
         : await verifyWhatsAppRegistration(verifiedPhone, code);
       if ('accessToken' in result) {
         clearPendingVerification();
-        onSession(result);
-        navigate(returnPath ?? '/home', { replace: true });
+        const destination = returnPath ?? '/home';
+        void beginPreparedPageTransition(destination, () => {
+          onSession(result);
+          navigate(destination, { replace: true });
+        }, destination);
         return;
       }
       if (result.status === 'sign_in') {
@@ -220,7 +225,7 @@ function CodeStep({
       }
       clearPendingVerification();
       saveRegistrationProof(proof);
-      navigate('/create-account?step=details', { replace: true });
+      beginPageTransition(() => navigate('/create-account?step=details', { replace: true }), '/create-account?step=details');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not verify code. Try again.');
     } finally {
@@ -282,7 +287,8 @@ function CodeStep({
         className="button auth-different-number"
         onClick={() => {
           clearPendingVerification();
-          navigate(flow === 'whatsapp_login' ? '/sign-in' : '/create-account', { replace: true });
+          const destination = flow === 'whatsapp_login' ? '/sign-in' : '/create-account';
+          beginPageTransition(() => navigate(destination, { replace: true }), destination);
         }}
       >
         Use a different number
