@@ -44,6 +44,7 @@ import com.riders.rider.feature.wallet.domain.dashboardWallet
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -51,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class HomeUi(
@@ -98,6 +100,7 @@ class HomeViewModel @Inject constructor(
     private val dashboardBusy = MutableStateFlow(false)
     private var refreshTicket = 0
     private var eventRefreshQueued = false
+    private var onlineAfterLocationGrant: Job? = null
 
     private fun refreshForDeliveryEvent() {
         if (dashboardBusy.value) eventRefreshQueued = true else refresh()
@@ -209,14 +212,32 @@ class HomeViewModel @Inject constructor(
     }
 
     fun goOnline() {
+        if (onlineAfterLocationGrant?.isActive == true) return
         changeAvailability(online = true)
     }
 
+    fun goOnlineAfterLocationGrant() {
+        if (onlineAfterLocationGrant?.isActive == true || state.value.changingAvailability) return
+        val identity = sessions.snapshot().identity
+        onlineAfterLocationGrant = viewModelScope.launch {
+            // The permission result can arrive while Home is refreshing its eligibility data.
+            dashboardBusy.first { !it }
+            val current = state.value
+            if (sessions.isCurrent(identity) && !current.loading &&
+                current.onboarding?.availability == "OFFLINE" &&
+                current.shift.showGoOnline && current.readiness?.canGoOnline == true
+            ) {
+                changeAvailability(online = true, requireCurrentLocation = true)
+            }
+        }
+    }
+
     fun goOffline() {
+        onlineAfterLocationGrant?.cancel()
         changeAvailability(online = false)
     }
 
-    private fun changeAvailability(online: Boolean) {
+    private fun changeAvailability(online: Boolean, requireCurrentLocation: Boolean = false) {
         val started = beginAvailabilityChange(
             AvailabilityChange(
                 availability = state.value.onboarding?.availability,
@@ -232,7 +253,7 @@ class HomeViewModel @Inject constructor(
         )
         viewModelScope.launch {
             try {
-                val result = if (online) availability.online() else availability.offline()
+                val result = if (online) availability.online(requireCurrentLocation) else availability.offline()
                 when (result) {
                     is ApiResult.Ok -> {
                         val confirmed = confirmAvailability(

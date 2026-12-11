@@ -203,6 +203,11 @@ fun HomeScreen(
         if (sharing && location.preciseGranted) model.retryLocationSharing()
     }
     val locationCardVisible = location.showsCard(locationRequired)
+    LaunchedEffect(appResumed, homeSelected, location.onlineGrantPending) {
+        if (appResumed && homeSelected && location.consumeOnlineGrant()) {
+            model.goOnlineAfterLocationGrant()
+        }
+    }
     LaunchedEffect(appResumed, homeSelected, location.canRequestNotifications, locationCardVisible) {
         if (appResumed && homeSelected && location.canRequestNotifications && !locationCardVisible) {
             location.requestNotifications()
@@ -469,9 +474,16 @@ fun HomeScreen(
                         profilePhoto = profilePhoto,
                         greeting = ridersGreeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
                         onGoOnline = {
-                            if (location.canGoOnline) model.goOnline()
+                            if (location.canGoOnline) {
+                                if (location.consumeOnlineGrant()) {
+                                    model.goOnlineAfterLocationGrant()
+                                } else {
+                                    model.goOnline()
+                                }
+                            }
                         },
                         onGoOffline = {
+                            location.consumeOnlineGrant()
                             val count = activeDeliveryCount(ui.shift.showActiveDelivery, ui.flexibleCount, ui.expressCount)
                             if (offlineConfirmationRequired(count)) {
                                 confirmOffline = true

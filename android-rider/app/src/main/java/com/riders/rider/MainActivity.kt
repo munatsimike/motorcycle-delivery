@@ -83,6 +83,7 @@ class MainActivity : FragmentActivity() {
                 val locationNotice by availability.locationNotice.collectAsStateWithLifecycle()
                 LocationPermissionHost(
                     signedIn = signedIn,
+                    sessionIdentity = identity,
                     trackingNeedsPermission = locationNotice == LocationNotice.PermissionMissing,
                     onLocationRestored = availability::retryLocationSharing,
                 ) {

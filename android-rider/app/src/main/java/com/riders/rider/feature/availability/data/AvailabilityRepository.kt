@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class AvailabilityUpdate(val availability: String, val message: String?)
 
@@ -83,7 +84,17 @@ class AvailabilityRepository @Inject constructor(
     private var simulatedLocation = false
     @Volatile private var policyStop = false
 
-    suspend fun online(): ApiResult<AvailabilityUpdate> {
+    suspend fun online(requireCurrentLocation: Boolean = false): ApiResult<AvailabilityUpdate> {
+        if (requireCurrentLocation) {
+            val identity = sessions.snapshot().identity
+            val fix = withTimeoutOrNull(LOCATION_ACQUISITION_GRACE_MS) { currentFix.read() }
+            if (!sessions.isCurrent(identity)) return ApiResult.Err(ApiError.SessionEnded)
+            if (fix == null || !fineLocationGranted() || !currentFix.locationProvidersEnabled()) {
+                return ApiResult.Err(ApiError.Validation(
+                    "A current location is required to go online. Check your location settings and try again.",
+                ))
+            }
+        }
         val result = apiCall { riders.online() }.mapAvailability()
         if (result is ApiResult.Ok) {
             applySharing()

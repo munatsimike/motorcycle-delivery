@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.riders.rider.feature.availability.domain.LocationOnlineRequest
 import com.riders.rider.feature.availability.domain.LocationPermissionAction
 import com.riders.rider.feature.availability.domain.locationPermissionAction
 import com.riders.rider.feature.availability.domain.shouldRequestLocationForSharing
@@ -41,6 +42,8 @@ internal class LocationAccess(
     val canRequestLocation: Boolean,
     val canAutomaticallyRequest: Boolean,
     val canRequestNotifications: Boolean,
+    val onlineGrantPending: Boolean,
+    val consumeOnlineGrant: () -> Boolean,
     val request: () -> Unit,
     val requestAutomatically: () -> Unit,
     val requestNotifications: () -> Unit,
@@ -59,6 +62,7 @@ internal val LocalLocationAccess = compositionLocalOf<LocationAccess> {
 @Composable
 internal fun LocationPermissionHost(
     signedIn: Boolean,
+    sessionIdentity: String,
     trackingNeedsPermission: Boolean,
     onLocationRestored: suspend () -> Unit,
     content: @Composable () -> Unit,
@@ -82,6 +86,8 @@ internal fun LocationPermissionHost(
     var automaticRequestHandled by rememberSaveable { mutableStateOf(false) }
     var locationInFlight by rememberSaveable { mutableStateOf(false) }
     var manualRequestPending by rememberSaveable { mutableStateOf(false) }
+    var onlineRequest by rememberSaveable { mutableStateOf(LocationOnlineRequest.None) }
+    var onlineRequestOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var notificationsInFlight by rememberSaveable { mutableStateOf(false) }
     var trackingRecoveryPending by rememberSaveable { mutableStateOf(false) }
 
@@ -92,14 +98,20 @@ internal fun LocationPermissionHost(
             if (previous != LocationPermissionAction.None) trackingRecoveryPending = true
         } else {
             trackingRecoveryPending = false
+            if (onlineRequest == LocationOnlineRequest.Granted) onlineRequest = LocationOnlineRequest.None
             if (previous == LocationPermissionAction.None) automaticRequestHandled = false
         }
     }
 
+    fun finishLocationRequest(deniedByAndroid: Boolean) {
+        refreshPermission(deniedByAndroid)
+        onlineRequest = onlineRequest.complete(action)
+        locationInFlight = false
+    }
+
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         // A dismissal has no decision for precise location. Only an explicit denial can lead to Settings.
-        refreshPermission(deniedByAndroid = result[fineLocation] == false)
-        locationInFlight = false
+        finishLocationRequest(deniedByAndroid = result[fineLocation] == false)
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationsInFlight = false
@@ -122,11 +134,14 @@ internal fun LocationPermissionHost(
         automaticRequestHandled = true
         when (action) {
             LocationPermissionAction.Request -> {
+                if (allowSettings) onlineRequest = LocationOnlineRequest.AwaitingResult
                 locationInFlight = true
                 permission.launch(arrayOf(fineLocation, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
             LocationPermissionAction.Settings -> {
                 if (allowSettings) {
+                    onlineRequest = LocationOnlineRequest.AwaitingSettings
+                    locationInFlight = true
                     context.startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                             data = Uri.fromParts("package", context.packageName, null)
@@ -135,15 +150,19 @@ internal fun LocationPermissionHost(
                     )
                 }
             }
-            LocationPermissionAction.None -> Unit
+            LocationPermissionAction.None -> if (allowSettings) {
+                onlineRequest = LocationOnlineRequest.Granted
+            }
         }
     }
 
     // Retain a user request until the activity and permission launcher are ready.
-    LaunchedEffect(manualRequestPending, signedIn, resumed, locationInFlight, notificationsInFlight) {
+    LaunchedEffect(manualRequestPending, signedIn, sessionIdentity, resumed, locationInFlight, notificationsInFlight) {
         if (manualRequestPending && readyForPermission()) {
             manualRequestPending = false
-            requestLocation(allowSettings = true, acceptConsent = true)
+            if (onlineRequestOwner == sessionIdentity) {
+                requestLocation(allowSettings = true, acceptConsent = true)
+            }
         }
     }
 
@@ -151,7 +170,11 @@ internal fun LocationPermissionHost(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
-                    refreshPermission()
+                    if (onlineRequest == LocationOnlineRequest.AwaitingSettings) {
+                        finishLocationRequest(deniedByAndroid = true)
+                    } else {
+                        refreshPermission()
+                    }
                     resumed = true
                 }
                 Lifecycle.Event.ON_PAUSE -> resumed = false
@@ -173,6 +196,10 @@ internal fun LocationPermissionHost(
     }
 
     val ready = readyForPermission()
+    fun onlineGrantPending() = signedInNow && onlineRequestOwner == sessionIdentity &&
+        onlineRequest == LocationOnlineRequest.Granted && disclosureAccepted &&
+        action == LocationPermissionAction.None
+
     CompositionLocalProvider(
         LocalLocationAccess provides LocationAccess(
             action = action,
@@ -181,7 +208,19 @@ internal fun LocationPermissionHost(
             canRequestLocation = signedIn && !manualRequestPending && !locationInFlight,
             canAutomaticallyRequest = ready && !manualRequestPending && shouldRequestLocationForSharing(action, disclosureAccepted, automaticRequestHandled),
             canRequestNotifications = ready && !manualRequestPending,
-            request = { manualRequestPending = true },
+            onlineGrantPending = onlineGrantPending(),
+            consumeOnlineGrant = {
+                onlineGrantPending().also { pending ->
+                    if (pending) {
+                        onlineRequest = LocationOnlineRequest.None
+                        onlineRequestOwner = null
+                    }
+                }
+            },
+            request = {
+                onlineRequestOwner = sessionIdentity
+                manualRequestPending = true
+            },
             requestAutomatically = { if (!manualRequestPending) requestLocation(allowSettings = false) },
             requestNotifications = {
                 val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==

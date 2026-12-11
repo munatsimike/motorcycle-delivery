@@ -31,6 +31,7 @@ import com.riders.rider.feature.availability.domain.locationStatuses
 import com.riders.rider.feature.availability.domain.locationUpdatePolicy
 import com.riders.rider.feature.availability.domain.SharingAction
 import com.riders.rider.feature.availability.domain.LocationNotice
+import com.riders.rider.feature.availability.domain.LocationOnlineRequest
 import com.riders.rider.feature.availability.domain.LocationPermissionAction
 import com.riders.rider.feature.availability.domain.LocationUploadFailure
 import com.riders.rider.feature.availability.domain.LOCATION_ACQUISITION_GRACE_MS
@@ -661,6 +662,31 @@ class RiderLocationTest {
         assertEquals(
             LocationPermissionAction.Request,
             locationPermissionAction(granted = false, shouldShowRationale = true, deniedByAndroid = true),
+        )
+    }
+
+    @Test
+    fun anExplicitPermissionGrantCanGoOnlineOnTheFirstRequestOrAfterDenial() {
+        val request = LocationOnlineRequest.AwaitingResult
+        assertEquals(LocationOnlineRequest.Granted, request.complete(LocationPermissionAction.None))
+
+        assertEquals(LocationOnlineRequest.None, request.complete(LocationPermissionAction.Request))
+        assertEquals(LocationOnlineRequest.None, request.complete(LocationPermissionAction.Settings))
+        val afterSettings = locationPermissionAction(
+            granted = true,
+            shouldShowRationale = false,
+            deniedByAndroid = true,
+        )
+        val settings = LocationOnlineRequest.AwaitingSettings
+        assertEquals(LocationOnlineRequest.None, settings.complete(LocationPermissionAction.Settings))
+        assertEquals(LocationOnlineRequest.Granted, settings.complete(afterSettings))
+    }
+
+    @Test
+    fun aPermissionGrantWithoutAnOutstandingRequestCannotGoOnline() {
+        assertEquals(
+            LocationOnlineRequest.None,
+            LocationOnlineRequest.None.complete(LocationPermissionAction.None),
         )
     }
 

@@ -216,6 +216,19 @@ enum class LocationPermissionAction {
     Settings,
 }
 
+internal enum class LocationOnlineRequest {
+    None,
+    AwaitingResult,
+    AwaitingSettings,
+    Granted;
+
+    fun complete(action: LocationPermissionAction): LocationOnlineRequest = when {
+        this != AwaitingResult && this != AwaitingSettings -> this
+        action == LocationPermissionAction.None -> Granted
+        else -> None
+    }
+}
+
 fun locationUploadFailure(error: ApiError): LocationUploadFailure {
     return when (error) {
         ApiError.Network, ApiError.Timeout -> LocationUploadFailure.Network
