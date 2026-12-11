@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { permanentTokenFailure, signServiceAccount } from './fcm-offer-sender.js';
 import { V2PushSender, type V2PushMessage, type V2PushOutcome } from './v2-push-sender.js';
 
@@ -67,6 +67,7 @@ export function customerDeliveryNotification(type: string): { title: string; bod
 
 @Injectable()
 export class FcmV2PushSender extends V2PushSender {
+  private readonly logger = new Logger(FcmV2PushSender.name);
   private cached: { token: string; expiresAtMs: number } | null = null;
   private tokenRequest: Promise<string> | null = null;
 
@@ -97,11 +98,21 @@ export class FcmV2PushSender extends V2PushSender {
         return 'accepted';
       }
       const body = await response.text();
+      // Only log allowlisted provider codes, never response messages or credentials.
+      let codes: string[] = [];
+      try {
+        const error = JSON.parse(body)?.error;
+        const candidates = [error?.status, ...(Array.isArray(error?.details) ? error.details.flatMap((detail: { errorCode?: string; reason?: string }) => [detail?.errorCode, detail?.reason]) : [])];
+        const allowed = new Set(['PERMISSION_DENIED', 'UNAUTHENTICATED', 'INVALID_ARGUMENT', 'SENDER_ID_MISMATCH', 'UNREGISTERED', 'SERVICE_DISABLED', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'QUOTA_EXCEEDED', 'UNAVAILABLE', 'INTERNAL', 'THIRD_PARTY_AUTH_ERROR', 'NOT_FOUND', 'RESOURCE_EXHAUSTED']);
+        codes = candidates.filter((code): code is string => typeof code === 'string' && allowed.has(code));
+      } catch { /* Non-JSON provider response. */ }
+      this.logger.warn(`FCM send failed: HTTP ${response.status}; codes=${codes.join(',') || 'unknown'}; OAuth succeeded`);
       if (permanentTokenFailure(response.status, body)) {
         return 'invalid';
       }
       return 'temporary';
     } catch (error) {
+      this.logger.warn(`FCM request failed: ${v2ProviderFailure(error)}`);
       return v2ProviderFailure(error);
     }
   }
@@ -152,10 +163,12 @@ export class FcmV2PushSender extends V2PushSender {
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
+      this.logger.warn(`FCM OAuth failed: HTTP ${response.status}`);
       throw new Error('firebase_token');
     }
     const payload = await response.json() as { access_token?: string; expires_in?: number };
     if (!payload.access_token) {
+      this.logger.warn('FCM OAuth response missing access token');
       throw new Error('firebase_token');
     }
     const expiresIn = payload.expires_in ?? 3_600;
