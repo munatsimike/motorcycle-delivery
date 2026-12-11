@@ -24,6 +24,7 @@ import { ZimbabwePhoneField } from '../components/ZimbabwePhoneField';
 import { Loading } from '../components/Loading';
 import { AddressField } from '../booking/AddressField';
 import { geocodeManualAddress } from '../booking/forwardGeocode';
+import { serviceAreaReady } from '../config/serviceArea.ts';
 import { ADDRESS_NOT_LOCATED, manualPriceBookingsEnabled } from '../booking/places';
 import { PickupAreaDialog } from '../booking/PickupAreaField';
 import { MANUAL_PRICE_PROMPT, UNRESOLVED_ADDRESS_SAVE, canConfirmPickupArea, pickupAreaPromptNeeded, unresolvedPickupForContinue, type ConfirmedPickupArea } from '../booking/pickupArea';
@@ -359,6 +360,7 @@ export function BookPage() {
   }, [busy, step]);
 
   async function detectPickup(manual: boolean, attemptId = 0) {
+    await serviceAreaReady();
     const note = (reason: string) => {
       const diagnostic = pickupLocateDiagnostic(reason);
       if (import.meta.env.DEV) console.info(`pickup-locate:${diagnostic}`);
@@ -477,6 +479,7 @@ export function BookPage() {
   }
 
   async function loadQuote(booking: Extract<ReturnType<typeof prepareBooking>, { ok: true }>) {
+    await serviceAreaReady();
     const request = quoteRequest.current + 1;
     quoteRequest.current = request;
     setBusy('quote');
@@ -503,6 +506,7 @@ export function BookPage() {
   }
 
   async function goNext() {
+    await serviceAreaReady();
     if (retryingRef.current || savingStopRef.current) return;
     if (busy) return;
     if (step === 'pickup' || step === 'destination') {
@@ -604,6 +608,7 @@ export function BookPage() {
   }
 
   async function confirm() {
+    await serviceAreaReady();
     if (retryingRef.current || savingStopRef.current || !canStartBookingSubmit(creating.current, busy) || leaving.current || (routeDeadline !== null && Date.now() < routeDeadline)) return;
     const prepared = prepareBooking(draft);
     if (!prepared.ok) {
@@ -775,6 +780,7 @@ export function BookPage() {
   }
 
   async function saveDraftStop(side: 'pickup' | 'dropoff', provided?: StopDraft) {
+    await serviceAreaReady();
     const stop = provided ?? draftRef.current[side];
     const choice = { ...inlineSaveChoice[side], label: inlineSaveChoice[side].label ?? 'HOME' };
     if (choice.status !== 'idle' || savingStopRef.current) return;
@@ -867,7 +873,7 @@ export function BookPage() {
     const action = bookingBackAction(step, busy);
     if (action === 'blocked') return;
     if (action === 'exit') {
-      beginPageTransition(() => navigate('/home'));
+      beginPageTransition(() => navigate('/home'), '/home');
       return;
     }
     setError(null);
@@ -876,7 +882,7 @@ export function BookPage() {
 
   if (mode === 'unavailable' || (mode === 'unknown' && !accountLoading)) {
     return (
-      <section className="book page-stage is-entering">
+      <section className="book page-stage">
         <div className="book-scroll">
           <div className="book-column">
             <ErrorMessage>{accountError ?? 'Booking is unavailable right now.'}</ErrorMessage>
@@ -893,7 +899,7 @@ export function BookPage() {
   const fieldHandled = (stopLabel !== null && stopFieldError(error, stopLabel) !== null) || (step === 'parcel' && parcelFieldError(error) !== null);
   const actionError = fieldHandled ? null : error;
   return (
-    <section className="book page-stage is-entering">
+    <section className="book page-stage">
       <header className="book-header">
         <button type="button" className="book-back" aria-label="Back" disabled={busy !== null || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={goBack}>
           <BackIcon />

@@ -1,10 +1,12 @@
 import { registerSW } from 'virtual:pwa-register';
+import { serviceWorkerActivationReload } from './pwa/updateRecovery';
 
 type UpdateListener = (reload: () => void) => void;
 
 const listeners = new Set<UpdateListener>();
 let pendingReload: (() => void) | null = null;
 let reloadedForUpdate = false;
+const hadController = typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller);
 
 export const updateSW = registerSW({
   immediate: true,
@@ -15,6 +17,7 @@ export const updateSW = registerSW({
     listeners.forEach((listener) => listener(pendingReload!));
   },
   onNeedReload() {
+    if (!serviceWorkerActivationReload({ hadController, alreadyReloaded: reloadedForUpdate })) return;
     reloadAfterControlledUpdate();
   },
 });

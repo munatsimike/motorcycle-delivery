@@ -35,6 +35,18 @@ export function shouldPrefetchHome(pathname: string, hasStoredSession: boolean):
   return path === '/home' || signedInDestination(path) === '/home';
 }
 
+export function isAuthPagePath(path: string): boolean {
+  const pathname = path.split('?')[0]?.split('#')[0] ?? '';
+  return pathname === '/' || pathname === '/sign-in' || pathname === '/create-account';
+}
+
+/** A usable session paints immediately. Only an access-token refresh holds the session screen. */
+export function restoredSessionTree(plan: 'signed-out' | 'use' | 'refresh'): 'session-check' | 'signed-in' | 'signed-out' {
+  if (plan === 'use') return 'signed-in';
+  if (plan === 'refresh') return 'session-check';
+  return 'signed-out';
+}
+
 export function visibleTree(status: 'loading' | 'signed-in' | 'signed-out'): 'session-check' | 'signed-in' | 'signed-out' {
   if (status === 'loading') {
     return 'session-check';

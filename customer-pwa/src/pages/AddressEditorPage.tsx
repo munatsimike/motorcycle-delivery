@@ -190,7 +190,7 @@ export function AddressEditorPage() {
       if (!token) throw new Error('Unable to save address. Try again.');
       if (id) await updateSavedAddress(token, id, body);
       else await createSavedAddress(token, body);
-      beginPageTransition(() => navigate('/addresses', { replace: true }));
+      beginPageTransition(() => navigate('/addresses', { replace: true }), '/addresses');
     } catch (caught) {
       setError(deliveryErrorMessage(caught, 'Unable to save address. Try again.'));
       setSaving(false);
@@ -198,9 +198,9 @@ export function AddressEditorPage() {
   }
 
   return (
-    <section className="book address-editor-page page-stage is-entering">
+    <section className="book address-editor-page page-stage">
       <header className="book-header">
-        <button type="button" className="book-back" aria-label="Back" onClick={() => beginPageTransition(() => navigate('/addresses'))}>
+        <button type="button" className="book-back" aria-label="Back" onClick={() => beginPageTransition(() => navigate('/addresses'), '/addresses')}>
           <BackIcon />
         </button>
         <h1>{editing ? 'Edit address' : 'Add address'}</h1>

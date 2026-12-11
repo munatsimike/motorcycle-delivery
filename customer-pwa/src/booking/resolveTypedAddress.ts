@@ -1,4 +1,5 @@
 import { ApiError } from '../api/client.ts';
+import { serviceAreaReady } from '../config/serviceArea.ts';
 import { applyManualPoint, applyResolvedStop, hasSelectedCoordinates, type StopDraft } from './draft.ts';
 import {
   createPlaceSessionToken,
@@ -68,6 +69,7 @@ export function resolveTypedAddressOnce(
 }
 
 export async function resolveTypedAddress(input: ResolveTypedAddressInput): Promise<TypedAddressResolution> {
+  await serviceAreaReady();
   const typed = input.stop.address;
   if (hasSelectedCoordinates(input.stop)) return { status: 'ready', stop: input.stop };
   if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };

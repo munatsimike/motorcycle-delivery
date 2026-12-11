@@ -144,9 +144,9 @@ export function AddressesPage() {
   }
 
   return (
-    <section className="book address-book-page page-stage is-entering">
+    <section className="book address-book-page page-stage">
       <header className="book-header">
-        <button type="button" className="book-back" aria-label="Back" onClick={() => beginPageTransition(() => navigate('/profile'))}>
+        <button type="button" className="book-back" aria-label="Back" onClick={() => beginPageTransition(() => navigate('/profile'), '/more')}>
           <BackIcon />
         </button>
         <h1>Address Book</h1>

@@ -22,10 +22,9 @@ function CustomerAccess() {
   );
 }
 
-void loadServiceAreaMode().finally(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <CustomerAccess />
-    </StrictMode>,
-  );
-});
+void loadServiceAreaMode();
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <CustomerAccess />
+  </StrictMode>,
+);

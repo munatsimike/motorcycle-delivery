@@ -24,7 +24,7 @@ export function DeliveryCard({
 
   return (
     <article className="delivery-card">
-      <button type="button" className="delivery-card-open" onClick={() => beginPageTransition(() => navigate(`/deliveries/${delivery.id}`))}>
+      <button type="button" className="delivery-card-open" onClick={() => beginPageTransition(() => navigate(`/deliveries/${delivery.id}`), `/deliveries/${delivery.id}`)}>
         <span className="delivery-badge">
           <DeliveryLabels kind={kind} serviceClass={delivery.serviceClass} />
         </span>

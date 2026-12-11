@@ -1,4 +1,5 @@
 import { mapsBrowserKey } from '../config/env';
+import { serviceAreaReady } from '../config/serviceArea.ts';
 import { loadGoogleMaps } from '../home/googleMap';
 import { AddressLookupUnavailable } from './resolveTypedAddress';
 import { selectManualGeocode, serviceAreaMode, type ManualGeocodeCandidate } from './places';
@@ -24,6 +25,7 @@ type ForwardGeocoder = {
 };
 
 export async function geocodeManualAddress(address: string): Promise<{ latitude: string; longitude: string } | null> {
+  await serviceAreaReady();
   const text = address.trim();
   if (text.length < 3) return null;
   let results: ForwardResult[] | null = null;

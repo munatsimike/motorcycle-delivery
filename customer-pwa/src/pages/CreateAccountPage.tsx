@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { completeWhatsAppRegistration } from '../auth/api';
 import { ApiError } from '../api/client';
@@ -11,6 +11,7 @@ import { formatManualAddress, formatPersonName } from '../text/format';
 import { clearRegistrationProof, readRegistrationProof, saveRegistrationProof, verifiedRegistrationPhone } from '../auth/proof';
 import { readReturnPath, safeReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
+import { prefetchHomePage } from '../app/lazyRoute';
 import { VerificationForm } from './VerificationForm';
 import { AuthBack } from '../components/AuthBack';
 import { AuthScreen } from '../components/AuthScreen';
@@ -43,6 +44,10 @@ function RegistrationDetails() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const phone = proof ? verifiedRegistrationPhone(proof.registrationToken) : null;
+
+  useEffect(() => {
+    prefetchHomePage();
+  }, []);
 
   if (!proof) {
     return (

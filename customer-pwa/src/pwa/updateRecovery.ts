@@ -53,6 +53,11 @@ export function activationFailed(session: UpdateSession): UpdateSession {
   return { ...session, activating: false, failed: true, listener: false };
 }
 
+/** The first worker claim already has the page that was just fetched. Reload only when a previous worker is replaced. */
+export function serviceWorkerActivationReload(input: { hadController: boolean; alreadyReloaded: boolean }): boolean {
+  return input.hadController && !input.alreadyReloaded;
+}
+
 /** A tab that already saw the waiting worker reloads once when it takes control. */
 export function otherTabControl(input: { observedUpdate: boolean; reloaded: boolean }): 'reload' | 'none' {
   if (!input.observedUpdate || input.reloaded) return 'none';

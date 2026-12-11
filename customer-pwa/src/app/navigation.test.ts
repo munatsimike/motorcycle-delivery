@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  isAuthPagePath,
   isProtectedPath,
+  restoredSessionTree,
   shouldPrefetchHome,
   showsTabBar,
   visibleTree,
@@ -61,6 +63,14 @@ test('a stored session prefetches Home only when Home is the screen being opened
 });
 
 test('session restoration stays on the session check instead of a protected screen', () => {
+  assert.equal(isAuthPagePath('/sign-in?step=code'), true);
+  assert.equal(isAuthPagePath('/create-account'), true);
+  assert.equal(isAuthPagePath('/'), true);
+  assert.equal(isAuthPagePath('/home'), false);
+  assert.equal(isAuthPagePath('/book'), false);
+  assert.equal(restoredSessionTree('signed-out'), 'signed-out');
+  assert.equal(restoredSessionTree('use'), 'signed-in');
+  assert.equal(restoredSessionTree('refresh'), 'session-check');
   assert.equal(visibleTree('loading'), 'session-check');
   assert.notEqual(visibleTree('loading'), 'signed-in');
   assert.equal(visibleTree('signed-out'), 'signed-out');

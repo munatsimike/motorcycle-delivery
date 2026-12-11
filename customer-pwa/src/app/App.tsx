@@ -119,7 +119,7 @@ function ReplacementSignOutDialog() {
 
 function SessionCheck() {
   return (
-    <div className="auth-screen page-stage is-entering">
+    <div className="auth-screen page-stage">
       <Loading label="Checking your session" />
     </div>
   );
@@ -182,7 +182,7 @@ function SignedInHomeRedirect() {
   }, [leaving]);
   if (leaving) {
     return (
-      <div className="auth-screen page-stage is-entering">
+      <div className="auth-screen page-stage">
         <Loading label="Signing out" />
       </div>
     );
@@ -202,12 +202,12 @@ function ConsumedReturnPath() {
 async function openPreparedRoute(pathname: string, update: () => void): Promise<void> {
   const load = loaderForPath(pathname);
   if (!load) {
-    beginPageTransition(update);
+    beginPageTransition(update, pathname);
     return;
   }
   try {
     await prepareLazyPage(load);
-    beginPageTransition(update);
+    beginPageTransition(update, pathname);
   } catch (error) {
     if (!isChunkLoadError(error)) throw error;
     update();

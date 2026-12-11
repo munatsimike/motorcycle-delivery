@@ -688,7 +688,7 @@ export function DeliveryDetailsPage() {
   const view = detailViewState({ isLoading, error, hasDelivery: delivery !== null });
   if (view === 'loading' && !detailsRetrying) {
     return (
-      <div className="track page-stage is-entering">
+      <div className="track page-stage">
         <div className="track-loading">
           <TopSpinner active label="Loading delivery" />
           <p aria-hidden="true">Loading delivery</p>
@@ -698,7 +698,7 @@ export function DeliveryDetailsPage() {
   }
   if (view === 'error' || !delivery) {
     return (
-      <div className="track page-stage is-entering">
+      <div className="track page-stage">
         <Link className="fullscreen-back" to="/deliveries" aria-label="Back">
           <BackIcon />
         </Link>
@@ -712,7 +712,7 @@ export function DeliveryDetailsPage() {
 
   if (showExpiryNotice) {
     return (
-      <div className="track track-plain page-stage is-entering">
+      <div className="track track-plain page-stage">
         <section className="offer-expiry-screen" role="status" aria-live="polite">
           <span className="offer-expiry-icon" aria-hidden="true">
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -822,7 +822,7 @@ export function DeliveryDetailsPage() {
         });
       }
       setConfirm(null);
-      beginPageTransition(() => navigate('/deliveries', { replace: true }));
+      beginPageTransition(() => navigate('/deliveries', { replace: true }), '/deliveries');
     } catch (caught) {
       setConfirm(null);
       setActionError(deliveryErrorMessage(caught, request ? 'Could not cancel this request.' : 'Could not complete that. Try again.'));
@@ -845,7 +845,7 @@ export function DeliveryDetailsPage() {
     try {
       await requestCancellation();
       setConfirm(null);
-      beginPageTransition(() => navigate('/deliveries', { replace: true }));
+      beginPageTransition(() => navigate('/deliveries', { replace: true }), '/deliveries');
     } catch (caught) {
       setConfirm(null);
       setActionError(deliveryErrorMessage(caught, 'Could not delete this delivery.'));
@@ -1013,7 +1013,7 @@ export function DeliveryDetailsPage() {
   }
 
   return (
-    <div className={screen === 'tracking' ? 'track track-live page-stage is-entering' : showsMap ? 'track page-stage is-entering' : 'track track-plain page-stage is-entering'}>
+    <div className={screen === 'tracking' ? 'track track-live page-stage' : showsMap ? 'track page-stage' : 'track track-plain page-stage'}>
       {showsMap ? null : <div className="track-wash" aria-hidden="true" />}
       <Link className="fullscreen-back" to="/deliveries" aria-label="Back">
         <BackIcon />

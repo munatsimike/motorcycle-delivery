@@ -9,9 +9,16 @@ import {
   controlArrived,
   initialUpdateSession,
   otherTabControl,
+  serviceWorkerActivationReload,
   pressRecovery,
   updateRecoveryKeeps,
 } from './updateRecovery.ts';
+
+test('a service worker reloads only when it replaces a worker that was already in control', () => {
+  assert.equal(serviceWorkerActivationReload({ hadController: false, alreadyReloaded: false }), false);
+  assert.equal(serviceWorkerActivationReload({ hadController: true, alreadyReloaded: false }), true);
+  assert.equal(serviceWorkerActivationReload({ hadController: true, alreadyReloaded: true }), false);
+});
 
 test('a failed lazy chunk with an available update offers one explicit activation', () => {
   assert.equal(chunkFailureAction(0), 'retry');

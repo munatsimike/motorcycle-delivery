@@ -5,7 +5,7 @@ const SUPPORT_PHONE = '+263772569226';
 
 export function HelpSupportPage() {
   return (
-    <main id="main" className="book help-support-page page-stage is-entering">
+    <main id="main" className="book help-support-page page-stage">
       <header className="book-header">
         <Link to="/more" className="book-back" aria-label="Back to More"><BackIcon /></Link>
         <h1>Help &amp; Support</h1>

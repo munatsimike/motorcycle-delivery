@@ -15,6 +15,7 @@ import { clearPendingVerification, readPendingVerification, savePendingVerificat
 import { saveRegistrationProof, storeProof } from '../auth/proof';
 import { clearReturnPath, readReturnPath, safeReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
+import { prefetchHomePage } from '../app/lazyRoute';
 import { AuthBack } from '../components/AuthBack';
 import { BrandMark } from '../components/BrandMark';
 import { Button } from '../components/Button';
@@ -161,6 +162,10 @@ function CodeStep({
   const [isResending, setIsResending] = useState(false);
   const [resendAvailableAt, setResendAvailableAt] = useState(() => Date.now() + RESEND_COOLDOWN_MS);
   const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    prefetchHomePage();
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);

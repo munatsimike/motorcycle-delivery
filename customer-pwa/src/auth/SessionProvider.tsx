@@ -3,6 +3,7 @@ import { clearStoredProfile } from '../account/profileLoad';
 import { clearSessionDataCache } from '../account/sessionDataCache';
 import { clearOtherAccountCaches, clearPrivateCustomerCaches, customerAccountId } from '../privacy/privateCache';
 import { invalidateAuthenticatedRequests, isDiscardedRequest, setUnauthorizedRecovery } from '../api/client';
+import { restoredSessionTree } from '../app/navigation';
 import { SessionContext, type SessionContextValue, type SessionStatus } from './sessionContext';
 import { logoutSession, refreshSession } from './api';
 import {
@@ -64,9 +65,11 @@ const customerRefresh = createCustomerRefresher({
 });
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<SessionStatus>('loading');
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const sessionRef = useRef<AuthSession | null>(null);
+  const initial = useRef<InitialSession | null>(null);
+  if (initial.current === null) initial.current = initialCustomerSession();
+  const [status, setStatus] = useState<SessionStatus>(initial.current.status);
+  const [session, setSession] = useState<AuthSession | null>(initial.current.session);
+  const sessionRef = useRef<AuthSession | null>(initial.current.session);
 
   const adopt = useCallback((next: AuthSession | null, nextStatus: SessionStatus) => {
     const previousAccount = customerAccountId(sessionRef.current?.accessToken);
@@ -305,6 +308,22 @@ function revokeStoredSessionIfCurrent(snapshot: AuthSession): Promise<AuthSessio
     remove: removeStoredSession,
     revoke: revokeCapturedSession,
   });
+}
+
+type InitialSession = { status: SessionStatus; session: AuthSession | null };
+
+function initialCustomerSession(): InitialSession {
+  try {
+    const stored = loadStoredSession();
+    const plan = planSessionRestore(stored, Date.now());
+    if (plan.action === 'use' && stored && restoredSessionTree(plan.action) === 'signed-in') {
+      return { status: 'signed-in', session: stored };
+    }
+    if (restoredSessionTree(plan.action) === 'session-check') return { status: 'loading', session: null };
+    return { status: 'signed-out', session: null };
+  } catch {
+    return { status: 'loading', session: null };
+  }
 }
 
 function storeSession(next: AuthSession): void {

@@ -1,7 +1,19 @@
-import { apiBaseUrl } from './env';
-import { applyManualPriceBookings, applyServiceAreaMode } from '../booking/places';
+import { apiBaseUrl } from './env.ts';
+import { applyManualPriceBookings, applyServiceAreaMode } from '../booking/places.ts';
 
-export async function loadServiceAreaMode(): Promise<void> {
+let pending: Promise<void> | null = null;
+
+export function loadServiceAreaMode(): Promise<void> {
+  pending ??= readServiceAreaMode();
+  return pending;
+}
+
+/** Bookings wait for the startup request. A page that renders first does not start another one. */
+export function serviceAreaReady(): Promise<void> {
+  return pending ?? Promise.resolve();
+}
+
+async function readServiceAreaMode(): Promise<void> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
   try {
