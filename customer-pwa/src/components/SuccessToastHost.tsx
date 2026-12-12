@@ -76,8 +76,9 @@ function useBannerOffset() {
   useEffect(() => {
     function measure() {
       const banners = [...document.querySelectorAll('.banner')];
-      const height = banners.reduce((sum, node) => sum + (node instanceof HTMLElement ? node.offsetHeight : 0), 0);
-      setOffset(Math.max(0, height - window.scrollY));
+      const fixedHeight = banners.reduce((sum, node) => sum + (node instanceof HTMLElement && node.classList.contains('banner-update-host') ? node.offsetHeight : 0), 0);
+      const flowHeight = banners.reduce((sum, node) => sum + (node instanceof HTMLElement && !node.classList.contains('banner-update-host') ? node.offsetHeight : 0), 0);
+      setOffset(fixedHeight + Math.max(0, flowHeight - window.scrollY));
     }
     measure();
     const observer = new MutationObserver(measure);
