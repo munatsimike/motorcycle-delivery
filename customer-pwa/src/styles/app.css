@@ -5948,3 +5948,21 @@ body,
 [data-theme="dark"] .banner-update-host .banner-update { background: var(--sheet); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .banner-update-host { animation: none; } }
 
+
+/* Deliveries and its fixed navigation must share the same viewport bounds.
+   Avoid a separate dynamic viewport height that can extend below the nav. */
+.shell.shell-deliveries {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  grid-template-rows: minmax(0, 1fr);
+}
+@media (min-width: 768px) {
+  .shell.shell-deliveries {
+    width: min(100%, var(--customer-app-width));
+    margin-inline: auto;
+  }
+}
