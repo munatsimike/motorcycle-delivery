@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { beginPreparedPageTransition, samePageLink } from '../motion/pageTransition';
+import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 import { OfflineNotice } from '../components/OfflineNotice';
 import { SuccessToastHost } from '../components/SuccessToastHost';
 import { CustomerPush } from '../pwa/CustomerPush';
@@ -107,9 +108,10 @@ function PageTransitionLinks() {
 
 function ReplacementSignOutDialog() {
   const open = useSyncExternalStore(subscribeReplacementSignOut, replacementSignOutPending, () => false);
-  if (!open) return null;
+  const motion = usePresence(open, DIALOG_CLOSE_MS);
+  if (!motion.mounted) return null;
   return (
-    <div className="confirm-dialog-backdrop">
+    <div className={motionClass('confirm-dialog-backdrop', 'dialog', motion.visible)}>
       <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="signed-out-title" aria-describedby="signed-out-copy">
         <h2 id="signed-out-title">Signed out</h2>
         <p id="signed-out-copy">Your account was signed in on another device. Please sign in again to continue.</p>

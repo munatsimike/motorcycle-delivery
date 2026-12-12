@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { keyboardViewportInset } from '../booking/keyboardInset';
 import { beginPageTransition } from '../motion/pageTransition';
-import { motionClass, usePresence } from '../motion/usePresence';
+import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 import { routeCooldownErrorDeadline, offerResponseLabel } from '../deliveries/offerResponse';
 import { isDiscardedRequest } from '../api/client';
 import { beginCriticalMutation } from '../app/criticalMutation';
@@ -177,10 +177,17 @@ export function BookPage() {
   const [inlineSaveChoice, setInlineSaveChoice] = useState({ pickup: emptySaveChoice(), dropoff: emptySaveChoice() });
   const [inlineSaveError, setInlineSaveError] = useState<string | null>(null);
   const [inlineSaveOpen, setInlineSaveOpen] = useState<'pickup' | 'dropoff' | null>(null);
-  const saveDialog = usePresence(inlineSaveOpen !== null, 150);
+  const saveDialog = usePresence(inlineSaveOpen !== null, DIALOG_CLOSE_MS);
   const [pickupAreaPrompt, setPickupAreaPrompt] = useState<{ side: 'pickup' | 'dropoff'; stop: StopDraft } | null>(null);
   const skippedDropoffArea = useRef<string | null>(null);
-  const pickupAreaDialog = usePresence(pickupAreaPrompt !== null, 150);
+  const pickupAreaDialog = usePresence(pickupAreaPrompt !== null, DIALOG_CLOSE_MS);
+  const existingDialog = usePresence(existingRequest !== null, DIALOG_CLOSE_MS);
+  const existingSnapshot = useRef(existingRequest);
+  if (existingRequest) existingSnapshot.current = existingRequest;
+  const shownExisting = existingRequest ?? existingSnapshot.current;
+  const pickupSnapshot = useRef(pickupAreaPrompt);
+  if (pickupAreaPrompt) pickupSnapshot.current = pickupAreaPrompt;
+  const shownPickup = pickupAreaPrompt ?? pickupSnapshot.current;
   const saveStopRef = useRef<'pickup' | 'dropoff' | null>(null);
   if (inlineSaveOpen) saveStopRef.current = inlineSaveOpen;
   const saveStop = inlineSaveOpen ?? saveStopRef.current;
@@ -972,22 +979,22 @@ export function BookPage() {
           </div>
         </div>
       </BookScroll>
-      {existingRequest ? (
-        <div className="confirm-dialog-backdrop" onClick={() => { if (!retrying) setExistingRequest(null); }}>
+      {existingDialog.mounted && shownExisting ? (
+        <div className={motionClass('confirm-dialog-backdrop', 'dialog', existingDialog.visible)} onClick={() => { if (!retrying) setExistingRequest(null); }}>
           <div className="confirm-dialog book-existing-dialog" role="dialog" aria-modal="true" aria-labelledby="book-existing-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="book-existing-title">Request already exists</h2>
             <p>You already requested these addresses.</p>
-            {existingRequest.deadline !== null && existingRequest.deadline > routeNow ? (
-              <div className="offer-response-timer"><span>Search again in</span><strong role="timer">{offerResponseLabel(Math.ceil((existingRequest.deadline - routeNow) / 1000))}</strong></div>
+            {shownExisting.deadline !== null && shownExisting.deadline > routeNow ? (
+              <div className="offer-response-timer"><span>Search again in</span><strong role="timer">{offerResponseLabel(Math.ceil((shownExisting.deadline - routeNow) / 1000))}</strong></div>
             ) : null}
             <div className="confirm-dialog-actions">
               <button type="button" className="confirm-keep confirm-dismiss" disabled={retrying} onClick={() => setExistingRequest(null)}>Cancel</button>
-              <button type="button" className="confirm-accept" disabled={retrying || (existingRequest.deadline !== null && routeNow < existingRequest.deadline)} onClick={() => { void retryExisting(); }}>Search again</button>
+              <button type="button" className="confirm-accept" disabled={retrying || (shownExisting.deadline !== null && routeNow < shownExisting.deadline)} onClick={() => { void retryExisting(); }}>Search again</button>
             </div>
           </div>
         </div>
       ) : null}
-      {saveDialog.mounted && inlineSaveOpen && saveStop && inlineSaveChoice[saveStop].status !== 'saving' ? (
+      {saveDialog.mounted && saveStop && inlineSaveChoice[saveStop].status !== 'saving' ? (
         <div className={motionClass('confirm-dialog-backdrop book-save-dialog-backdrop', 'dialog', saveDialog.visible)} onClick={() => { if (savingStopRef.current) return; setInlineSaveOpen(null); setInlineSaveError(null); }}>
           <div className="confirm-dialog book-save-dialog" role="dialog" aria-modal="true" aria-labelledby="book-save-dialog-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="book-save-dialog-title">Save address</h2>
@@ -1010,11 +1017,11 @@ export function BookPage() {
           </div>
         </div>
       ) : null}
-      {pickupAreaDialog.mounted && pickupAreaPrompt ? (
+      {pickupAreaDialog.mounted && shownPickup ? (
         <PickupAreaDialog
-          key={pickupAreaPrompt.side}
-          side={pickupAreaPrompt.side}
-          onSkip={pickupAreaPrompt.side === 'dropoff' ? () => confirmArea(null) : undefined}
+          key={shownPickup.side}
+          side={shownPickup.side}
+          onSkip={shownPickup.side === 'dropoff' ? () => confirmArea(null) : undefined}
           className={motionClass('confirm-dialog-backdrop', 'dialog', pickupAreaDialog.visible)}
           searchAreas={(text, sessionToken, signal) => searchWithAreas(accessToken, text, sessionToken, signal)}
           readArea={(placeId, signal) => areaWithToken(accessToken, placeId, signal)}

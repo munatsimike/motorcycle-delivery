@@ -24,7 +24,7 @@ import { notificationAccountIdFromAccessToken, notificationSettingsAction, pushN
 import { readCustomerPushPermission, subscribeCustomerPushPermission } from '../pwa/pushPermission';
 import { setCustomerNotificationsEnabled } from '../pwa/pushSync';
 import { beginPageTransition } from '../motion/pageTransition';
-import { motionClass, usePresence } from '../motion/usePresence';
+import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 import { useContainedScroll } from '../app/useContainedScroll';
 
 function MoreRowIcon({ kind }: { kind: string }) {
@@ -57,9 +57,9 @@ export function ProfilePage() {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
-  const removeMotion = usePresence(removeOpen, 150);
-  const logoutMotion = usePresence(logoutOpen, 150);
-  const appearanceMotion = usePresence(appearanceOpen, 220);
+  const removeMotion = usePresence(removeOpen, DIALOG_CLOSE_MS);
+  const logoutMotion = usePresence(logoutOpen, DIALOG_CLOSE_MS);
+  const appearanceMotion = usePresence(appearanceOpen, DIALOG_CLOSE_MS);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const photoRequest = useRef(0);
   const logoutRequest = useRef(false);

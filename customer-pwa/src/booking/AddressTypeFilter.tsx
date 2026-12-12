@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { ChevronIcon } from '../components/icons';
+import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 
 export type AddressTypeChoice = 'ALL' | 'HOME' | 'WORK';
 
 export function AddressTypeFilter({ value, onChange }: { value: AddressTypeChoice; onChange: (value: AddressTypeChoice) => void }) {
   const [open, setOpen] = useState(false);
+  const sheet = usePresence(open, DIALOG_CLOSE_MS);
   const choices: { value: AddressTypeChoice; label: string }[] = [
     { value: 'ALL', label: 'All' },
     { value: 'HOME', label: 'Home' },
@@ -17,8 +19,8 @@ export function AddressTypeFilter({ value, onChange }: { value: AddressTypeChoic
         <span>{value === 'ALL' ? 'All' : value === 'HOME' ? 'Home' : 'Work'}</span>
         <ChevronIcon size={18} />
       </button>
-      {open ? (
-        <div className="deliveries-sheet-backdrop address-filter-backdrop" onClick={() => setOpen(false)}>
+      {sheet.mounted ? (
+        <div className={motionClass('deliveries-sheet-backdrop address-filter-backdrop', 'sheet', sheet.visible)} onClick={() => setOpen(false)}>
           <div className="deliveries-sheet" role="dialog" aria-modal="true" aria-label="Filter addresses" onClick={(event) => event.stopPropagation()}>
             <h2>Filter</h2>
             <div role="radiogroup" aria-label="Address type">

@@ -24,7 +24,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { Loading } from '../components/Loading';
 import { deliveryErrorMessage } from '../deliveries/api';
 import { beginPageTransition } from '../motion/pageTransition';
-import { motionClass, usePresence } from '../motion/usePresence';
+import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 
 export function AddressesPage() {
   const navigate = useNavigate();
@@ -42,7 +42,10 @@ export function AddressesPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const deletingRef = useRef(false);
   const deleting = deletingId !== null;
-  const dialog = usePresence(pendingDelete !== null, 150);
+  const dialog = usePresence(pendingDelete !== null, DIALOG_CLOSE_MS);
+  const pendingSnapshot = useRef(pendingDelete);
+  if (pendingDelete) pendingSnapshot.current = pendingDelete;
+  const shownDelete = pendingDelete ?? pendingSnapshot.current;
 
   useEffect(() => {
     const screen = new RecoverableRead();
@@ -203,14 +206,14 @@ export function AddressesPage() {
           <span>Add</span>
         </Link>
       ) : null}
-      {dialog.mounted && pendingDelete ? (
+      {dialog.mounted && shownDelete ? (
         <div className={motionClass('confirm-dialog-backdrop', 'dialog', dialog.visible)} onClick={(event) => { if (event.target === event.currentTarget && !deleting) setPendingDelete(null); }}>
           <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-address-title" aria-describedby="delete-address-copy" onClick={(event) => event.stopPropagation()}>
             <h2 id="delete-address-title">Delete address?</h2>
             <p id="delete-address-copy">Are you sure you want to remove this address?</p>
             <div className="confirm-dialog-actions">
               <button type="button" className="confirm-keep confirm-dismiss" disabled={deleting} onClick={() => setPendingDelete(null)}>Cancel</button>
-              <button className="confirm-cancel" type="button" disabled={deleting} onClick={() => { void remove(pendingDelete); }}>Delete address</button>
+              <button className="confirm-cancel" type="button" disabled={deleting} onClick={() => { void remove(shownDelete); }}>Delete address</button>
             </div>
           </div>
         </div>

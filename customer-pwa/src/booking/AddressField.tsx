@@ -6,7 +6,7 @@ import { AddressTypeFilter, type AddressTypeChoice } from './AddressTypeFilter';
 import { filterSavedAddresses, placesAutocompleteSignature, savedAddressLabel, skipsPlacesLookup, type SavedAddress } from './savedAddress';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { BackIcon } from '../components/icons';
-import { usePresence } from '../motion/usePresence';
+import { DIALOG_CLOSE_MS, usePresence } from '../motion/usePresence';
 import { deliveryErrorMessage } from '../deliveries/api';
 import { clearStopLocation, type StopDraft } from './draft';
 import { dismissAddressSuggestionHistory } from './flow';
@@ -49,7 +49,7 @@ export function AddressField({
   resolvePlace: (placeId: string, sessionToken: string, signal?: AbortSignal) => Promise<{ label: string; latitude: string; longitude: string; suburb?: string; locality?: string }>;
 }) {
   const [savedOpen, setSavedOpen] = useState(false);
-  const selection = usePresence(savedOpen, 180);
+  const selection = usePresence(savedOpen, DIALOG_CLOSE_MS);
   const [savedSearch, setSavedSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [addressType, setAddressType] = useState<AddressTypeChoice>('ALL');

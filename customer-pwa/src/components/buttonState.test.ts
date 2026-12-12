@@ -62,3 +62,13 @@ test('dark secondary buttons use the lighter primary token', () => {
   assert.match(css, /\[data-theme="dark"\] \.button-secondary \{\s*color: var\(--primary\);/);
   assert.match(css, /\.button-secondary \{\s*background: var\(--surface\);\s*color: var\(--primary-dark\);/);
 });
+
+test('buttons suppress the browser tap colour and destructive presses stay red', () => {
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles/app.css'), 'utf8');
+  assert.match(css, /-webkit-tap-highlight-color: transparent;/);
+  assert.match(css, /\.button-destructive:active:not\(:disabled\) \{\s*background: #fad4d1;/);
+  assert.match(css, /\.confirm-cancel:active:not\(:disabled\),\s*\.confirm-decline:active:not\(:disabled\) \{\s*background: #b42318;/);
+  assert.match(css, /\[data-theme="dark"\] \.confirm-cancel:active:not\(:disabled\)/);
+  assert.match(css, /\.motion-dialog\.is-open \.confirm-dialog,\s*\.motion-dialog\.is-open \.profile-dialog-card,\s*\.motion-dialog\.is-open \.deliveries-sheet \{\s*transform: translateY\(0\) scale\(1\);\s*transition-duration: 300ms;/);
+  assert.match(css, /transition: opacity 250ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
+});

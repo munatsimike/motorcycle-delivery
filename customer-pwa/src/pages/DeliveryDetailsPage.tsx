@@ -28,7 +28,7 @@ import { fetchNearbyRiders } from '../home/nearbyApi';
 import { filterValidNearbyRiderPoints, NEARBY_MARKER_PRUNE_MS, type NearbyRiderMapPoint } from '../home/nearby';
 import { customerAccountId } from '../privacy/privateCache';
 import { beginPageTransition } from '../motion/pageTransition';
-import { motionClass, usePresence } from '../motion/usePresence';
+import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 import {
   LIVE_LOCATION_MAX_AGE_MS,
   TRACKING_POLL_MS,
@@ -646,13 +646,13 @@ export function DeliveryDetailsPage() {
   if (decline) declineSnapshot.current = decline;
   const shownDecline = decline ?? declineSnapshot.current;
   const sheetConfirm = confirm === 'delete';
-  const parcelMotion = usePresence(parcelOpen, 220);
-  const sortMotion = usePresence(sortOpen, 220);
-  const priceMotion = usePresence(priceOpen, 220);
-  const requestMotion = usePresence(requestDialog && !busy, 150);
-  const riderMotion = usePresence(riderDialog && !busy, 150);
-  const declineMotion = usePresence(decline !== null, 150);
-  const confirmMotion = usePresence(sheetConfirm && !busy, 150);
+  const parcelMotion = usePresence(parcelOpen, DIALOG_CLOSE_MS);
+  const sortMotion = usePresence(sortOpen, DIALOG_CLOSE_MS);
+  const priceMotion = usePresence(priceOpen, DIALOG_CLOSE_MS);
+  const requestMotion = usePresence(requestDialog && !busy, DIALOG_CLOSE_MS);
+  const riderMotion = usePresence(riderDialog && !busy, DIALOG_CLOSE_MS);
+  const declineMotion = usePresence(decline !== null, DIALOG_CLOSE_MS);
+  const confirmMotion = usePresence(sheetConfirm && !busy, DIALOG_CLOSE_MS);
   const view = detailViewState({ isLoading, error, hasDelivery: delivery !== null });
   if (view === 'loading' && !detailsRetrying) {
     return (
@@ -1203,7 +1203,7 @@ export function DeliveryDetailsPage() {
           </div>
         </div>
       ) : null}
-      {requestMotion.mounted && requestDialog && !busy ? (
+      {requestMotion.mounted ? (
         <CancelDeliveryDialog
           request={showsRiderOffers(delivery)}
           busy={busy}
@@ -1215,7 +1215,7 @@ export function DeliveryDetailsPage() {
           onConfirm={() => void cancelRequest()}
         />
       ) : null}
-      {riderMotion.mounted && riderDialog && shownRider && !busy ? (
+      {riderMotion.mounted && shownRider ? (
         <div className={motionClass('confirm-dialog-backdrop', 'dialog', riderMotion.visible)} onClick={() => { if (busy) return; setConfirmError(null); setConfirm(null); }}>
           <div
             ref={riderDialogRef}
@@ -1257,7 +1257,7 @@ export function DeliveryDetailsPage() {
           </div>
         </div>
       ) : null}
-      {confirmMotion.mounted && sheetConfirm && shownConfirm === 'delete' && !busy ? (
+      {confirmMotion.mounted && shownConfirm === 'delete' ? (
         <div className={motionClass('confirm-dialog-backdrop', 'dialog', confirmMotion.visible)} onClick={() => { if (busy) return; setConfirmError(null); setConfirm(null); }}>
           <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-delivery-title" aria-describedby="delete-delivery-copy" onClick={(event) => event.stopPropagation()}>
             <h2 id="delete-delivery-title">Delete this delivery?</h2>
@@ -1289,7 +1289,7 @@ export function DeliveryDetailsPage() {
           </div>
         </div>
       ) : null}
-      {priceMotion.mounted && priceOpen && !savingPrice ? (
+      {priceMotion.mounted ? (
         <div className={motionClass('deliveries-sheet-backdrop', 'sheet', priceMotion.visible)} onClick={() => { if (busy) return; setPriceOpen(false); }}>
           <div className="deliveries-sheet price-sheet" role="dialog" aria-modal="true" aria-labelledby="adjust-price-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="adjust-price-title">Your offer ({delivery.currency === 'ZWG' ? 'ZiG' : 'USD'})</h2>

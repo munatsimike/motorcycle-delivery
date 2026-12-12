@@ -26,7 +26,7 @@ import {
   type DeliveryListSort,
 } from '../deliveries/rules';
 import { useDeliveries } from '../deliveries/useDeliveries';
-import { motionClass, usePresence } from '../motion/usePresence';
+import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 
 const SORTS: { id: DeliveryListSort; label: string; shortLabel: string }[] = [
   { id: 'oldest', label: 'Date: oldest to newest', shortLabel: 'Date' },
@@ -57,7 +57,7 @@ export function DeliveriesPage() {
   const sheetSnapshot = useRef(sheet);
   if (sheet) sheetSnapshot.current = sheet;
   const shownSheet = sheet ?? sheetSnapshot.current;
-  const sheetMotion = usePresence(sheet !== null, 220);
+  const sheetMotion = usePresence(sheet !== null, DIALOG_CLOSE_MS);
   const active = useDeliveries(ACTIVE_LIST_STATUSES);
   const history = useDeliveries(historyStatuses(historyFilter), { enabled: group === 'history' });
   const selected = group === 'active' ? active : history;

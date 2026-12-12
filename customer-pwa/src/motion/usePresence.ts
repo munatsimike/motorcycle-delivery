@@ -1,18 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
-export function usePresence(open: boolean, closeMs: number) {
+/** Close duration. The overlay stays mounted until this elapses so the exit can finish. */
+export const DIALOG_CLOSE_MS = 250;
+
+function prefersReducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export function usePresence(open: boolean, closeMs = DIALOG_CLOSE_MS) {
   const [mounted, setMounted] = useState(open);
   const [visible, setVisible] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       setMounted(true);
+      if (prefersReducedMotion()) {
+        setVisible(true);
+        return;
+      }
       const frame = requestAnimationFrame(() => setVisible(true));
       return () => cancelAnimationFrame(frame);
     }
     setVisible(false);
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = window.setTimeout(() => setMounted(false), reduceMotion ? 0 : closeMs);
+    if (prefersReducedMotion()) {
+      setMounted(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setMounted(false), closeMs);
     return () => window.clearTimeout(timer);
   }, [closeMs, open]);
 
