@@ -5975,20 +5975,23 @@ html, body { overscroll-behavior-y: none; }
 .track-plain.track-outcome .track-wash {
   height: calc(env(safe-area-inset-top) + 116px);
 }
-.track > .track-sheet .delivery-facts > p > strong {
+.track > .track-sheet .delivery-facts > p > strong,
+.track .deliveries-sheet .delivery-facts > p > strong {
   font-size: 1.18rem;
   font-weight: 700;
   line-height: 1.4;
   min-height: 0;
   align-content: start;
 }
-.track > .track-sheet .delivery-facts .facts-price > strong {
+.track > .track-sheet .delivery-facts .facts-price > strong,
+.track .deliveries-sheet .delivery-facts .facts-price > strong {
   flex-wrap: wrap;
   max-width: 100%;
   white-space: normal;
   gap: 6px;
 }
-.track > .track-sheet .delivery-facts .facts-price-amount {
+.track > .track-sheet .delivery-facts .facts-price-amount,
+.track .deliveries-sheet .delivery-facts .facts-price-amount {
   font-size: inherit;
   font-weight: inherit;
   color: var(--text);
