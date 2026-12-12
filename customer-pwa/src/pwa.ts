@@ -11,8 +11,31 @@ const hadController = typeof navigator !== 'undefined' && Boolean(navigator.serv
 
 if (typeof window !== 'undefined') listenForInstallPrompt(window);
 
+const UPDATE_CHECK_COOLDOWN_MS = 5 * 60 * 1000;
+
+function attachUpdateChecks(registration: ServiceWorkerRegistration): void {
+  // Registration itself checks at startup. Subsequent checks are event-driven.
+  let lastCheck = Date.now();
+  let checking = false;
+  const check = () => {
+    if (document.visibilityState !== 'visible' || !navigator.onLine ||
+        pendingReload || registration.waiting || registration.installing ||
+        checking || Date.now() - lastCheck < UPDATE_CHECK_COOLDOWN_MS) return;
+    checking = true;
+    lastCheck = Date.now();
+    void registration.update().catch(() => {
+      // A failed update check must not interrupt normal app use.
+    }).finally(() => { checking = false; });
+  };
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('online', check);
+}
+
 export const updateSW = registerSW({
   immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (registration) attachUpdateChecks(registration);
+  },
   onNeedRefresh() {
     pendingReload = () => {
       void updateSW(true);
