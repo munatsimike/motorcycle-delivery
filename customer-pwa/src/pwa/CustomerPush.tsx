@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { pushNoticeToast, showSuccessToast } from '../components/successToast';
 import { useSession } from '../auth/sessionContext';
 import { firebasePushConfigured, firebaseWebConfig } from '../config/firebaseWeb';
 import {
   customerPushVisible,
+  customerBackgroundNotificationOptions,
   deliveryPathFromPushData,
   foregroundNoticeKey,
   logCustomerPush,
@@ -136,13 +136,22 @@ async function showForegroundNotice(
   const key = foregroundNoticeKey(payload);
   if (!shouldShowForegroundNotice(previousKey, key, true) || !key) return;
   rememberKey(key);
-  const toast = pushNoticeToast({
-    id: key,
-    title: copy.title ?? payload.notification?.title ?? 'Riders Delivery',
-    message: copy.body ?? payload.notification?.body ?? '',
-    href: deliveryPathFromPushData(payload.data),
-  });
-  if (toast) showSuccessToast(toast);
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration || stopped() || readCustomerPushPermission() !== 'granted' ||
+        pushNotificationsDisabled(localStorage, accountId) ||
+        pushNotificationsDisabled(localStorage, copy.accountId)) return;
+    await registration.showNotification(
+      copy.title ?? payload.notification?.title ?? 'Riders Delivery',
+      customerBackgroundNotificationOptions(
+        copy.body ?? payload.notification?.body ?? '',
+        payload.data,
+        window.location.hostname,
+      ),
+    );
+  } catch {
+    // Notification delivery must not interrupt the active screen.
+  }
 }
 
 function pathId(path: unknown): string | null {
