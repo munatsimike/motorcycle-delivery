@@ -1,4 +1,5 @@
 import { registerSW } from 'virtual:pwa-register';
+import { listenForInstallPrompt } from './pwa/installPrompt';
 import { serviceWorkerActivationReload } from './pwa/updateRecovery';
 
 type UpdateListener = (reload: () => void) => void;
@@ -7,6 +8,8 @@ const listeners = new Set<UpdateListener>();
 let pendingReload: (() => void) | null = null;
 let reloadedForUpdate = false;
 const hadController = typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller);
+
+if (typeof window !== 'undefined') listenForInstallPrompt(window);
 
 export const updateSW = registerSW({
   immediate: true,

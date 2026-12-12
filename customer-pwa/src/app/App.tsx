@@ -4,6 +4,7 @@ import { beginPreparedPageTransition, samePageLink } from '../motion/pageTransit
 import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 import { OfflineNotice } from '../components/OfflineNotice';
 import { SuccessToastHost } from '../components/SuccessToastHost';
+import { InstallPromptHost } from '../pwa/InstallPromptHost';
 import { CustomerPush } from '../pwa/CustomerPush';
 import { UpdateNotice } from '../components/UpdateNotice';
 import { Loading } from '../components/Loading';
@@ -51,6 +52,7 @@ export function App() {
       <UpdateNotice />
       <CustomerPush />
       <SuccessToastHost />
+      <InstallPromptHost />
       {tree === 'session-check' ? <SessionCheck /> : tree === 'signed-in' ? <SignedInRoutes /> : <SignedOutRoutes />}
       {status === 'signed-out' ? <ReplacementSignOutDialog /> : null}
     </>
