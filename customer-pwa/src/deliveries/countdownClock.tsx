@@ -6,7 +6,7 @@ export function OfferResponseCountdown({ deadline }: { deadline: number }) {
   if (seconds <= 0) return null;
   return (
     <div className={`offer-response-timer offer-decision-countdown${seconds <= 60 ? ' is-urgent' : ''}`}>
-      <span>Choose a rider</span>
+      <span style={{ color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 500 }}>Choose a rider</span>
       <strong role="timer" aria-label="Time remaining">{offerResponseLabel(seconds)}</strong>
     </div>
   );
@@ -17,7 +17,7 @@ export function SearchCountdown({ deadline }: { deadline: number }) {
   if (seconds <= 0) return null;
   return (
     <span className="offer-search-countdown">
-      <span style={{ fontSize: '0.8em', fontWeight: 500, marginRight: 6 }}>Search time</span>
+      <span style={{ color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 500, marginRight: 6 }}>Search time</span>
       <span role="timer" aria-label="Rider search time remaining">{offerResponseLabel(seconds)}</span>
     </span>
   );
