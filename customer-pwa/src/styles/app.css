@@ -6006,3 +6006,12 @@ html, body { overscroll-behavior-y: none; }
 .track > .track-sheet .delivery-facts .facts-adjust-icon {
   margin-block: -9px;
 }
+
+/* Active tracking only: give the rider name the contact columns as well. */
+.track-live .track-rider { display:grid; grid-template-columns:56px minmax(0,1fr) auto; column-gap:var(--space-md); row-gap:4px; align-items:center; }
+.track-live .track-rider > :first-child { grid-column:1; grid-row:1 / span 3; }
+.track-live .track-rider > div:nth-child(2) { display:contents; }
+.track-live .track-rider > div:nth-child(2) > strong { grid-column:2 / -1; grid-row:1; overflow-wrap:anywhere; }
+.track-live .track-rider > div:nth-child(2) > p { grid-column:2; margin:0; min-width:0; overflow-wrap:anywhere; }
+.track-live .track-rider > .track-contact { grid-column:3; grid-row:2 / span 2; }
+.track-live .track-rider:not(:has(> .track-contact)) > div:nth-child(2) > p { grid-column:2 / -1; }
