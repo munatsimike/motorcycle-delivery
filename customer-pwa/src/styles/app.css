@@ -981,11 +981,13 @@ button.home-status:disabled {
 
 .success-toast-mark {
   display: grid;
-  flex: 0 0 18px;
+  flex: 0 0 32px;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  color: var(--text-inverse);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--primary);
 }
 
 .success-toast-mark svg {
