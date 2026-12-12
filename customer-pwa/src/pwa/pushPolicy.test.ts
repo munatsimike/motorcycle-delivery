@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import test from 'node:test';
 import {
   accountIdFromAccessToken,
@@ -12,6 +14,8 @@ import {
   bookingNotificationRequest,
   bookingPushAlreadyAsked,
   customerBackgroundNotificationOptions,
+  DEVELOPMENT_NOTIFICATION_HOST,
+  TRANSPARENT_NOTIFICATION_ICON,
   mutedPushAccountIds,
   notificationPermission,
   notificationSettingsAction,
@@ -283,6 +287,16 @@ test('background notifications keep the message and leave the second logo unset'
   assert.equal('icon' in options, false);
   assert.equal('image' in options, false);
   assert.equal('silent' in options, false);
+  assert.equal('vibrate' in options, false);
+  const production = customerBackgroundNotificationOptions('Delivered', { deliveryId: DELIVERY }, 'app.riders.co.zw');
+  assert.equal('icon' in production, false);
+  const development = customerBackgroundNotificationOptions('Delivered', { deliveryId: DELIVERY }, DEVELOPMENT_NOTIFICATION_HOST);
+  assert.equal(development.icon, TRANSPARENT_NOTIFICATION_ICON);
+  assert.equal(development.body, 'Delivered');
+  assert.equal('image' in development, false);
+  assert.equal('silent' in development, false);
+  assert.equal('vibrate' in development, false);
+  assertTransparentPng(new URL(`../../public${TRANSPARENT_NOTIFICATION_ICON}`, import.meta.url));
   assert.equal(backgroundNoticeAction({
     accountVisible: true,
     displaysAutomatically: false,
@@ -442,6 +456,37 @@ test('turning notifications on asks only while permission is undecided', async (
   assert.equal(blocked, 'blocked');
   assert.equal(asked, 1);
 });
+
+function assertTransparentPng(file: URL) {
+  const bytes = readFileSync(file);
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  const compressed: Buffer[] = [];
+  while (offset + 8 <= bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.subarray(offset + 4, offset + 8).toString('ascii');
+    const data = bytes.subarray(offset + 8, offset + 8 + length);
+    offset += 12 + length;
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      assert.equal(data[8], 8);
+      assert.equal(data[9], 6);
+    }
+    if (type === 'IDAT') compressed.push(data);
+    if (type === 'IEND') break;
+  }
+  assert.ok(width > 0 && height > 0);
+  const raw = inflateSync(Buffer.concat(compressed));
+  assert.equal(raw.length, height * (1 + width * 4));
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (1 + width * 4);
+    assert.equal(raw[row], 0);
+    for (let i = 1; i <= width * 4; i += 1) assert.equal(raw[row + i], 0);
+  }
+}
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const values = new Map<string, string>();

@@ -20,6 +20,7 @@ export default defineConfig({
         'riders-favicon.ico',
         'riders-apple-touch-180.png',
         'notification-icon.png',
+        'notification-icon-transparent.png',
       ],
       manifest: {
         name: 'Riders Delivery',

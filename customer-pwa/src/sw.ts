@@ -74,7 +74,8 @@ if (firebaseConfig && firebaseVapidKey()) {
       return;
     }
     if (action !== 'show') return;
-    const options = customerBackgroundNotificationOptions(copy.body ?? '', payload.data);
+    const hostname = new URL(self.registration.scope).hostname;
+    const options = customerBackgroundNotificationOptions(copy.body ?? '', payload.data, hostname);
     await self.registration.showNotification(copy.title ?? 'Riders Delivery', options);
   });
 } else {

@@ -195,14 +195,39 @@ export function backgroundNoticeAction(input: {
   return 'show';
 }
 
+/** Development site only. Production keeps the large icon unset. */
+export const DEVELOPMENT_NOTIFICATION_HOST = 'dev.riders.co.zw';
+
+/**
+ * Fully transparent, non-zero PNG. Chrome on Android generates a grey letter
+ * when `icon` is missing or zero-width. A real transparent bitmap skips that
+ * generator. This is a development experiment, not the production treatment.
+ */
+export const TRANSPARENT_NOTIFICATION_ICON = '/notification-icon-transparent.png';
+
+export type CustomerBackgroundNotificationOptions = {
+  body: string;
+  data: unknown;
+  icon?: string;
+};
+
 /**
  * Options for a background notification this service worker displays itself.
- * `icon` and `image` stay unset: an installed Android PWA already draws the
- * manifest icon on the left, and those fields paint a second logo on the right.
+ * The installed Android PWA already draws the manifest icon on the left.
+ * Production leaves `icon` and `image` unset. Development supplies a transparent
+ * icon so Chrome does not paint its own letter on the right.
  * Sound and vibration stay at the browser default.
  */
-export function customerBackgroundNotificationOptions(body: string, data: unknown): { body: string; data: unknown } {
-  return { body, data };
+export function customerBackgroundNotificationOptions(
+  body: string,
+  data: unknown,
+  hostname = '',
+): CustomerBackgroundNotificationOptions {
+  const options: CustomerBackgroundNotificationOptions = { body, data };
+  if (hostname === DEVELOPMENT_NOTIFICATION_HOST) {
+    options.icon = TRANSPARENT_NOTIFICATION_ICON;
+  }
+  return options;
 }
 
 export const PUSH_PREFERENCE_KEY = 'riders.customer.push.preference';
