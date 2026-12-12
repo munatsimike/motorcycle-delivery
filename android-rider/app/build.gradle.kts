@@ -170,7 +170,7 @@ android {
             manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties
                 .getProperty("DEVELOPMENT_GOOGLE_MAPS_ANDROID_KEY")?.trim().orEmpty()
             buildConfigField("String", "API_BASE_URL", "\"$developmentApiBaseUrl\"")
-            buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", "false")
+            buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", "true")
         }
         release {
            isMinifyEnabled = true

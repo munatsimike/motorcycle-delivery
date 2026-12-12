@@ -16,6 +16,10 @@ const HOSTED_ENV_KEYS = [
 const STAGE_ENV_KEYS = ['APP_ENV', 'DEPLOY_ENV', 'ENVIRONMENT', 'STAGE'] as const;
 const RAILWAY_SANDBOX_NAME = 'ecocash-sandbox';
 const RAILWAY_SANDBOX_DATABASE = 'riders_ecocash_sandbox';
+const RAILWAY_DEVELOPMENT_NAME = 'development';
+const RAILWAY_DEVELOPMENT_PROJECT_ID = '0e7c1616-15a9-44cb-bad1-aa9775cf95d4';
+const RAILWAY_DEVELOPMENT_ENVIRONMENT_ID = '0fc5f0ca-40de-475a-8af1-e0773b2fc369';
+const RAILWAY_DEVELOPMENT_SERVICE_ID = '43d91602-00c9-4b25-ad61-43e06e7ed2e3';
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const PRIVATE_DATABASE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.railway\.internal$/;
 const RAILWAY_SANDBOX_IDS = ['PROJECT_ID', 'ENVIRONMENT_ID', 'SERVICE_ID'] as const;
@@ -134,8 +138,10 @@ export function assertEcocashRailwaySandbox(env: NodeJS.ProcessEnv = process.env
 }
 
 export function ecocashSandboxRiderAllowed(riderProfileId: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.ECOCASH_RAILWAY_SANDBOX_ENABLED !== 'true'
-    || railwaySandboxRiders(env).includes(riderProfileId.toLowerCase());
+  if (env.ECOCASH_RAILWAY_SANDBOX_ENABLED === 'true' || railwayDevelopmentIdentity(env)) {
+    return railwaySandboxRiders(env).includes(riderProfileId.toLowerCase());
+  }
+  return true;
 }
 
 export function readEcocashSandboxConfig(env: NodeJS.ProcessEnv = process.env): EcocashSandboxConfig {
@@ -207,8 +213,11 @@ function configurationProblems(env: NodeJS.ProcessEnv): string[] {
 function hostedProblems(env: NodeJS.ProcessEnv): string[] {
   const problems: string[] = [];
   const railwaySandbox = env.ECOCASH_RAILWAY_SANDBOX_ENABLED === 'true';
+  const railwayDevelopment = railwayDevelopmentIdentity(env);
   if (railwaySandbox) {
     problems.push(...railwaySandboxProblems(env));
+  } else if (railwayDeployment(env)) {
+    problems.push(...railwayDevelopmentProblems(env));
   } else if (env.NODE_ENV !== 'development') {
     problems.push('NODE_ENV must be development');
   }
@@ -219,7 +228,7 @@ function hostedProblems(env: NodeJS.ProcessEnv): string[] {
     }
   }
   for (const [key, value] of Object.entries(env)) {
-    if (!railwaySandbox && key.startsWith('RAILWAY_') && value) {
+    if (!railwaySandbox && !railwayDevelopment && key.startsWith('RAILWAY_') && value) {
       problems.push(key);
     }
   }
@@ -230,6 +239,32 @@ function hostedProblems(env: NodeJS.ProcessEnv): string[] {
   }
   if (env.TRUST_RAILWAY_EDGE_CLIENT_IP === 'true') {
     problems.push('TRUST_RAILWAY_EDGE_CLIENT_IP');
+  }
+  return problems;
+}
+
+function railwayDeployment(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT
+    || env.RAILWAY_PROJECT_ID || env.RAILWAY_ENVIRONMENT_ID || env.RAILWAY_SERVICE_ID);
+}
+
+function railwayDevelopmentIdentity(env: NodeJS.ProcessEnv): boolean {
+  return env.NODE_ENV === 'production'
+    && env.RAILWAY_ENVIRONMENT_NAME === RAILWAY_DEVELOPMENT_NAME
+    && (!env.RAILWAY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT === RAILWAY_DEVELOPMENT_NAME)
+    && env.RAILWAY_PROJECT_ID === RAILWAY_DEVELOPMENT_PROJECT_ID
+    && env.RAILWAY_ENVIRONMENT_ID === RAILWAY_DEVELOPMENT_ENVIRONMENT_ID
+    && env.RAILWAY_SERVICE_ID === RAILWAY_DEVELOPMENT_SERVICE_ID;
+}
+
+function railwayDevelopmentProblems(env: NodeJS.ProcessEnv): string[] {
+  const problems: string[] = [];
+  if (!railwayDevelopmentIdentity(env)) {
+    problems.push('Railway must run the verified development service');
+  }
+  const riders = railwaySandboxRiders(env);
+  if ((ecocashTopUpInitiationEnabled(env) && riders.length === 0) || riders.some((id) => !UUID.test(id))) {
+    problems.push('ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS must list test rider profile UUIDs when initiation is enabled');
   }
   return problems;
 }

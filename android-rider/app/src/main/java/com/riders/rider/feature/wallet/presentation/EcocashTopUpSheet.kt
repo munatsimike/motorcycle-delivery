@@ -246,11 +246,6 @@ private fun ReviewStep(
         Text("Payment method", style = RidersType.caption, color = RidersColors.textSecondary)
         EcoCashLogo()
     }
-    Text(
-        "Approving the phone prompt does not add the money. The wallet updates only after the payment is credited.",
-        style = RidersType.body,
-        color = RidersColors.textSecondary,
-    )
     RidersPrimaryButton(label = "Confirm top-up", onClick = onConfirm, modifier = Modifier.fillMaxWidth())
     RidersSecondaryButton(label = "Back", onClick = onBack, modifier = Modifier.fillMaxWidth())
 }
@@ -296,10 +291,14 @@ private fun PaymentStep(
             modifier = Modifier.fillMaxWidth(),
         )
     }
-    if (payment.phase == EcocashPhase.BLOCKED || payment.phase == EcocashPhase.FAILED) {
-        RidersSecondaryButton(label = "Back to form", onClick = onEdit, modifier = Modifier.fillMaxWidth())
+    if (payment.phase == EcocashPhase.BLOCKED) {
+        RidersPrimaryButton(label = "Close", onClick = onClose, modifier = Modifier.fillMaxWidth())
+    } else {
+        if (payment.phase == EcocashPhase.FAILED) {
+            RidersSecondaryButton(label = "Back to form", onClick = onEdit, modifier = Modifier.fillMaxWidth())
+        }
+        RidersSecondaryButton(label = "Back to wallet", onClick = onClose, modifier = Modifier.fillMaxWidth())
     }
-    RidersSecondaryButton(label = "Back to wallet", onClick = onClose, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable

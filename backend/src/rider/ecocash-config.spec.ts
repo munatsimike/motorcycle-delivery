@@ -143,6 +143,50 @@ describe('EcoCash sandbox configuration', () => {
     expect(() => assertEcocashRailwaySandbox({ ...config, DATABASE_URL: '' })).toThrow(EcocashConfigurationError);
   });
 
+  it('allows sandbox payments only on the verified Railway development service', () => {
+    const development = {
+      ...ENABLED,
+      NODE_ENV: 'production',
+      RAILWAY_ENVIRONMENT_NAME: 'development',
+      RAILWAY_ENVIRONMENT: 'development',
+      RAILWAY_PROJECT_ID: '0e7c1616-15a9-44cb-bad1-aa9775cf95d4',
+      RAILWAY_ENVIRONMENT_ID: '0fc5f0ca-40de-475a-8af1-e0773b2fc369',
+      RAILWAY_SERVICE_ID: '43d91602-00c9-4b25-ad61-43e06e7ed2e3',
+      ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS: TEST_RIDER,
+      ECOCASH_TOP_UP_ENABLED: 'true',
+      ECOCASH_RECONCILIATION_ENABLED: 'true',
+      ECOCASH_AUTO_CREDIT_ENABLED: 'true',
+    };
+    expect(() => assertEcocashConfiguration(development)).not.toThrow();
+    expect(readEcocashSandboxConfig(development).baseUrl).toBe('https://developers.ecocash.co.zw');
+    expect(ecocashAutoCreditEnabled(development)).toBe(true);
+    expect(ecocashSandboxRiderAllowed(TEST_RIDER, development)).toBe(true);
+    expect(ecocashSandboxRiderAllowed('00000000-0000-7000-8000-000000000002', development)).toBe(false);
+    expect(() => assertEcocashConfiguration({
+      ...development,
+      ECOCASH_ENVIRONMENT: 'production',
+    })).toThrow(EcocashConfigurationError);
+    expect(() => assertEcocashConfiguration({
+      ...development,
+      ECOCASH_SANDBOX_BASE_URL: 'https://pay.ecocash.co.zw',
+    })).toThrow(EcocashConfigurationError);
+    expect(() => assertEcocashConfiguration({
+      ...development,
+      ECOCASH_RAILWAY_SANDBOX_RIDER_PROFILE_IDS: '',
+    })).toThrow(EcocashConfigurationError);
+    expect(() => assertEcocashConfiguration({
+      ...development,
+      RAILWAY_ENVIRONMENT_NAME: 'production',
+      RAILWAY_ENVIRONMENT: 'production',
+      RAILWAY_ENVIRONMENT_ID: 'e2f73cc8-bc62-48ca-961b-7955a09febff',
+      RAILWAY_SERVICE_ID: 'a2a03d15-2693-4076-92d1-0d0a68fc8fce',
+    })).toThrow(EcocashConfigurationError);
+    expect(ecocashAutoCreditEnabled({
+      ...development,
+      RAILWAY_SERVICE_ID: 'a2a03d15-2693-4076-92d1-0d0a68fc8fce',
+    })).toBe(false);
+  });
+
   it('keeps payment initiation disabled unless its own switch is exactly true', () => {
     expect(ecocashTopUpInitiationEnabled({})).toBe(false);
     expect(ecocashTopUpInitiationEnabled({ ...ENABLED, ECOCASH_AUTO_CREDIT_ENABLED: 'true' })).toBe(false);
