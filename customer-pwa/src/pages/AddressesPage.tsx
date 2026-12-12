@@ -174,7 +174,7 @@ export function AddressesPage() {
           {!loading && addresses.length > 0 && matchingAddresses.length === 0 ? <p className="address-search-empty">No matching addresses.</p> : null}
           {matchingAddresses.map((entry, index) => (
             <article key={entry.id} className={index === 0 ? 'address-card is-first' : 'address-card'}>
-              <AddressAvatar name={entry.contactName} />
+              <AddressAvatar name={entry.contactName} addressId={entry.id} />
               <div className="address-card-heading">
                 <h2>{entry.contactName}</h2>
                 <span className={`address-type-badge ${entry.label === 'WORK' ? 'is-work' : 'is-home'}`}>{savedAddressLabel(entry)}</span>

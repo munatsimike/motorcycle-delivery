@@ -322,7 +322,7 @@ export function AddressField({
             {savedAddresses.length > 0 && matchingSavedAddresses.length === 0 ? <p className="address-search-empty">No matching addresses.</p> : null}
             {matchingSavedAddresses.length ? matchingSavedAddresses.map((entry) => (
               <button key={entry.id} className="book-address-selection-card" type="button" onClick={() => { onSelectSaved?.(entry); setSavedOpen(false); }}>
-                <AddressAvatar name={entry.contactName} />
+                <AddressAvatar name={entry.contactName} addressId={entry.id} />
                 <span className="address-card-heading">
                   <strong>{entry.contactName}</strong>
                   <span className={`address-type-badge ${entry.label === 'WORK' ? 'is-work' : 'is-home'}`}>{savedAddressLabel(entry)}</span>
