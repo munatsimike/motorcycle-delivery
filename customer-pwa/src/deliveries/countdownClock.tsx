@@ -16,8 +16,9 @@ export function SearchCountdown({ deadline }: { deadline: number }) {
   const seconds = useCountdownSeconds(deadline);
   if (seconds <= 0) return null;
   return (
-    <span className="offer-search-countdown" role="timer" aria-label="Rider search time remaining">
-      {offerResponseLabel(seconds)}
+    <span className="offer-search-countdown">
+      <span style={{ fontSize: '0.8em', fontWeight: 500, marginRight: 6 }}>Search time</span>
+      <span role="timer" aria-label="Rider search time remaining">{offerResponseLabel(seconds)}</span>
     </span>
   );
 }
