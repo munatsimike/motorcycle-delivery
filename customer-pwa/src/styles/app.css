@@ -5979,8 +5979,8 @@ html, body { overscroll-behavior-y: none; }
   font-size: 1.18rem;
   font-weight: 700;
   line-height: 1.4;
-  min-height: 44px;
-  align-content: center;
+  min-height: 0;
+  align-content: start;
 }
 .track > .track-sheet .delivery-facts .facts-price > strong {
   flex-wrap: wrap;
@@ -5999,4 +5999,10 @@ html, body { overscroll-behavior-y: none; }
   flex: 0 0 44px;
   margin-left: 0;
   padding: 0;
+}
+
+/* Keep labels close to their values while preserving the pencil hit area. */
+.track > .track-sheet .delivery-facts > p { row-gap: 2px; }
+.track > .track-sheet .delivery-facts .facts-adjust-icon {
+  margin-block: -9px;
 }
