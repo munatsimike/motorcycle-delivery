@@ -76,6 +76,7 @@ import java.util.Locale
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.R
+import com.riders.rider.feature.profile.domain.riderAvatarPalette
 import com.riders.rider.feature.availability.LocalLocationAccess
 import com.riders.rider.feature.availability.LocationAccess
 import com.riders.rider.core.design.RiderTheme
@@ -703,7 +704,7 @@ private fun HomeDashboard(
                         horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RiderInitialsAvatar(ui.fullName, profilePhoto)
+                        RiderInitialsAvatar(ui.fullName, ui.accountId, profilePhoto)
                         Column(
                             Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
@@ -777,7 +778,7 @@ private fun HomeDashboard(
                         horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RiderInitialsAvatar(ui.fullName, profilePhoto)
+                        RiderInitialsAvatar(ui.fullName, ui.accountId, profilePhoto)
                         Column(
                             Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
@@ -915,14 +916,14 @@ private fun HomeDashboard(
 }
 
 @Composable
-private fun RiderInitialsAvatar(fullName: String, photo: Bitmap?) {
+private fun RiderInitialsAvatar(fullName: String, accountId: String, photo: Bitmap?) {
     val initials = riderInitials(fullName)
-    val palette = riderAvatarColors(fullName)
+    val palette = riderAvatarPalette(accountId)
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(palette.background),
+            .background(Color(palette.background)),
         contentAlignment = Alignment.Center,
     ) {
         if (photo != null) {
@@ -935,7 +936,7 @@ private fun RiderInitialsAvatar(fullName: String, photo: Bitmap?) {
         } else {
             Text(
                 initials,
-                color = palette.foreground,
+                color = Color(palette.foreground),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -956,26 +957,6 @@ private fun riderInitials(fullName: String): String {
         letters.size == 1 -> letters.first()
         else -> letters.first() + letters.last()
     }
-}
-
-private data class AvatarPalette(val background: Color, val foreground: Color)
-
-private val avatarPalettes = listOf(
-    AvatarPalette(Color(0xFF3D5A80), RidersColors.textInverse),
-    AvatarPalette(Color(0xFFC46B4A), RidersColors.textInverse),
-    AvatarPalette(Color(0xFF6B5478), RidersColors.textInverse),
-    AvatarPalette(Color(0xFFF3E6D8), RidersColors.text),
-)
-
-private fun riderAvatarColors(fullName: String): AvatarPalette {
-    if (fullName.isBlank()) {
-        return avatarPalettes.first()
-    }
-    var hash = 0
-    for (character in fullName) {
-        hash = ((hash.toLong() * 31 + character.code) and 0xFFFFFFFFL).toInt()
-    }
-    return avatarPalettes[(hash.toUInt() % avatarPalettes.size.toUInt()).toInt()]
 }
 
 @Composable

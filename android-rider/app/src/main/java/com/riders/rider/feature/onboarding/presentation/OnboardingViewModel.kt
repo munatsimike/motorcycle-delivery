@@ -8,7 +8,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.text
+import com.riders.rider.core.session.SessionStore
 import com.riders.rider.feature.onboarding.data.VerificationRepository
+import com.riders.rider.feature.profile.domain.riderAccountId
 import com.riders.rider.feature.onboarding.domain.MotorcycleDetails
 import com.riders.rider.feature.onboarding.domain.MotorcycleDraft
 import com.riders.rider.feature.onboarding.domain.OnboardingStep
@@ -40,6 +42,7 @@ data class OnboardingUi(
     val refreshing: Boolean = false,
     val step: OnboardingStep = OnboardingStep.Profile,
     val fullName: String = "",
+    val accountId: String = "",
     val phone: String = "",
     val onboarding: RiderOnboarding? = null,
     val licence: StoredLicence? = null,
@@ -59,9 +62,15 @@ data class OnboardingUi(
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val verification: VerificationRepository,
+    private val sessions: SessionStore,
     savedState: SavedStateHandle,
 ) : ViewModel() {
-    private val state = MutableStateFlow(OnboardingUi(step = onboardingFocus(savedState.get<String>("step")) ?: OnboardingStep.Profile))
+    private val state = MutableStateFlow(
+        OnboardingUi(
+            step = onboardingFocus(savedState.get<String>("step")) ?: OnboardingStep.Profile,
+            accountId = riderAccountId(sessions.read()?.accessToken),
+        ),
+    )
     val ui: StateFlow<OnboardingUi> = state.asStateFlow()
     private val toasts = MutableSharedFlow<RidersToastEvent>(extraBufferCapacity = 4)
     val successToasts: SharedFlow<RidersToastEvent> = toasts.asSharedFlow()
@@ -96,6 +105,7 @@ class OnboardingViewModel @Inject constructor(
                     loading = false,
                     refreshing = false,
                     syncing = false,
+                    accountId = riderAccountId(sessions.read()?.accessToken).ifBlank { previous.accountId },
                     fullName = (profile as? ApiResult.Ok)?.value?.fullName ?: previous.fullName,
                     phone = (profile as? ApiResult.Ok)?.value?.phone ?: previous.phone,
                     onboarding = loadedOnboarding,

@@ -121,6 +121,7 @@ import com.riders.rider.feature.onboarding.domain.MotorcycleDetails
 import com.riders.rider.feature.onboarding.domain.RiderOnboarding
 import com.riders.rider.feature.onboarding.domain.approvalStatusTitle
 import com.riders.rider.core.io.readAtMost
+import com.riders.rider.feature.profile.domain.riderAvatarPalette
 import com.riders.rider.feature.profile.domain.PROFILE_PHOTO_MAX_BYTES
 import com.riders.rider.feature.profile.domain.ProfilePhotoPhase
 import com.riders.rider.feature.profile.domain.ProfilePhotoState
@@ -376,6 +377,7 @@ fun ProfileScreen(
                     }
                     ProfileAvatarOverlap(
                         name = board.fullName,
+                        accountId = ui.accountId,
                         photo = displayedPhoto,
                         photoState = ui.photo,
                         onChangePhoto = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
@@ -443,6 +445,7 @@ fun ProfileScreen(
 @Composable
 private fun ProfileAvatarOverlap(
     name: String,
+    accountId: String,
     photo: Bitmap?,
     photoState: ProfilePhotoState,
     onChangePhoto: () -> Unit,
@@ -452,6 +455,7 @@ private fun ProfileAvatarOverlap(
     Box(modifier.size(80.dp)) {
         ProfileAvatar(
             name = name,
+            accountId = accountId,
             photo = photo,
             busy = !canStartProfilePhotoAction(photoState),
             removing = photoState.phase == ProfilePhotoPhase.Removing,
@@ -537,16 +541,18 @@ private fun ProfileHeader(
 @Composable
 private fun ProfileAvatar(
     name: String,
+    accountId: String,
     photo: Bitmap?,
     busy: Boolean,
     removing: Boolean = false,
     onChangePhoto: () -> Unit,
 ) {
+    val palette = riderAvatarPalette(accountId)
     Box(
         Modifier
             .size(80.dp)
             .clip(CircleShape)
-            .background(Color(0xFF3D5A80))
+            .background(Color(palette.background))
             .semantics { contentDescription = "Change profile photo" }
             .then(
                 if (busy) {
@@ -566,7 +572,7 @@ private fun ProfileAvatar(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                Text(profileInitials(name), style = RidersType.title, color = RidersColors.textInverse)
+                Text(profileInitials(name), style = RidersType.title, color = Color(palette.foreground))
             }
         }
         if (removing) {

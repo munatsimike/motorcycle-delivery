@@ -39,6 +39,7 @@ import com.riders.rider.feature.onboarding.domain.RiderOnboarding
 import com.riders.rider.feature.onboarding.domain.RiderReadiness
 import com.riders.rider.feature.onboarding.domain.applicationAwaitingReview
 import com.riders.rider.feature.onboarding.domain.riderReadiness
+import com.riders.rider.feature.profile.domain.riderAccountId
 import com.riders.rider.feature.wallet.data.WalletRepository
 import com.riders.rider.feature.wallet.domain.dashboardWallet
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -69,6 +70,7 @@ data class HomeUi(
     val backendFailure: Boolean = false,
     val networkRecoveryOutstanding: Boolean = false,
     val fullName: String = "",
+    val accountId: String = "",
     val walletBalance: String? = null,
     val walletCurrency: String? = null,
     val walletInsufficient: Boolean = false,
@@ -95,7 +97,7 @@ class HomeViewModel @Inject constructor(
     private val pendingOffers: PendingOffer,
     private val sessions: SessionStore,
 ) : ViewModel() {
-    private val state = MutableStateFlow(HomeUi())
+    private val state = MutableStateFlow(HomeUi(accountId = riderAccountId(sessions.read()?.accessToken)))
     val ui: StateFlow<HomeUi> = state.asStateFlow()
     private val dashboardBusy = MutableStateFlow(false)
     private var refreshTicket = 0
@@ -460,6 +462,7 @@ class HomeViewModel @Inject constructor(
                 maxAttempts = ASSIGNMENT_RECOVERY_ATTEMPTS,
             ),
             fullName = profileName ?: previous.fullName,
+            accountId = riderAccountId(sessions.read()?.accessToken).ifBlank { previous.accountId },
             walletBalance = if (wallet == null) state.value.walletBalance else dashboardWallet(wallet.activeWallet, wallet.balance, wallet.zig?.balance).balance,
             walletCurrency = if (wallet == null) state.value.walletCurrency else dashboardWallet(wallet.activeWallet, wallet.balance, wallet.zig?.balance).currency,
             walletInsufficient = if (wallet == null) state.value.walletInsufficient else dashboardWallet(wallet.activeWallet, wallet.balance, wallet.zig?.balance).insufficient,

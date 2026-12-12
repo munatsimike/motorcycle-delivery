@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import com.riders.rider.feature.profile.domain.riderAvatarPalette
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
@@ -402,6 +403,7 @@ private fun ProfileStep(ui: OnboardingUi) {
         return
     }
     val name = ui.fullName.ifBlank { "Name on your account" }
+    val palette = riderAvatarPalette(ui.accountId)
     StepHeading(
         title = "Your profile",
         subtitle = "Review your profile details before continuing.",
@@ -424,10 +426,10 @@ private fun ProfileStep(ui: OnboardingUi) {
                 Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF3D5A80)),
+                    .background(Color(palette.background)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(profileInitials(name), style = RidersType.bodyStrong, color = Color.White)
+                Text(profileInitials(name), style = RidersType.bodyStrong, color = Color(palette.foreground))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs)) {
                 Text("Full name", style = RidersType.caption, color = RidersColors.textSecondary)

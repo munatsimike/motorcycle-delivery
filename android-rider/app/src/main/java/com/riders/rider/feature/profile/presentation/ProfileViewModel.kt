@@ -20,7 +20,9 @@ import com.riders.rider.feature.offers.notification.OfferPushCoordinator
 import com.riders.rider.feature.onboarding.data.VerificationRepository
 import com.riders.rider.core.network.ApiError
 import com.riders.rider.feature.profile.data.ProfilePhotoRepository
+import com.riders.rider.core.session.SessionStore
 import com.riders.rider.feature.profile.domain.ProfileBoard
+import com.riders.rider.feature.profile.domain.riderAccountId
 import com.riders.rider.feature.profile.domain.ProfilePhotoPhase
 import com.riders.rider.feature.profile.domain.ProfilePhotoRetry
 import com.riders.rider.feature.profile.domain.ProfilePhotoState
@@ -67,6 +69,7 @@ data class ProfileUi(
     val passwordError: String? = null,
     val passwordSaved: Boolean = false,
     val board: ProfileBoard = ProfileBoard(),
+    val accountId: String = "",
     val photo: ProfilePhotoState = ProfilePhotoState(),
     val photoBitmap: android.graphics.Bitmap? = null,
     val photoPreview: android.graphics.Bitmap? = null,
@@ -84,8 +87,9 @@ class ProfileViewModel @Inject constructor(
     private val acceptKeys: DataStoreAcceptKeyStore,
     private val auth: AuthRepository,
     private val offerPush: OfferPushCoordinator,
+    private val sessions: SessionStore,
 ) : ViewModel() {
-    private val state = MutableStateFlow(ProfileUi())
+    private val state = MutableStateFlow(ProfileUi(accountId = riderAccountId(sessions.read()?.accessToken)))
     val ui: StateFlow<ProfileUi> = state.asStateFlow()
     private val toasts = MutableSharedFlow<RidersToastEvent>(extraBufferCapacity = 4)
     val successToasts = toasts.asSharedFlow()
@@ -96,6 +100,7 @@ class ProfileViewModel @Inject constructor(
 
     fun onProfileVisible() {
         profileVisible = true
+        state.update { it.copy(accountId = riderAccountId(sessions.read()?.accessToken).ifBlank { it.accountId }) }
         refreshNotificationPreference()
     }
 
