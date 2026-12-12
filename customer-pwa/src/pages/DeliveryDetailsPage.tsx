@@ -680,7 +680,7 @@ export function DeliveryDetailsPage() {
 
   const screen = deliveryScreen(delivery);
   const orderedOffers = sortRiderOffers(offers, offerSort);
-  const offerCountdown = screen === 'offers' ? offerCountdownFor(delivery) : null;
+  const offerCountdown = screen === 'offers' ? offerCountdownFor(delivery, offersLoaded && !offersError ? orderedOffers.length : undefined) : null;
   const selecting = offerCountdown?.kind === 'decision';
   const actions = deliveryActions(delivery, now);
   const mapView = trackingMapView(delivery, now);

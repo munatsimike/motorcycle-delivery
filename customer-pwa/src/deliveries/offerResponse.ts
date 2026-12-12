@@ -12,9 +12,10 @@ export function offerResponseSeconds(delivery: MarketplaceDeadlines, now: number
   return countdown?.kind === 'decision' ? countdownSecondsUntil(countdown.deadline, now) : null;
 }
 
-export function offerCountdownFor(delivery: MarketplaceDeadlines): { kind: 'search' | 'decision'; deadline: number } | null {
+export function offerCountdownFor(delivery: MarketplaceDeadlines, availableBidCount?: number): { kind: 'search' | 'decision'; deadline: number } | null {
   if (delivery.status !== 'CREATED') return null;
-  const kind = delivery.offerResponseExpiresAt ? 'decision' : 'search';
+  // Keep the authoritative expiry; only the displayed phase follows available bids.
+  const kind = delivery.offerResponseExpiresAt && availableBidCount !== 0 ? 'decision' : 'search';
   const deadline = Date.parse(delivery.offerResponseExpiresAt ?? delivery.searchExpiresAt ?? '');
   if (!Number.isFinite(deadline)) return null;
   const deliverBy = Date.parse(delivery.deliverBy ?? '');

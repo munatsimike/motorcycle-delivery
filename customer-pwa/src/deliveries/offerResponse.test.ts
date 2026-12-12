@@ -60,3 +60,11 @@ test('a held, assigned or cancelled request has no active clock', () => {
     assert.equal(offerCountdownFor({ status, offerResponseExpiresAt: new Date(420_000).toISOString() }), null);
   }
 });
+
+ test('display returns to search when the last available bid disappears without extending expiry', () => {
+  const delivery = { status: 'CREATED', searchExpiresAt: new Date(300_000).toISOString(), offerResponseExpiresAt: new Date(420_000).toISOString() };
+  assert.deepEqual(offerCountdownFor(delivery, 1), { kind: 'decision', deadline: 420_000 });
+  assert.deepEqual(offerCountdownFor(delivery, 0), { kind: 'search', deadline: 420_000 });
+  assert.deepEqual(offerCountdownFor(delivery, 2), { kind: 'decision', deadline: 420_000 });
+  assert.equal(offerResponseSeconds(delivery, 420_000), 0);
+});
