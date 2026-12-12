@@ -964,7 +964,7 @@ export function DeliveryDetailsPage() {
   }
 
   return (
-    <div className={screen === 'tracking' ? 'track track-live page-stage' : showsMap ? 'track page-stage' : 'track track-plain page-stage'}>
+    <div className={screen === 'tracking' ? 'track track-live page-stage' : showsMap ? 'track page-stage' : screen === 'outcome' ? 'track track-plain track-outcome page-stage' : 'track track-plain page-stage'}>
       {showsMap ? null : <div className="track-wash" aria-hidden="true" />}
       <Link className="fullscreen-back" to="/deliveries" aria-label="Back">
         <BackIcon />
@@ -1394,7 +1394,7 @@ function OutcomeSummary({
           <StatusGlyph status={delivery.status} />
         </span>
         <h1 style={{ color: tone.color, fontWeight: delivery.status === 'CANCELLED' ? 500 : 700 }}>{cancelled ? cancelled.title : delivery.offerResponseExpired ? 'Request expired' : deliveryOutcomeTitle(delivery.status)}</h1>
-        <p>{cancelled ? cancelled.support : delivery.offerResponseExpired ? 'You did not choose a rider in time. Search again.' : deliveryOutcomeSupport(delivery.status)}</p>
+        <p>{cancelled ? cancelled.support : delivery.offerResponseExpired ? 'Time to choose a rider has expired.' : deliveryOutcomeSupport(delivery.status)}</p>
       </div>
       {cancelled?.bookAgain ? (
         <Button to="/book" state={{ rebook: bookingDraftFromDelivery(delivery) }}>Book another rider</Button>
