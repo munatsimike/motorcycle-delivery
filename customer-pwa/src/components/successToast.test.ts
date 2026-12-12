@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   SUCCESS_TOAST_DISMISS_MS,
+  toastDuration,
+  toastActionForPath,
   acceptToast,
   currentSuccessToast,
   deliveryCancelledToast,
@@ -52,6 +54,7 @@ test('a foreground push reuses the toast once, with its title, message, and deli
   });
   assert.deepEqual(offer, {
     id: 'offer-1',
+    kind: 'push',
     title: 'New offer',
     message: 'A rider offered to collect your parcel.',
     action: { label: 'Open delivery', href: '/deliveries/delivery-1' },
@@ -66,7 +69,7 @@ test('a foreground push reuses the toast once, with its title, message, and deli
     message: '',
     href: null,
   });
-  assert.deepEqual(status, { id: 'status-1', message: 'Parcel collected' });
+  assert.deepEqual(status, { id: 'status-1', kind: 'push', message: 'Parcel collected' });
   assert.equal(pushNoticeToast({ id: 'empty', title: '  ', message: ' ', href: '/deliveries/1' }), null);
   assert.equal(pushNoticeToast({
     id: 'external',
@@ -74,4 +77,13 @@ test('a foreground push reuses the toast once, with its title, message, and deli
     message: 'On the way',
     href: 'https://example.test/deliveries/1',
   })?.action, undefined);
+});
+
+test('push notifications last eight seconds and hide redundant delivery links', () => {
+  const notice = pushNoticeToast({ id: 'push', title: 'New offer', message: 'Offer received', href: '/deliveries/1' })!;
+  assert.equal(toastDuration(notice), 8000);
+  assert.equal(toastDuration(riderConfirmedToast('1')), 3000);
+  assert.equal(toastActionForPath(notice, '/deliveries/1'), undefined);
+  assert.equal(toastActionForPath(notice, '/deliveries/2')?.href, '/deliveries/1');
+  assert.equal(toastActionForPath(notice, '/home')?.href, '/deliveries/1');
 });

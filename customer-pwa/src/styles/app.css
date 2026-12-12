@@ -5906,3 +5906,12 @@ body,
     width: min(100%, var(--customer-app-width));
   }
 }
+
+.push-notice-toast { align-items: flex-start; }
+.push-notice-toast p { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.push-notice-toast p strong, .push-notice-toast p a { display: block; }
+.push-notice-toast p a { margin-top: 4px; }
+.push-notice-toast .success-toast-mark { margin-top: 2px; }
+.push-notice-close { flex: 0 0 32px; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: inherit; pointer-events: auto; cursor: pointer; }
+.push-notice-close svg { width: 18px; height: 18px; }
+.push-notice-close:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

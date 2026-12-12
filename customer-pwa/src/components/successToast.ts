@@ -1,4 +1,5 @@
 export const SUCCESS_TOAST_DISMISS_MS = 3_000;
+export const PUSH_TOAST_DISMISS_MS = 8_000;
 export const SUCCESS_TOAST_MOTION_MS = 280;
 
 export type SuccessToastAction = {
@@ -10,6 +11,7 @@ export type SuccessToastEvent = {
   id: string;
   message: string;
   title?: string;
+  kind?: 'push';
   action?: SuccessToastAction;
 };
 
@@ -39,6 +41,7 @@ export function pushNoticeToast(input: {
     : undefined;
   return {
     id,
+    kind: 'push',
     message: text,
     ...(title && message ? { title } : {}),
     ...(action ? { action } : {}),
@@ -77,6 +80,7 @@ export function showSuccessToast(event: SuccessToastEvent): boolean {
     : undefined;
   current = {
     id: accepted,
+    ...(event.kind === 'push' ? { kind: 'push' as const } : {}),
     message: message || title,
     ...(title && message ? { title } : {}),
     ...(action ? { action } : {}),
@@ -106,4 +110,14 @@ export function resetSuccessToastForTests() {
   current = null;
   consumed.clear();
   emit();
+}
+
+export function toastDuration(toast: SuccessToastEvent): number {
+  return toast.kind === 'push' ? PUSH_TOAST_DISMISS_MS : SUCCESS_TOAST_DISMISS_MS;
+}
+
+export function toastActionForPath(toast: SuccessToastEvent, pathname: string): SuccessToastAction | undefined {
+  const action = toast.action;
+  if (toast.kind === 'push' && action && pathname.replace(/\/$/, '') === action.href.replace(/\/$/, '')) return undefined;
+  return action;
 }

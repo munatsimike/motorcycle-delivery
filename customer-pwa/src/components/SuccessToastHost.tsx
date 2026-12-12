@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
-  SUCCESS_TOAST_DISMISS_MS,
+  toastDuration,
+  toastActionForPath,
   SUCCESS_TOAST_MOTION_MS,
   currentSuccessToast,
   dismissSuccessToast,
@@ -14,6 +16,7 @@ export function SuccessToastHost() {
   const [leaving, setLeaving] = useState(false);
   const shown = useRef<SuccessToastEvent | null>(null);
   const bannerOffset = useBannerOffset();
+  const { pathname } = useLocation();
 
   useEffect(() => {
     if (toast) {
@@ -28,7 +31,7 @@ export function SuccessToastHost() {
   useEffect(() => {
     if (!toast) return undefined;
     const id = toast.id;
-    const timer = window.setTimeout(() => dismissSuccessToast(id), SUCCESS_TOAST_DISMISS_MS);
+    const timer = window.setTimeout(() => dismissSuccessToast(id), toastDuration(toast));
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -44,21 +47,25 @@ export function SuccessToastHost() {
 
   if (!rendered) return null;
 
+  const isPush = rendered.kind === 'push';
+  const action = toastActionForPath(rendered, pathname);
+
   return (
     <div
       className={leaving ? 'success-toast-host is-leaving' : 'success-toast-host is-visible'}
       style={{ '--success-toast-banner-offset': `${bannerOffset}px` } as CSSProperties}
     >
-      <div className="success-toast" role="status" aria-live="polite">
+      <div className={isPush ? "success-toast push-notice-toast" : "success-toast"} role="status" aria-live="polite">
         <span className="success-toast-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M21 7 9 19l-5.5-5.5 1.41-1.41L9 16.17 19.59 5.59 21 7Z" fill="currentColor" /></svg>
+          {isPush ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg> : <svg viewBox="0 0 24 24"><path d="M21 7 9 19l-5.5-5.5 1.41-1.41L9 16.17 19.59 5.59 21 7Z" fill="currentColor" /></svg>}
         </span>
         <p>
           {rendered.title ? <strong>{rendered.title}</strong> : null}
           {rendered.title ? ' ' : null}
           {rendered.message}
-          {rendered.action ? <> <a href={rendered.action.href}>{rendered.action.label}</a></> : null}
+          {action ? <> <a href={action.href} onClick={() => dismissSuccessToast(rendered.id)}>{isPush ? 'View delivery' : action.label}</a></> : null}
         </p>
+        {isPush ? <button type="button" className="push-notice-close" aria-label="Dismiss notification" onClick={() => dismissSuccessToast(rendered.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg></button> : null}
       </div>
     </div>
   );
