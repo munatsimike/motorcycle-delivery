@@ -5966,3 +5966,7 @@ body,
     margin-inline: auto;
   }
 }
+
+/* Disable browser-level pull-to-refresh without blocking normal scrolling,
+   pinch zoom, or the Deliveries data-only refresh gesture. */
+html, body { overscroll-behavior-y: none; }
