@@ -705,6 +705,13 @@ export function riderRatingLine(input: { averageRating: number | null; ratingCou
 
 export const ARRIVAL_TIME_UNAVAILABLE = 'Arrival time unavailable';
 
+/** Prefer road ETA, falling back to fresh server distance at 25 km/h. */
+export function offerPickupEtaSeconds(roadSeconds: unknown, distanceMeters: unknown): number | null {
+  if (typeof roadSeconds === 'number' && Number.isFinite(roadSeconds) && roadSeconds > 0) return roadSeconds;
+  if (typeof distanceMeters !== 'number' || !Number.isFinite(distanceMeters) || distanceMeters < 0) return null;
+  return Math.max(1, Math.ceil(distanceMeters / (25 * 1000 / 60))) * 60;
+}
+
 export function pickupEtaLabel(seconds: number | null): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return ARRIVAL_TIME_UNAVAILABLE;
   const minutes = Math.max(1, Math.round(seconds / 60));
@@ -1056,7 +1063,7 @@ function readBid(value: unknown): CustomerBid {
     averageRating: typeof rider?.averageRating === 'number' && typeof rider.ratingCount === 'number' && rider.ratingCount > 0 ? rider.averageRating : null,
     ratingCount: typeof rider?.ratingCount === 'number' && rider.ratingCount >= 0 ? rider.ratingCount : 0,
     riderClass: rider?.riderClass === 'GOLD' || rider?.riderClass === 'PLATINUM' ? rider.riderClass : 'SILVER',
-    pickupEtaSeconds: typeof rider?.pickupEtaSeconds === 'number' && rider.pickupEtaSeconds > 0 ? rider.pickupEtaSeconds : null,
+    pickupEtaSeconds: offerPickupEtaSeconds(rider?.pickupEtaSeconds, rider?.distanceMeters),
     motorcycle: rider && typeof rider.motorcycle === 'string' && rider.motorcycle.trim() ? rider.motorcycle.trim() : null,
     registrationNumber: rider && typeof rider.registrationNumber === 'string' && rider.registrationNumber.trim() ? rider.registrationNumber.trim() : null,
     hasProfilePhoto: rider?.hasProfilePhoto === true,
