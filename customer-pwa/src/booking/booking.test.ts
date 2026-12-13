@@ -1641,3 +1641,12 @@ function mapStorage(saved: Map<string, string>) {
     removeItem: (key: string) => { saved.delete(key); },
   };
 }
+
+ test('selected numbered street survives a street-only place details label', () => {
+  const place = { label: 'Mungongoma Road, Mufakose', suburb: 'Mufakose' };
+  assert.equal(selectedAddressLabel('66 Mungongoma Road, Mufakose', place), '66 Mungongoma Road, Mufakose');
+  assert.equal(selectedAddressLabel('66 Mungongoma Road, Mufakose', { ...place, label: '66 Mungongoma Road, Mufakose' }), '66 Mungongoma Road, Mufakose');
+  assert.equal(selectedAddressLabel('Mungongoma Road, Mufakose', place), 'Mungongoma Road, Mufakose');
+  assert.equal(selectedAddressLabel('66 Other Road, Mufakose', place), 'Mungongoma Road, Mufakose');
+  assert.equal(selectedAddressLabel('66 Mungongoma Road, Mufakose', { ...place, label: '68 Mungongoma Road, Mufakose' }), '68 Mungongoma Road, Mufakose');
+});

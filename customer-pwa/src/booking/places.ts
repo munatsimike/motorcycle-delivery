@@ -119,7 +119,16 @@ export function selectedAddressLabel(
   named = false,
 ): string {
   if (named) return suggestionAddress(suggestionLabel) || suggestionAddress(place.label?.trim() || '');
-  const formatted = suggestionAddress(place.label?.trim() || suggestionLabel);
+  let formatted = suggestionAddress(place.label?.trim() || suggestionLabel);
+  // Preserve an explicitly selected house number only when the street matches.
+  const selectedStreet = addressParts(suggestionAddress(suggestionLabel))[0] ?? '';
+  const resolvedParts = addressParts(formatted);
+  const resolvedStreet = resolvedParts[0] ?? '';
+  const numbered = selectedStreet.match(/^(\d+[a-z]?(?:[-/]\d+[a-z]?)?)\s+(.+)$/i);
+  if (numbered && numbered[2].trim().toLowerCase() === resolvedStreet.toLowerCase()) {
+    resolvedParts[0] = selectedStreet;
+    formatted = resolvedParts.join(', ');
+  }
   const suburb = place.suburb?.trim() ?? '';
   const parts = addressParts(formatted);
   if (!suburb) return formatted || suggestionAddress(suggestionLabel);
