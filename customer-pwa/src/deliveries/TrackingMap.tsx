@@ -1009,7 +1009,10 @@ function deliveredMarkerLayout(callout: DeliveredCallout) {
   ];
   // Measure the rendered text rather than assuming equal character widths.
   const maxLineWidth = Math.max(0, ...details.map(({ value, bold }) => measure(value, bold)));
-  const width = Math.max(260, Math.min(maxWidth, Math.ceil(maxLineWidth) + padX * 2 + 4));
+  // Include the check icon and the 19px bold heading in the content width.
+  if (context) context.font = "700 19px Arial, sans-serif";
+  const headingWidth = 32 + (context ? context.measureText("Delivered").width : 110);
+  const width = Math.min(maxWidth, Math.ceil(Math.max(maxLineWidth, headingWidth)) + padX * 2 + 4);
   const detailStartY = 57;
   const cardH = detailStartY + Math.max(0, details.length - 1) * lineH + 18;
   const pin = 46;
