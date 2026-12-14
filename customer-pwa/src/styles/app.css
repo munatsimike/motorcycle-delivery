@@ -3392,9 +3392,21 @@ button.home-status:disabled {
   padding-inline-start: calc(32px + var(--stop-pin-gap));
 }
 
+.book-review .book-stop-copy {
+  position: relative;
+}
+
+.book-review .book-stop .stop-address {
+  position: static;
+}
+
 .book-stop .stop-address-pin {
   width: 32px;
   height: 32px;
+}
+
+.book-review .book-stop .stop-address-pin {
+  inset-block-start: 50%;
 }
 
 .book-stop-copy {
