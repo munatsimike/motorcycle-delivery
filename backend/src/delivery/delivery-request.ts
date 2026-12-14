@@ -367,7 +367,7 @@ function readStop(value: unknown, label: string): StopDraft {
     coordinateSource,
     landmark: readOptionalText(stop.landmark, 200, `Enter the ${label} landmark`),
     instructions: readOptionalText(stop.instructions, 500, `Enter the ${label} instructions`),
-    contactName: readPerson(stop.contactName, `Enter the ${label} contact name`),
+    contactName: readPerson(stop.contactName, 'Name & surname required.'),
     contactPhone: readPhone(stop.contactPhone, `Enter the ${label} contact phone`),
   };
 }
@@ -426,7 +426,9 @@ function readPerson(value: unknown, message: string): string {
     throw new BadRequestException(message);
   }
   try {
-    return normalizePersonName(value);
+    const name = normalizePersonName(value);
+    if (name.split(/\s+/).length < 2) throw new BadRequestException(message);
+    return name;
   } catch (error) {
     if (error instanceof InvalidPersonNameError) {
       throw new BadRequestException(message);

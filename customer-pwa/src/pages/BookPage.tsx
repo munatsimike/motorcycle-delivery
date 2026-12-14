@@ -1052,7 +1052,7 @@ function stopFieldError(error: string | null, label: 'pickup' | 'drop-off'): 'ad
   if (!error) return null;
   if (error === `Enter the ${label} address` || error === ADDRESS_NOT_LOCATED) return 'address';
   if (error === 'Hint is too long.' || error === 'Instructions are too long.') return 'landmark';
-  if (error === 'Enter the contact name.') return 'name';
+  if (error === 'Name & surname required.' || error === 'Enter the contact name.') return 'name';
   if (error === 'Enter a phone number.' || error === ZIMBABWE_PHONE_ERROR) return 'phone';
   return null;
 }

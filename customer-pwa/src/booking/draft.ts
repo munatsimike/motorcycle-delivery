@@ -520,7 +520,7 @@ function readStopText(stop: StopDraft, label: 'pickup' | 'drop-off') {
   const instructions = optionalText(stop.instructions, 500);
   if (instructions === undefined) return { ok: false as const, error: 'Instructions are too long.' };
   const contactName = requiredText(stop.contactName, 200);
-  if (!contactName) return { ok: false as const, error: 'Enter the contact name.' };
+  if (!contactName || contactName.split(/\s+/).length < 2) return { ok: false as const, error: 'Name & surname required.' };
   const phoneError = contactPhoneError(stop.contactPhone, 'Enter a phone number.');
   if (phoneError) return { ok: false as const, error: phoneError };
   const contactPhone = zimbabweMobileE164(stop.contactPhone);
