@@ -84,7 +84,7 @@ class AvailabilityRepository @Inject constructor(
     private var simulatedLocation = false
     @Volatile private var policyStop = false
 
-    suspend fun online(requireCurrentLocation: Boolean = false): ApiResult<AvailabilityUpdate> {
+    suspend fun online(requireCurrentLocation: Boolean = true): ApiResult<AvailabilityUpdate> {
         if (requireCurrentLocation) {
             val identity = sessions.snapshot().identity
             val fix = withTimeoutOrNull(LOCATION_ACQUISITION_GRACE_MS) { currentFix.read() }

@@ -239,7 +239,7 @@ class HomeViewModel @Inject constructor(
         changeAvailability(online = false)
     }
 
-    private fun changeAvailability(online: Boolean, requireCurrentLocation: Boolean = false) {
+    private fun changeAvailability(online: Boolean, requireCurrentLocation: Boolean = true) {
         val started = beginAvailabilityChange(
             AvailabilityChange(
                 availability = state.value.onboarding?.availability,
