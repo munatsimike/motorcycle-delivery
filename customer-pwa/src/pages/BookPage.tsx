@@ -66,7 +66,6 @@ import {
   BOOKING_STEPS,
   canStartBookingSubmit,
   consumeAddressSuggestionHistory,
-  finishBookingNavigation,
   nextBookingStep,
   previousBookingStep,
   bookingAttemptMemory,
@@ -206,7 +205,6 @@ export function BookPage() {
   const [locateError, setLocateError] = useState<string | null>(null);
   draftRef.current = draft;
   const leaving = useRef(false);
-  const finishNavigationCleanup = useRef<(() => void) | null>(null);
   const locateRead = useRef<AbortController | null>(null);
   const savedRefresh = useRef<AbortController | null>(null);
   const mode = bookingMode(account ? account.marketplaceEnabled : accountLoading ? null : false);
@@ -353,7 +351,6 @@ export function BookPage() {
     window.addEventListener('popstate', holdBack);
     return () => {
       window.removeEventListener('popstate', holdBack);
-      finishNavigationCleanup.current?.();
     };
   }, []);
 
@@ -711,21 +708,9 @@ export function BookPage() {
     if (leaving.current) return;
     leaving.current = true;
     const path = bookingSuccessPath(deliveryId);
-    finishNavigationCleanup.current = finishBookingNavigation({
-      hasHold: window.history.state?.bookingHold === true,
-      back: () => window.history.back(),
-      onPop: (reveal) => {
-        window.addEventListener('popstate', reveal);
-        return () => window.removeEventListener('popstate', reveal);
-      },
-      scheduleFallback: (reveal) => {
-        const timer = window.setTimeout(reveal, 400);
-        return () => window.clearTimeout(timer);
-      },
-      replace: () => {
-        if (window.location.pathname === location.pathname) navigate(path, { replace: true });
-      },
-    });
+    // A confirmed request must open immediately, without a browser Back/popstate race.
+    // Replace the current wizard entry so the completed confirmation cannot be revisited.
+    navigate(path, { replace: true });
   }
 
   async function resolveTypedStop(side: 'pickup' | 'dropoff', stop: StopDraft, purpose: 'continue' | 'save'): Promise<StopDraft | null> {
