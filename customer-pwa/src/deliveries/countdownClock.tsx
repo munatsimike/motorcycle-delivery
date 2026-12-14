@@ -27,7 +27,7 @@ export function CooldownCountdown({ deadline }: { deadline: number }) {
   const seconds = useCountdownSeconds(deadline);
   if (seconds <= 0) return null;
   return (
-    <div className="offer-response-timer">
+    <div className="offer-response-timer" style={{ justifyContent: 'flex-end', gap: 6 }}>
       <span>You can search again in</span>
       <strong role="timer">{offerResponseLabel(seconds)}</strong>
     </div>
