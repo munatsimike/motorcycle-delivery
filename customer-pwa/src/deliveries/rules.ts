@@ -163,7 +163,7 @@ export function deliveryContentKind(description: string | null | undefined): Del
 
 export function deliveryCardAddress(address: string): string {
   const parts = address.split(',').map((part) => part.trim()).filter((part) => part.length > 0);
-  if (parts.length > 1 && parts[parts.length - 1].toLowerCase() === 'zimbabwe') parts.pop();
+  if (parts.length > 1 && ['zimbabwe', 'netherlands', 'the netherlands', 'nederland'].includes(parts[parts.length - 1].toLowerCase())) parts.pop();
   if (parts.length > 1 && CARD_CITIES.has(parts[parts.length - 1].toLowerCase())) parts.pop();
   return parts.map((part) => part.replace(STREET_TYPE_PATTERN, (word) => STREET_TYPES[word.toLowerCase()] ?? word)).join(', ');
 }
