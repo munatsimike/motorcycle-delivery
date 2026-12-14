@@ -6018,3 +6018,11 @@ html, body { overscroll-behavior-y: none; }
 .track-live .track-rider > div:nth-child(2) > p { grid-column:2; margin:0; min-width:0; overflow-wrap:anywhere; }
 .track-live .track-rider > .track-contact { grid-column:3; grid-row:2 / span 2; }
 .track-live .track-rider:not(:has(> .track-contact)) > div:nth-child(2) > p { grid-column:2 / -1; }
+
+/* Delivered only: compact bottom inset and no gap for an empty action area. */
+.track-sheet:has(> .delivered-summary) {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.track-sheet:has(> .delivered-summary) > .track-action-block:not(:has(button, [role="alert"], a)) {
+  margin-top: 0;
+}
