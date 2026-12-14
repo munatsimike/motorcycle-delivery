@@ -897,6 +897,7 @@ export function BookPage() {
           <BackIcon />
         </button>
         <h1>{bookingStepTitle(step)}</h1>
+        {stopLabel !== null ? <span className="book-header-step">Step {index + 1} of {progressSteps.length}</span> : null}
       </header>
       <BookScroll>
         <div className="book-column">
@@ -906,7 +907,7 @@ export function BookPage() {
                 <span key={item} className={itemIndex <= index ? 'book-progress-segment is-active' : 'book-progress-segment'} />
               ))}
             </div>
-            <p>Step {index + 1} of {progressSteps.length} · {bookingStepTitle(step)}</p>
+            {stopLabel === null ? <p>Step {index + 1} of {progressSteps.length} · {bookingStepTitle(step)}</p> : null}
           </div>
           {step === 'pickup' || step === 'destination' ? (
             <>

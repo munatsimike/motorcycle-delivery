@@ -6056,3 +6056,10 @@ html, body { overscroll-behavior-y: none; }
   color: var(--text-secondary);
   line-height: 1.4;
 }
+
+.book-header-step {
+  justify-self: end;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
