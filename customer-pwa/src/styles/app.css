@@ -6038,3 +6038,21 @@ html, body { overscroll-behavior-y: none; }
 .track-sheet:has(> .delivered-summary) > .track-action-block:not(:has(button, [role="alert"], a)) {
   margin-top: 0;
 }
+
+/* Booking pickup and drop-off section headings. */
+.book-stop-heading {
+  display: grid;
+  gap: 4px;
+}
+.book-stop-heading h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.book-stop-heading p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}

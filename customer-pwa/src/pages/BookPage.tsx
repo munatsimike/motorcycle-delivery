@@ -1092,6 +1092,10 @@ function StopForm({
   const slot = stopFieldError(fieldMessage, label);
   return (
     <div className="book-fields">
+      <div className="book-stop-heading">
+        <h2>{label === 'pickup' ? 'Sender details' : 'Recipient details'}</h2>
+        <p>{label === 'pickup' ? 'Who is sending the parcel?' : 'Who is receiving the parcel?'}</p>
+      </div>
       <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} locating={locating} locateError={locateError} addressError={slot === 'address' ? fieldMessage : null} searchPlaces={search} resolvePlace={resolve} />
       <label className="field" htmlFor={`${label}-landmark`}>
         Hint (optional)
@@ -1101,7 +1105,7 @@ function StopForm({
         </span>
       </label>
       <label className="field" htmlFor={`${label}-contact-name`}>
-        Contact name
+        {label === 'pickup' ? "Sender’s name" : "Recipient’s name"}
         <span className="field-control">
         <input id={`${label}-contact-name`} value={stop.contactName} maxLength={200} autoComplete="off" aria-invalid={slot === 'name' ? true : undefined} aria-describedby={slot === 'name' ? `${label}-contact-name-error` : undefined} onChange={(event) => onChange({ contactName: event.target.value })} />
         {slot === 'name' && fieldMessage ? <ErrorMessage id={`${label}-contact-name-error`}>{fieldMessage}</ErrorMessage> : null}
@@ -1109,7 +1113,7 @@ function StopForm({
       </label>
       <ZimbabwePhoneField
         id={phoneId}
-        label="Contact phone"
+        label={label === 'pickup' ? "Sender’s phone" : "Recipient’s phone"}
         value={bookingPhoneDisplay(stop.contactPhone)}
         autoComplete="off"
         error={slot === 'phone' ? fieldMessage : null}
