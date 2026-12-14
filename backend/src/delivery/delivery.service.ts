@@ -662,7 +662,7 @@ export class DeliveryService {
     try {
       priced = calculateTariffPrice(toClassSnapshot(active), metres, this.clock());
     } catch (error) {
-      throw quotedPriceError(error);
+      throw quotedPriceError(error, metres, active.minimumTripMetres);
     }
     const rate = await readActiveExchangeRate(this.prisma);
     const suggestedCents = roundSuggestedCents(
@@ -782,9 +782,12 @@ function classPricingUnavailable(serviceClass: ServiceClass): ConflictException 
     : 'Express pricing is not available');
 }
 
-function quotedPriceError(error: unknown): BadRequestException | ConflictException {
+function quotedPriceError(error: unknown, metres: number, minimumTripMetres: number): BadRequestException | ConflictException {
   if (error instanceof PricingCalculationError) {
     if (error.message === 'Trip is outside the configured range') {
+      if (metres < minimumTripMetres) {
+        return new BadRequestException(`Pickup and drop-off must be at least ${minimumTripMetres / 1000} km apart.`);
+      }
       return new BadRequestException('Trip distance is outside the configured range');
     }
     if (error.message === 'Suggested price is too large') {
@@ -994,7 +997,7 @@ async function pricedClass(
   try {
     priced = calculateTariffPrice(toClassSnapshot(active), metres, now);
   } catch (error) {
-    throw quotedPriceError(error);
+    throw quotedPriceError(error, metres, active.minimumTripMetres);
   }
   const suggestedCents = roundSuggestedCents(
     suggestedCentsForCurrency(priced.suggestedPriceCents, draft.currency, rate),
