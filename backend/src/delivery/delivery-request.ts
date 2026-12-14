@@ -367,7 +367,7 @@ function readStop(value: unknown, label: string): StopDraft {
     coordinateSource,
     landmark: readOptionalText(stop.landmark, 200, `Enter the ${label} landmark`),
     instructions: readOptionalText(stop.instructions, 500, `Enter the ${label} instructions`),
-    contactName: readPerson(stop.contactName, 'Name & surname required.'),
+    contactName: readPerson(stop.contactName, 'Name and surname required.'),
     contactPhone: readPhone(stop.contactPhone, `Enter the ${label} contact phone`),
   };
 }
