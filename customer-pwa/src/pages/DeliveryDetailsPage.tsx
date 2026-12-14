@@ -1059,7 +1059,7 @@ export function DeliveryDetailsPage() {
       {screen === 'status' ? null : <section className={screen === 'offers' ? 'track-sheet track-offers-sheet' : 'track-sheet'} aria-label="Delivery details">
         {screen === 'offers' ? <div className="offers-handle" aria-hidden="true" /> : null}
         {screen === 'outcome' && delivery.status === 'DELIVERED' ? (
-          <DeliveredSummary delivery={delivery} />
+          <DeliveredSummary delivery={delivery} recipientOnMap={!areaMap && showsDeliveredDestination(delivery)} />
         ) : screen === 'outcome' ? (
           <OutcomeSummary
             delivery={delivery}
@@ -1432,7 +1432,7 @@ function OutcomeSummary({
   );
 }
 
-function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
+function DeliveredSummary({ delivery, recipientOnMap }: { delivery: CustomerDeliveryDetail; recipientOnMap: boolean }) {
   const kind = deliveryContentKind(delivery.parcelDescription);
   const when = delivery.createdAt ? deliveryWhenLabel(delivery.createdAt) : '';
   const amount = delivery.offeredPrice?.trim() || delivery.suggestedPrice?.trim() || '';
@@ -1445,8 +1445,14 @@ function DeliveredSummary({ delivery }: { delivery: CustomerDeliveryDetail }) {
         {when ? <p><span>Requested</span><strong>{when}</strong></p> : null}
         <p><span>Delivery</span><strong>{shortDeliveryReference(delivery.id)}</strong></p>
       </div>
-      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.pickupAddress} name={delivery.senderName} dropoff={false} /></p>
-      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.dropoffAddress} name={delivery.recipientName} dropoff /></p>
+      <p className="delivery-stop">
+        <span className="delivery-stop-copy">
+          <span style={{ color: 'var(--text-secondary)' }}>Sender</span>
+          {delivery.senderName?.trim() ? <strong>{delivery.senderName}</strong> : null}
+          <span>{deliveryCardAddress(delivery.pickupAddress)}</span>
+        </span>
+      </p>
+      {!recipientOnMap ? <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.dropoffAddress} name={delivery.recipientName} dropoff /></p> : null}
       <div className="delivery-facts delivery-price">
         {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
         {delivery.estimate ? <><p><span>Estimated distance</span><strong>{deliveryDistanceLabel(delivery.estimate.distanceMeters)}</strong></p><p><span>Estimated price</span><strong>{moneyLabel(delivery.currency, delivery.estimate.suggestedPrice)}</strong></p></> : null}
