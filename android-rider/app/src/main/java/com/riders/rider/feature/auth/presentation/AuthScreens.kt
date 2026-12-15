@@ -443,7 +443,7 @@ private fun AccountContent(
             onValueChange = onName,
             modifier = Modifier.onFocusChanged { nameFocused = it.hasFocus }
                 .revealFocusedContent(nameFocused && !loading && !locked),
-            placeholder = "Tendai Moyo",
+            placeholder = "e.g. John Muti",
             enabled = !loading && !locked,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,

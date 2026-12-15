@@ -234,6 +234,7 @@ export function AddressEditorPage() {
                 <span className="field-control">
                 <input
                   id="saved-contact-name"
+                  placeholder="e.g. Linda Moyo"
                   value={stop.contactName}
                   maxLength={200}
                   autoComplete="name"

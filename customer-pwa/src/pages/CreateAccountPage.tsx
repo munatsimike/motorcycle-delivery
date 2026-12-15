@@ -119,6 +119,7 @@ function RegistrationDetails() {
           <Input
             id="create-name"
             label="Full name"
+            placeholder="e.g. John Muti"
             autoComplete="name"
             value={fullName}
             onChange={(event) => setFullName(event.target.value)}
