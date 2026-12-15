@@ -1070,7 +1070,7 @@ function StopForm({
       </div>
       <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} placeholder={label === 'pickup' ? 'Enter pickup address' : 'Enter drop-off address'} locating={locating} locateError={locateError} addressError={slot === 'address' ? fieldMessage : null} searchPlaces={search} resolvePlace={resolve} />
       {onLocate ? (
-        <button type="button" disabled={locating} onClick={onLocate} style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'flex-start', color: '#169b62', background: 'none', border: 0, padding: '8px 0', font: 'inherit', cursor: locating ? 'wait' : 'pointer' }}>
+        <button type="button" className="book-current-location" disabled={locating} onClick={onLocate} style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'flex-start', color: '#169b62', background: 'none', border: 0, padding: '8px 0', font: 'inherit', cursor: locating ? 'wait' : 'pointer' }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
           {locating ? 'Finding your location…' : 'Use my current location'}
         </button>

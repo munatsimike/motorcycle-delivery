@@ -3109,6 +3109,12 @@ button.home-status:disabled {
   gap: var(--space-lg);
 }
 
+/* Pull the pickup location action through the 16px form gap: 8px under the address field and 16px before Hint. Its 8px touch padding stays. */
+.book-fields > .book-current-location {
+  margin-top: -17px;
+  margin-bottom: -9px;
+}
+
 .book-fields,
 .book-review {
   margin-bottom: var(--space-lg);

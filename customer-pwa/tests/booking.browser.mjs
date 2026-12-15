@@ -202,6 +202,15 @@ test('booking and delivery screens in Chrome', {timeout:120000}, async t => {
       const next='document.querySelector(".book-actions button")';
       await waitFor('document.querySelector("#pickup-contact-name")?.value==="John Muti"');
       assert.equal(await run('document.querySelector("#pickup-contact-name").placeholder'),'e.g. John Muti');
+      assert.deepEqual(await run(`(() => {
+        const address = document.querySelector('.book-address').getBoundingClientRect();
+        const action = document.querySelector('.book-current-location');
+        const content = document.createRange();
+        content.selectNodeContents(action);
+        const box = content.getBoundingClientRect();
+        const hint = document.querySelector('label[for="pickup-landmark"]').getBoundingClientRect();
+        return { above: Math.round(box.top - address.bottom), below: Math.round(hint.top - box.bottom), padding: getComputedStyle(action).padding };
+      })()`), { above: 8, below: 16, padding: '8px 0px' });
       for(const heading of ['Drop-off','Parcel details','Review']){
         await run(next+'.click()');
         await waitFor('document.querySelector("h1")?.innerText==='+JSON.stringify(heading));
