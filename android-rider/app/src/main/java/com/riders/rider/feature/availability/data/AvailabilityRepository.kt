@@ -35,6 +35,7 @@ import com.riders.rider.feature.availability.domain.commandAfterUploadFailure
 import com.riders.rider.feature.availability.domain.locationSharingDecision
 import com.riders.rider.feature.availability.domain.locationSharingPaused
 import com.riders.rider.feature.availability.domain.locationUploadFailure
+import com.riders.rider.feature.availability.domain.riderLocationWriteKept
 import com.riders.rider.feature.availability.domain.noticeAfterConnectivityRestored
 import com.riders.rider.feature.availability.domain.sharingRecovery
 import com.riders.rider.feature.availability.domain.simulatedFlagAfter
@@ -418,11 +419,17 @@ class AvailabilityRepository @Inject constructor(
     suspend fun upload(fix: GpsFix, identity: String = sessions.snapshot().identity): Boolean {
         if (!sessions.isCurrent(identity)) return false
         val result = apiCall {
-            riders.location(LocationRequest(fix.latitude, fix.longitude, horizontalAccuracyMetres(fix.accuracyMetres)))
+            riders.location(LocationRequest(
+                fix.latitude,
+                fix.longitude,
+                horizontalAccuracyMetres(fix.accuracyMetres),
+                capturedAt = fix.capturedAtMillis,
+            ))
         }
         if (!sessions.isCurrent(identity)) return false
-        return when (result) {
-            is ApiResult.Ok -> {
+        val kept = riderLocationWriteKept(if (result is ApiResult.Err) result.error else null)
+        return when {
+            kept -> {
                 freshness.markConfirmed(System.currentTimeMillis())
                 synchronized(noticeLock) {
                     failure = LocationUploadFailure.None
@@ -446,7 +453,7 @@ class AvailabilityRepository @Inject constructor(
                 }
                 true
             }
-            is ApiResult.Err -> {
+            result is ApiResult.Err -> {
                 val mapped = locationUploadFailure(result.error)
                 synchronized(noticeLock) {
                     failure = mapped
@@ -470,6 +477,7 @@ class AvailabilityRepository @Inject constructor(
                 }
                 false
             }
+            else -> false
         }
     }
 

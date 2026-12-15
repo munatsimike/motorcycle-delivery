@@ -632,6 +632,10 @@ function deliveryRow(id: string) {
   return {
     id,
     customerId: MARKET_CUSTOMER,
+    pickupCoordinateSource: 'CUSTOMER_ENTERED',
+    pickupPlaceId: null,
+    pickupLatitude: null,
+    pickupLongitude: null,
     status: DeliveryStatus.CREATED,
     serviceClass: 'EXPRESS' as const,
     searchGeneration: 0,

@@ -1,4 +1,3 @@
-import { readDiagnostics } from '../delivery/gps-diagnostics.js';
 import { Controller, ForbiddenException, Get, Header, Req, UseGuards } from '@nestjs/common';
 import { AdminAccessGuard, type AdminRequest } from './admin-access.guard.js';
 
@@ -22,14 +21,6 @@ function readDeployment(env: NodeJS.ProcessEnv, prefix: string) {
 @Controller('admin/developer-tools')
 @UseGuards(AdminAccessGuard)
 export class AdminDeveloperToolsController {
-  @Get('gps-traces')
-  @Header('Cache-Control', 'private, no-store')
-  gpsTraces(@Req() request: AdminRequest) {
-    const traces = readDiagnostics(request.admin?.userId);
-    if (!traces) throw new ForbiddenException();
-    return { traces };
-  }
-
   @Get()
   @Header('Cache-Control', 'private, no-store')
   get(@Req() request: AdminRequest) {

@@ -10,6 +10,7 @@ data class GpsFix(
     val speedMetresPerSecond: Float? = null,
     val bearingAccuracyDegrees: Float? = null,
     val accuracyMetres: Float? = null,
+    val capturedAtMillis: Long? = null,
 )
 
 fun Location.isSimulatedLocation(): Boolean {
@@ -30,7 +31,15 @@ fun gpsFix(point: Location): GpsFix {
         null
     }
     val accuracy = if (point.hasAccuracy()) point.accuracy else null
-    return GpsFix(point.latitude, point.longitude, bearing, speed, bearingAccuracy, accuracy)
+    return GpsFix(
+        point.latitude,
+        point.longitude,
+        bearing,
+        speed,
+        bearingAccuracy,
+        accuracy,
+        capturedAtMillis = point.time.takeIf { it > 0L },
+    )
 }
 
 /**

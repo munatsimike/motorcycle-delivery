@@ -265,11 +265,46 @@ async function completedCount(riderProfileId: string): Promise<number> {
   return (await prisma.riderProfile.findUniqueOrThrow({ where: { id: riderProfileId } })).completedDeliveryCount;
 }
 
+it('requires a current accurate rider fix at each resolved stop before changing status', async () => {
+  const { rider, deliveryId } = await acceptedDelivery();
+  const { riderProfileId } = rider;
+  const where = { id: deliveryId };
+  await prisma.riderLocation.delete({ where: { riderProfileId } });
+  await prisma.delivery.update({ where, data: { dropoffLatitude: '-17.81' } });
+  const confirm = (status: 'COLLECTED' | 'DELIVERED') =>
+    dispatch.progress(rider, deliveryId, { status }, NOW, `confirm-${deliveryId}-${status}`);
+  const locate = async (latitude: string, age: number, accuracyMetres: number) => {
+    const point = { latitude, longitude: '31', updatedAt: new Date(NOW.getTime() - age), accuracyMetres };
+    await prisma.riderLocation.upsert({ where: { riderProfileId }, create: { riderProfileId, ...point }, update: point });
+  };
+  await expect(confirm('COLLECTED')).rejects.toThrow('current location');
+  await locate('-17.8', 45001, 5);
+  await expect(confirm('COLLECTED')).rejects.toThrow('current location');
+  await locate('-17.8', 0, 101);
+  await expect(confirm('COLLECTED')).rejects.toThrow('current location');
+  await locate('-17.8006', 0, 5);
+  await expect(confirm('COLLECTED')).rejects.toThrow('Move closer');
+  expect((await prisma.delivery.findUniqueOrThrow({ where })).status).toBe('RIDER_ASSIGNED');
+  await locate('-17.8006', 0, 70);
+  await confirm('COLLECTED');
+  await expect(confirm('DELIVERED')).rejects.toThrow('Move closer');
+  await locate('-17.81', 45001, 5);
+  await confirm('COLLECTED'); // replay only
+  await expect(confirm('DELIVERED')).rejects.toThrow('current location');
+  expect((await prisma.delivery.findUniqueOrThrow({ where })).status).toBe('COLLECTED');
+  await locate('-17.81', 0, 5);
+  await confirm('DELIVERED');
+  expect((await prisma.delivery.findUniqueOrThrow({ where })).status).toBe('DELIVERED');
+});
+
 async function acceptedDelivery() {
   const riderUser = await riderUserRow();
   const other = await riderUserRow();
   const profile = await riderProfile(riderUser.id);
   const otherProfile = await riderProfile(other.id);
+  await prisma.riderLocation.create({
+    data: { riderProfileId: profile.id, latitude: '-17.8', longitude: '31', updatedAt: NOW },
+  });
   const wallet = await prisma.riderWallet.create({
     data: { riderProfileId: profile.id, currency: 'USD', balance: '0.00', borrowingLimitOverride: '50.00' },
   });
@@ -277,11 +312,11 @@ async function acceptedDelivery() {
     data: {
       customerId: customer.customerAccountId,
       pickupAddress: 'Pickup',
-      pickupCoordinateSource: 'UNREVIEWED',
+      pickupCoordinateSource: 'DEVICE_GEOCODER', pickupLatitude: '-17.8', pickupLongitude: '31',
       pickupContactName: 'Sender',
       pickupContactPhone: '+263770000001',
       dropoffAddress: 'Dropoff',
-      dropoffCoordinateSource: 'UNREVIEWED',
+      dropoffCoordinateSource: 'DEVICE_GEOCODER', dropoffLatitude: '-17.8003', dropoffLongitude: '31',
       parcelDescription: 'Parcel',
       parcelSize: 'SMALL',
       recipientName: 'Recipient',

@@ -24,6 +24,7 @@ data class CurrentFix(
     val fix: GpsFix,
     val ageMillis: Long,
     val accuracyMeters: Float?,
+    val capturedAtMillis: Long?,
 )
 
 @Singleton
@@ -81,7 +82,7 @@ class FusedCurrentFix @Inject constructor(
         if (!isDispatchUsable(age, accuracy)) {
             return null
         }
-        return CurrentFix(gpsFix(point), age, accuracy)
+        return CurrentFix(gpsFix(point), age, accuracy, point.time.takeIf { it > 0L })
     }
 
     private fun fineLocationGranted(): Boolean {

@@ -138,6 +138,15 @@ fun ActiveAssignmentBody.toContacts(): DeliveryContacts {
 fun pickupConfirmationAvailable(arrived: Boolean, contacts: DeliveryContacts?): Boolean =
     arrived || contacts?.pickupAddressUnresolved == true
 
+/** Unresolved or coordinate-free stops keep the existing confirmation exception. */
+fun confirmationExempt(status: String, contacts: DeliveryContacts?): Boolean {
+    if (contacts == null) return true
+    val collecting = status == "ASSIGNED" || status == "ARRIVED_AT_PICKUP" ||
+        status == "RIDER_ASSIGNED" || status == "COLLECTING"
+    if (collecting && contacts.pickupAddressUnresolved) return true
+    return mapPointForStatus(status, contacts) == null
+}
+
 fun mapPointForStatus(status: String, contacts: DeliveryContacts?): MapPoint? {
     if (contacts == null) {
         return null

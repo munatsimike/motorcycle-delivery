@@ -5,7 +5,7 @@ export type GpsPoint = {
   longitude: string;
 };
 
-/** Optional horizontal accuracy in metres. Invalid values do not reject the location update. */
+/** Optional horizontal accuracy in metres. Returns null for missing or unusable readings. */
 export function readGpsAccuracy(body: unknown): number | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
   const record = body as Record<string, unknown>;
@@ -21,6 +21,27 @@ function usableAccuracy(value: unknown): number | null {
       : Number.NaN;
   if (!Number.isFinite(metres) || metres <= 0 || metres > 1_000) return null;
   return metres;
+}
+
+/**
+ * When the phone sends the GPS capture time, store that instant so a delayed
+ * older reading cannot replace a newer one or look freshly captured.
+ * A missing value keeps the server receipt time. A future phone clock is clamped.
+ */
+export function locationRecordedAt(body: unknown, now: Date): Date {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return now;
+  if (!Object.prototype.hasOwnProperty.call(body, 'capturedAt')) return now;
+  const value = (body as Record<string, unknown>).capturedAt;
+  if (value == null) return now;
+  const millis = typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : typeof value === 'string' && /^-?\d+$/.test(value.trim())
+      ? Number(value)
+      : Number.NaN;
+  if (!Number.isInteger(millis) || millis <= 0) {
+    throw new BadRequestException('Enter a valid location');
+  }
+  return new Date(Math.min(millis, now.getTime()));
 }
 
 export function readGps(body: unknown): GpsPoint {

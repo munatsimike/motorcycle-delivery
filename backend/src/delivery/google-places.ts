@@ -1,4 +1,3 @@
-import { distanceMetres, record, type GpsTrace } from './gps-diagnostics.js';
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { loadBackendEnv } from '../load-env.js';
 import { coordinateIsServable, serviceAreaMode } from './service-area.js';
@@ -426,28 +425,12 @@ export class GooglePlacesClient {
     return point;
   }
 
-  async reverseGeocode(latitude: number, longitude: number, trace?: GpsTrace): Promise<{ status: string; results: GeocodeAddressResult[] }> {
+  async reverseGeocode(latitude: number, longitude: number): Promise<{ status: string; results: GeocodeAddressResult[] }> {
     const url = new URL(GEOCODE_URL);
     url.searchParams.set('latlng', `${latitude},${longitude}`);
     url.searchParams.set('key', this.key());
     const response = await this.request(url, { method: 'GET', cache: 'no-store' });
-    const raw: unknown = await response.json();
-    const read = readGeocodeBody(raw);
-    if (trace && isRecord(raw) && Array.isArray(raw.results)) {
-      let returnedIndex = 0;
-      const candidates = raw.results.map((item, index) => {
-        if (!isRecord(item)) return { index, returnedIndex: null };
-        const geometry = isRecord(item.geometry) ? item.geometry : {};
-        const location = isRecord(geometry.location) ? geometry.location : {};
-        return {
-          index, returnedIndex: read.status === 'OK' && readGeocodeResult(item) ? returnedIndex++ : null,
-          address: item.formatted_address, components: item.address_components, types: item.types,
-          geometry, locationType: geometry.location_type, placeId: item.place_id, partialMatch: item.partial_match,
-          distanceMetres: distanceMetres(latitude, longitude, location.lat, location.lng),
-        };
-      });
-      record(trace, 'google', { latitude, longitude, status: read.status, candidates });
-    }
+    const read = readGeocodeBody(await response.json());
     logger.log(`Google reverse geocode status=${read.status}`);
     return read;
   }

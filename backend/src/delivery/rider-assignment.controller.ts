@@ -1,4 +1,3 @@
-import { deliveryTrace, diagnosticsEnabled, recordArrival } from './gps-diagnostics.js';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Optional, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiForbiddenResponse, ApiHeader, ApiOkResponse, ApiOperation, ApiParam, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { RiderAccessGuard, type RiderRequest } from '../auth/rider-access.guard.js';
@@ -28,17 +27,6 @@ export class RiderAssignmentController {
     // `PlacesService | null` emits as Object, so Nest will not inject it unless the token is explicit.
     @Optional() @Inject(PlacesService) private readonly places: PlacesService | null = null,
   ) {}
-
-  @Post(':assignmentId/gps-trace')
-  @HttpCode(204)
-  async arrivalTrace(@Req() request: RiderRequest, @Param('assignmentId') id: string, @Body() body: unknown) {
-    if (!diagnosticsEnabled()) return;
-    const { assignments } = await this.dispatch.liveAssignments(requiredRider(request));
-    const match = assignments.find(item => item.assignmentId === id);
-    if (match && COLLECTION_STATUSES.has(match.status)) {
-      recordArrival(deliveryTrace(match.deliveryId), body, match.pickup);
-    }
-  }
 
   @Get()
   @ApiOperation({ summary: 'Read the rider live accepted assignments' })

@@ -105,6 +105,8 @@ it('stores metres, keeps an older row, and accepts a location that omits accurac
 
   const moved = new Date('2026-12-01T12:00:05.000Z');
   await locations.update(precise, { latitude: -17.8293, longitude: 31.0523, accuracy: '8' }, moved);
+  await expect(locations.update(precise, { latitude: -17.8, longitude: 31, accuracyMetres: 5 }, NOW))
+    .rejects.toThrow('newer rider location');
   expect(await accuracyOf(precise.riderProfileId)).toBe(8);
 
   const legacy = await rider();
@@ -127,8 +129,9 @@ it('stores metres, keeps an older row, and accepts a location that omits accurac
   expect(Number(point.latitude)).toBeCloseTo(-17.8295, 7);
   expect(Number(point.longitude)).toBeCloseTo(31.0525, 7);
 
-  await locations.update(precise, { latitude: -17.8296, longitude: 31.0526, accuracy: 'nope' }, moved);
-  expect(await accuracyOf(precise.riderProfileId)).toBeNull();
+  await expect(locations.update(precise, { latitude: -17.8296, longitude: 31.0526, accuracy: 'nope' }, moved))
+    .rejects.toThrow('valid location accuracy');
+  expect(await accuracyOf(precise.riderProfileId)).toBe(8);
 });
 
 async function rider() {

@@ -229,6 +229,13 @@ internal enum class LocationOnlineRequest {
     }
 }
 
+const val NEWER_RIDER_LOCATION = "A newer rider location is already available."
+
+/** A stored newer fix is already on the server, so this delayed write is not a failure. */
+fun riderLocationWriteKept(error: ApiError?): Boolean {
+    return error == null || (error is ApiError.Conflict && error.message == NEWER_RIDER_LOCATION)
+}
+
 fun locationUploadFailure(error: ApiError): LocationUploadFailure {
     return when (error) {
         ApiError.Network, ApiError.Timeout -> LocationUploadFailure.Network

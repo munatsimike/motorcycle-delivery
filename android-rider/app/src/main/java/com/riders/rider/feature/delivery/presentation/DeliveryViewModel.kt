@@ -6,6 +6,18 @@ import androidx.lifecycle.viewModelScope
 import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.text
 import com.riders.rider.feature.availability.data.AvailabilityRepository
+import com.riders.rider.feature.availability.data.FusedCurrentFix
+import com.riders.rider.feature.availability.domain.GpsFix
+import com.riders.rider.feature.availability.domain.LOCATION_ACQUISITION_GRACE_MS
+import com.riders.rider.feature.delivery.domain.CONFIRM_LOCATION_REQUIRED
+import com.riders.rider.feature.delivery.domain.ConfirmationSample
+import com.riders.rider.feature.delivery.domain.GeoPoint
+import com.riders.rider.feature.delivery.domain.confirmationBlocked
+import com.riders.rider.feature.delivery.domain.confirmationExempt
+import com.riders.rider.feature.delivery.domain.confirmationNeedsAnotherReading
+import com.riders.rider.feature.delivery.domain.mapPointForStatus
+import com.riders.rider.feature.delivery.domain.parseGeoPoint
+import com.riders.rider.feature.delivery.domain.preferConfirmationSample
 import com.riders.rider.feature.delivery.data.ActiveDeliveryStore
 import com.riders.rider.feature.delivery.data.AssignmentRepository
 import com.riders.rider.feature.delivery.data.TransitionKeyStore
@@ -53,6 +65,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+private data class ConfirmationGate(val message: String? = null, val fix: GpsFix? = null)
 
 enum class DeliveryBusy {
     None,
@@ -118,6 +133,7 @@ class DeliveryViewModel @Inject constructor(
     private val onboarding: OnboardingRepository,
     private val transitions: TransitionKeyStore,
     private val wallets: WalletRepository,
+    private val currentFix: FusedCurrentFix,
 ) : ViewModel() {
     private val state = MutableStateFlow(DeliveryUi())
     val ui: StateFlow<DeliveryUi> = state.asStateFlow()
@@ -446,6 +462,41 @@ class DeliveryViewModel @Inject constructor(
         }
     }
 
+    private suspend fun confirmationGate(current: DeliveryUi): ConfirmationGate {
+        if (confirmationExempt(current.status, current.contacts)) return ConfirmationGate()
+        val point = mapPointForStatus(current.status, current.contacts) ?: return ConfirmationGate()
+        val stop = parseGeoPoint(point.latitude, point.longitude) ?: return ConfirmationGate()
+        val first = confirmationSample()
+        val second = if (confirmationNeedsAnotherReading(first, stop)) confirmationSample() else null
+        val simulated = currentFix.rejectedSimulated()
+        val chosen = preferConfirmationSample(first, second)
+        val message = confirmationBlocked(
+            exempt = false,
+            simulated = simulated && chosen == null,
+            rider = chosen?.rider,
+            stop = stop,
+            fixUsable = chosen != null,
+            accuracyMetres = chosen?.accuracyMetres,
+        )
+        if (message != null || chosen == null) return ConfirmationGate(message ?: CONFIRM_LOCATION_REQUIRED)
+        return ConfirmationGate(fix = GpsFix(
+            latitude = chosen.rider.latitude,
+            longitude = chosen.rider.longitude,
+            accuracyMetres = chosen.accuracyMetres,
+            capturedAtMillis = chosen.capturedAtMillis,
+        ))
+    }
+
+    private suspend fun confirmationSample(): ConfirmationSample? {
+        val read = withTimeoutOrNull(LOCATION_ACQUISITION_GRACE_MS) { currentFix.read() } ?: return null
+        return ConfirmationSample(
+            rider = GeoPoint(read.fix.latitude, read.fix.longitude),
+            accuracyMetres = read.fix.accuracyMetres,
+            ageMillis = read.ageMillis,
+            capturedAtMillis = read.capturedAtMillis,
+        )
+    }
+
     private fun advanceCommitted() {
         if (!sessions.isCurrent(sessionIdentity)) return
         val current = state.value
@@ -470,6 +521,17 @@ class DeliveryViewModel @Inject constructor(
         state.update { it.copy(busy = DeliveryBusy.Advance, error = null) }
         viewModelScope.launch {
             try {
+                val gate = confirmationGate(current)
+                if (gate.message != null) {
+                    state.update { it.copy(error = gate.message) }
+                    return@launch
+                }
+                // The server checks the stored fix. Confirm only after this reading is stored,
+                // or after a newer stored fix has already superseded it.
+                if (gate.fix != null && !availability.upload(gate.fix, sessionIdentity)) {
+                    state.update { it.copy(error = CONFIRM_LOCATION_REQUIRED) }
+                    return@launch
+                }
                 val pending = transitions.clearProgressIfCommitted(current.deliveryId, current.status)
                 val target = v2TapTarget(current.status, pending?.targetStatus)
                 if (target == null) {

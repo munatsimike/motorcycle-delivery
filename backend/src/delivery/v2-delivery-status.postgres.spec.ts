@@ -518,11 +518,11 @@ function deliveryData(serviceClass: 'FLEXIBLE' | 'EXPRESS') {
   return {
     customerId: customer.customerAccountId,
     pickupAddress: 'Pickup road',
-    pickupCoordinateSource: 'UNREVIEWED' as const,
+    pickupCoordinateSource: 'CUSTOMER_ENTERED' as const,
     pickupContactName: 'Sender',
     pickupContactPhone: '+263770000001',
     dropoffAddress: 'Dropoff road',
-    dropoffCoordinateSource: 'UNREVIEWED' as const,
+    dropoffCoordinateSource: 'CUSTOMER_ENTERED' as const,
     parcelDescription: 'Documents',
     parcelSize: 'SMALL' as const,
     recipientName: 'Recipient',

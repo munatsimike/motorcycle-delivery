@@ -1,4 +1,4 @@
-import { deliveryTrace, record } from './gps-diagnostics.js';
+import { assertStopProximity } from './stop-proximity.js';
 import { deliveryEstimate, type StoredDeliveryEstimate } from './delivery-view.js';
 import { exactPageKeys, historyPageKeys, orderedPageRows, type HistoryStatus } from '../common/exact-page.js';
 import { encodeListCursor, readListCursor } from '../common/list-cursor.js';
@@ -394,27 +394,17 @@ export class DispatchService {
     rider: RiderContext,
     deliveryId: string,
     body: unknown,
-    now = new Date(),
+    now?: Date,
     idempotencyKey?: string | null,
   ) {
     const requested = readRequestedStatus(body);
     const key = normalizeProgressKey(idempotencyKey);
     const hash = key ? progressPayloadHash(deliveryId, rider.riderProfileId, requested) : null;
     try {
-      const result = await this.prisma.$transaction(
+      return await this.prisma.$transaction(
         (tx) => progressDelivery(tx, rider, deliveryId, requested, now, key, hash),
         PROGRESS_TRANSACTION,
       );
-      const trace = requested === DeliveryStatus.COLLECTED || requested === DeliveryStatus.PICKED_UP
-        ? deliveryTrace(deliveryId) : undefined;
-      if (trace) {
-        record(trace, 'pickup-confirmed', { status: requested });
-        void this.prisma.riderLocation.findUnique({
-          where: { riderProfileId: rider.riderProfileId },
-          select: { latitude: true, longitude: true, accuracyMetres: true, updatedAt: true },
-        }).then(fix => record(trace, 'last-rider-location', { fix })).catch(() => undefined);
-      }
-      return result;
     } catch (error) {
       if (!key || !hash || !isUniqueViolation(error)) {
         throw error;
@@ -530,7 +520,7 @@ async function progressDelivery(
   rider: RiderContext,
   deliveryId: string,
   requested: DeliveryStatus,
-  now: Date,
+  clock: Date | undefined,
   key: string | null,
   hash: string | null,
 ): Promise<DeliveryProgress> {
@@ -580,6 +570,10 @@ async function progressDelivery(
   if (nextDeliveryStatus(delivery.status, v2) !== requested) {
     throw new ConflictException('This delivery status cannot be changed');
   }
+  if (requested === DeliveryStatus.COLLECTED || requested === DeliveryStatus.DELIVERED) {
+    await assertStopProximity(tx, rider.riderProfileId, delivery, requested === DeliveryStatus.COLLECTED ? 'pickup' : 'dropoff', clock);
+  }
+  const now = clock ?? new Date();
   if (requested === DeliveryStatus.DELIVERED) {
     await captureV2CommissionReservation(tx, delivery.id, profile.id, assignment.id, now);
   }

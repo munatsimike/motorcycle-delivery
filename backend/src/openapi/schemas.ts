@@ -533,6 +533,9 @@ export class LocationBody {
 
   @ApiProperty({ minimum: -180, maximum: 180 })
   longitude!: number;
+
+  @ApiProperty({ required: false, description: 'GPS capture time in Unix milliseconds. An older capture does not replace a newer stored fix.' })
+  capturedAt?: number;
 }
 
 export class LocationResponse {

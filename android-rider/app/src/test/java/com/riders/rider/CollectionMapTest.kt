@@ -43,7 +43,20 @@ import com.riders.rider.feature.delivery.domain.collectedPrimaryAction
 import com.riders.rider.feature.delivery.domain.dropoffArrivalReading
 import com.riders.rider.feature.delivery.domain.retainDropoffArrival
 import com.riders.rider.feature.delivery.domain.riderReachedDropoff
+import com.riders.rider.feature.availability.domain.FixVerdict
+import com.riders.rider.feature.availability.domain.SIMULATED_LOCATION_MESSAGE
+import com.riders.rider.feature.availability.domain.evaluateDispatchFix
+import com.riders.rider.feature.delivery.domain.ArrivalEligibility
+import com.riders.rider.feature.delivery.domain.CONFIRM_LOCATION_REQUIRED
+import com.riders.rider.feature.delivery.domain.CONFIRM_OUTSIDE
+import com.riders.rider.feature.delivery.domain.ConfirmationSample
+import com.riders.rider.feature.delivery.domain.confirmationBlocked
+import com.riders.rider.feature.delivery.domain.confirmationNeedsAnotherReading
+import com.riders.rider.feature.delivery.domain.confirmationRadiusMetres
+import com.riders.rider.feature.delivery.domain.nextArrivalEligibility
+import com.riders.rider.feature.delivery.domain.preferConfirmationSample
 import com.riders.rider.feature.delivery.domain.riderReachedPickup
+import com.riders.rider.feature.delivery.domain.withinConfirmation
 import com.riders.rider.feature.delivery.domain.shouldRequestPickupRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -258,8 +271,9 @@ class CollectionMapTest {
         assertFalse(dropoffArrivalReading(inside, dropoff, fixUsable = false))
         assertFalse(dropoffArrivalReading(null, dropoff, fixUsable = true))
         assertFalse(dropoffArrivalReading(inside, null, fixUsable = true))
-        assertTrue(retainDropoffArrival(confirmed = true, reading = false))
+        assertFalse(retainDropoffArrival(confirmed = true, reading = false))
         assertFalse(retainDropoffArrival(confirmed = false, reading = false))
+        assertTrue(retainDropoffArrival(confirmed = true, reading = true))
         assertEquals(CollectedPrimaryAction.NavigateToDropoff, collectedPrimaryAction(arrived = false, dropoffKnown = true, locationGranted = true))
         assertEquals(CollectedPrimaryAction.MarkAsDelivered, collectedPrimaryAction(arrived = true, dropoffKnown = true, locationGranted = true))
         assertEquals(CollectedPrimaryAction.MarkAsDelivered, collectedPrimaryAction(arrived = true, dropoffKnown = true, locationGranted = false))
@@ -285,6 +299,61 @@ class CollectionMapTest {
         assertTrue(riderReachedPickup(northOf(49), pickup))
         assertTrue(riderReachedPickup(northOf(50), pickup))
         assertTrue(!riderReachedPickup(northOf(51), pickup))
+        assertEquals(50.0, confirmationRadiusMetres(null)!!, 0.01)
+        assertEquals(50.0, confirmationRadiusMetres(12f)!!, 0.01)
+        assertEquals(87.07, confirmationRadiusMetres(87.07f)!!, 0.01)
+        assertEquals(100.0, confirmationRadiusMetres(100f)!!, 0.01)
+        assertNull(confirmationRadiusMetres(100.01f))
+        assertNull(confirmationRadiusMetres(-1f))
+        assertNull(confirmationRadiusMetres(Float.NaN))
+        assertTrue(withinConfirmation(northOf(83), pickup, 87.07f))
+        assertFalse(withinConfirmation(northOf(90), pickup, 87.07f))
+        assertTrue(withinConfirmation(northOf(49), pickup, 12f))
+        assertFalse(withinConfirmation(northOf(51), pickup, 12f))
+        assertTrue(withinConfirmation(northOf(50), pickup, 50f))
+        assertFalse(withinConfirmation(northOf(51), pickup, 50f))
+        assertTrue(withinConfirmation(northOf(99), pickup, 100f))
+        assertFalse(withinConfirmation(northOf(101), pickup, 100f))
+        assertFalse(withinConfirmation(northOf(40), pickup, 101f))
+        assertTrue(withinConfirmation(northOf(40), pickup, null))
+        assertFalse(withinConfirmation(northOf(60), pickup, null))
+        assertFalse(withinConfirmation(northOf(10), pickup, Float.NEGATIVE_INFINITY))
+        val selsey = nextArrivalEligibility(ArrivalEligibility(), northOf(83), pickup, true, 87.07f)
+        assertTrue(selsey.arrived)
+        val fluctuation = nextArrivalEligibility(selsey, northOf(60), pickup, true, 12f)
+        assertTrue(fluctuation.arrived)
+        assertEquals(0, fluctuation.outsideStreak)
+        val firstExit = nextArrivalEligibility(ArrivalEligibility(arrived = true), northOf(90), pickup, true, 12f)
+        assertTrue(firstExit.arrived)
+        assertEquals(1, firstExit.outsideStreak)
+        val left = nextArrivalEligibility(firstExit, northOf(90), pickup, true, 12f)
+        assertFalse(left.arrived)
+        val returned = nextArrivalEligibility(left, northOf(20), pickup, true, 12f)
+        assertTrue(returned.arrived)
+        val widened = nextArrivalEligibility(ArrivalEligibility(), northOf(83), pickup, true, 87.07f)
+        val accurateOutside = nextArrivalEligibility(widened, northOf(110), pickup, true, 10f)
+        assertTrue(accurateOutside.arrived)
+        assertFalse(nextArrivalEligibility(accurateOutside, northOf(110), pickup, true, 10f).arrived)
+        val staleOnce = nextArrivalEligibility(returned, null, pickup, false, null)
+        assertTrue(staleOnce.arrived)
+        assertFalse(nextArrivalEligibility(staleOnce, null, pickup, false, null).arrived)
+        assertFalse(nextArrivalEligibility(ArrivalEligibility(), northOf(10), pickup, true, 150f).arrived)
+        assertTrue(nextArrivalEligibility(ArrivalEligibility(arrived = true), northOf(10), pickup, true, Float.NaN).arrived)
+        val inside = ConfirmationSample(northOf(20), 8f, 1_000L)
+        val outside = ConfirmationSample(northOf(90), 12f, 1_000L)
+        assertFalse(confirmationNeedsAnotherReading(inside, pickup))
+        assertTrue(confirmationNeedsAnotherReading(outside, pickup))
+        assertTrue(confirmationNeedsAnotherReading(null, pickup))
+        assertEquals(inside, preferConfirmationSample(outside, inside))
+        val missingAccuracy = ConfirmationSample(northOf(20), null, 500L)
+        assertEquals(inside, preferConfirmationSample(missingAccuracy, inside))
+        val newer = inside.copy(ageMillis = 500L)
+        assertEquals(newer, preferConfirmationSample(inside, newer))
+        assertNull(confirmationBlocked(exempt = true, simulated = false, rider = northOf(200), stop = pickup, fixUsable = true, accuracyMetres = 10f))
+        assertEquals(CONFIRM_OUTSIDE, confirmationBlocked(exempt = false, simulated = false, rider = northOf(90), stop = pickup, fixUsable = true, accuracyMetres = 12f))
+        assertEquals(CONFIRM_LOCATION_REQUIRED, confirmationBlocked(exempt = false, simulated = false, rider = null, stop = pickup, fixUsable = false, accuracyMetres = null))
+        assertEquals(SIMULATED_LOCATION_MESSAGE, confirmationBlocked(exempt = false, simulated = true, rider = null, stop = pickup, fixUsable = false, accuracyMetres = null))
+        assertEquals(FixVerdict.Simulated, evaluateDispatchFix(simulated = true, ageMillis = 1_000L, accuracyMeters = 10f))
     }
 
     @Test

@@ -533,6 +533,14 @@ it('uses the confirmed area for progressive dispatch and keeps exact pickup coor
     const collected = await dispatch.progress(centre, created.id, { status: 'COLLECTED' }, NOW, 'collect-manual');
     expect(collected.status).toBe('COLLECTED');
     expect(await prisma.riderWalletEntry.count({ where: { riderWalletId: wallet.id, entryType: 'PLATFORM_FEE' } })).toBe(0);
+    // Only the pickup was unresolved. The rider is still at the dispatch area.
+    await expect(dispatch.progress(centre, created.id, { status: 'DELIVERED' }, NOW, 'deliver-manual'))
+      .rejects.toThrow('Move closer');
+    expect(await prisma.riderWalletEntry.count({ where: { riderWalletId: wallet.id, entryType: 'PLATFORM_FEE' } })).toBe(0);
+    await prisma.riderLocation.update({
+      where: { riderProfileId: centre.riderProfileId },
+      data: { latitude: stored.dropoffLatitude!, longitude: stored.dropoffLongitude!, updatedAt: NOW },
+    });
     const delivered = await dispatch.progress(centre, created.id, { status: 'DELIVERED' }, NOW, 'deliver-manual');
     expect(delivered.status).toBe('DELIVERED');
     const replayed = await dispatch.progress(centre, created.id, { status: 'DELIVERED' }, NOW, 'deliver-manual');

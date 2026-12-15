@@ -446,6 +446,12 @@ it('does not include another rider in the live assignment list', async () => {
 
 async function deliver(rider: { userId: string; riderProfileId: string }, deliveryId: string) {
   for (const status of PROGRESS) {
+    if (status === 'DELIVERED') {
+      await prisma.riderLocation.update({
+        where: { riderProfileId: rider.riderProfileId },
+        data: { latitude: '-17.821', longitude: '31.04', updatedAt: NOW },
+      });
+    }
     await dispatch.progress(rider, deliveryId, { status }, NOW, `deliver-${deliveryId}-${status}`);
   }
 }

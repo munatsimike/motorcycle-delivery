@@ -41,7 +41,9 @@ import com.riders.rider.feature.availability.domain.locationPermissionAction
 import com.riders.rider.feature.availability.domain.shouldRequestLocationForSharing
 import com.riders.rider.feature.availability.domain.showsLocationPermissionCard
 import com.riders.rider.feature.availability.domain.locationSharingPaused
+import com.riders.rider.feature.availability.domain.NEWER_RIDER_LOCATION
 import com.riders.rider.feature.availability.domain.locationUploadFailure
+import com.riders.rider.feature.availability.domain.riderLocationWriteKept
 import com.riders.rider.feature.availability.domain.noticeAfterConnectivityRestored
 import com.riders.rider.feature.availability.domain.resumeLocationSharing
 import com.riders.rider.feature.availability.LocationServiceGate
@@ -724,6 +726,10 @@ class RiderLocationTest {
 
     @Test
     fun uploadFailuresAreClassifiedWithoutGuessing() {
+        assertTrue(riderLocationWriteKept(null))
+        assertTrue(riderLocationWriteKept(ApiError.Conflict(NEWER_RIDER_LOCATION)))
+        assertFalse(riderLocationWriteKept(ApiError.Network))
+        assertFalse(riderLocationWriteKept(ApiError.Conflict("This delivery status cannot be changed")))
         assertEquals(LocationUploadFailure.Network, locationUploadFailure(ApiError.Network))
         assertEquals(LocationUploadFailure.Network, locationUploadFailure(ApiError.Timeout))
         assertEquals(LocationUploadFailure.Rejected, locationUploadFailure(ApiError.SessionEnded))

@@ -303,6 +303,12 @@ it('progresses Flexible to delivered and captures that commission once', async (
     progressSequence += 1;
     const key = `step-${opened.deliveryId}-${status}-${progressSequence}`;
     if (status === DeliveryStatus.DELIVERED) deliveredKey = key;
+    if (status === 'DELIVERED') {
+      await prisma.riderLocation.update({
+        where: { riderProfileId: hired.riderProfileId },
+        data: { latitude: '-17.821', longitude: '31.04', updatedAt: NOW },
+      });
+    }
     await dispatch.progress(hired.rider, opened.deliveryId, { status }, NOW, key);
   }
   const delivered = await prisma.delivery.findUniqueOrThrow({ where: { id: opened.deliveryId } });
@@ -521,6 +527,7 @@ it('shows the rider point on each assigned or collecting delivery for that custo
   expect(seen.map(String)).not.toContain(RIDER_LONGITUDE);
 
   await step(hired.rider, first.deliveryId, DeliveryStatus.COLLECTED);
+  await storePoint(hired.riderProfileId);
   const collected = await deliveries.getById(customer, first.deliveryId);
   expect(riderPoint(collected)).toMatchObject({ latitude: RIDER_LATITUDE, longitude: RIDER_LONGITUDE });
   await prisma.delivery.update({ where: { id: first.deliveryId }, data: { status: 'DELIVERED' } });
@@ -852,7 +859,7 @@ function stop(address: string, latitude: number, longitude: number, contactPhone
     latitude,
     longitude,
     coordinateSource: 'DEVICE_GEOCODER',
-    contactName: 'Sender',
+    contactName: 'Test Sender',
     contactPhone,
   };
 }
@@ -863,6 +870,12 @@ async function step(
   status: DeliveryStatus,
 ) {
   progressSequence += 1;
+  await prisma.riderLocation.update({
+    where: { riderProfileId: rider.riderProfileId },
+    data: status === 'DELIVERED'
+      ? { latitude: '-17.821', longitude: '31.04', updatedAt: NOW }
+      : { latitude: '-17.8292', longitude: '31.0522', updatedAt: NOW },
+  });
   return dispatch.progress(rider, deliveryId, { status }, NOW, `step-${deliveryId}-${status}-${progressSequence}`);
 }
 

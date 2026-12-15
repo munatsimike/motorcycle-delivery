@@ -219,6 +219,7 @@ data class LocationRequest(
     val latitude: Double,
     val longitude: Double,
     val accuracyMetres: Double? = null,
+    val capturedAt: Long? = null,
 )
 
 @Serializable

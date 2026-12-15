@@ -1,5 +1,8 @@
 package com.riders.rider.feature.delivery.domain
 
+import com.riders.rider.feature.availability.domain.LOCATION_MAX_FIX_AGE_MS
+import com.riders.rider.feature.availability.domain.SIMULATED_LOCATION_MESSAGE
+
 data class GeoPoint(val latitude: Double, val longitude: Double)
 
 const val ROUTE_REFRESH_METRES = 50.0
@@ -10,6 +13,128 @@ const val ROUTE_FRESHNESS_MS = 15 * 60 * 1000L
 
 /** Straight-line arrival at the active pickup or drop-off. */
 const val ARRIVAL_METRES = 50.0
+const val ARRIVAL_MAX_METRES = 100.0
+
+/**
+ * Confirmation radius is at least 50 metres and at most 100.
+ * Reported accuracy widens it up to that cap. A reading worse than 100 metres,
+ * or an invalid accuracy, cannot establish arrival on its own.
+ * A missing accuracy keeps the 50-metre floor and does not widen it.
+ */
+fun confirmationRadiusMetres(accuracyMetres: Float?): Double? {
+    if (accuracyMetres == null) return ARRIVAL_METRES
+    if (!accuracyMetres.isFinite() || accuracyMetres < 0f) return null
+    if (accuracyMetres > ARRIVAL_MAX_METRES) return null
+    return maxOf(ARRIVAL_METRES, accuracyMetres.toDouble())
+}
+
+fun withinConfirmation(rider: GeoPoint, stop: GeoPoint, accuracyMetres: Float?): Boolean {
+    val radius = confirmationRadiusMetres(accuracyMetres) ?: return false
+    return haversineMetres(rider, stop) <= radius
+}
+
+/**
+ * Leaving is stricter than entering. The exit line is 25 metres beyond the
+ * entry radius and never further than 125 metres. It does not grant arrival.
+ * Two consecutive fresh readings beyond that line clear arrival. One unusable
+ * fix keeps the last decision; the second consecutive unusable fix clears it.
+ */
+const val ARRIVAL_EXIT_MARGIN_METRES = 25.0
+const val ARRIVAL_EXIT_CAP_METRES = 125.0
+const val ARRIVAL_EXIT_READINGS = 2
+const val ARRIVAL_STALE_READINGS = 2
+
+const val CONFIRM_LOCATION_REQUIRED =
+    "A current location is required to confirm. Check your location settings and try again."
+const val CONFIRM_OUTSIDE = "Move closer before confirming this stop."
+
+data class ArrivalEligibility(
+    val arrived: Boolean = false,
+    val outsideStreak: Int = 0,
+    val staleStreak: Int = 0,
+)
+
+data class ConfirmationSample(
+    val rider: GeoPoint,
+    val accuracyMetres: Float?,
+    val ageMillis: Long,
+    val capturedAtMillis: Long? = null,
+)
+
+fun arrivalExitMetres(accuracyMetres: Float?): Double? {
+    val entry = confirmationRadiusMetres(accuracyMetres) ?: return null
+    return minOf(entry + ARRIVAL_EXIT_MARGIN_METRES, ARRIVAL_EXIT_CAP_METRES)
+}
+
+fun nextArrivalEligibility(
+    current: ArrivalEligibility,
+    rider: GeoPoint?,
+    stop: GeoPoint?,
+    fixUsable: Boolean,
+    accuracyMetres: Float?,
+): ArrivalEligibility {
+    if (!fixUsable || rider == null || stop == null) {
+        val stale = current.staleStreak + 1
+        return if (stale >= ARRIVAL_STALE_READINGS) {
+            ArrivalEligibility()
+        } else {
+            current.copy(outsideStreak = 0, staleStreak = stale)
+        }
+    }
+    if (withinConfirmation(rider, stop, accuracyMetres)) {
+        return ArrivalEligibility(arrived = true)
+    }
+    val exit = arrivalExitMetres(accuracyMetres)
+        ?: return current.copy(outsideStreak = 0, staleStreak = 0)
+    if (!current.arrived || haversineMetres(rider, stop) <= exit) {
+        return ArrivalEligibility(arrived = current.arrived)
+    }
+    val streak = current.outsideStreak + 1
+    return if (streak >= ARRIVAL_EXIT_READINGS) {
+        ArrivalEligibility()
+    } else {
+        current.copy(outsideStreak = streak, staleStreak = 0)
+    }
+}
+
+fun confirmationNeedsAnotherReading(sample: ConfirmationSample?, stop: GeoPoint): Boolean {
+    if (sample == null || sample.ageMillis !in 0..LOCATION_MAX_FIX_AGE_MS) {
+        return true
+    }
+    val accuracy = sample.accuracyMetres
+    if (accuracy != null && (!accuracy.isFinite() || accuracy < 0f || accuracy > ARRIVAL_MAX_METRES)) {
+        return true
+    }
+    return !withinConfirmation(sample.rider, stop, accuracy)
+}
+
+fun preferConfirmationSample(first: ConfirmationSample?, second: ConfirmationSample?): ConfirmationSample? {
+    return listOfNotNull(first, second)
+        .filter { it.ageMillis in 0..LOCATION_MAX_FIX_AGE_MS }
+        .minWithOrNull(
+            compareBy<ConfirmationSample> {
+                it.accuracyMetres?.takeIf { accuracy -> accuracy.isFinite() && accuracy > 0f } ?: Float.MAX_VALUE
+            }.thenBy { it.ageMillis },
+        )
+}
+
+fun confirmationBlocked(
+    exempt: Boolean,
+    simulated: Boolean,
+    rider: GeoPoint?,
+    stop: GeoPoint?,
+    fixUsable: Boolean,
+    accuracyMetres: Float?,
+): String? {
+    if (exempt) return null
+    if (simulated && (!fixUsable || rider == null)) {
+        return SIMULATED_LOCATION_MESSAGE
+    }
+    if (!fixUsable || rider == null || stop == null) return CONFIRM_LOCATION_REQUIRED
+    if (withinConfirmation(rider, stop, accuracyMetres)) return null
+    if (confirmationRadiusMetres(accuracyMetres) == null) return CONFIRM_LOCATION_REQUIRED
+    return CONFIRM_OUTSIDE
+}
 
 /** Two markers closer than this share one street-level camera instead of a bounds fit. */
 const val SAME_PLACE_METRES = 40.0
@@ -58,15 +183,20 @@ fun riderReachedDropoff(rider: GeoPoint, dropoff: GeoPoint, radiusMetres: Double
 }
 
 /** A missing, stale, or unusable fix is not arrival. */
-fun dropoffArrivalReading(rider: GeoPoint?, dropoff: GeoPoint?, fixUsable: Boolean): Boolean {
+fun dropoffArrivalReading(
+    rider: GeoPoint?,
+    dropoff: GeoPoint?,
+    fixUsable: Boolean,
+    accuracyMetres: Float? = 0f,
+): Boolean {
     if (!fixUsable || rider == null || dropoff == null) {
         return false
     }
-    return riderReachedDropoff(rider, dropoff)
+    return withinConfirmation(rider, dropoff, accuracyMetres)
 }
 
-/** Arrival stays confirmed for the delivery after the rider leaves the radius or the fix drops. */
-fun retainDropoffArrival(confirmed: Boolean, reading: Boolean): Boolean = confirmed || reading
+/** A missing reading does not keep arrival. Departure uses [nextArrivalEligibility]. */
+fun retainDropoffArrival(confirmed: Boolean, reading: Boolean): Boolean = confirmed && reading
 
 enum class CollectedPrimaryAction {
     NavigateToDropoff,

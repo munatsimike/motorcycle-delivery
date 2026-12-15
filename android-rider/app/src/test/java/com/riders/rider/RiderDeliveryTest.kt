@@ -24,6 +24,7 @@ import com.riders.rider.feature.delivery.domain.loadedDelivery
 import com.riders.rider.feature.delivery.domain.MAPS_UNAVAILABLE
 import com.riders.rider.feature.delivery.domain.mapPointForStatus
 import com.riders.rider.feature.delivery.domain.navigationTarget
+import com.riders.rider.feature.delivery.domain.confirmationExempt
 import com.riders.rider.feature.delivery.domain.pickupConfirmationAvailable
 import com.riders.rider.feature.delivery.domain.showsRecipientOnDelivery
 import com.riders.rider.feature.delivery.domain.collectedDeliverySupport
@@ -119,6 +120,10 @@ class RiderDeliveryTest {
         val resolvedPickup = missingCoordinates.copy(pickupLatitude = "-17.83", pickupLongitude = "31.04")
         assertFalse(pickupConfirmationAvailable(arrived = false, contacts = resolvedPickup))
         assertTrue(pickupConfirmationAvailable(arrived = true, contacts = resolvedPickup))
+        assertTrue(confirmationExempt("RIDER_ASSIGNED", unresolvedPickup))
+        assertFalse(confirmationExempt("RIDER_ASSIGNED", resolvedPickup))
+        assertTrue(confirmationExempt("COLLECTED", resolvedPickup.copy(dropoffLatitude = null, dropoffLongitude = null)))
+        assertFalse(confirmationExempt("COLLECTED", resolvedPickup.copy(dropoffLatitude = "-17.84", dropoffLongitude = "31.05")))
     }
 
     @Test

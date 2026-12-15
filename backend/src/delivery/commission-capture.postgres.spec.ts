@@ -326,11 +326,11 @@ async function readyDelivery(options?: {
     data: {
       customerId: customerAccountId,
       pickupAddress: 'Pickup',
-      pickupCoordinateSource: 'UNREVIEWED',
+      pickupCoordinateSource: 'CUSTOMER_ENTERED',
       pickupContactName: 'Sender',
       pickupContactPhone: '+263770000001',
       dropoffAddress: 'Dropoff',
-      dropoffCoordinateSource: 'UNREVIEWED',
+      dropoffCoordinateSource: 'CUSTOMER_ENTERED',
       parcelDescription: 'Parcel',
       parcelSize: 'SMALL',
       recipientName: 'Recipient',

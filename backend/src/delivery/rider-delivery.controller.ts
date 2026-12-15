@@ -27,7 +27,7 @@ export class RiderDeliveryController {
   @ApiOkResponse({ type: DeliveryProgressResponse })
   @ApiConflictResponse({ description: 'This delivery status cannot be changed' })
   updateStatus(@Req() request: StatusRequest, @Param('deliveryId') deliveryId: string, @Body() body: unknown) {
-    return this.dispatch.progress(requiredRider(request), deliveryId, body, new Date(), optionalIdempotencyKey(request));
+    return this.dispatch.progress(requiredRider(request), deliveryId, body, undefined, optionalIdempotencyKey(request));
   }
 }
 

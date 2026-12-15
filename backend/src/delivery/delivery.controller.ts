@@ -1,4 +1,3 @@
-import { customerTrace, recordBooking } from './gps-diagnostics.js';
 import {
   BadRequestException,
   Body,
@@ -73,13 +72,8 @@ export class DeliveryController {
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable key for this booking. Reuse it if the response is lost.' })
   @ApiCreatedResponse({ description: 'The created Express or Flexible delivery. A repeated key with the same details returns that delivery.' })
   @ApiConflictResponse({ description: 'Delivery pricing is not configured, or this idempotency key was already used for a different delivery.' })
-  async create(@Req() request: DeliveryRequest, @Body() body: unknown, @Query('gpsTrace') id?: string) {
-    const customer = requiredCustomer(request);
-    const trace = customerTrace(customer.customerAccountId, id);
-    recordBooking(trace, 'submitted', body);
-    const created = await this.deliveries.create(customer, body, headerIdempotencyKey(request));
-    if (trace) recordBooking(trace, 'persisted', created, created.id);
-    return created;
+  async create(@Req() request: DeliveryRequest, @Body() body: unknown) {
+    return this.deliveries.create(requiredCustomer(request), body, headerIdempotencyKey(request));
   }
 
   @Get()

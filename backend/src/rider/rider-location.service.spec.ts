@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { readGps, readGpsAccuracy } from './rider-location.js';
+import { locationRecordedAt, readGps, readGpsAccuracy } from './rider-location.js';
 import { RiderLocationService } from './rider-location.service.js';
 import { OUTSIDE_SERVICE_AREA } from '../delivery/service-area.js';
 
@@ -50,10 +50,19 @@ describe('rider location updates', () => {
 
     await expect(service.update(RIDER, { riderProfileId: 'other', latitude: 91, longitude: 0 }, NOW))
       .rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, accuracyMetres: -1 }, NOW))
+      .rejects.toBeInstanceOf(BadRequestException);
     expect(calls).toHaveLength(0);
 
     const response = await service.update(RIDER, { latitude: -17.8, longitude: 31.05 }, NOW);
     expect(response).toEqual({ updatedAt: NOW.toISOString() });
+    const captured = new Date('2026-10-14T11:59:20.000Z');
+    const stamped = await service.update(RIDER, { latitude: -17.8, longitude: 31.05, capturedAt: captured.getTime() }, NOW);
+    expect(stamped).toEqual({ updatedAt: captured.toISOString() });
+    expect(calls.at(-1)?.values[6]).toEqual(captured);
+    await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, capturedAt: 'later' }, NOW))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(locationRecordedAt({ capturedAt: NOW.getTime() + 60_000 }, NOW)).toEqual(NOW);
     expect(calls[0]?.sql).toContain('ST_SetSRID');
     expect(calls[0]?.sql).toContain('ST_MakePoint');
     expect(calls[0]?.sql).toContain('::geography');
@@ -61,6 +70,22 @@ describe('rider location updates', () => {
     expect(calls[0]?.values[0]).toBe('profile-1');
     expect(calls[0]?.values[3]).toBeCloseTo(31.05);
     expect(calls[0]?.values[4]).toBeCloseTo(-17.8);
+  });
+
+  it('rejects a delayed capture that is older than the stored fix', async () => {
+    let writes = 0;
+    const service = new RiderLocationService({
+      async $executeRaw() {
+        writes += 1;
+        return writes === 1 ? 1 : 0;
+      },
+    } as unknown as PrismaService);
+    const earlier = new Date('2026-10-14T11:59:00.000Z');
+    await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, capturedAt: NOW.getTime() }, NOW))
+      .resolves.toEqual({ updatedAt: NOW.toISOString() });
+    await expect(service.update(RIDER, { latitude: -17.81, longitude: 31.01, capturedAt: earlier.getTime() }, NOW))
+      .rejects.toThrow('newer rider location');
+    expect(writes).toBe(2);
   });
 
   it('stores a location while marketplace bidding is unavailable', async () => {

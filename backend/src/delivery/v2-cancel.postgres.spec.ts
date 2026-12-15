@@ -353,11 +353,11 @@ async function acceptedJob(options?: { competing?: boolean; wallet?: boolean }) 
     data: {
       customerId: customer.customerAccountId,
       pickupAddress: 'Pickup road',
-      pickupCoordinateSource: 'UNREVIEWED',
+      pickupCoordinateSource: 'CUSTOMER_ENTERED',
       pickupContactName: 'Sender',
       pickupContactPhone: '+263770000001',
       dropoffAddress: 'Dropoff road',
-      dropoffCoordinateSource: 'UNREVIEWED',
+      dropoffCoordinateSource: 'CUSTOMER_ENTERED',
       parcelDescription: 'Documents',
       parcelSize: 'SMALL',
       recipientName: 'Recipient',

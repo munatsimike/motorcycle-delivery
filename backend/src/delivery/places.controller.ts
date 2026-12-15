@@ -1,5 +1,4 @@
-import { customerTrace, record, recordClient } from './gps-diagnostics.js';
-import { Body, HttpCode, Post, Controller, Get, Header, Query, Req, StreamableFile, UseFilters, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query, Req, StreamableFile, UseFilters, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiForbiddenResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { CustomerAccessGuard, type CustomerRequest } from '../auth/customer-access.guard.js';
 import { AccountPlacesLimiter } from './account-places-limit.js';
@@ -112,14 +111,6 @@ export class PlacesController {
     );
   }
 
-  @Post('gps-trace')
-  @HttpCode(204)
-  gpsTrace(@Req() request: CustomerRequest, @Body() body: unknown) {
-    if (body && typeof body === 'object' && 'id' in body) {
-      recordClient(customerTrace(request.customer?.customerAccountId, body.id), body);
-    }
-  }
-
   @Get('reverse')
   @ApiOperation({ summary: 'Read the address at the customer device location' })
   @ApiQuery({ name: 'latitude', required: true, schema: { type: 'string' } })
@@ -129,13 +120,9 @@ export class PlacesController {
     @Req() request: CustomerRequest,
     @Query('latitude') latitude: unknown,
     @Query('longitude') longitude: unknown,
-    @Query('gpsTrace') id?: string,
   ) {
     this.limits.consumeLookup(customerKey(request));
-    const trace = customerTrace(request.customer?.customerAccountId, id);
-    if (!trace) return this.places.reverse(readNumber(latitude), readNumber(longitude));
-    record(trace, 'reverse', { latitude: readNumber(latitude), longitude: readNumber(longitude) });
-    return this.places.reverse(readNumber(latitude), readNumber(longitude), trace);
+    return this.places.reverse(readNumber(latitude), readNumber(longitude));
   }
 
   @Get('map')
