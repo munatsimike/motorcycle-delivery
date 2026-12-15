@@ -392,15 +392,42 @@ export function applyGpsLocation(
   stop: StopDraft,
   point: { latitude: string; longitude: string },
   address: { display: string; fullAddress: string } | null,
+  accuracyMetres?: number | null,
 ): StopDraft {
+  const uncertain = accuracyMetres != null && Number.isFinite(accuracyMetres) && accuracyMetres > 50;
   return {
     ...stop,
     address: address?.display || CURRENT_LOCATION_LABEL,
     resolvedAddress: address?.fullAddress ?? '',
     latitude: point.latitude,
     longitude: point.longitude,
-    approximate: false,
-    precision: 'exact',
+    approximate: uncertain,
+    precision: uncertain ? 'area' : 'exact',
+    placeId: null,
+    coordinateSource: 'DEVICE_GEOCODER',
+  };
+}
+
+/** A device GPS pin, not a typed address that was later geocoded. */
+export function retainsGpsPin(stop: StopDraft): boolean {
+  return stop.coordinateSource === 'DEVICE_GEOCODER'
+    && stop.precision !== 'unverified'
+    && hasSelectedCoordinates(stop);
+}
+
+/**
+ * A typed correction of a GPS-confirmed stop keeps the physical pin.
+ * Clearing the field, or editing a place that was not GPS-confirmed, does not.
+ */
+export function gpsLabelCorrection(stop: StopDraft, address: string): Partial<StopDraft> | null {
+  if (!address.trim() || !retainsGpsPin(stop)) return null;
+  return {
+    address,
+    resolvedAddress: '',
+    latitude: stop.latitude,
+    longitude: stop.longitude,
+    approximate: stop.approximate,
+    precision: stop.precision,
     placeId: null,
     coordinateSource: 'DEVICE_GEOCODER',
   };

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveTypedAddress, resolveTypedAddressOnce } from './resolveTypedAddress.ts';
+import { automaticGpsMayApply, bookingSaveBody, stopFromSavedAddress } from './savedAddress.ts';
 import { keyboardViewportInset } from './keyboardInset.ts';
 import { customerOfferForBooking, offerFieldText } from '../deliveries/tracking.ts';
 import {
@@ -13,6 +14,7 @@ import {
   bookingPhoneDisplay,
   bookingPhoneStored,
   clearStopLocation,
+  gpsLabelCorrection,
   bookingDraftFromDelivery,
   bookingDraftFromLocation,
   emptyBookingDraft,
@@ -55,7 +57,7 @@ import {
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
-import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, cachedAddressSuggestions, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
+import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, cachedAddressSuggestions, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, chooseCustomerAccuracy, EXACT_CUSTOMER_ACCURACY_METRES, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
@@ -1124,10 +1126,19 @@ test('pickup autofill accepts a granted, fresh, accurate fix in any country', ()
   assert.equal(netherlands?.latitude, '52.3');
   assert.equal(netherlands?.longitude, '4.9');
   const coarse = pickupAutofillFix({ permission: 'granted', latitude: 52.37, longitude: 4.89, accuracyMetres: null, capturedAt: now - 45_000, now });
-  assert.equal(coarse?.latitude, '52.37');
+  assert.equal(coarse, null);
+  assert.equal(pickupAutofillRejection({ permission: 'granted', latitude: 52.37, longitude: 4.89, accuracyMetres: null, capturedAt: now - 45_000, now }), 'inaccurate');
+  assert.equal(pickupAutofillRejection({ permission: 'granted', latitude: 52.37, longitude: 4.89, accuracyMetres: 120, capturedAt: now, now }), 'inaccurate');
+  assert.ok(pickupAutofillFix({ permission: 'granted', latitude: 52.37, longitude: 4.89, accuracyMetres: EXACT_CUSTOMER_ACCURACY_METRES, capturedAt: now, now }));
   assert.equal(pickupAutofillFix({ permission: 'granted', latitude: 52.37, longitude: 4.89, accuracyMetres: 40, capturedAt: now - 121_000, now }), null);
   assert.equal(pickupAutofillRejection({ permission: 'granted', latitude: 52.37, longitude: 4.89, accuracyMetres: 40, capturedAt: now - 121_000, now }), 'stale-location');
   assert.equal(pickupAutofillRejection({ permission: 'granted', latitude: 52.37, longitude: 4.89, accuracyMetres: -1, capturedAt: now, now }), 'invalid-accuracy');
+  const numbered = readReverseGeocode([
+    { formatted_address: 'Hurungwe Crescent, Harare', address_components: [{ long_name: 'Hurungwe Crescent', types: ['route'] }] },
+    { formatted_address: '1Z Chiremba Crescent, Harare', address_components: [{ long_name: '1Z', types: ['street_number'] }, { long_name: 'Chiremba Crescent', types: ['route'] }] },
+    { formatted_address: '18/53 Hurungwe Crescent, Harare', address_components: [{ long_name: 'Hurungwe Crescent', types: ['route'] }] },
+  ]);
+  assert.match(numbered?.display ?? '', /18\/53 Hurungwe Crescent/);
   assert.equal(pickupLocateDiagnostic('geocode-failed:REQUEST_DENIED'), 'geocode-failed:REQUEST_DENIED');
   assert.equal(pickupLocateDiagnostic('52.3700,4.8900'), 'unknown');
   assert.equal(pickupLocateDiagnostic('stale-location'), 'stale-location');
@@ -1649,4 +1660,75 @@ function mapStorage(saved: Map<string, string>) {
   assert.equal(selectedAddressLabel('Mungongoma Road, Mufakose', place), 'Mungongoma Road, Mufakose');
   assert.equal(selectedAddressLabel('66 Other Road, Mufakose', place), 'Mungongoma Road, Mufakose');
   assert.equal(selectedAddressLabel('66 Mungongoma Road, Mufakose', { ...place, label: '68 Mungongoma Road, Mufakose' }), '68 Mungongoma Road, Mufakose');
+});
+
+test('a GPS label correction keeps the pin and a chosen place replaces it', async () => {
+  const point = { latitude: '-17.8000000', longitude: '31.0000000' };
+  const detected = applyGpsLocation(emptyStop(), point, { display: 'Chiremba Crescent', fullAddress: 'Chiremba Crescent, Harare' }, 12);
+  const house = gpsLabelCorrection(detected, '3 Chiremba Crescent');
+  assert.equal(house?.latitude, point.latitude);
+  assert.equal(house?.longitude, point.longitude);
+  assert.equal(house?.coordinateSource, 'DEVICE_GEOCODER');
+  assert.equal(house?.resolvedAddress, '');
+  assert.equal(house?.precision, 'exact');
+  const street = gpsLabelCorrection({ ...detected, ...house }, 'Hurungwe Crescent');
+  assert.equal(street?.address, 'Hurungwe Crescent');
+  assert.equal(street?.latitude, point.latitude);
+  const uncertain = applyGpsLocation(emptyStop(), point, { display: 'Chiremba Crescent', fullAddress: 'Chiremba Crescent' }, 80);
+  assert.equal(uncertain.precision, 'area');
+  assert.equal(uncertain.approximate, true);
+  assert.equal(gpsLabelCorrection(uncertain, 'Hurungwe Crescent')?.latitude, point.latitude);
+  assert.equal(gpsLabelCorrection(uncertain, '   '), null);
+  const geocoded = applyManualPoint({ ...emptyStop(), address: 'Chiremba Crescent' }, point);
+  assert.equal(gpsLabelCorrection(geocoded, 'Hurungwe Crescent'), null);
+  const corrected = replaceBookingStop(emptyBookingDraft(), 'pickup', { ...detected, contactName: 'Tariro Moyo', contactPhone: '771234567', ...street });
+  const dropoff = replaceBookingStop(corrected, 'dropoff', {
+    ...detected,
+    address: '4 Jason Moyo',
+    contactName: 'Linda Moyo',
+    contactPhone: '772222222',
+  });
+  let searches = 0;
+  const kept = await resolveTypedAddress({
+    stop: dropoff.pickup,
+    addressNow: () => dropoff.pickup.address,
+    search: async () => { searches += 1; return []; },
+    resolve: async () => { throw new Error('should not resolve'); },
+    geocode: async () => { throw new Error('should not geocode'); },
+  });
+  assert.equal(searches, 0);
+  assert.equal(kept.status, 'ready');
+  const prepared = prepareBooking(dropoff);
+  assert.equal(prepared.ok, true);
+  if (!prepared.ok) return;
+  const body = v2CreateBody(prepared.booking, '4.50');
+  assert.equal(body.pickup.latitude, Number(point.latitude));
+  assert.equal(body.pickup.longitude, Number(point.longitude));
+  assert.equal(body.pickup.address, 'Hurungwe Crescent');
+  assert.equal(body.dropoff.latitude, Number(point.latitude));
+  const chosen = replaceBookingStop(dropoff, 'pickup', {
+    address: 'Borrowdale Road',
+    latitude: '-17.7600000',
+    longitude: '31.0900000',
+    coordinateSource: 'GOOGLE_PLACES',
+    placeId: 'ChIJborrowdale',
+    precision: 'exact',
+  });
+  assert.equal(chosen.pickup.latitude, '-17.7600000');
+  assert.notEqual(chosen.pickup.coordinateSource, 'DEVICE_GEOCODER');
+  const saved = stopFromSavedAddress(chosen.pickup, {
+    id: 'home', label: 'HOME', customLabel: null, address: 'Saved road', latitude: '-17.7000000', longitude: '31.1000000',
+    placeId: null, coordinateSource: 'DEVICE_GEOCODER', contactName: 'Tariro Moyo', contactPhone: '+263771234567', isDefaultPickup: false,
+  });
+  assert.equal(saved.latitude, '-17.7000000');
+  assert.equal(saved.coordinateSource, 'DEVICE_GEOCODER');
+  const reused = bookingSaveBody({
+    address: saved.address, latitude: Number(saved.latitude), longitude: Number(saved.longitude),
+    contactName: saved.contactName, contactPhone: saved.contactPhone, placeId: saved.placeId, coordinateSource: 'DEVICE_GEOCODER',
+  }, { label: 'HOME', customLabel: null });
+  assert.equal(reused.latitude, '-17.7000000');
+  assert.equal(automaticGpsMayApply({ addressEdited: true, pickup: chosen.pickup }), false);
+  assert.equal(chooseCustomerAccuracy(80, null), 80);
+  assert.equal(chooseCustomerAccuracy(80, 40), 40);
+  assert.equal(chooseCustomerAccuracy(40, 90), 40);
 });

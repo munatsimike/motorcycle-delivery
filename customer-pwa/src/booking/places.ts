@@ -561,6 +561,21 @@ const ZIMBABWE_EXTENT: ReadonlyArray<readonly [number, number]> = [
 
 export const MAX_PICKUP_FIX_AGE_MS = 120_000;
 
+/** A reading at least this accurate can be treated as an exact street pin. */
+export const EXACT_CUSTOMER_ACCURACY_METRES = 50;
+
+/** Readings worse than this are not used as an automatic location. */
+export const MAX_CUSTOMER_ACCURACY_METRES = 100;
+
+/** Keeps the more accurate finite reading. A failed or empty later reading does not replace it. */
+export function chooseCustomerAccuracy(current: number | null, next: number | null): number | null {
+  const currentOk = current != null && Number.isFinite(current);
+  const nextOk = next != null && Number.isFinite(next);
+  if (!currentOk) return nextOk ? next : null;
+  if (!nextOk) return current;
+  return Math.min(current, next);
+}
+
 export type PickupLocateFailure = 'denied' | 'timeout' | 'unavailable';
 
 export function geolocationFailure(code: number): PickupLocateFailure {
@@ -647,7 +662,7 @@ export function coordinateInsideCoverage(latitude: number, longitude: number): b
   return coordinateInsideServiceArea(longitude, latitude);
 }
 
-export type PickupAutofillRejection = 'denied' | 'invalid-accuracy' | 'stale-location' | 'outside-area';
+export type PickupAutofillRejection = 'denied' | 'invalid-accuracy' | 'inaccurate' | 'stale-location' | 'outside-area';
 
 const LOCATE_DIAGNOSTICS = new Set([
   'denied',
@@ -655,6 +670,7 @@ const LOCATE_DIAGNOSTICS = new Set([
   'unavailable',
   'stale-location',
   'invalid-accuracy',
+  'inaccurate',
   'outside-area',
   'geocode-failed',
   'geocode-empty',
@@ -682,7 +698,9 @@ export function pickupAutofillRejection(input: {
   now: number;
 }): PickupAutofillRejection | null {
   if (input.permission !== 'granted') return 'denied';
-  if (input.accuracyMetres != null && (!Number.isFinite(input.accuracyMetres) || input.accuracyMetres < 0)) return 'invalid-accuracy';
+  if (input.accuracyMetres == null || !Number.isFinite(input.accuracyMetres)) return 'inaccurate';
+  if (input.accuracyMetres < 0) return 'invalid-accuracy';
+  if (input.accuracyMetres > MAX_CUSTOMER_ACCURACY_METRES) return 'inaccurate';
   if (input.now - input.capturedAt > MAX_PICKUP_FIX_AGE_MS) return 'stale-location';
   if (!coordinateInsideServiceArea(input.longitude, input.latitude)) return 'outside-area';
   return null;
@@ -711,7 +729,8 @@ export function readGeocodedAddress(
   const countryCode = components?.find((item) => item.types?.includes('country'))?.short_name?.trim().toLowerCase() ?? '';
   const city = part('locality') || part('administrative_area_level_1');
   const suburb = part('sublocality') || part('sublocality_level_1') || part('neighborhood');
-  const street = [part('street_number'), part('route')].filter(Boolean).join(' ');
+  const route = part('route');
+  const street = [part('street_number') || numberOnSameRoute(formatted, route), route].filter(Boolean).join(' ');
   const zimbabwe = countryCode === 'zw' || country.toLowerCase() === 'zimbabwe';
   const composed = uniqueAddress(street ? (zimbabwe ? [street, suburb] : [street, suburb, city]) : [suburb, city]);
   const formattedLabel = readableFormattedAddress(formatted, country);
@@ -721,18 +740,41 @@ export function readGeocodedAddress(
   return { display, fullAddress, needsStreet: display.length === 0 };
 }
 
+function componentName(components: readonly GeocoderComponent[] | null | undefined, type: string): string {
+  return components?.find((item) => item.types?.includes(type))?.long_name?.trim() ?? '';
+}
+
+function numberOnSameRoute(formatted: string | null | undefined, route: string): string {
+  if (!formatted || !route) return '';
+  const routeText = route.toLowerCase();
+  for (const part of formatted.split(',')) {
+    const text = part.trim();
+    if (!text.toLowerCase().includes(routeText)) continue;
+    const match = text.match(/^(\d+[A-Za-z]?(?:\/\d+[A-Za-z]?)?)\b/);
+    if (match?.[1]) return match[1];
+  }
+  return '';
+}
+
 export function readReverseGeocode(
   results: ReadonlyArray<{ address_components?: readonly GeocoderComponent[] | null; formatted_address?: string | null }> | null | undefined,
 ): { display: string; fullAddress: string; needsStreet: boolean } | null {
-  let fallback: { display: string; fullAddress: string; needsStreet: boolean } | null = null;
+  const ranked: Array<{ read: { display: string; fullAddress: string; needsStreet: boolean }; route: string; number: string }> = [];
   for (const result of results ?? []) {
     const read = readGeocodedAddress(result.address_components, result.formatted_address);
     if (!read?.display) continue;
-    const hasStreet = result.address_components?.some((component) => component.types?.includes('route') || component.types?.includes('street_number')) === true;
-    if (hasStreet) return read;
-    fallback ??= read;
+    ranked.push({
+      read,
+      route: componentName(result.address_components, 'route').toLowerCase(),
+      number: componentName(result.address_components, 'street_number') || numberOnSameRoute(result.formatted_address, componentName(result.address_components, 'route')),
+    });
   }
-  return fallback;
+  const firstStreet = ranked.find((item) => item.route);
+  if (firstStreet) {
+    const numbered = ranked.find((item) => item.route === firstStreet.route && item.number);
+    return (numbered ?? firstStreet).read;
+  }
+  return ranked[0]?.read ?? null;
 }
 
 function readableFormattedAddress(formatted: string | null | undefined, country: string): string {

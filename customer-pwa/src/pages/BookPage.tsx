@@ -84,8 +84,10 @@ import {
 import {
   canRetryLocation,
   decideAddressAutofill,
+  EXACT_CUSTOMER_ACCURACY_METRES,
+  chooseCustomerAccuracy,
   geolocationFailure,
-  MAX_PICKUP_FIX_AGE_MS,
+  MAX_CUSTOMER_ACCURACY_METRES,
   pickupAutofillRejection,
   pickupLocateDiagnostic,
   reverseGeocodeOutcome,
@@ -432,6 +434,7 @@ export function BookPage() {
             current.pickup,
             { latitude: String(located.latitude), longitude: String(located.longitude) },
             resolvedAddress,
+            located.accuracyMetres,
           ),
         };
       });
@@ -1396,14 +1399,34 @@ function requestPosition(options: PositionOptions): Promise<GeolocationPosition>
   });
 }
 
+function positionAccuracy(position: GeolocationPosition): number | null {
+  return Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null;
+}
+
+function betterCustomerPosition(current: GeolocationPosition | null, next: GeolocationPosition): GeolocationPosition {
+  if (!current) return next;
+  const chosen = chooseCustomerAccuracy(positionAccuracy(current), positionAccuracy(next));
+  return chosen === positionAccuracy(next) ? next : current;
+}
+
 async function readCurrentPosition(): Promise<GeolocationPosition> {
-  try {
-    return await requestPosition({ enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
-  } catch (caught) {
-    const code = typeof caught === 'object' && caught && 'code' in caught ? Number(caught.code) : 2;
-    if (!canRetryLocation(geolocationFailure(code))) throw caught;
-    return requestPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: MAX_PICKUP_FIX_AGE_MS });
+  let best: GeolocationPosition | null = null;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const position = await requestPosition({ enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+      best = betterCustomerPosition(best, position);
+      const accuracy = positionAccuracy(best);
+      if (accuracy != null && accuracy <= EXACT_CUSTOMER_ACCURACY_METRES) return best;
+    } catch (caught) {
+      lastError = caught;
+      const code = typeof caught === 'object' && caught && 'code' in caught ? Number(caught.code) : 2;
+      if (!canRetryLocation(geolocationFailure(code))) throw caught;
+    }
   }
+  if (best && positionAccuracy(best) != null && positionAccuracy(best)! <= MAX_CUSTOMER_ACCURACY_METRES) return best;
+  if (lastError) throw lastError;
+  throw { code: 2 };
 }
 
 async function lookupAddress(

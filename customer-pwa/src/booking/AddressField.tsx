@@ -8,7 +8,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { BackIcon } from '../components/icons';
 import { DIALOG_CLOSE_MS, usePresence } from '../motion/usePresence';
 import { deliveryErrorMessage } from '../deliveries/api';
-import { clearStopLocation, type StopDraft } from './draft';
+import { clearStopLocation, gpsLabelCorrection, type StopDraft } from './draft';
 import { dismissAddressSuggestionHistory } from './flow';
 import {
   acceptSearchResult,
@@ -280,7 +280,7 @@ export function AddressField({
               typed.current = true;
               selectionId.current += 1;
               if (event.target.value.trim()) onManualInput();
-              onChange(clearStopLocation(event.target.value));
+              onChange(gpsLabelCorrection(stop, event.target.value) ?? clearStopLocation(event.target.value));
             }}
             onFocus={reopenSuggestions}
             onPointerDown={reopenSuggestions}
