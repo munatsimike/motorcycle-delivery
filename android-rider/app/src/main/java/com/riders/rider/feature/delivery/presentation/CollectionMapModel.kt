@@ -14,7 +14,6 @@ import com.riders.rider.feature.delivery.data.RouteLookup
 import com.riders.rider.feature.delivery.domain.GeoPoint
 import com.riders.rider.feature.delivery.domain.RouteCursor
 import com.riders.rider.feature.delivery.domain.navigationCrossTrackMetres
-import com.riders.rider.feature.delivery.domain.riderReachedPickup
 import com.riders.rider.feature.delivery.domain.routeCalculationFix
 import com.riders.rider.feature.delivery.domain.HeldNavigationRoute
 import com.riders.rider.feature.delivery.domain.NavigationRoutes
@@ -131,20 +130,24 @@ class CollectionMapModel @Inject constructor(
         val fix = shared?.takeIf { System.currentTimeMillis() - it.atMillis in 0..LOCATION_MAX_FIX_AGE_MS }?.fix
         riderState.value = fix
         val pickup = target?.pickup
-        if (shared != null && fix != null) {
-            val point = GeoPoint(fix.latitude, fix.longitude)
-            val wasArrived = tracking.arrived
-            val atPickup = wasArrived || (pickup != null && riderReachedPickup(point, pickup))
-            tracking.update(point, shared.atMillis, fix.accuracyMetres, fix.speedMetresPerSecond,
-                fix.bearingDegrees, fix.bearingAccuracyDegrees, atPickup, trackedPath())
-            headingState.value = tracking.heading
-            displayPointState.value = tracking.point
-            routeFix = routeCalculationFix(fix, System.currentTimeMillis() - shared.atMillis)
-            arrivedState.value = tracking.arrived
-            if (!wasArrived && tracking.arrived) routeJob?.cancel()
-        } else {
-            routeFix = null
-        }
+        val wasArrived = tracking.arrived
+        tracking.observeArrival(
+            point = fix?.let { GeoPoint(it.latitude, it.longitude) },
+            time = shared?.atMillis ?: System.currentTimeMillis(),
+            accuracy = fix?.accuracyMetres,
+            speed = fix?.speedMetresPerSecond,
+            bearing = fix?.bearingDegrees,
+            bearingAccuracy = fix?.bearingAccuracyDegrees,
+            road = trackedPath(),
+            stop = pickup,
+            fixUsable = fix != null,
+        )
+        headingState.value = tracking.heading
+        displayPointState.value = tracking.point
+        routeFix = fix?.let { routeCalculationFix(it, System.currentTimeMillis() - (shared?.atMillis ?: 0L)) }
+        arrivedState.value = tracking.arrived
+        if (!wasArrived && tracking.arrived) routeJob?.cancel()
+        if (fix == null) routeFix = null
     }
 
     private fun considerRoute() {

@@ -281,6 +281,24 @@ class LiveMapTrackingTest {
         assertEquals(180f, state.heading!!, 0.1f)
     }
 
+    @Test fun arrivalClearsAfterTwoFreshReadingsBeyondTheExitAndStartsAgainOnReturn() {
+        val pickup = LiveMapLegCache().get("owner", LiveMapLegKey("one", false, origin))
+        pickup.observeArrival(point(40.0), 0, 12f, 0f, null, null, emptyList(), origin, true)
+        assertTrue(pickup.arrived)
+        pickup.observeArrival(point(55.0), 2_000, 12f, 0f, null, null, emptyList(), origin, true)
+        assertTrue(pickup.arrived)
+        pickup.observeArrival(point(90.0), 4_000, 12f, 0f, null, null, emptyList(), origin, true)
+        assertTrue(pickup.arrived)
+        pickup.observeArrival(point(90.0), 6_000, 12f, 0f, null, null, emptyList(), origin, true)
+        assertFalse(pickup.arrived)
+        pickup.observeArrival(point(20.0), 8_000, 12f, 0f, null, null, emptyList(), origin, true)
+        assertTrue(pickup.arrived)
+        val delivery = LiveMapLegCache().get("owner", LiveMapLegKey("one", true, point(400.0)))
+        assertFalse(delivery.arrived)
+        val other = LiveMapLegCache().get("owner", LiveMapLegKey("two", false, origin))
+        assertFalse(other.arrived)
+    }
+
     @Test fun arrivalAtIdenticalStopWithoutOriginOrMotionIsDeterministic() {
         val state = LiveMapLegCache().get("owner", LiveMapLegKey("one", false, origin))
         state.update(origin, 0, 5f, 0f, null, null, true, emptyList())

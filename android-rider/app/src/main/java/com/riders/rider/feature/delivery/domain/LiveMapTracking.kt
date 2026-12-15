@@ -157,6 +157,7 @@ class MapPositionTracker {
         speedMetresPerSecond: Float?,
         arrived: Boolean,
     ): GeoPoint? {
+        if (!arrived) frozen = false
         if (frozen) return held
         if (!point.latitude.isFinite() || !point.longitude.isFinite() ||
             point.latitude !in -90.0..90.0 || point.longitude !in -180.0..180.0) return held
@@ -164,8 +165,8 @@ class MapPositionTracker {
         lastTime = timeMillis
         val accuracy = accuracyMetres?.takeIf { it.isFinite() && it > 0f }
         val previous = held
-        // Arrival is the existing per-leg latch. Hold the last real arrival fix,
-        // never snap the uploaded position to the destination.
+        // Hold the marker on an arrival sample. A later non-arrival sample releases it.
+        // Never snap the displayed position to the destination.
         if (arrived) {
             if (previous == null || metresBetween(previous, point) >= 12.0) held = point
             frozen = true
@@ -206,6 +207,36 @@ class LiveMapLegState(private val stop: GeoPoint) {
         private set
     var arrived = false
         private set
+    var outsideStreak = 0
+        private set
+    var staleStreak = 0
+        private set
+
+    fun observeArrival(
+        point: GeoPoint?,
+        time: Long,
+        accuracy: Float?,
+        speed: Float?,
+        bearing: Float?,
+        bearingAccuracy: Float?,
+        road: List<GeoPoint>,
+        stop: GeoPoint?,
+        fixUsable: Boolean,
+        legOrigin: GeoPoint? = null,
+    ) {
+        val next = nextArrivalEligibility(
+            ArrivalEligibility(arrived, outsideStreak, staleStreak),
+            point,
+            stop,
+            fixUsable,
+            accuracy,
+        )
+        outsideStreak = next.outsideStreak
+        staleStreak = next.staleStreak
+        if (arrived && !next.arrived) arrived = false
+        if (!fixUsable || point == null) return
+        update(point, time, accuracy, speed, bearing, bearingAccuracy, next.arrived, road, legOrigin)
+    }
 
     fun update(point: GeoPoint, time: Long, accuracy: Float?, speed: Float?,
                bearing: Float?, bearingAccuracy: Float?, atStop: Boolean, road: List<GeoPoint>,

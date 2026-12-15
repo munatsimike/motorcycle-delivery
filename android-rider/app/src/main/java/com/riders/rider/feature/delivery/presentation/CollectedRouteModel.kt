@@ -16,7 +16,6 @@ import com.riders.rider.feature.delivery.data.RouteLookup
 import com.riders.rider.feature.delivery.domain.GeoPoint
 import com.riders.rider.feature.delivery.domain.deliveryRouteKey
 import com.riders.rider.feature.delivery.domain.pickupTagLabel
-import com.riders.rider.feature.delivery.domain.dropoffArrivalReading
 import com.riders.rider.feature.delivery.domain.isRiderDropoffRoad
 import com.riders.rider.feature.delivery.domain.RouteCursor
 import com.riders.rider.feature.delivery.domain.navigationCrossTrackMetres
@@ -210,16 +209,18 @@ class CollectedRouteModel @Inject constructor(
         val fix = if (usable && shared != null) shared.fix else null
         rider = fix
         val riderPoint = fix?.let { GeoPoint(it.latitude, it.longitude) }
-        val reading = dropoffArrivalReading(
-            rider = fix?.let { GeoPoint(it.latitude, it.longitude) },
-            dropoff = dropoff,
-            fixUsable = usable,
+        tracking.observeArrival(
+            point = riderPoint,
+            time = shared?.atMillis ?: System.currentTimeMillis(),
+            accuracy = fix?.accuracyMetres,
+            speed = fix?.speedMetresPerSecond,
+            bearing = fix?.bearingDegrees,
+            bearingAccuracy = fix?.bearingAccuracyDegrees,
+            road = trackedPath(),
+            stop = dropoff,
+            fixUsable = usable && riderPoint != null,
+            legOrigin = followingPickup,
         )
-        if (fix != null && shared != null && riderPoint != null) {
-            tracking.update(riderPoint, shared.atMillis, fix.accuracyMetres, fix.speedMetresPerSecond,
-                fix.bearingDegrees, fix.bearingAccuracyDegrees, reading, trackedPath(),
-                legOrigin = followingPickup)
-        }
         travelHeading = tracking.heading
         displayPoint = tracking.point
         arrivedAtDropoff = tracking.arrived
