@@ -186,7 +186,7 @@ fun parseEcocashAmount(raw: String): EcocashAmount {
     if (whole.length > 1 && whole.startsWith('0')) {
         return invalidAmount()
     }
-    if (fraction.length > 2) {
+    if (text.endsWith('.') || fraction.length > 2) {
         return invalidAmount()
     }
     val wholeCents = whole.toLong() * 100

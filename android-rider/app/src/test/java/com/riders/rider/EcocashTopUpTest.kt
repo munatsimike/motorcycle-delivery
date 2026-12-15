@@ -61,8 +61,18 @@ class EcocashTopUpTest {
     }
 
     @Test
+    fun customTopUpPreservesInputAndNormalizesAtSubmission() {
+        val ready = editEcocashPhone(ecocashIdle("$0.00"), "0771234567")
+        listOf("4", "4.0", "4.00", "4.5", "4.50").forEach { input ->
+            val custom = editCustomAmount(ready, input)
+            assertEquals(input, custom.customText)
+            assertEquals(if (input.startsWith("4.5")) "4.50" else "4.00", ecocashDraft(continueEcocash(custom))?.amount)
+        }
+    }
+
+    @Test
     fun invalidAmountsAreRejected() {
-        listOf("0", "0.00", "-5", "abc", "10.999", "05", "10000000000.00", "", "1e2", "10.5.0").forEach { raw ->
+        listOf("0", "0.00", "4.", "-5", "abc", "10.999", "05", "10000000000.00", "", "1e2", "10.5.0").forEach { raw ->
             val parsed = parseEcocashAmount(raw)
             assertNull(raw, parsed.cents)
             assertEquals("Enter a top-up amount", parsed.error)
