@@ -114,11 +114,11 @@ export class PlacesService {
     }
   }
 
-  async reverse(latitude: number, longitude: number): Promise<{ status: string; results: GeocodeAddressResult[] }> {
+  async reverse(latitude: number, longitude: number, trace?: import('./gps-diagnostics.js').GpsTrace): Promise<{ status: string; results: GeocodeAddressResult[] }> {
     assertCoordinate(latitude, 90);
     assertCoordinate(longitude, 180);
     try {
-      return await this.googlePlaces.reverseGeocode(latitude, longitude);
+      return await this.googlePlaces.reverseGeocode(latitude, longitude, trace);
     } catch (error) {
       throw placesFailure(error);
     }

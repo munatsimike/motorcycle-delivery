@@ -1,3 +1,4 @@
+import { startGpsTrace, type PickupTrace } from '../booking/gpsDiagnostics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { keyboardViewportInset } from '../booking/keyboardInset';
@@ -202,6 +203,7 @@ export function BookPage() {
   const addressEdited = useRef(draft.pickup.address.trim() !== '' || draft.pickup.latitude.trim() !== '');
   const draftRef = useRef(draft);
   const pickupAttempt = useRef(0);
+  const pickupTrace = useRef<PickupTrace>(undefined);
   const detectPickupRef = useRef<(manual: boolean, attemptId?: number) => Promise<void>>(async () => undefined);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
@@ -367,7 +369,9 @@ export function BookPage() {
 
   async function detectPickup(manual: boolean, attemptId = 0) {
     await serviceAreaReady();
+    let trace: PickupTrace;
     const note = (reason: string) => {
+      trace?.emit('outcome', { outcome: reason });
       const diagnostic = pickupLocateDiagnostic(reason);
       if (import.meta.env.DEV) console.info(`pickup-locate:${diagnostic}`);
     };
@@ -395,7 +399,9 @@ export function BookPage() {
     setLocating(true);
     setLocateError(null);
     try {
-      const position = await readCurrentPosition();
+      trace = startGpsTrace(accessToken, account?.gpsTraceUntil);
+      const position = await readCurrentPosition(trace);
+      trace?.fix('selected', position);
       if (!stillApplies()) {
         note('kept-manual');
         return;
@@ -417,12 +423,13 @@ export function BookPage() {
       locateRead.current?.abort();
       const locateController = new AbortController();
       locateRead.current = locateController;
-      const found = await lookupAddress(accessToken, located.latitude, located.longitude, locateController.signal);
+      const found = await lookupAddress(accessToken, located.latitude, located.longitude, locateController.signal, trace);
       if (!stillApplies()) {
         note('kept-manual');
         return;
       }
       const decision = decideAddressAutofill(manual ? false : addressEdited.current, found.ok ? found.address : null);
+      pickupTrace.current = trace;
       const resolvedAddress = decision.status === 'apply' ? decision : null;
       note(resolvedAddress ? 'applied' : found.ok ? 'geocode-empty' : `${found.reason}:${found.status}`);
       setDraft((current) => {
@@ -457,6 +464,9 @@ export function BookPage() {
       setQuote(null);
       setBusy((current) => current === 'quote' ? null : current);
       setOffer({ text: '', edited: false, pinKey: null });
+    }
+    if (which === 'pickup' && patch.address !== undefined) {
+      pickupTrace.current?.correction(draftRef.current.pickup, patch);
     }
     if (which === 'dropoff' && patch.address !== undefined && patch.address !== draftRef.current.dropoff.address) {
       skippedDropoffArea.current = null;
@@ -685,7 +695,7 @@ export function BookPage() {
         memory: bookingAttemptMemory,
         storageKey: bookingAttemptStorageKey(accountId),
         activeAccount: currentBookingAccount,
-        send: async (key) => (await createDelivery(token, prepared.booking, decision.offeredPrice, key)).id,
+        send: async (key) => (await createDelivery(token, prepared.booking, decision.offeredPrice, key, pickupTrace.current?.id)).id,
       });
       if (outcome.action === 'cancelled') return;
       if (outcome.action === 'blocked') {
@@ -1409,16 +1419,18 @@ function betterCustomerPosition(current: GeolocationPosition | null, next: Geolo
   return chosen === positionAccuracy(next) ? next : current;
 }
 
-async function readCurrentPosition(): Promise<GeolocationPosition> {
+async function readCurrentPosition(trace?: PickupTrace): Promise<GeolocationPosition> {
   let best: GeolocationPosition | null = null;
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const position = await requestPosition({ enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+      trace?.fix('reading', position);
       best = betterCustomerPosition(best, position);
       const accuracy = positionAccuracy(best);
       if (accuracy != null && accuracy <= EXACT_CUSTOMER_ACCURACY_METRES) return best;
     } catch (caught) {
+      trace?.emit('reading', { reason: 'position-error' });
       lastError = caught;
       const code = typeof caught === 'object' && caught && 'code' in caught ? Number(caught.code) : 2;
       if (!canRetryLocation(geolocationFailure(code))) throw caught;
@@ -1434,12 +1446,16 @@ async function lookupAddress(
   latitude: number,
   longitude: number,
   signal?: AbortSignal,
+  trace?: PickupTrace,
 ) {
   const token = await accessToken();
   if (!token) return reverseGeocodeOutcome('UNAVAILABLE', null);
   try {
-    const found = await reverseGeocodePlace(token, latitude, longitude, signal);
-    return reverseGeocodeOutcome(found.status, found.results);
+    const found = await reverseGeocodePlace(token, latitude, longitude, signal, trace?.id);
+    let choice = {};
+    const outcome = reverseGeocodeOutcome(found.status, found.results, trace ? value => { choice = value; } : undefined);
+    if (outcome.ok) trace?.emit('outcome', { ...choice, address: outcome.address.display, fullAddress: outcome.address.fullAddress });
+    return outcome;
   } catch (caught) {
     if (isDiscardedRequest(caught)) throw caught;
     return reverseGeocodeOutcome('UNAVAILABLE', null);

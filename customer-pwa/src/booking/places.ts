@@ -588,13 +588,16 @@ export function canRetryLocation(failure: PickupLocateFailure): boolean {
   return failure !== 'denied';
 }
 
+type ObserveSelection = (choice: { index: number; reason: string; number: string; source: string }) => void;
+
 export function reverseGeocodeOutcome(
   status: string,
   results: ReadonlyArray<{ address_components?: readonly GeocoderComponent[] | null; formatted_address?: string | null }> | null | undefined,
+  observe?: ObserveSelection,
 ): { ok: true; address: { display: string; fullAddress: string; needsStreet: boolean } } | { ok: false; reason: 'geocode-failed' | 'geocode-empty'; status: string } {
   const safeStatus = GEOCODE_DIAGNOSTICS.has(status) ? status : 'UNKNOWN_ERROR';
   if (safeStatus !== 'OK') return { ok: false, reason: 'geocode-failed', status: safeStatus };
-  const address = readReverseGeocode(results);
+  const address = readReverseGeocode(results, observe);
   if (!address?.display) return { ok: false, reason: 'geocode-empty', status: 'OK' };
   return { ok: true, address };
 }
@@ -758,13 +761,14 @@ function numberOnSameRoute(formatted: string | null | undefined, route: string):
 
 export function readReverseGeocode(
   results: ReadonlyArray<{ address_components?: readonly GeocoderComponent[] | null; formatted_address?: string | null }> | null | undefined,
+  observe?: ObserveSelection,
 ): { display: string; fullAddress: string; needsStreet: boolean } | null {
-  const ranked: Array<{ read: { display: string; fullAddress: string; needsStreet: boolean }; route: string; number: string }> = [];
-  for (const result of results ?? []) {
+  const ranked: Array<{ index: number; read: { display: string; fullAddress: string; needsStreet: boolean }; route: string; number: string }> = [];
+  for (const [index, result] of (results ?? []).entries()) {
     const read = readGeocodedAddress(result.address_components, result.formatted_address);
     if (!read?.display) continue;
     ranked.push({
-      read,
+      index, read,
       route: componentName(result.address_components, 'route').toLowerCase(),
       number: componentName(result.address_components, 'street_number') || numberOnSameRoute(result.formatted_address, componentName(result.address_components, 'route')),
     });
@@ -772,8 +776,17 @@ export function readReverseGeocode(
   const firstStreet = ranked.find((item) => item.route);
   if (firstStreet) {
     const numbered = ranked.find((item) => item.route === firstStreet.route && item.number);
-    return (numbered ?? firstStreet).read;
+    const chosen = numbered ?? firstStreet;
+    observe?.({
+      index: chosen.index, number: chosen.number,
+      reason: numbered ? 'first-number-on-first-route' : 'first-route-without-number',
+      source: !numbered ? 'none' : componentName(results?.[chosen.index]?.address_components, 'street_number')
+        ? 'street_number' : 'formatted_address',
+    });
+    return chosen.read;
   }
+  if (ranked[0]) observe?.({ index: ranked[0].index, reason: 'first-readable-no-route',
+    number: ranked[0].number, source: ranked[0].number ? 'street_number' : 'none' });
   return ranked[0]?.read ?? null;
 }
 

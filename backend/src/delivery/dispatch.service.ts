@@ -1,3 +1,4 @@
+import { deliveryTrace, record } from './gps-diagnostics.js';
 import { deliveryEstimate, type StoredDeliveryEstimate } from './delivery-view.js';
 import { exactPageKeys, historyPageKeys, orderedPageRows, type HistoryStatus } from '../common/exact-page.js';
 import { encodeListCursor, readListCursor } from '../common/list-cursor.js';
@@ -400,10 +401,20 @@ export class DispatchService {
     const key = normalizeProgressKey(idempotencyKey);
     const hash = key ? progressPayloadHash(deliveryId, rider.riderProfileId, requested) : null;
     try {
-      return await this.prisma.$transaction(
+      const result = await this.prisma.$transaction(
         (tx) => progressDelivery(tx, rider, deliveryId, requested, now, key, hash),
         PROGRESS_TRANSACTION,
       );
+      const trace = requested === DeliveryStatus.COLLECTED || requested === DeliveryStatus.PICKED_UP
+        ? deliveryTrace(deliveryId) : undefined;
+      if (trace) {
+        record(trace, 'pickup-confirmed', { status: requested });
+        void this.prisma.riderLocation.findUnique({
+          where: { riderProfileId: rider.riderProfileId },
+          select: { latitude: true, longitude: true, accuracyMetres: true, updatedAt: true },
+        }).then(fix => record(trace, 'last-rider-location', { fix })).catch(() => undefined);
+      }
+      return result;
     } catch (error) {
       if (!key || !hash || !isUniqueViolation(error)) {
         throw error;

@@ -1,3 +1,4 @@
+import { traceDeadline } from '../delivery/gps-diagnostics.js';
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { CustomerAccountKind, Prisma, ProfilePhotoStatus, UserRole } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -7,6 +8,7 @@ import { readCustomerProfile } from './customer-profile.js';
 import { readCustomerProfileUpdate } from './customer-profile-update.js';
 
 export type CustomerAccountResponse = {
+  gpsTraceUntil?: number;
   id: string;
   kind: CustomerAccountKind;
   name: string;
@@ -35,7 +37,10 @@ export class CustomerAccountService {
     if (!user.customerAccount) {
       throw new ForbiddenException('Customer access is required');
     }
-    return toResponse(user.customerAccount, customerPhone(user.phone), user.email, await this.hasProfilePhoto(user.customerAccount.id));
+    const response = toResponse(user.customerAccount, customerPhone(user.phone), user.email, await this.hasProfilePhoto(user.customerAccount.id));
+    const deadline = traceDeadline(user.customerAccount.id);
+    if (deadline) response.gpsTraceUntil = deadline;
+    return response;
   }
 
   async update(customer: { userId: string }, body: unknown): Promise<CustomerAccountResponse> {

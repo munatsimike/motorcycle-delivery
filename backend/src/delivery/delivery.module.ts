@@ -1,3 +1,4 @@
+import { GpsTraceActivation } from './gps-trace-activation.js';
 import { Module } from '@nestjs/common';
 import { AdminDeliveryController } from './admin-delivery.controller.js';
 import { AdminDeliveryListService } from './admin-delivery-list.service.js';
@@ -43,6 +44,7 @@ import { RiderDeliveryController } from './rider-delivery.controller.js';
   imports: [AuthModule],
   controllers: [AdminDeliveryController, AdminNoticeController, BookingAttemptController, CustomerBidController, DeliveryController, DeliveryPricingController, DispatchConfigController, ExchangeRateController, NearbyRidersController, PlacesController, ServiceAreaController, RegistrationAddressController, RegistrationPlacesController, RiderAssignmentController, RiderAvailabilityAlertController, RiderBidController, RiderDeliveryController],
   providers: [
+    GpsTraceActivation,
     AdminDeliveryListService,
     AdminNoticeService,
     BidAcceptanceService,

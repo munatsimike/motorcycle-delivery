@@ -1,5 +1,7 @@
 package com.riders.rider.feature.delivery.presentation
 
+import com.riders.rider.BuildConfig
+import com.riders.rider.feature.delivery.domain.ARRIVAL_METRES
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.riders.rider.feature.availability.RiderLocationHub
@@ -142,6 +144,15 @@ class CollectionMapModel @Inject constructor(
             routeFix = routeCalculationFix(fix, System.currentTimeMillis() - shared.atMillis)
             arrivedState.value = tracking.arrived
             if (!wasArrived && tracking.arrived) routeJob?.cancel()
+            if (BuildConfig.BUILD_TYPE == "development" && System.currentTimeMillis() < BuildConfig.GPS_TRACE_UNTIL &&
+                !wasArrived && tracking.arrived
+            ) {
+                val id = target?.assignmentId
+                val display = tracking.point
+                if (id != null) viewModelScope.launch {
+                    routes.traceArrival(id, fix, shared.atMillis, display, ARRIVAL_METRES)
+                }
+            }
         } else {
             routeFix = null
         }

@@ -130,6 +130,7 @@ android {
         versionCode = 6
         versionName = "1.0.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("long", "GPS_TRACE_UNTIL", "0L")
         buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl(false)}\"")
         buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", ecocashTopUpEnabled)
         manifestPlaceholders["RIDER_APP_LABEL"] = "@string/app_name"
@@ -170,6 +171,8 @@ android {
             manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = localProperties
                 .getProperty("DEVELOPMENT_GOOGLE_MAPS_ANDROID_KEY")?.trim().orEmpty()
             buildConfigField("String", "API_BASE_URL", "\"$developmentApiBaseUrl\"")
+            val traceUntil = providers.gradleProperty("gpsTraceUntil").orNull?.toLongOrNull() ?: 0L
+            buildConfigField("long", "GPS_TRACE_UNTIL", "${traceUntil}L")
             buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", "true")
         }
         release {

@@ -15,6 +15,8 @@ import com.riders.rider.feature.delivery.domain.acceptedRouteFetchedAt
 import com.riders.rider.feature.delivery.domain.routeFailureKind
 import com.riders.rider.feature.delivery.domain.routeGeometry
 import com.riders.rider.feature.delivery.domain.RouteFailureKind
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,6 +50,25 @@ class PickupRouteRepository @Inject constructor(
     private val riders: RiderService,
 ) {
     private val deliveryRoads = LinkedHashMap<String, List<GeoPoint>>(16, 0.75f, true)
+
+    suspend fun traceArrival(id: String, fix: GpsFix, time: Long, display: GeoPoint?, radius: Double?) {
+        try {
+            riders.traceArrival(id, buildJsonObject {
+                put("latitude", fix.latitude)
+                put("longitude", fix.longitude)
+                put("accuracy", fix.accuracyMetres)
+                put("timestamp", time)
+                put("radius", radius)
+                put("displayLatitude", display?.latitude)
+                put("displayLongitude", display?.longitude)
+                put("arrived", true)
+            })
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Diagnostics must never affect pickup or connectivity state.
+        }
+    }
 
     suspend fun road(assignmentId: String, origin: GpsFix): RouteLookup<PickupRoad> {
         return when (val result = apiCall {
