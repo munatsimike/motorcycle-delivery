@@ -7,6 +7,7 @@ import {
   bookingReloadOutcome,
   chunkRecoveryOffer,
   controlArrived,
+  controlledUpdateAction,
   initialUpdateSession,
   otherTabControl,
   serviceWorkerActivationReload,
@@ -112,4 +113,11 @@ test('the normal update notice activates once while the customer asks', () => {
   assert.deepEqual(first, { busy: true, effect: 'activate' });
   assert.deepEqual(bannerRefresh({ busy: true, updateAvailable: true }), { busy: true, effect: 'none' });
   assert.deepEqual(bannerRefresh({ busy: false, updateAvailable: false }), { busy: false, effect: 'none' });
+});
+
+test('another tab taking control during a booking leaves a manual refresh instead of reloading', () => {
+  assert.equal(controlledUpdateAction(false, true), 'prompt');
+  assert.equal(controlledUpdateAction(false, false), 'reload');
+  assert.equal(controlledUpdateAction(true, true), 'none');
+  assert.equal(controlledUpdateAction(true, false), 'none');
 });

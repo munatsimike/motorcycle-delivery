@@ -1,6 +1,7 @@
 import { registerSW } from 'virtual:pwa-register';
 import { listenForInstallPrompt } from './pwa/installPrompt';
-import { serviceWorkerActivationReload } from './pwa/updateRecovery';
+import { criticalMutationActive } from './app/criticalMutation';
+import { controlledUpdateAction, serviceWorkerActivationReload } from './pwa/updateRecovery';
 
 type UpdateListener = (reload: () => void) => void;
 
@@ -58,7 +59,14 @@ export function requestSkipWaiting(): void {
 
 /** Reloads once, after the replacement worker has taken control. */
 export function reloadAfterControlledUpdate(): void {
-  if (reloadedForUpdate) return;
+  const action = controlledUpdateAction(reloadedForUpdate, criticalMutationActive());
+  if (action === 'none') return;
+  if (action === 'prompt') {
+    // The worker is already active. Offer a manual reload once booking is safe.
+    pendingReload = reloadAfterControlledUpdate;
+    listeners.forEach((listener) => listener(reloadAfterControlledUpdate));
+    return;
+  }
   reloadedForUpdate = true;
   window.location.reload();
 }

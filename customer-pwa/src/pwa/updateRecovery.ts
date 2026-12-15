@@ -79,3 +79,9 @@ export function bookingReloadOutcome(input: { keyStoredBeforeSend: boolean; resp
   if (input.responseReceived) return 'held-result';
   return 'replay-same-key';
 }
+
+// Another tab can activate the waiting worker after our initial Refresh check.
+export function controlledUpdateAction(reloaded: boolean, mutationActive: boolean): 'none' | 'prompt' | 'reload' {
+  if (reloaded) return 'none';
+  return mutationActive ? 'prompt' : 'reload';
+}

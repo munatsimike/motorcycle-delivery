@@ -17,7 +17,11 @@ export function UpdateNotice() {
   }
 
   useEffect(() => {
-    return subscribeToAppUpdate((next) => setReload(() => next));
+    return subscribeToAppUpdate((next) => {
+      processingRef.current = false;
+      setProcessing(false);
+      setReload(() => next);
+    });
   }, []);
 
   if (!reload) {
