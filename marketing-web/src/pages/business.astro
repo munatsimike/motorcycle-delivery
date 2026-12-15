@@ -1,0 +1,35 @@
+---
+import Base from '../layouts/Base.astro';
+import Services from '../components/Services.astro';
+
+const booking = 'https://app.riders.co.zw';
+---
+
+<Base
+  title="Business deliveries — Riders"
+  description="Retailers, restaurants, online sellers, offices and small businesses can book motorcycle deliveries in the Riders app."
+>
+  <section class="wrap page-hero split">
+    <div>
+      <h1>You run your business. We handle the delivery.</h1>
+      <p class="lede">From online orders to flowers, gifts and important documents, get products to customers without managing a delivery fleet.</p>
+      <div class="actions">
+        <a class="button" href={booking}>Book a delivery</a>
+      </div>
+    </div>
+    <figure class="portrait portrait-rear">
+      <img src="/images/motorcycle-rear.webp" width="468" height="512" alt="Illustration of a courier on a motorcycle with a yellow delivery box." />
+    </figure>
+  </section>
+  <section class="wrap section" aria-labelledby="who-title">
+    <h2 id="who-title">What businesses send</h2>
+    <Services business />
+  </section>
+  <section class="wrap section coverage" aria-labelledby="book-title">
+    <h2 id="book-title">Book in the customer app</h2>
+    <p class="section-intro">Enter the pickup and drop-off, choose Parcel, Document, or Food, and compare rider offers after you send your request. Each delivery is booked on its own. The app shows whether that route can be booked.</p>
+    <div class="actions">
+      <a class="button" href={booking}>Book a delivery</a>
+    </div>
+  </section>
+</Base>

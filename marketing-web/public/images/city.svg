@@ -1,0 +1,17 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 540" fill="none">
+  <defs>
+    <pattern id="windows" width="13" height="19" patternUnits="userSpaceOnUse">
+      <path d="M5 4v11" stroke="#fff" stroke-width="5" opacity=".48"/>
+    </pattern>
+    <path id="blocks" d="M0 462V304h42v-62h52v86h25V218l60-18v157h280V246h45v57h24V194h12v-16h38v16h11v136h17V269h40v193z"/>
+  </defs>
+  <circle cx="310" cy="374" r="290" fill="#d1f3df"/>
+  <use href="#blocks" fill="#b9e8d1"/>
+  <use href="#blocks" fill="url(#windows)"/>
+  <path fill="#a5dbc2" d="M0 450V354h62v19h39v-58h45v61h346v-41h60v45h26v-68h65v138z"/>
+  <path fill="#e1f6ea" d="M0 422h640v118H0z"/>
+  <path d="M0 237Q8 127 111 117T270 171C381 267 450 95 527 112" stroke="#159261" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 10"/>
+  <ellipse cx="530" cy="112" rx="19" ry="5" fill="#81cba6"/>
+  <path d="M530 110c-6-6-28-30-28-47a28 28 0 1 1 56 0c0 17-22 41-28 47" fill="#008952"/>
+  <circle cx="530" cy="63" r="11" fill="white"/>
+</svg>

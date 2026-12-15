@@ -1,0 +1,21 @@
+---
+import Logo from './Logo.astro';
+const groups = [
+  { title: 'Delivery services', links: [['What you can send', '/#services'], ['How it works', '/how-it-works'], ['Book a delivery', 'https://app.riders.co.zw']] },
+  { title: 'Business', links: [['Business deliveries', '/business']] },
+  { title: 'Company', links: [['About Riders', '/about'], ['Become a rider', '/become-a-rider']] },
+  { title: 'Support', links: [['Help', '/help'], ['Coverage', '/#company']] },
+  { title: 'Legal', links: [['Privacy', '/privacy'], ['Terms', '/terms']] },
+];
+---
+<footer class="site-footer" id="support">
+  <div class="wrap footer-grid">
+    <div><Logo /></div>
+    {groups.map(({ title, links }) => (
+      <nav aria-label={title}>
+        <h2>{title}</h2>
+        {links.map(([text, href]) => <a href={href}>{text}</a>)}
+      </nav>
+    ))}
+  </div>
+</footer>

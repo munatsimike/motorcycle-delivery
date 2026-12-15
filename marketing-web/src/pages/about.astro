@@ -1,0 +1,31 @@
+---
+import Base from '../layouts/Base.astro';
+
+const booking = 'https://app.riders.co.zw';
+---
+
+<Base
+  title="About Riders"
+  description="Riders is a technology-enabled local delivery platform for Zimbabwe, connecting customers with motorcycle riders."
+>
+  <section class="wrap page-hero split">
+    <div>
+      <h1>Local delivery, made simpler</h1>
+      <p class="lede">Riders is a technology-enabled delivery platform for Zimbabwe. It connects customers who need something sent with riders who deliver it by motorcycle.</p>
+      <div class="actions">
+        <a class="button" href={booking}>Book a delivery</a>
+        <a class="button button-secondary" href="/become-a-rider">Become a rider</a>
+      </div>
+    </div>
+    <figure class="portrait">
+      <img src="/images/rider.webp" width="743" height="718" alt="Courier in a green helmet and jacket on a black motorcycle, carrying a yellow delivery box." />
+    </figure>
+  </section>
+  <section class="wrap section" aria-labelledby="platform-title">
+    <h2 id="platform-title">What Riders does</h2>
+    <div class="prose">
+      <p>A customer books a parcel, document, or food delivery in the app. Available riders can respond with offers. The customer chooses a rider and follows the delivery live.</p>
+      <p>Customers pay their chosen rider directly with cash or EcoCash.</p>
+    </div>
+  </section>
+</Base>

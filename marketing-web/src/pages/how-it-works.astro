@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro';
+import Steps from '../components/Steps.astro';
+
+const booking = 'https://app.riders.co.zw';
+---
+<Base title="How to book a delivery | Riders" description="Enter your pickup and delivery details, compare rider offers, track your trip and pay your rider in cash or with EcoCash.">
+  <section class="wrap page-hero">
+    <p class="eyebrow">Booking guide</p>
+    <h1>How it works</h1>
+    <Steps />
+    <div class="actions"><a class="button" href={booking}>Book a delivery</a></div>
+  </section>
+  <section class="mint">
+    <div class="wrap section prose">
+      <h2>Before you request a rider</h2>
+      <p>Add a contact name and phone number for each address. Include a nearby landmark if it helps the rider find the entrance.</p>
+      <p>Choose Parcel, Document or Food, then Urgent or Flexible. Select cash or EcoCash for payment.</p>
+      <p>Check the distance and suggested price. You can adjust your offer before sending the request. If the price changes, review it again before confirming.</p>
+      <a class="more" href="/help">More booking questions</a>
+    </div>
+  </section>
+</Base>

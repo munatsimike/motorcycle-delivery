@@ -1,0 +1,220 @@
+---
+import Base from '../layouts/Base.astro';
+import { registrationPreviewEnabled } from '../registration/preview.ts';
+
+const preview = registrationPreviewEnabled(import.meta.env.PROD);
+---
+
+<Base
+  title="Become a rider — Riders"
+  description={preview
+    ? 'Deliver with your own motorcycle. Preview the rider application. This page does not send a WhatsApp code or create an account.'
+    : 'Deliver with your own motorcycle. Online registration is not open yet, and this page does not collect personal information.'}
+>
+  <section class="wrap page-hero split">
+    <div class="prose">
+      <h1>Your bike. Your opportunity.</h1>
+      <p class="status">Online rider registration is not yet open.</p>
+      <p class="lede">Deliver with your own motorcycle. Riders connects you with customers who need a parcel, document, or food delivery.</p>
+      <p>You accept deliveries in the Android rider app after your application is approved. Approval is not automatic, and earnings are not guaranteed.</p>
+    </div>
+    <figure class="portrait">
+      <img src="/images/rider.webp" width="743" height="718" alt="Courier in a green helmet and jacket on a black motorcycle, carrying a yellow delivery box." />
+    </figure>
+  </section>
+
+  <section class="wrap section" aria-labelledby="work-title">
+    <h2 id="work-title">How it works for riders</h2>
+    <ol class="process">
+      <li>
+        <h3><span class="step-index">01</span> Apply</h3>
+        <p>Submit your details, a photo of your driving licence, and your motorbike.</p>
+      </li>
+      <li>
+        <h3><span class="step-index">02</span> Wait for review</h3>
+        <p>Riders reviews your account, your licence, and your motorbike. A completed application is not an approval.</p>
+      </li>
+      <li>
+        <h3><span class="step-index">03</span> Deliver in the Android app</h3>
+        <p>After approval, use the Android rider app. You need an active approved motorbike before you can accept deliveries. The app may still require other checks.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="wrap section" aria-labelledby="requirements-title">
+    <h2 id="requirements-title">What an application asks for</h2>
+    <div class="group">
+      <h3>Personal details</h3>
+      <ul class="requirement-list">
+        <li>Your mobile number, verified with a WhatsApp code.</li>
+        <li>Your name and surname.</li>
+        <li>Your address.</li>
+      </ul>
+    </div>
+    <div class="group">
+      <h3>Driving licence</h3>
+      <ul class="requirement-list">
+        <li>A clear photo of your driving licence.</li>
+        <li>A JPEG, PNG, or WebP image, up to 5 MB.</li>
+      </ul>
+    </div>
+    <div class="group">
+      <h3>Motorbike</h3>
+      <ul class="requirement-list">
+        <li>The registration number.</li>
+        <li>The make, model, and colour.</li>
+        <li>The motorbike is reviewed before it can be used for deliveries.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap section coverage" id="registration" aria-labelledby="registration-title">
+    <h2 id="registration-title">Registration</h2>
+    {preview ? (
+    <>
+    <p class="section-intro">This is a preview of the rider application. It does not send a WhatsApp code, upload a document, or create an account.</p>
+    <div id="registration-app">
+      <ol class="reg-progress" aria-label="Application progress">
+        <li><button type="button" data-reg-step="phone" aria-current="step">Phone</button></li>
+        <li><button type="button" data-reg-step="details" disabled>Details</button></li>
+        <li><button type="button" data-reg-step="licence" disabled>Licence</button></li>
+        <li><button type="button" data-reg-step="motorbike" disabled>Motorbike</button></li>
+        <li><button type="button" data-reg-step="status" disabled>Status</button></li>
+      </ol>
+
+      <div id="reg-step-phone">
+        <h3>Verify your mobile number</h3>
+        <p class="reg-copy">New and returning applicants use the same number. A returning applicant continues from the details already saved.</p>
+        <label class="reg-field" for="reg-phone">
+          Mobile number
+          <input id="reg-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="077 123 4567" />
+        </label>
+        <label class="reg-check" for="reg-consent">
+          <input id="reg-consent" type="checkbox" />
+          <span>Send my verification code on WhatsApp. I agree to receive that authentication message.</span>
+        </label>
+        <p id="reg-phone-message" class="reg-message" role="alert"></p>
+        <div class="actions">
+          <button id="reg-send" class="button" type="button">Continue</button>
+        </div>
+        <div id="reg-otp" hidden>
+          <label class="reg-field" for="reg-code">
+            Verification code
+            <input id="reg-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" aria-describedby="reg-code-message" />
+          </label>
+          <p id="reg-code-message" class="reg-message" role="alert"></p>
+          <p id="reg-resend-wait" class="reg-message"></p>
+          <div class="actions">
+            <button id="reg-verify" class="button" type="button">Verify code</button>
+            <button id="reg-resend" class="button button-secondary" type="button">Resend code</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="reg-step-details" hidden>
+        <h3>Personal information</h3>
+        <p class="reg-copy">Your name cannot be changed after the account is created. The address can still be updated.</p>
+        <label class="reg-field" for="reg-name">
+          Full name
+          <input id="reg-name" name="fullName" type="text" autocomplete="name" maxlength="200" />
+        </label>
+        <p id="reg-name-note" class="reg-message" hidden>Your name is already saved and cannot be edited.</p>
+        <label class="reg-field" for="reg-address">
+          Residential address
+          <input id="reg-address" name="address" type="text" autocomplete="off" maxlength="500" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="reg-address-list" />
+        </label>
+        <ul id="reg-address-list" class="reg-suggestions" role="listbox" hidden></ul>
+        <p class="reg-message">Sample suggestions only. Live address search is not connected.</p>
+        <p id="reg-details-message" class="reg-message" role="alert"></p>
+        <div class="actions">
+          <button id="reg-details-save" class="button" type="button">Save details</button>
+        </div>
+      </div>
+
+      <div id="reg-step-licence" hidden>
+        <h3>Driving licence</h3>
+        <p class="reg-copy">Upload a clear photograph. JPEG, PNG, or WebP, up to 5 MB, and no edge longer than 8,000 pixels. The photo stays on this screen only.</p>
+        <p id="reg-licence-state" class="reg-state" hidden></p>
+        <p id="reg-licence-rejected" class="reg-message reg-message-error" hidden>The licence was not accepted. Upload a clearer photo.</p>
+        <p id="reg-licence-locked" class="reg-message" hidden>This licence is verified and cannot be replaced.</p>
+        <div id="reg-licence-picker">
+          <label class="reg-field" for="reg-licence">
+            Licence photograph
+            <input id="reg-licence" type="file" accept="image/jpeg,image/png,image/webp" />
+          </label>
+          <img id="reg-licence-preview" class="reg-preview" alt="Preview of the selected licence photograph" hidden />
+          <p id="reg-licence-message" class="reg-message" role="alert"></p>
+          <div class="actions">
+            <button id="reg-licence-save" class="button" type="button">Save licence</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="reg-step-motorbike" hidden>
+        <h3>Motorbike</h3>
+        <p class="reg-copy">A pending or rejected motorbike can be corrected. A verified motorbike cannot be edited here.</p>
+        <p id="reg-motorbike-state" class="reg-state" hidden></p>
+        <label class="reg-field" for="reg-registration">
+          Registration number
+          <input id="reg-registration" name="registrationNumber" type="text" maxlength="20" autocapitalize="characters" />
+        </label>
+        <label class="reg-field" for="reg-make">
+          Make
+          <input id="reg-make" name="make" type="text" maxlength="80" />
+        </label>
+        <label class="reg-field" for="reg-model">
+          Model
+          <input id="reg-model" name="model" type="text" maxlength="80" />
+        </label>
+        <label class="reg-field" for="reg-colour">
+          Colour
+          <input id="reg-colour" name="colour" type="text" maxlength="40" />
+        </label>
+        <p id="reg-motorbike-message" class="reg-message" role="alert"></p>
+        <div class="actions">
+          <button id="reg-motorbike-save" class="button" type="button">Save motorbike</button>
+        </div>
+      </div>
+
+      <div id="reg-step-status" hidden>
+        <h3 id="reg-status-title">Incomplete application</h3>
+        <p class="reg-copy">Saving these details does not approve the account, and it does not make you eligible to accept deliveries. Riders still reviews the licence and motorbike. After approval, the Android app may require other checks.</p>
+        <dl class="reg-summary">
+          <div><dt>Driving licence</dt><dd id="reg-status-licence">Not submitted</dd></div>
+          <div><dt>Motorbike</dt><dd id="reg-status-motorbike">Not submitted</dd></div>
+          <div><dt>Account</dt><dd id="reg-status-account">Incomplete</dd></div>
+        </dl>
+      </div>
+
+      <details class="reg-preview-note">
+        <summary>Preview numbers</summary>
+        <p>Use code 123456. Code 000000 is invalid, 111111 is expired, and 222222 is rate limited. Enter TAKEN 1 as a registration number to see a duplicate.</p>
+        <ul>
+          <li>0771 000 001 — new applicant</li>
+          <li>0771 000 002 — details saved, documents missing</li>
+          <li>0771 000 003 — licence already uploaded</li>
+          <li>0771 000 004 — motorbike already registered</li>
+          <li>0771 000 005 — waiting for account approval</li>
+          <li>0771 000 006 — approved account</li>
+          <li>0771 000 007 — licence rejected</li>
+          <li>0771 000 008 — motorbike rejected</li>
+          <li>0771 000 009 — account suspended</li>
+        </ul>
+      </details>
+    </div>
+    </>
+    ) : (
+    <p class="section-intro">Online registration is not open yet. This page does not collect personal information.</p>
+    )}
+  </section>
+</Base>
+
+<script>
+  if (import.meta.env.DEV) {
+    const root = document.querySelector('#registration-app');
+    if (root instanceof HTMLElement) {
+      const { mountRegistration } = await import('../registration/register.ts');
+      mountRegistration(root, false);
+    }
+  }
+</script>

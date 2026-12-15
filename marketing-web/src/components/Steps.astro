@@ -1,0 +1,19 @@
+---
+import Icon from './Icon.astro';
+const steps = [
+  ['phone', 'Add your details', 'Enter pickup and delivery addresses and a contact for each.'],
+  ['offers', 'Get offers', 'Available riders can respond to your request with a price.'],
+  ['user', 'Choose a rider', 'Review the offers and pick the rider you prefer.'],
+  ['pin', 'Track live', 'Follow the trip in real time until your delivery arrives.'],
+  ['wallet', 'Pay your rider', 'Pay the rider directly using cash or EcoCash.'],
+];
+---
+<ol class="steps">
+  {steps.map(([icon, title, copy], i) => (
+    <li>
+      <div class="step-top"><Icon name={icon} /><span>0{i + 1}</span></div>
+      <h3>{title}</h3>
+      <p>{copy}</p>
+    </li>
+  ))}
+</ol>

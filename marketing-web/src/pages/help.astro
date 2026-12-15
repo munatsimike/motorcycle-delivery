@@ -1,0 +1,53 @@
+---
+import Base from '../layouts/Base.astro';
+
+const booking = 'https://app.riders.co.zw';
+---
+
+<Base
+  title="Help — Riders"
+  description="Answers about booking a Riders delivery, pricing, tracking, cancellation, coverage and becoming a rider."
+>
+  <section class="wrap page-hero" aria-labelledby="help-title">
+    <h1 id="help-title">Help</h1>
+    <p class="lede">Answers about booking, payment, tracking and becoming a rider.</p>
+    <div class="faq">
+      <details>
+        <summary>How do I book a delivery?</summary>
+        <p>Open the <a href={booking}>Riders app</a>. Enter the pickup and drop-off, with a contact name and phone for each. Choose Parcel, Document, or Food, then Urgent or Flexible. Review the suggested price, send your request and choose from available rider offers.</p>
+      </details>
+      <details>
+        <summary>How much does a delivery cost?</summary>
+        <p>The app shows a suggested price and the distance before you confirm. You can change your offer, and a rider may offer a different price. You review the price again if it changes. This website does not publish a fixed price list.</p>
+      </details>
+      <details>
+        <summary>What can I send?</summary>
+        <p>Choose Parcel, Document, or Food in the app. Those are the delivery types Riders accepts when you book.</p>
+      </details>
+      <details>
+        <summary>What is the difference between Urgent and Flexible?</summary>
+        <p>They are the two delivery choices in the app. The suggested price is shown for the one you select. This website does not publish a time guarantee for either choice.</p>
+      </details>
+      <details>
+        <summary>How do I pay?</summary>
+        <p>Choose cash or EcoCash before you confirm. Payment is made directly to the rider. You can price the delivery in USD or ZiG.</p>
+      </details>
+      <details>
+        <summary>Can I track my delivery?</summary>
+        <p>Yes. After you choose a rider, the app shows the delivery live. It also shows when the delivery is complete.</p>
+      </details>
+      <details>
+        <summary>Can I cancel a delivery?</summary>
+        <p>You can cancel a request while Riders is looking for a rider. You can also cancel after a rider is chosen, before the parcel is collected. The app does not offer the same cancellation after the parcel has been collected.</p>
+      </details>
+      <details>
+        <summary>Where can Riders deliver?</summary>
+        <p>Riders is preparing service for major cities in Zimbabwe. The app shows whether a route can be booked. City names will be published here after coverage is confirmed.</p>
+      </details>
+      <details>
+        <summary>How do I become a rider?</summary>
+        <p>The requirements are on the <a href="/become-a-rider">Become a rider</a> page. Registration on this website is not open yet. Applications are reviewed, and approval is not automatic.</p>
+      </details>
+    </div>
+  </section>
+</Base>
