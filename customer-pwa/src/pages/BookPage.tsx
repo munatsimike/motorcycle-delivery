@@ -95,12 +95,8 @@ import {
   type PlaceSuggestion,
 } from '../booking/places';
 import {
-  automaticGpsMayApply,
   bookingSaveLabel,
-  delayedPickupMayApply,
-  invalidateAutomaticPickup,
   saveRequest,
-  scheduleAutomaticPickup,
   stopFromSavedAddress,
   type BookingSaveChoice,
   type SavedAddress,
@@ -174,7 +170,6 @@ export function BookPage() {
   }, [routeDeadline, existingRequest?.deadline]);
   const [busy, setBusy] = useState<BookingBusy>(null);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
-  const [addressesSettled, setAddressesSettled] = useState(false);
   const [savedError, setSavedError] = useState<string | null>(null);
   const [inlineSaveChoice, setInlineSaveChoice] = useState({ pickup: emptySaveChoice(), dropoff: emptySaveChoice() });
   const [inlineSaveError, setInlineSaveError] = useState<string | null>(null);
@@ -200,11 +195,9 @@ export function BookPage() {
   stepRef.current = step;
   busyRef.current = busy;
   const prefilled = useRef(false);
-  const addressEdited = useRef(draft.pickup.address.trim() !== '' || draft.pickup.latitude.trim() !== '');
   const draftRef = useRef(draft);
   const pickupAttempt = useRef(0);
   const pickupTrace = useRef<PickupTrace>(undefined);
-  const detectPickupRef = useRef<(manual: boolean, attemptId?: number) => Promise<void>>(async () => undefined);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
   draftRef.current = draft;
@@ -305,8 +298,6 @@ export function BookPage() {
         }
         setSavedAddresses(rows);
         setSavedError(null);
-        // New bookings use the device location by default. Saved addresses remain
-        // available through the picker; an explicit selection is never overwritten.
         settle('ok');
       } catch (caught) {
         if (!active || isDiscardedRequest(caught)) {
@@ -316,7 +307,6 @@ export function BookPage() {
         setSavedError(deliveryErrorMessage(caught, 'Could not load saved addresses.'));
         settle('error');
       } finally {
-        if (active) setAddressesSettled(true);
         if (deferredRecovery(followUp, active, navigator.onLine)) void load('recovery');
       }
     }
@@ -333,15 +323,18 @@ export function BookPage() {
   useEffect(() => () => savedRefresh.current?.abort(), []);
 
   useEffect(() => {
-    const scheduled = scheduleAutomaticPickup(mode, addressesSettled, pickupAttempt.current);
-    pickupAttempt.current = scheduled.attempt;
-    if (!scheduled.locate) return undefined;
-    void detectPickupRef.current(false, scheduled.attempt);
     return () => {
-      pickupAttempt.current = invalidateAutomaticPickup(pickupAttempt.current);
+      pickupAttempt.current += 1;
       locateRead.current?.abort();
     };
-  }, [addressesSettled, mode]);
+  }, [step, accessToken]);
+
+  function cancelPickupLocation() {
+    pickupAttempt.current += 1;
+    locateRead.current?.abort();
+    setLocating(false);
+    setLocateError(null);
+  }
 
   useEffect(() => {
     function holdBack() {
@@ -367,38 +360,20 @@ export function BookPage() {
     if (window.history.state?.bookingHold === true) window.history.back();
   }, [busy, step]);
 
-  async function detectPickup(manual: boolean, attemptId = 0) {
-    await serviceAreaReady();
+  async function detectPickup() {
+    const attemptId = ++pickupAttempt.current;
+    setLocating(true);
+    setLocateError(null);
     let trace: PickupTrace;
     const note = (reason: string) => {
       trace?.emit('outcome', { outcome: reason });
       const diagnostic = pickupLocateDiagnostic(reason);
       if (import.meta.env.DEV) console.info(`pickup-locate:${diagnostic}`);
     };
-    const stillApplies = () => delayedPickupMayApply({
-      manual,
-      attemptId,
-      currentAttempt: pickupAttempt.current,
-      addressEdited: addressEdited.current,
-      pickup: draftRef.current.pickup,
-    });
-    if (!stillApplies()) {
-      note('kept-manual');
-      return;
-    }
-    if (!manual) {
-      const permission = await geolocationPermission();
-      if (!stillApplies()) return;
-      if (permission === 'denied') {
-        note('denied');
-        setLocateError(LOCATION_DENIED);
-        return;
-      }
-    }
-    if (!stillApplies()) return;
-    setLocating(true);
-    setLocateError(null);
+    const stillApplies = () => attemptId === pickupAttempt.current && stepRef.current === 'pickup';
     try {
+      await serviceAreaReady();
+      if (!stillApplies()) return;
       trace = account ? startGpsTrace(accessToken, account.gpsTraceUntil) : await pendingGpsTrace(accessToken);
       const position = await readCurrentPosition(trace);
       trace?.fix('selected', position);
@@ -428,13 +403,12 @@ export function BookPage() {
         note('kept-manual');
         return;
       }
-      const decision = decideAddressAutofill(manual ? false : addressEdited.current, found.ok ? found.address : null);
+      const decision = decideAddressAutofill(false, found.ok ? found.address : null);
       pickupTrace.current = trace;
       const resolvedAddress = decision.status === 'apply' ? decision : null;
       note(resolvedAddress ? 'applied' : found.ok ? 'geocode-empty' : `${found.reason}:${found.status}`);
       setDraft((current) => {
-        if (!manual && !automaticGpsMayApply({ addressEdited: addressEdited.current, pickup: current.pickup })) return current;
-        if (manual) addressEdited.current = true;
+        if (!stillApplies()) return current;
         return {
           ...current,
           pickup: applyGpsLocation(
@@ -452,10 +426,9 @@ export function BookPage() {
       note(failure);
       setLocateError(failure === 'denied' ? LOCATION_DENIED : LOCATION_UNAVAILABLE);
     } finally {
-      if (manual || attemptId === pickupAttempt.current) setLocating(false);
+      if (attemptId === pickupAttempt.current) setLocating(false);
     }
   }
-  detectPickupRef.current = detectPickup;
 
   function updateStop(which: 'pickup' | 'dropoff', patch: Partial<StopDraft>) {
     setError(null);
@@ -466,6 +439,7 @@ export function BookPage() {
       setOffer({ text: '', edited: false, pinKey: null });
     }
     if (which === 'pickup' && patch.address !== undefined) {
+      cancelPickupLocation();
       pickupTrace.current?.correction(draftRef.current.pickup, patch);
     }
     if (which === 'dropoff' && patch.address !== undefined && patch.address !== draftRef.current.dropoff.address) {
@@ -867,8 +841,7 @@ export function BookPage() {
 
   function chooseSaved(which: 'pickup' | 'dropoff', entry: SavedAddress) {
     if (which === 'pickup') {
-      addressEdited.current = true;
-      setLocateError(null);
+      cancelPickupLocation();
     }
     updateStop(which, stopFromSavedAddress(draftRef.current[which], entry));
   }
@@ -933,7 +906,8 @@ export function BookPage() {
               fieldMessage={stopLabel && stopFieldError(error, stopLabel) ? error : null}
               stop={step === 'pickup' ? draft.pickup : draft.dropoff}
               onChange={(patch) => updateStop(step === 'pickup' ? 'pickup' : 'dropoff', patch)}
-              onManualInput={() => { if (step === 'pickup') { addressEdited.current = true; setLocateError(null); } }}
+              onManualInput={() => { if (step === 'pickup') cancelPickupLocation(); }}
+              onLocate={step === 'pickup' && mode === 'v2' ? () => { void detectPickup(); } : undefined}
               locating={step === 'pickup' && locating}
               locateError={step === 'pickup' ? locateError : null}
               search={(text, sessionToken, signal) => searchWithToken(accessToken, text, step === 'destination' ? placeBias(draft.pickup.latitude, draft.pickup.longitude) : null, sessionToken, signal)}
@@ -1083,6 +1057,7 @@ function StopForm({
   stop,
   onChange,
   onManualInput,
+  onLocate,
   locating = false,
   locateError = null,
   label,
@@ -1096,6 +1071,7 @@ function StopForm({
   stop: StopDraft;
   onChange: (patch: Partial<StopDraft>) => void;
   onManualInput: () => void;
+  onLocate?: () => void;
   locating?: boolean;
   locateError?: string | null;
   label: 'pickup' | 'drop-off';
@@ -1110,7 +1086,13 @@ function StopForm({
         <h2>{label === 'pickup' ? 'Sender details' : 'Recipient details'}</h2>
         <p>{label === 'pickup' ? 'Who is sending the parcel?' : 'Who is receiving the parcel?'}</p>
       </div>
-      <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} locating={locating} locateError={locateError} addressError={slot === 'address' ? fieldMessage : null} searchPlaces={search} resolvePlace={resolve} />
+      <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} placeholder={label === 'pickup' ? 'Enter pickup address' : 'Enter drop-off address'} locating={locating} locateError={locateError} addressError={slot === 'address' ? fieldMessage : null} searchPlaces={search} resolvePlace={resolve} />
+      {onLocate ? (
+        <button type="button" disabled={locating} onClick={onLocate} style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'flex-start', color: '#169b62', background: 'none', border: 0, padding: '8px 0', font: 'inherit', cursor: locating ? 'wait' : 'pointer' }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+          {locating ? 'Finding your location…' : 'Use my current location'}
+        </button>
+      ) : null}
       <label className="field" htmlFor={`${label}-landmark`}>
         Hint (optional)
         <span className="field-control">
@@ -1390,13 +1372,6 @@ async function resolveWithToken(
   const token = await accessToken();
   if (!token) throw new Error('Sign in to search for an address.');
   return resolvePlace(token, placeId, sessionToken, signal);
-}
-
-function geolocationPermission(): Promise<'granted' | 'prompt' | 'denied'> {
-  if (!navigator.permissions?.query) return Promise.resolve('prompt');
-  return navigator.permissions.query({ name: 'geolocation' }).then((status) => (
-    status.state === 'granted' || status.state === 'denied' ? status.state : 'prompt'
-  )).catch(() => 'prompt');
 }
 
 function requestPosition(options: PositionOptions): Promise<GeolocationPosition> {
