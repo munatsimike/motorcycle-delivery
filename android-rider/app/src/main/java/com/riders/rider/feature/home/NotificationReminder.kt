@@ -116,7 +116,7 @@ private fun ReminderCard(
     error: String?,
 ) {
     val dark = LocalAppDark.current
-    Box(Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 4.dp),
+    Box(Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 4.dp),
         contentAlignment = Alignment.TopCenter) {
         Surface(
             modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
@@ -125,11 +125,11 @@ private fun ReminderCard(
             contentColor = RidersColors.text,
             shadowElevation = 6.dp,
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Notifications are off", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp)
-                Text("Enable notifications so you don't miss incoming delivery requests.",
-                    fontSize = 14.sp, lineHeight = 18.sp, color = RidersColors.text.copy(alpha = 0.8f))
+                Text("Notifications are off", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp)
+                Text("Enable notifications, so you don't miss delivery requests.",
+                    fontSize = 14.sp, fontWeight = FontWeight.Normal, lineHeight = 18.sp, color = RidersColors.text.copy(alpha = 0.8f))
                 if (error != null) Text(error, color = RidersColors.error, fontSize = 13.sp, lineHeight = 16.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val padding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
