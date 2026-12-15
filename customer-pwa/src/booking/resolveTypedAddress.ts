@@ -60,8 +60,7 @@ export function resolveTypedAddressOnce(
   input: ResolveTypedAddressInput,
 ): Promise<TypedAddressResolution> {
   if (gate.current) return gate.current;
-  let flight: Promise<TypedAddressResolution>;
-  flight = resolveTypedAddress(input).finally(() => {
+  const flight: Promise<TypedAddressResolution> = resolveTypedAddress(input).finally(() => {
     if (gate.current === flight) gate.current = null;
   });
   gate.current = flight;
@@ -71,8 +70,8 @@ export function resolveTypedAddressOnce(
 export async function resolveTypedAddress(input: ResolveTypedAddressInput): Promise<TypedAddressResolution> {
   await serviceAreaReady();
   const typed = input.stop.address;
-  if (hasSelectedCoordinates(input.stop)) return { status: 'ready', stop: input.stop };
   if (!stillCurrent(typed, input.addressNow)) return { status: 'stale' };
+  if (hasSelectedCoordinates(input.stop)) return { status: 'ready', stop: input.stop };
   const sessionToken = createPlaceSessionToken();
   let textSearchStarted = false;
   let definiteMiss = false;

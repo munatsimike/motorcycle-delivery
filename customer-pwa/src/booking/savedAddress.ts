@@ -81,6 +81,8 @@ export function delayedPickupMayApply(input: {
 export function stopFromSavedAddress(current: StopDraft, entry: SavedAddress): StopDraft {
   return {
     ...current,
+    gpsOrigin: undefined,
+    requiresResolution: false,
     address: entry.address,
     resolvedAddress: entry.address,
     latitude: entry.latitude,

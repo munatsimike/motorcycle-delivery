@@ -3,7 +3,7 @@ import test from 'node:test';
 import { resolveTypedAddress, resolveTypedAddressOnce } from './resolveTypedAddress.ts';
 import { automaticGpsMayApply, bookingSaveBody, stopFromSavedAddress } from './savedAddress.ts';
 import { keyboardViewportInset } from './keyboardInset.ts';
-import { customerOfferForBooking, offerFieldText } from '../deliveries/tracking.ts';
+import { customerOfferForBooking } from '../deliveries/tracking.ts';
 import {
   applyGpsLocation,
   applyManualPoint,
@@ -15,6 +15,7 @@ import {
   bookingPhoneStored,
   clearStopLocation,
   gpsLabelCorrection,
+  editStopAddress,
   bookingDraftFromDelivery,
   bookingDraftFromLocation,
   emptyBookingDraft,
@@ -42,11 +43,9 @@ import {
   bookingStepAfterAddressResult,
   consumeAddressSuggestionHistory,
   dismissAddressSuggestionHistory,
-  finishBookingNavigation,
   nextBookingStep,
   persistentAttemptStore,
   bookingMode,
-  bookingNavigationDelay,
   canStartBookingSubmit,
   BOOKING_RECOVERY_CLEARED,
   BOOKING_RECOVERY_IN_PROGRESS,
@@ -706,7 +705,7 @@ test('parcel selection stays small and offer validation uses the booking limits'
   assert.deepEqual(selected, { description: 'Food', size: 'SMALL' });
   const draft = { ...emptyBookingDraft(), ...selected, serviceClass: null };
   assert.equal(parcelError(draft), 'Choose Urgent or Flexible');
-  assert.equal(offerFieldText('12.345'), '12.34');
+  assert.ok('error' in customerOfferForBooking('12.345'));
   assert.deepEqual(customerOfferForBooking('4.5'), { offeredPrice: '4.50' });
   assert.equal('error' in customerOfferForBooking('0'), true);
   assert.equal('error' in customerOfferForBooking('1000.01'), true);
@@ -1034,52 +1033,33 @@ test('confirmation cannot start twice and eligibility must be explicit', () => {
   assert.equal(bookingMode(null), 'unknown');
   assert.equal(bookingMode(false), 'unavailable');
   assert.equal(bookingMode(true), 'v2');
-  assert.equal(bookingNavigationDelay(false), 380);
-  assert.equal(bookingNavigationDelay(true), 0);
   assert.equal(bookingSuccessPath('delivery 1'), '/deliveries/delivery%201');
 });
 
-function bookingNavigationHarness(hasHold: boolean) {
-  let pop: (() => void) | undefined;
-  let fallback: (() => void) | undefined;
-  const calls: string[] = [];
-  const cleanup = finishBookingNavigation({
-    hasHold,
-    back: () => { calls.push('back'); },
-    onPop: (callback) => { pop = callback; return () => { pop = undefined; }; },
-    scheduleFallback: (callback) => { fallback = callback; return () => { fallback = undefined; }; },
-    replace: () => { calls.push(bookingSuccessPath('delivery 1')); },
+test('edited and booking prices normalize at submission without truncating invalid input', () => {
+  const quote = { distanceMeters: 1000, pricingVersion: 1, suggestedPrice: '4.00', currency: 'USD' as const, serviceClass: 'EXPRESS' as const };
+  const submit = (offerText: string) => confirmQuoteDecision({ shown: quote, fresh: quote, identity: 'trip', shownIdentity: 'trip', offerText });
+  for (const input of ['4', '4.0', '4.00', '4.5', '4.50', '0.01', '1000']) {
+    const offeredPrice = Number(input).toFixed(2);
+    assert.deepEqual(customerOfferForBooking(input), { offeredPrice });
+    assert.deepEqual(submit(input), { action: 'create', offeredPrice });
+  }
+  for (const input of ['', '0', '-4', '+4', '4.', '4.000', '1000.001', '1000.01', '10000', '4..5', '4,5', '4a', '1e2']) {
+    assert.equal(submit(input).action, 'invalid', input);
+  }
+});
+
+test('a recovered dispatch resumes during the hold and later allows a fresh booking key', async () => {
+  const saved = new Map([['attempt', JSON.stringify({ key: 'old', fingerprint: 'same-trip', dispatched: true })]]);
+  await recoverStoredBooking({
+    ...recoveryInput(saved),
+    lookup: async () => ({ state: 'completed', deliveryId: 'first' }),
+    abandon: async () => { throw new Error('unexpected abandon'); },
   });
-  return { calls, cleanup, pop: () => pop?.(), fallback: () => fallback?.() };
-}
-
-test('booking success directly replaces the wizard with its delivery when there is no history hold', () => {
-  const nav = bookingNavigationHarness(false);
-  assert.deepEqual(nav.calls, ['/deliveries/delivery%201']);
-});
-
-test('booking success removes the temporary history hold and opens the delivery once', () => {
-  const nav = bookingNavigationHarness(true);
-  assert.deepEqual(nav.calls, ['back']);
-  nav.pop();
-  nav.fallback();
-  nav.pop();
-  assert.deepEqual(nav.calls, ['back', '/deliveries/delivery%201']);
-});
-
-test('booking success opens the delivery when the browser does not deliver popstate', () => {
-  const nav = bookingNavigationHarness(true);
-  nav.fallback();
-  nav.pop();
-  assert.deepEqual(nav.calls, ['back', '/deliveries/delivery%201']);
-});
-
-test('leaving the booking cancels pending success navigation', () => {
-  const nav = bookingNavigationHarness(true);
-  nav.cleanup();
-  nav.pop();
-  nav.fallback();
-  assert.deepEqual(nav.calls, ['back']);
+  const completed = JSON.parse(saved.get('attempt')!).completedAt;
+  const input = { ...bookingInput(saved, () => 'new'), send: async (key: string) => key };
+  assert.deepEqual(await runCustomerBooking({ ...input, now: completed + 1 }), { action: 'resume', deliveryId: 'first' });
+  assert.deepEqual(await runCustomerBooking({ ...input, now: completed + 31000 }), { action: 'created', deliveryId: 'new' });
 });
 
 test('drop-off selection stays on drop-off and keeps both addresses', () => {
@@ -1313,14 +1293,12 @@ test('recovery opens a completed booking and does not send another', async () =>
   const saved = new Map<string, string>();
   const input = recoveryInput(saved);
   saved.set('attempt', JSON.stringify({ fingerprint: 'same-trip', key: 'stored-key', uncertain: true }));
-  let sent = 0;
   const recovery = await recoverStoredBooking({
     ...input,
     lookup: async () => ({ state: 'completed', deliveryId: 'delivery-1' }),
     abandon: async () => { throw new Error('abandon was called'); },
   });
   assert.deepEqual(recovery, { action: 'open', deliveryId: 'delivery-1' });
-  assert.equal(sent, 0);
   assert.equal(JSON.parse(saved.get('attempt') ?? '').deliveryId, 'delivery-1');
 });
 
@@ -1661,6 +1639,31 @@ function mapStorage(saved: Map<string, string>) {
   assert.equal(selectedAddressLabel('66 Mungongoma Road, Mufakose', { ...place, label: '68 Mungongoma Road, Mufakose' }), '68 Mungongoma Road, Mufakose');
 });
 
+test('GPS corrections are bound to the street and locality, including intermediate edits', async () => {
+  const fix = { latitude: '52.37', longitude: '4.89' };
+  const gps = applyGpsLocation(emptyStop(), fix, { display: '1Z Example Road, Haarlem', fullAddress: '1Z Example Road, Haarlem' }, 12);
+  for (const address of ['3 Example Road, Haarlem', '13-RD Example Road, Haarlem', 'Example Road, Haarlem']) {
+    assert.equal(editStopAddress(gps, address).latitude, fix.latitude);
+  }
+  for (const address of ['1Z Different Road, Haarlem', '1Z Example Road, Amsterdam', 'New Shop', '']) {
+    const changed = { ...gps, ...editStopAddress(gps, address) };
+    assert.equal(changed.latitude, '');
+    assert.equal(changed.longitude, '');
+    assert.equal(changed.requiresResolution, true);
+    assert.equal(hasSelectedCoordinates(changed), false);
+    assert.ok(editStopAddress(changed, address + 'x').requiresResolution);
+  }
+  assert.equal(hasSelectedCoordinates({ ...gps, address: 'Different street' }), false);
+  const typo = { ...gps, ...editStopAddress(gps, '1Z Exampel Road, Haarlem') };
+  assert.equal(hasSelectedCoordinates(typo), false);
+  assert.equal(applyManualPoint(typo, { ...fix, latitude: '52.37001' }).latitude, fix.latitude);
+  const corrected = { ...gps, ...editStopAddress(gps, '1Z Exemple Road, Haarlem') };
+  assert.equal(applyManualPoint(corrected, { ...fix, latitude: '52.37001' }).latitude, fix.latitude);
+  assert.equal(applyManualPoint(corrected, { ...fix, latitude: '52.38' }).latitude, '52.38');
+  assert.equal((await resolveTypedAddress({ stop: gps, addressNow: () => 'Changed', search: async () => [],
+    resolve: async () => { throw Error('unexpected'); }, geocode: async () => null })).status, 'stale');
+});
+
 test('a GPS label correction keeps the pin and a chosen place replaces it', async () => {
   const point = { latitude: '-17.8000000', longitude: '31.0000000' };
   const detected = applyGpsLocation(emptyStop(), point, { display: 'Chiremba Crescent', fullAddress: 'Chiremba Crescent, Harare' }, 12);
@@ -1671,18 +1674,19 @@ test('a GPS label correction keeps the pin and a chosen place replaces it', asyn
   assert.equal(house?.resolvedAddress, '');
   assert.equal(house?.precision, 'exact');
   const street = gpsLabelCorrection({ ...detected, ...house }, 'Hurungwe Crescent');
-  assert.equal(street?.address, 'Hurungwe Crescent');
-  assert.equal(street?.latitude, point.latitude);
+  assert.equal(street, null);
   const uncertain = applyGpsLocation(emptyStop(), point, { display: 'Chiremba Crescent', fullAddress: 'Chiremba Crescent' }, 80);
   assert.equal(uncertain.precision, 'area');
   assert.equal(uncertain.approximate, true);
-  assert.equal(gpsLabelCorrection(uncertain, 'Hurungwe Crescent')?.latitude, point.latitude);
+  assert.equal(gpsLabelCorrection(uncertain, 'Hurungwe Crescent'), null);
   assert.equal(gpsLabelCorrection(uncertain, '   '), null);
   const geocoded = applyManualPoint({ ...emptyStop(), address: 'Chiremba Crescent' }, point);
   assert.equal(gpsLabelCorrection(geocoded, 'Hurungwe Crescent'), null);
-  const corrected = replaceBookingStop(emptyBookingDraft(), 'pickup', { ...detected, contactName: 'Tariro Moyo', contactPhone: '771234567', ...street });
+  const corrected = replaceBookingStop(emptyBookingDraft(), 'pickup', { ...detected, contactName: 'Tariro Moyo', contactPhone: '771234567', ...house });
   const dropoff = replaceBookingStop(corrected, 'dropoff', {
     ...detected,
+    gpsOrigin: undefined,
+    resolvedAddress: '',
     address: '4 Jason Moyo',
     contactName: 'Linda Moyo',
     contactPhone: '772222222',
@@ -1703,7 +1707,7 @@ test('a GPS label correction keeps the pin and a chosen place replaces it', asyn
   const body = v2CreateBody(prepared.booking, '4.50');
   assert.equal(body.pickup.latitude, Number(point.latitude));
   assert.equal(body.pickup.longitude, Number(point.longitude));
-  assert.equal(body.pickup.address, 'Hurungwe Crescent');
+  assert.equal(body.pickup.address, '3 Chiremba Crescent');
   assert.equal(body.dropoff.latitude, Number(point.latitude));
   const chosen = replaceBookingStop(dropoff, 'pickup', {
     address: 'Borrowdale Road',

@@ -499,7 +499,7 @@ function viewportSpanMetres(candidate: ManualGeocodeCandidate): number | null {
   return Math.max(distanceMetres(north, west, north, east), distanceMetres(north, east, south, east));
 }
 
-function distanceMetres(fromLatitude: number, fromLongitude: number, toLatitude: number, toLongitude: number): number {
+export function distanceMetres(fromLatitude: number, fromLongitude: number, toLatitude: number, toLongitude: number): number {
   const earthMetres = 6_371_000;
   const fromLat = fromLatitude * Math.PI / 180;
   const toLat = toLatitude * Math.PI / 180;
@@ -592,7 +592,7 @@ export function reverseGeocodeOutcome(
   status: string,
   results: ReadonlyArray<{ address_components?: readonly GeocoderComponent[] | null; formatted_address?: string | null }> | null | undefined,
 ): { ok: true; address: { display: string; fullAddress: string; needsStreet: boolean } } | { ok: false; reason: 'geocode-failed' | 'geocode-empty'; status: string } {
-  const safeStatus = GEOCODE_DIAGNOSTICS.has(status) ? status : 'UNKNOWN_ERROR';
+  const safeStatus = GEOCODE_STATUSES.has(status) ? status : 'UNKNOWN_ERROR';
   if (safeStatus !== 'OK') return { ok: false, reason: 'geocode-failed', status: safeStatus };
   const address = readReverseGeocode(results);
   if (!address?.display) return { ok: false, reason: 'geocode-empty', status: 'OK' };
@@ -664,7 +664,7 @@ export function coordinateInsideCoverage(latitude: number, longitude: number): b
 
 export type PickupAutofillRejection = 'denied' | 'invalid-accuracy' | 'inaccurate' | 'stale-location' | 'outside-area';
 
-const GEOCODE_DIAGNOSTICS = new Set(['OK', 'ZERO_RESULTS', 'OVER_QUERY_LIMIT', 'REQUEST_DENIED', 'INVALID_REQUEST', 'UNKNOWN_ERROR', 'UNAVAILABLE']);
+const GEOCODE_STATUSES = new Set(['OK', 'ZERO_RESULTS', 'OVER_QUERY_LIMIT', 'REQUEST_DENIED', 'INVALID_REQUEST', 'UNKNOWN_ERROR', 'UNAVAILABLE']);
 
 export function pickupAutofillRejection(input: {
   permission: 'granted' | 'prompt' | 'denied' | 'unknown';

@@ -1,5 +1,5 @@
 import { pickupAreaAfterAddressEdit, type ConfirmedPickupArea } from './pickupArea.ts';
-import { ADDRESS_NOT_LOCATED, manualPriceBookingsEnabled } from './places.ts';
+import { type ResolvedLocation, distanceMetres, ADDRESS_NOT_LOCATED, manualPriceBookingsEnabled } from './places.ts';
 
 export const SERVICE_CLASSES = ['EXPRESS', 'FLEXIBLE'] as const;
 export type ServiceClass = (typeof SERVICE_CLASSES)[number];
@@ -14,6 +14,8 @@ export function requestBookingCurrency(currency: BookingCurrency | null | undefi
 }
 
 export type StopDraft = {
+  gpsOrigin?: { label: string; latitude: string; longitude: string; accuracy: number; approximate: boolean };
+  requiresResolution?: boolean;
   address: string;
   resolvedAddress: string;
   landmark: string;
@@ -397,6 +399,8 @@ export function applyGpsLocation(
   const uncertain = accuracyMetres != null && Number.isFinite(accuracyMetres) && accuracyMetres > 50;
   return {
     ...stop,
+    gpsOrigin: { ...point, label: address?.display || CURRENT_LOCATION_LABEL, accuracy: accuracyMetres ?? 0, approximate: uncertain },
+    requiresResolution: false,
     address: address?.display || CURRENT_LOCATION_LABEL,
     resolvedAddress: address?.fullAddress ?? '',
     latitude: point.latitude,
@@ -410,32 +414,89 @@ export function applyGpsLocation(
 
 /** A device GPS pin, not a typed address that was later geocoded. */
 export function retainsGpsPin(stop: StopDraft): boolean {
-  return stop.coordinateSource === 'DEVICE_GEOCODER'
+  return !!stop.gpsOrigin && stop.coordinateSource === 'DEVICE_GEOCODER'
     && stop.precision !== 'unverified'
     && hasSelectedCoordinates(stop);
 }
 
-/**
- * A typed correction of a GPS-confirmed stop keeps the physical pin.
- * Clearing the field, or editing a place that was not GPS-confirmed, does not.
- */
+// Compare against the original fix, never against a chain of successive edits.
+function streetParts(label: string) {
+  const [line, ...area] = label.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[.]/g, '').split(',').map(part => part.trim().replace(/\s+/g, ' '));
+  const house = /\d+[a-z]?(?:[-/][a-z0-9]+)*/;
+  const leading = line.match(new RegExp('^(' + house.source + ')\\s+(?=\\p{L})', 'u'));
+  const trailing = !leading && line.match(new RegExp('\\s+(' + house.source + ')$'));
+  const number = leading?.[1] ?? (trailing ? trailing[1] : '');
+  const street = leading ? line.slice(leading[0].length) : trailing ? line.slice(0, -trailing[0].length) : line;
+  return { street, number, area: area.join(',') };
+}
+
+function sameGpsStreet(label: string, address: string) {
+  if (!label || label === CURRENT_LOCATION_LABEL) return label === address;
+  const from = streetParts(label);
+  const to = streetParts(address);
+  return !!from.street && from.street === to.street && from.area === to.area;
+}
+
+export function editStopAddress(stop: StopDraft, address: string): Partial<StopDraft> {
+  const correction = gpsLabelCorrection(stop, address);
+  if (correction) return correction;
+  return {
+    ...clearStopLocation(address),
+    gpsOrigin: address.trim() ? stop.gpsOrigin : undefined,
+    requiresResolution: stop.requiresResolution || hasSelectedCoordinates(stop),
+  };
+}
+
+// A spelling change needs a successful independent lookup, matching locality,
+// unchanged house number and a nearby result. Similar text alone is insufficient.
+function verifiedSpelling(stop: StopDraft, point: { latitude: string; longitude: string }, label: string) {
+  const origin = stop.gpsOrigin;
+  if (!origin || !stop.requiresResolution || origin.label === CURRENT_LOCATION_LABEL || !origin.accuracy) return;
+  const from = streetParts(origin.label);
+  const to = streetParts(stop.address);
+  const found = streetParts(label);
+  if (from.area !== to.area || from.number !== to.number || found.street !== to.street
+    || found.number !== to.number || (found.area && to.area && found.area !== to.area)) return;
+  const before = from.street.split(' ');
+  const after = to.street.split(' ');
+  const index = before.findIndex((word, i) => word !== after[i]);
+  if (index < 0 || before.length !== after.length || before.some((word, i) => i !== index && word !== after[i])) return;
+  const a = before[index], b = after[index];
+  if (!/^\p{L}{5,}$/u.test(a) || !/^\p{L}{5,}$/u.test(b) || Math.abs(a.length - b.length) > 1) return;
+  let i = 0;
+  while (a[i] === b[i]) i++;
+  const swapped = a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  if (!swapped && a.slice(i + Number(a.length >= b.length)) !== b.slice(i + Number(b.length >= a.length))) return;
+  if (!point.latitude.trim() || !point.longitude.trim()) return;
+  const distance = distanceMetres(+origin.latitude, +origin.longitude, +point.latitude, +point.longitude);
+  if (!(distance <= Math.min(origin.accuracy, 20))) return;
+  return applyGpsLocation(stop, { latitude: origin.latitude, longitude: origin.longitude },
+    { display: stop.address, fullAddress: stop.address }, origin.accuracy);
+}
+
 export function gpsLabelCorrection(stop: StopDraft, address: string): Partial<StopDraft> | null {
-  if (!address.trim() || !retainsGpsPin(stop)) return null;
+  const origin = stop.gpsOrigin;
+  if (!origin || !address.trim() || (!stop.requiresResolution && !retainsGpsPin(stop))
+    || !sameGpsStreet(origin.label, address)) return null;
   return {
     address,
     resolvedAddress: '',
-    latitude: stop.latitude,
-    longitude: stop.longitude,
-    approximate: stop.approximate,
-    precision: stop.precision,
+    latitude: origin.latitude,
+    longitude: origin.longitude,
+    approximate: origin.approximate,
+    precision: origin.approximate ? 'area' : 'exact',
+    requiresResolution: false,
     placeId: null,
     coordinateSource: 'DEVICE_GEOCODER',
   };
 }
 
 export function applyManualPoint(stop: StopDraft, point: { latitude: string; longitude: string }): StopDraft {
-  return {
+  return verifiedSpelling(stop, point, stop.address) ?? {
     ...stop,
+    gpsOrigin: undefined,
+    requiresResolution: false,
     latitude: point.latitude,
     longitude: point.longitude,
     approximate: true,
@@ -461,6 +522,10 @@ export function clearStopLocation(address: string): Partial<StopDraft> {
 }
 
 export function hasSelectedCoordinates(stop: StopDraft): boolean {
+  if (stop.requiresResolution) return false;
+  const origin = stop.gpsOrigin;
+  if (origin && (origin.latitude !== stop.latitude || origin.longitude !== stop.longitude
+    || !sameGpsStreet(origin.label, stop.address))) return false;
   const latitude = readCoordinate(stop.latitude, -90, 90);
   const longitude = readCoordinate(stop.longitude, -180, 180);
   if (latitude === null || longitude === null) return false;
@@ -482,18 +547,21 @@ export function applyCustomerEntered(stop: StopDraft): StopDraft {
   };
 }
 
-export function applyResolvedStop(stop: StopDraft, location: {
-  label: string;
-  latitude: string;
-  longitude: string;
-  provider: 'google_places' | 'device';
-  placeId: string | null;
-  precision: 'exact' | 'area' | 'unverified';
-}): StopDraft {
+export function applyResolvedStop(stop: StopDraft, location: ResolvedLocation): StopDraft {
+  return { ...stop, ...resolvedLocationPatch(stop, location) };
+}
+
+export function resolvedLocationPatch(stop: StopDraft, location: ResolvedLocation): Partial<StopDraft> {
+  const verified = location.precision === 'exact' && verifiedSpelling(stop, location, location.label);
+  if (verified) {
+    const { contactName, contactPhone, instructions, landmark, ...patch } = verified;
+    return patch;
+  }
   return {
-    ...stop,
+    gpsOrigin: undefined,
+    requiresResolution: false,
+    resolvedAddress: '',
     address: location.label,
-    landmark: stop.landmark,
     latitude: location.latitude,
     longitude: location.longitude,
     approximate: location.precision !== 'exact',
@@ -518,6 +586,7 @@ export function describeParcel(draft: BookingDraft): string {
 }
 
 function prepareStop(stop: StopDraft, label: 'pickup' | 'drop-off'): { ok: true; stop: PreparedStop } | { ok: false; error: string } {
+  if (stop.requiresResolution || (stop.gpsOrigin && !hasSelectedCoordinates(stop))) return { ok: false, error: ADDRESS_NOT_LOCATED };
   const details = readStopText(stop, label);
   if (!details.ok) return details;
   if (stop.coordinateSource === 'CUSTOMER_ENTERED') {

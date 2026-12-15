@@ -8,7 +8,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { BackIcon } from '../components/icons';
 import { DIALOG_CLOSE_MS, usePresence } from '../motion/usePresence';
 import { deliveryErrorMessage } from '../deliveries/api';
-import { clearStopLocation, gpsLabelCorrection, type StopDraft } from './draft';
+import { editStopAddress, resolvedLocationPatch, type StopDraft } from './draft';
 import { dismissAddressSuggestionHistory } from './flow';
 import {
   acceptSearchResult,
@@ -203,6 +203,7 @@ export function AddressField({
   }
 
   async function selectSuggestion(suggestion: PlaceSuggestion) {
+    onManualInput();
     const started = selectionId.current + 1;
     selectionId.current = started;
     const addressAtSelection = addressNow.current;
@@ -227,17 +228,7 @@ export function AddressField({
       sessionToken.current = createPlaceSessionToken();
       setSuggestions([]);
       setSearched(false);
-      onChange({
-        address: location.label,
-        landmark: stop.landmark,
-        latitude: location.latitude,
-        longitude: location.longitude,
-        approximate: location.precision !== 'exact',
-        precision: location.precision,
-        placeId: location.placeId,
-        coordinateSource: 'GOOGLE_PLACES',
-        resolvedAddress: '',
-      });
+      onChange(resolvedLocationPatch(stop, location));
     } catch (caught) {
       if (isDiscardedRequest(caught)) return;
       setSearchError(deliveryErrorMessage(caught, 'Address search is unavailable. Type the address.'));
@@ -280,7 +271,7 @@ export function AddressField({
               typed.current = true;
               selectionId.current += 1;
               if (event.target.value.trim()) onManualInput();
-              onChange(gpsLabelCorrection(stop, event.target.value) ?? clearStopLocation(event.target.value));
+              onChange(editStopAddress(stop, event.target.value));
             }}
             onFocus={reopenSuggestions}
             onPointerDown={reopenSuggestions}
@@ -291,7 +282,7 @@ export function AddressField({
               typed.current = false;
               availableSuggestions.current = [];
               availableQuery.current = '';
-              onChange({ address: formatted });
+              onChange(editStopAddress(stop, formatted));
             }}
           />
           {onSelectSaved ? <button type="button" className="book-address-book-button" aria-label="Choose from Address Book" aria-expanded={savedOpen} onClick={() => setSavedOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16v16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M4 17h16"/><circle cx="12" cy="9" r="2"/><path d="M8.5 14c.3-1.7 1.5-2.5 3.5-2.5s3.2.8 3.5 2.5"/></svg></button> : null}
@@ -321,7 +312,7 @@ export function AddressField({
           <div className="book-address-selection-list">
             {savedAddresses.length > 0 && matchingSavedAddresses.length === 0 ? <p className="address-search-empty">No matching addresses.</p> : null}
             {matchingSavedAddresses.length ? matchingSavedAddresses.map((entry) => (
-              <button key={entry.id} className="book-address-selection-card" type="button" onClick={() => { onSelectSaved?.(entry); setSavedOpen(false); }}>
+              <button key={entry.id} className="book-address-selection-card" type="button" onClick={() => { selectionId.current += 1; onSelectSaved?.(entry); setSavedOpen(false); }}>
                 <AddressAvatar name={entry.contactName} addressId={entry.id} />
                 <span className="address-card-heading">
                   <strong>{entry.contactName}</strong>

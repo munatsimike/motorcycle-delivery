@@ -8,7 +8,6 @@ import { isDiscardedRequest } from '../api/client';
 import { beginCriticalMutation } from '../app/criticalMutation';
 import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason } from '../api/screenRecovery';
 import { loadSessionAccount, loadSessionAddresses } from '../account/sessionDataCache';
-import { offerFieldText } from '../deliveries/tracking';
 import { currencyMark, deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
 import { StopAddressPin } from '../deliveries/DeliveryStopContent';
 import { deliveryErrorMessage, listDeliveries, loadDelivery, searchForRider } from '../deliveries/api';
@@ -195,6 +194,7 @@ export function BookPage() {
   const prefilled = useRef(false);
   const draftRef = useRef(draft);
   const pickupAttempt = useRef(0);
+  const stopRevision = useRef({ pickup: 0, dropoff: 0 });
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
   draftRef.current = draft;
@@ -336,7 +336,7 @@ export function BookPage() {
   useEffect(() => {
     function holdBack() {
       if (leaving.current) return;
-      const result = bookingPopResult(stepRef.current, busyRef.current, consumeAddressSuggestionHistory());
+      const result = bookingPopResult(stepRef.current, retryingRef.current ? 'create' : busyRef.current, consumeAddressSuggestionHistory());
       if (result.restoreHistory) window.history.pushState({ bookingHold: true }, '');
       if (result.step === stepRef.current) return;
       setError(null);
@@ -366,7 +366,9 @@ export function BookPage() {
       await serviceAreaReady();
       if (!stillApplies()) return;
       const position = await readCurrentPosition();
-      if (!stillApplies()) return;
+      if (!stillApplies()) {
+        return;
+      }
       const located = {
         permission: 'granted' as const,
         latitude: position.coords.latitude,
@@ -384,21 +386,17 @@ export function BookPage() {
       const locateController = new AbortController();
       locateRead.current = locateController;
       const found = await lookupAddress(accessToken, located.latitude, located.longitude, locateController.signal);
-      if (!stillApplies()) return;
+      if (!stillApplies()) {
+        return;
+      }
       const decision = decideAddressAutofill(false, found.ok ? found.address : null);
       const resolvedAddress = decision.status === 'apply' ? decision : null;
-      setDraft((current) => {
-        if (!stillApplies()) return current;
-        return {
-          ...current,
-          pickup: applyGpsLocation(
-            current.pickup,
-            { latitude: String(located.latitude), longitude: String(located.longitude) },
-            resolvedAddress,
-            located.accuracyMetres,
-          ),
-        };
-      });
+      updateStop('pickup', applyGpsLocation(
+        draftRef.current.pickup,
+        { latitude: String(located.latitude), longitude: String(located.longitude) },
+        resolvedAddress,
+        located.accuracyMetres,
+      ));
     } catch (caught) {
       if (isDiscardedRequest(caught) || !stillApplies()) return;
       const code = typeof caught === 'object' && caught && 'code' in caught ? Number(caught.code) : 0;
@@ -412,6 +410,7 @@ export function BookPage() {
   function updateStop(which: 'pickup' | 'dropoff', patch: Partial<StopDraft>) {
     setError(null);
     if (patch.latitude !== undefined || patch.longitude !== undefined || patch.address !== undefined) {
+      stopRevision.current[which] += 1;
       quoteRequest.current += 1;
       setQuote(null);
       setBusy((current) => current === 'quote' ? null : current);
@@ -481,7 +480,8 @@ export function BookPage() {
     if (step === 'pickup' || step === 'destination') {
       const which = step === 'pickup' ? 'pickup' : 'dropoff';
       const label = step === 'pickup' ? 'pickup' : 'drop-off';
-      let located = draft[which];
+      if (which === 'pickup' && locating) return;
+      let located = draftRef.current[which];
       if (!located.address.trim()) {
         setError(`Enter the ${label} address`);
         return;
@@ -565,7 +565,10 @@ export function BookPage() {
     try {
       const token = await accessToken();
       if (!token) throw new Error('Sign in again.');
+      const accountId = customerAccountId(token);
+      if (!accountId || currentBookingAccount() !== accountId) return;
       await searchForRider(token, request.id);
+      if (currentBookingAccount() !== accountId) return;
       finish(request.id);
     } catch (caught) {
       const message = deliveryErrorMessage(caught, 'Could not search again. Try again.');
@@ -683,6 +686,7 @@ export function BookPage() {
     setError(null);
     setInlineSaveError(null);
     try {
+      const revision = stopRevision.current[side];
       const outcome = await resolveTypedAddressOnce(addressResolution.current, {
         stop,
         addressNow: () => draftRef.current[side].address,
@@ -700,7 +704,7 @@ export function BookPage() {
         ),
         geocode: geocodeManualAddress,
       });
-      if (outcome.status === 'stale') return null;
+      if (outcome.status === 'stale' || revision !== stopRevision.current[side]) return null;
       if (outcome.status === 'unavailable') {
         const message = outcome.reason === 'authentication'
           ? 'Sign in to search for an address.'
@@ -720,7 +724,7 @@ export function BookPage() {
           outcome: 'failed',
           hasDispatchArea: side === 'pickup' ? Boolean(draftRef.current.dispatchArea) : Boolean(draftRef.current.dropoffArea),
         });
-        if (decision === 'reject') {
+        if (stop.requiresResolution || decision === 'reject') {
           setError(ADDRESS_NOT_LOCATED);
           return null;
         }
@@ -885,7 +889,7 @@ export function BookPage() {
               stop={step === 'pickup' ? draft.pickup : draft.dropoff}
               onChange={(patch) => updateStop(step === 'pickup' ? 'pickup' : 'dropoff', patch)}
               onManualInput={() => { if (step === 'pickup') cancelPickupLocation(); }}
-              onLocate={step === 'pickup' && mode === 'v2' ? () => { void detectPickup(); } : undefined}
+              onLocate={step === 'pickup' && mode === 'v2' ? () => { if (!busy && !savingStopRef.current) void detectPickup(); } : undefined}
               locating={step === 'pickup' && locating}
               locateError={step === 'pickup' ? locateError : null}
               search={(text, sessionToken, signal) => searchWithToken(accessToken, text, step === 'destination' ? placeBias(draft.pickup.latitude, draft.pickup.longitude) : null, sessionToken, signal)}
@@ -909,7 +913,7 @@ export function BookPage() {
               editable={busy === null}
               onOfferChange={(value) => {
                 setError(null);
-                setOffer((current) => ({ text: offerFieldText(value), edited: true, pinKey: current.pinKey }));
+                setOffer((current) => ({ text: value, edited: true, pinKey: current.pinKey }));
               }}
             />
           ) : null}
@@ -1081,7 +1085,7 @@ function StopForm({
       <label className="field" htmlFor={`${label}-contact-name`}>
         {label === 'pickup' ? "Sender’s name" : "Recipient’s name"}
         <span className="field-control">
-        <input id={`${label}-contact-name`} value={stop.contactName} maxLength={200} autoComplete="off" aria-invalid={slot === 'name' ? true : undefined} aria-describedby={slot === 'name' ? `${label}-contact-name-error` : undefined} onChange={(event) => onChange({ contactName: event.target.value })} />
+        <input id={`${label}-contact-name`} value={stop.contactName} placeholder={label === 'pickup' ? 'e.g. John Muti' : 'e.g. Linda Moyo'} maxLength={200} autoComplete="off" aria-invalid={slot === 'name' ? true : undefined} aria-describedby={slot === 'name' ? `${label}-contact-name-error` : undefined} onChange={(event) => onChange({ contactName: event.target.value })} />
         {slot === 'name' && fieldMessage ? <ErrorMessage id={`${label}-contact-name-error`}>{fieldMessage}</ErrorMessage> : null}
         </span>
       </label>
@@ -1232,7 +1236,7 @@ function ReviewForm({
               <span>Your offer</span>
               <span className="book-offer-field">
                 <span aria-hidden="true">{currencyMark(quote.currency)}</span>
-                <input aria-label={`Your offer (${quote.currency === 'ZWG' ? 'ZiG' : 'USD'})`} inputMode="decimal" maxLength={7} value={offerText} disabled={!editable} placeholder="0.00" onChange={(event) => onOfferChange(event.target.value)} />
+                <input aria-label={`Your offer (${quote.currency === 'ZWG' ? 'ZiG' : 'USD'})`} inputMode="decimal" value={offerText} disabled={!editable} placeholder="0.00" onChange={(event) => onOfferChange(event.target.value)} />
                 {editable ? (
                   <svg className="book-offer-edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                     <path d="m14.5 5.5 4 4M4 20l4.8-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" />

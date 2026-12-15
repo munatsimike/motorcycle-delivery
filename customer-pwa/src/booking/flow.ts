@@ -65,45 +65,6 @@ export function canStartBookingSubmit(creating: boolean, busy: BookingBusy): boo
   return !creating && busy === null;
 }
 
-export function bookingNavigationDelay(reduceMotion: boolean): number {
-  return reduceMotion ? 0 : 380;
-}
-
-/** Replace the finished booking with its delivery without depending on an animation.
- * Normally unwind the temporary wizard history entry first. If the browser does
- * not deliver popstate, use the same destination once rather than strand the customer.
- */
-export function finishBookingNavigation(input: {
-  hasHold: boolean;
-  back: () => void;
-  onPop: (callback: () => void) => () => void;
-  scheduleFallback: (callback: () => void) => () => void;
-  replace: () => void;
-}): () => void {
-  if (!input.hasHold) {
-    input.replace();
-    return () => {};
-  }
-  let settled = false;
-  let removePop = () => {};
-  let cancelFallback = () => {};
-  function dispose() {
-    if (settled) return;
-    settled = true;
-    removePop();
-    cancelFallback();
-  }
-  function finish() {
-    if (settled) return;
-    dispose();
-    input.replace();
-  }
-  removePop = input.onPop(finish);
-  cancelFallback = input.scheduleFallback(finish);
-  try { input.back(); } catch { finish(); }
-  return dispose;
-}
-
 export function bookingMode(enabled: boolean | null): 'v2' | 'unavailable' | 'unknown' {
   if (enabled === true) return 'v2';
   if (enabled === false) return 'unavailable';
@@ -337,7 +298,7 @@ function applyRecoveryStatus(input: {
   if (status.state === 'completed' && status.deliveryId) {
     const current = readHeldAttempt(input);
     if (current) {
-      rememberAttempt(input, { ...current, deliveryId: status.deliveryId, completedAt: Date.now(), uncertain: false });
+      rememberAttempt(input, { ...current, deliveryId: status.deliveryId, completedAt: Date.now(), uncertain: false, dispatched: false });
     }
     return { action: 'open', deliveryId: status.deliveryId };
   }
@@ -369,7 +330,7 @@ function claimAttempt(input: {
     if (current.deliveryId && current.completedAt !== undefined && input.now - current.completedAt < BOOKING_RESULT_HOLD_MS) {
       return { action: 'resume', deliveryId: current.deliveryId };
     }
-    if (current.uncertain || current.dispatched || !current.deliveryId) return { action: 'send', key: current.key };
+    if (!current.deliveryId) return { action: 'send', key: current.key };
   } else if (current && !current.deliveryId) {
     return { action: 'blocked', message: BOOKING_UNFINISHED };
   }
