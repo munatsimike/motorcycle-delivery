@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { locationRecordedAt, readGps, readGpsAccuracy } from './rider-location.js';
+import { readGps, readGpsAccuracy, readLocationCapture } from './rider-location.js';
 import { RiderLocationService } from './rider-location.service.js';
 import { OUTSIDE_SERVICE_AREA } from '../delivery/service-area.js';
 
@@ -56,13 +56,19 @@ describe('rider location updates', () => {
 
     const response = await service.update(RIDER, { latitude: -17.8, longitude: 31.05 }, NOW);
     expect(response).toEqual({ updatedAt: NOW.toISOString() });
-    const captured = new Date('2026-10-14T11:59:20.000Z');
+    expect(calls[0]?.sql).toContain('captured_at');
+    const captured = new Date(NOW.getTime() - 20_000);
     const stamped = await service.update(RIDER, { latitude: -17.8, longitude: 31.05, capturedAt: captured.getTime() }, NOW);
-    expect(stamped).toEqual({ updatedAt: captured.toISOString() });
-    expect(calls.at(-1)?.values[6]).toEqual(captured);
+    expect(stamped).toEqual({ updatedAt: NOW.toISOString() });
+    expect(calls.at(-1)?.values).toContainEqual(captured);
     await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, capturedAt: 'later' }, NOW))
       .rejects.toBeInstanceOf(BadRequestException);
-    expect(locationRecordedAt({ capturedAt: NOW.getTime() + 60_000 }, NOW)).toEqual(NOW);
+    await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, capturedAt: NOW.getTime() + 60_000 }, NOW))
+      .rejects.toThrow('current location');
+    await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, capturedAt: NOW.getTime() - 45_001 }, NOW))
+      .rejects.toThrow('current location');
+    expect(readLocationCapture({ capturedAt: NOW.getTime() + 3_000 }, NOW)).toEqual(NOW);
+    expect(readLocationCapture({ latitude: 1 }, NOW)).toBeNull();
     expect(calls[0]?.sql).toContain('ST_SetSRID');
     expect(calls[0]?.sql).toContain('ST_MakePoint');
     expect(calls[0]?.sql).toContain('::geography');
@@ -80,7 +86,7 @@ describe('rider location updates', () => {
         return writes === 1 ? 1 : 0;
       },
     } as unknown as PrismaService);
-    const earlier = new Date('2026-10-14T11:59:00.000Z');
+    const earlier = new Date(NOW.getTime() - 20_000);
     await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, capturedAt: NOW.getTime() }, NOW))
       .resolves.toEqual({ updatedAt: NOW.toISOString() });
     await expect(service.update(RIDER, { latitude: -17.81, longitude: 31.01, capturedAt: earlier.getTime() }, NOW))

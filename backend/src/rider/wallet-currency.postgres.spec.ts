@@ -591,6 +591,7 @@ async function createRider(balances: { usd: string; zig: string; limit: string }
       latitude: '-17.8292000',
       longitude: '31.0522000',
       updatedAt: NOW,
+      capturedAt: NOW,
     },
   });
   return profile.id;

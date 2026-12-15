@@ -306,7 +306,7 @@ it('progresses Flexible to delivered and captures that commission once', async (
     if (status === 'DELIVERED') {
       await prisma.riderLocation.update({
         where: { riderProfileId: hired.riderProfileId },
-        data: { latitude: '-17.821', longitude: '31.04', updatedAt: NOW },
+        data: { latitude: '-17.821', longitude: '31.04', updatedAt: NOW, capturedAt: NOW },
       });
     }
     await dispatch.progress(hired.rider, opened.deliveryId, { status }, NOW, key);
@@ -873,8 +873,8 @@ async function step(
   await prisma.riderLocation.update({
     where: { riderProfileId: rider.riderProfileId },
     data: status === 'DELIVERED'
-      ? { latitude: '-17.821', longitude: '31.04', updatedAt: NOW }
-      : { latitude: '-17.8292', longitude: '31.0522', updatedAt: NOW },
+      ? { latitude: '-17.821', longitude: '31.04', updatedAt: NOW, capturedAt: NOW }
+      : { latitude: '-17.8292', longitude: '31.0522', updatedAt: NOW, capturedAt: NOW },
   });
   return dispatch.progress(rider, deliveryId, { status }, NOW, `step-${deliveryId}-${status}-${progressSequence}`);
 }
@@ -913,8 +913,8 @@ async function recordHistoricalAcceptance(
 async function offerV1(hired: Hired) {
   await prisma.riderLocation.upsert({
     where: { riderProfileId: hired.riderProfileId },
-    create: { riderProfileId: hired.riderProfileId, latitude: '-17.8292000', longitude: '31.0522000', updatedAt: NOW },
-    update: { latitude: '-17.8292000', longitude: '31.0522000', updatedAt: NOW },
+    create: { riderProfileId: hired.riderProfileId, latitude: '-17.8292000', longitude: '31.0522000', updatedAt: NOW, capturedAt: NOW },
+    update: { latitude: '-17.8292000', longitude: '31.0522000', updatedAt: NOW, capturedAt: NOW },
   });
   const delivery = await prisma.delivery.create({
     data: {
@@ -953,10 +953,11 @@ async function offerV1(hired: Hired) {
 }
 
 async function storePoint(riderProfileId: string) {
+  const recorded = new Date();
   await prisma.riderLocation.upsert({
     where: { riderProfileId },
-    create: { riderProfileId, latitude: RIDER_LATITUDE, longitude: RIDER_LONGITUDE, updatedAt: new Date() },
-    update: { latitude: RIDER_LATITUDE, longitude: RIDER_LONGITUDE, updatedAt: new Date() },
+    create: { riderProfileId, latitude: RIDER_LATITUDE, longitude: RIDER_LONGITUDE, updatedAt: recorded, capturedAt: recorded },
+    update: { latitude: RIDER_LATITUDE, longitude: RIDER_LONGITUDE, updatedAt: recorded, capturedAt: recorded },
   });
 }
 
@@ -1096,6 +1097,7 @@ async function hire(): Promise<Hired> {
       latitude: '-17.8292000',
       longitude: '31.0522000',
       updatedAt: NOW,
+      capturedAt: NOW,
     },
   });
   return { rider: { userId: user.id, riderProfileId: profile.id }, riderProfileId: profile.id, walletId: wallet.id };

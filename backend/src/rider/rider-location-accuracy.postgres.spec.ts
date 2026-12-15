@@ -134,6 +134,36 @@ it('stores metres, keeps an older row, and accepts a location that omits accurac
   expect(await accuracyOf(precise.riderProfileId)).toBe(8);
 });
 
+it('rejects a future or replayed capture and keeps an omitted timestamp off confirmation', async () => {
+  const profile = await rider();
+  const fresh = new Date(NOW.getTime() - 10_000);
+  await locations.update(profile, {
+    latitude: -17.8292,
+    longitude: 31.0522,
+    capturedAt: fresh.getTime(),
+  }, NOW);
+  await expect(locations.update(profile, {
+    latitude: -17.7,
+    longitude: 31.1,
+    capturedAt: NOW.getTime() + 60_000,
+  }, NOW)).rejects.toThrow('current location');
+  await expect(locations.update(profile, {
+    latitude: -17.7,
+    longitude: 31.1,
+    capturedAt: fresh.getTime() - 5_000,
+  }, NOW)).rejects.toThrow('newer rider location');
+  const kept = await prisma.riderLocation.findUniqueOrThrow({ where: { riderProfileId: profile.riderProfileId } });
+  expect(Number(kept.latitude)).toBeCloseTo(-17.8292, 5);
+  expect(kept.capturedAt?.toISOString()).toBe(fresh.toISOString());
+
+  const later = new Date(NOW.getTime() + 5_000);
+  await locations.update(profile, { latitude: -17.81, longitude: 31.01 }, later);
+  const cleared = await prisma.riderLocation.findUniqueOrThrow({ where: { riderProfileId: profile.riderProfileId } });
+  expect(cleared.capturedAt).toBeNull();
+  expect(cleared.updatedAt.toISOString()).toBe(later.toISOString());
+  expect(Number(cleared.latitude)).toBeCloseTo(-17.81, 5);
+});
+
 async function rider() {
   const user = await prisma.user.create({
     data: {

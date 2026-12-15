@@ -185,12 +185,6 @@ interface RiderService {
         @Query("accuracy") accuracy: Float? = null,
     ): PickupRouteResponse
 
-    @POST("riders/me/assignments/{assignmentId}/gps-trace")
-    suspend fun traceArrival(
-        @Path("assignmentId") assignmentId: String,
-        @Body sample: kotlinx.serialization.json.JsonObject,
-    ): Response<Unit>
-
     @GET("riders/me/assignments/{assignmentId}/pickup-route")
     suspend fun pickupRoute(
         @Path("assignmentId") assignmentId: String,

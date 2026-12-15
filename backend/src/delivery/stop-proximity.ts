@@ -1,14 +1,15 @@
 import { ConflictException } from '@nestjs/common';
 import type { Delivery, Prisma } from '../generated/prisma/client.js';
+import { LOCATION_CAPTURE_MAX_AGE_MS } from '../rider/rider-location.js';
 import { straightLineMetres } from './straight-line.js';
 
 // Match Android's confirmation check, not its wider map exit radius.
-const FIX_MAX_AGE_MS = 45_000;
+const FIX_MAX_AGE_MS = LOCATION_CAPTURE_MAX_AGE_MS;
 const MIN_RADIUS = 50;
 const MAX_RADIUS = 100;
 const NEED_FIX = 'A current location is required to confirm. Check your location settings and try again.';
 
-type Fix = { latitude: number; longitude: number; accuracyMetres: number | null; updatedAt: Date };
+type Fix = { latitude: number; longitude: number; accuracyMetres: number | null; capturedAt: Date | null };
 type Target = Pick<Delivery, 'pickupLatitude' | 'pickupLongitude' | 'pickupCoordinateSource' | 'pickupPlaceId'
   | 'dropoffLatitude' | 'dropoffLongitude' | 'dropoffCoordinateSource' | 'dropoffPlaceId'>;
 
@@ -17,7 +18,7 @@ function validPoint(latitude: number, longitude: number) {
 }
 
 export function assertWithinStop(fix: Fix | undefined, latitude: number, longitude: number, now: Date) {
-  const age = fix ? now.getTime() - fix.updatedAt.getTime() : NaN;
+  const age = fix?.capturedAt ? now.getTime() - fix.capturedAt.getTime() : NaN;
   if (!fix || !validPoint(fix.latitude, fix.longitude) || !(age >= 0 && age <= FIX_MAX_AGE_MS)) {
     throw new ConflictException(NEED_FIX);
   }
@@ -43,7 +44,7 @@ export async function assertStopProximity(
   // Serialize against location updates and check age after any lock wait.
   const [fix] = await tx.$queryRaw<Fix[]>`
     SELECT latitude::float8 AS latitude, longitude::float8 AS longitude,
-           accuracy_metres AS "accuracyMetres", updated_at AS "updatedAt"
+           accuracy_metres AS "accuracyMetres", captured_at AS "capturedAt"
     FROM rider_locations WHERE rider_profile_id = ${riderId}::uuid FOR SHARE
   `;
   assertWithinStop(fix, Number(lat), Number(lng), clock ?? new Date());

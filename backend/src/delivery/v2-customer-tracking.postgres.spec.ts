@@ -266,7 +266,7 @@ it('leaves a V1 customer delivery without a rider point', async () => {
   await storePoint(hired.riderProfileId, RIDER_LATITUDE, RIDER_LONGITUDE);
   await prisma.riderLocation.update({
     where: { riderProfileId: hired.riderProfileId },
-    data: { updatedAt: NOW },
+    data: { updatedAt: NOW, capturedAt: NOW },
   });
   const delivery = await prisma.delivery.create({
     data: {
@@ -358,8 +358,8 @@ async function step(
 async function storePoint(riderProfileId: string, latitude: string, longitude: string) {
   await prisma.riderLocation.upsert({
     where: { riderProfileId },
-    create: { riderProfileId, latitude, longitude, updatedAt: new Date() },
-    update: { latitude, longitude, updatedAt: new Date() },
+    create: { riderProfileId, latitude, longitude, updatedAt: new Date(), capturedAt: NOW },
+    update: { latitude, longitude, updatedAt: new Date(), capturedAt: NOW },
   });
 }
 

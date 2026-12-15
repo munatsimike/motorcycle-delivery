@@ -23,16 +23,23 @@ function usableAccuracy(value: unknown): number | null {
   return metres;
 }
 
+/** Confirmation rejects anything older than this. Dispatch freshness is separate. */
+export const LOCATION_CAPTURE_MAX_AGE_MS = 45_000;
+/** A phone clock a few seconds ahead is still the same reading. */
+export const LOCATION_CLOCK_SKEW_MS = 5_000;
+
 /**
- * When the phone sends the GPS capture time, store that instant so a delayed
- * older reading cannot replace a newer one or look freshly captured.
- * A missing value keeps the server receipt time. A future phone clock is clamped.
+ * Capture time used for confirmation. Null means the client did not prove when
+ * the GPS reading was taken, so the upload may refresh tracking but not confirmation.
+ * A future time outside the skew is rejected. It is not rewritten into "now".
+ * A reading older than the confirmation window is rejected, so a replay or a
+ * delayed upload cannot refresh freshness.
  */
-export function locationRecordedAt(body: unknown, now: Date): Date {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return now;
-  if (!Object.prototype.hasOwnProperty.call(body, 'capturedAt')) return now;
+export function readLocationCapture(body: unknown, now: Date): Date | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  if (!Object.prototype.hasOwnProperty.call(body, 'capturedAt')) return null;
   const value = (body as Record<string, unknown>).capturedAt;
-  if (value == null) return now;
+  if (value == null) return null;
   const millis = typeof value === 'number' && Number.isFinite(value)
     ? value
     : typeof value === 'string' && /^-?\d+$/.test(value.trim())
@@ -40,6 +47,11 @@ export function locationRecordedAt(body: unknown, now: Date): Date {
       : Number.NaN;
   if (!Number.isInteger(millis) || millis <= 0) {
     throw new BadRequestException('Enter a valid location');
+  }
+  const earliest = now.getTime() - LOCATION_CAPTURE_MAX_AGE_MS;
+  const latest = now.getTime() + LOCATION_CLOCK_SKEW_MS;
+  if (millis < earliest || millis > latest) {
+    throw new BadRequestException('Enter a current location');
   }
   return new Date(Math.min(millis, now.getTime()));
 }

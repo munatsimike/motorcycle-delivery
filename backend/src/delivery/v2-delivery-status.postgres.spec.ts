@@ -480,6 +480,7 @@ async function offerV1(hired: Hired) {
       latitude: '-17.8292000',
       longitude: '31.0522000',
       updatedAt: NOW,
+      capturedAt: NOW,
     },
   });
   const delivery = await prisma.delivery.create({

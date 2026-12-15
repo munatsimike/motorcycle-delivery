@@ -48,9 +48,8 @@ export function searchTextPlaces(
   return apiRequest<unknown>(`/customers/me/places/text?${params.toString()}`, { accessToken, signal }).then(readTextSearchPlaces);
 }
 
-export function reverseGeocodePlace(accessToken: string, latitude: number, longitude: number, signal?: AbortSignal, trace?: string) {
+export function reverseGeocodePlace(accessToken: string, latitude: number, longitude: number, signal?: AbortSignal) {
   const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
-  if (trace) params.set('gpsTrace', trace);
   return apiRequest<unknown>(`/customers/me/places/reverse?${params.toString()}`, { accessToken, signal }).then(readReverseGeocodeBody);
 }
 
@@ -136,9 +135,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function createDelivery(accessToken: string, booking: PreparedBooking, offeredPrice: string, idempotencyKey: string, trace?: string): Promise<OpenBidRequest> {
-  const suffix = trace ? '?gpsTrace=' + encodeURIComponent(trace) : '';
-  return apiRequest<unknown>('/customers/me/deliveries' + suffix, {
+export function createDelivery(accessToken: string, booking: PreparedBooking, offeredPrice: string, idempotencyKey: string): Promise<OpenBidRequest> {
+  return apiRequest<unknown>('/customers/me/deliveries', {
     method: 'POST',
     body: v2CreateBody(booking, offeredPrice),
     accessToken,

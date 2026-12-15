@@ -449,7 +449,7 @@ async function deliver(rider: { userId: string; riderProfileId: string }, delive
     if (status === 'DELIVERED') {
       await prisma.riderLocation.update({
         where: { riderProfileId: rider.riderProfileId },
-        data: { latitude: '-17.821', longitude: '31.04', updatedAt: NOW },
+        data: { latitude: '-17.821', longitude: '31.04', updatedAt: NOW, capturedAt: NOW },
       });
     }
     await dispatch.progress(rider, deliveryId, { status }, NOW, `deliver-${deliveryId}-${status}`);
@@ -495,8 +495,9 @@ async function offerV1(hired: Hired) {
       latitude: '-17.8292000',
       longitude: '31.0522000',
       updatedAt: NOW,
+      capturedAt: NOW,
     },
-    update: { latitude: '-17.8292000', longitude: '31.0522000', updatedAt: NOW },
+    update: { latitude: '-17.8292000', longitude: '31.0522000', updatedAt: NOW, capturedAt: NOW },
   });
   const delivery = await prisma.delivery.create({
     data: {
@@ -606,6 +607,7 @@ async function hire(borrowingLimit = '50.00'): Promise<Hired> {
       latitude: '-17.8292000',
       longitude: '31.0522000',
       updatedAt: NOW,
+      capturedAt: NOW,
     },
   });
   return {

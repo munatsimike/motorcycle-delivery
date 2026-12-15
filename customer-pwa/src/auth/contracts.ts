@@ -24,7 +24,6 @@ export type RegistrationVerification =
   | AuthSession;
 
 export type CustomerAccount = {
-  gpsTraceUntil?: number;
   id: string | null;
   kind: 'INDIVIDUAL' | 'BUSINESS';
   name: string;
@@ -112,7 +111,6 @@ export function readCustomerAccount(value: unknown): CustomerAccount {
     address,
     email,
     hasProfilePhoto: value.hasProfilePhoto === true,
-    ...(typeof value.gpsTraceUntil === 'number' ? { gpsTraceUntil: value.gpsTraceUntil } : {}),
     marketplaceEnabled: value.marketplaceEnabled,
   };
 }

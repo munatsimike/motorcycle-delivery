@@ -226,6 +226,7 @@ it('increments completedDeliveryCount once when two DELIVERED requests race', as
   expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
   expect((await prisma.delivery.findUnique({ where: { id: world.deliveryId } }))?.status).toBe('DELIVERED');
   expect(await completedCount(world.rider.riderProfileId)).toBe(1);
+  expect(await prisma.riderWalletEntry.count({ where: { riderWalletId: world.walletId, entryType: 'PLATFORM_FEE' } })).toBe(1);
 
   const replayed = await acceptedDelivery();
   await dispatch.progress(replayed.rider, replayed.deliveryId, { status: 'COLLECTED' }, NOW, `same-collected-${replayed.deliveryId}`);
@@ -274,7 +275,8 @@ it('requires a current accurate rider fix at each resolved stop before changing 
   const confirm = (status: 'COLLECTED' | 'DELIVERED') =>
     dispatch.progress(rider, deliveryId, { status }, NOW, `confirm-${deliveryId}-${status}`);
   const locate = async (latitude: string, age: number, accuracyMetres: number) => {
-    const point = { latitude, longitude: '31', updatedAt: new Date(NOW.getTime() - age), accuracyMetres };
+    const capturedAt = new Date(NOW.getTime() - age);
+    const point = { latitude, longitude: '31', updatedAt: capturedAt, capturedAt, accuracyMetres };
     await prisma.riderLocation.upsert({ where: { riderProfileId }, create: { riderProfileId, ...point }, update: point });
   };
   await expect(confirm('COLLECTED')).rejects.toThrow('current location');
@@ -303,7 +305,7 @@ async function acceptedDelivery() {
   const profile = await riderProfile(riderUser.id);
   const otherProfile = await riderProfile(other.id);
   await prisma.riderLocation.create({
-    data: { riderProfileId: profile.id, latitude: '-17.8', longitude: '31', updatedAt: NOW },
+    data: { riderProfileId: profile.id, latitude: '-17.8', longitude: '31', updatedAt: NOW, capturedAt: NOW },
   });
   const wallet = await prisma.riderWallet.create({
     data: { riderProfileId: profile.id, currency: 'USD', balance: '0.00', borrowingLimitOverride: '50.00' },

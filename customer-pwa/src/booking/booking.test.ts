@@ -1,5 +1,3 @@
-import { pendingGpsTrace, startGpsTrace } from './gpsDiagnostics.ts';
-import { replaceFetch } from '../api/client.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveTypedAddress, resolveTypedAddressOnce } from './resolveTypedAddress.ts';
@@ -59,7 +57,7 @@ import {
   runCustomerBooking,
   type BookingLock,
 } from './flow.ts';
-import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, cachedAddressSuggestions, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, chooseCustomerAccuracy, EXACT_CUSTOMER_ACCURACY_METRES, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, pickupLocateDiagnostic, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
+import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, cachedAddressSuggestions, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, chooseCustomerAccuracy, EXACT_CUSTOMER_ACCURACY_METRES, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
@@ -1141,9 +1139,6 @@ test('pickup autofill accepts a granted, fresh, accurate fix in any country', ()
     { formatted_address: '18/53 Hurungwe Crescent, Harare', address_components: [{ long_name: 'Hurungwe Crescent', types: ['route'] }] },
   ]);
   assert.match(numbered?.display ?? '', /18\/53 Hurungwe Crescent/);
-  assert.equal(pickupLocateDiagnostic('geocode-failed:REQUEST_DENIED'), 'geocode-failed:REQUEST_DENIED');
-  assert.equal(pickupLocateDiagnostic('52.3700,4.8900'), 'unknown');
-  assert.equal(pickupLocateDiagnostic('stale-location'), 'stale-location');
   const parsed = readReverseGeocodeBody({ status: 'OK', results: [{ formatted_address: 'Damrak 1, Amsterdam', address_components: [{ long_name: 'Damrak', types: ['route'] }], geometry: { location: { lat: 1, lng: 2 } } }] });
   assert.equal(parsed.results[0]?.formatted_address, 'Damrak 1, Amsterdam');
   assert.equal('geometry' in parsed.results[0], false);
@@ -1662,65 +1657,6 @@ function mapStorage(saved: Map<string, string>) {
   assert.equal(selectedAddressLabel('Mungongoma Road, Mufakose', place), 'Mungongoma Road, Mufakose');
   assert.equal(selectedAddressLabel('66 Other Road, Mufakose', place), 'Mungongoma Road, Mufakose');
   assert.equal(selectedAddressLabel('66 Mungongoma Road, Mufakose', { ...place, label: '68 Mungongoma Road, Mufakose' }), '68 Mungongoma Road, Mufakose');
-});
-
-test('only an enabled development account sends correlated GPS readings and corrections', async () => {
-  const saved = ['location'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
-  const events: Record<string, unknown>[] = [];
-  const token = async () => 'test';
-  try {
-    let until = Date.now() + 60000;
-    Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'https://riders.co.zw' } });
-    assert.equal(startGpsTrace(token, until), undefined);
-    Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'https://dev.riders.co.zw' } });
-    replaceFetch(async (url, init) => {
-      if (String(url) === '/customers/me') return Response.json({
-        id: 'one', name: 'Test Customer', phone: '+31000000000', kind: 'INDIVIDUAL',
-        address: 'Example Road', contactName: null, marketplaceEnabled: true, gpsTraceUntil: until,
-      });
-      if (String(url) === '/customers/me/places/gps-trace') events.push(JSON.parse(String(init?.body)));
-      return new Response(null, { status: 204 });
-    });
-    assert.equal(startGpsTrace(token), undefined);
-    const trace = (await pendingGpsTrace(token))!;
-    assert.ok(trace?.id);
-    for (const accuracy of [80, 12]) {
-      const fix = { coords: { latitude: 1, longitude: 2, accuracy }, timestamp: 123 } as GeolocationPosition;
-      trace.fix('reading', fix);
-      if (accuracy === 12) trace.fix('selected', fix);
-    }
-    const before = { ...emptyStop(), address: '1Z Road', latitude: '1', longitude: '2', contactPhone: 'private' };
-    trace.correction(before, { address: '3 Road' });
-    await new Promise(resolve => setTimeout(resolve, 500));
-    assert.deepEqual(events.map(event => event.stage), ['reading', 'reading', 'selected', 'correction']);
-    assert.ok(events.every(event => event.id === trace.id));
-    assert.equal(events[2].accuracy, 12);
-    assert.equal(events[2].timestamp, 123);
-    assert.equal(events[3].previousAddress, '1Z Road');
-    assert.equal(events[3].latitude, events[3].previousLatitude);
-    assert.equal(JSON.stringify(events).includes('private'), false);
-    until = Date.now() - 1;
-    assert.equal(startGpsTrace(token, until), undefined);
-  } finally {
-    replaceFetch(null);
-    for (const [key, descriptor] of saved) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
-  }
-});
-
-test('GPS observation reports the actual candidate without changing the existing selection', () => {
-  for (const order of [['1Z', '3', '14'], ['3', '14', '1Z'], ['14', '1Z', '3']]) {
-    const results = ['', ...order].map(number => ({
-      formatted_address: (number + ' Example Road').trim(),
-      address_components: [{ long_name: 'Example Road', types: ['route'] }],
-    }));
-    let observed;
-    const outcome = reverseGeocodeOutcome('OK', results, value => { observed = value; });
-    assert.deepEqual(outcome, reverseGeocodeOutcome('OK', results));
-    assert.deepEqual(observed, { index: 1, reason: 'first-number-on-first-route', source: 'formatted_address', number: order[0] });
-  }
 });
 
 test('a GPS label correction keeps the pin and a chosen place replaces it', async () => {

@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import type { RiderContext } from '../auth/rider-access.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertServiceCoordinates } from '../delivery/service-area.js';
-import { locationRecordedAt, readGps, readGpsAccuracy } from './rider-location.js';
+import { readGps, readGpsAccuracy, readLocationCapture } from './rider-location.js';
+
+const NEWER_LOCATION = 'A newer rider location is already available.';
 
 @Injectable()
 export class RiderLocationService {
@@ -17,32 +19,73 @@ export class RiderLocationService {
     if (supplied != null && accuracyMetres == null && supplied !== 0 && supplied !== '0') {
       throw new BadRequestException('Enter a valid location accuracy');
     }
-    const recordedAt = locationRecordedAt(body, now);
-    const written = await this.prisma.$executeRaw`
+    const capturedAt = readLocationCapture(body, now);
+    const written = capturedAt
+      ? await this.writeCaptured(rider.riderProfileId, point, accuracyMetres, capturedAt, now)
+      : await this.writeReceipt(rider.riderProfileId, point, accuracyMetres, now);
+    if (!written) throw new ConflictException(NEWER_LOCATION);
+    return { updatedAt: now.toISOString() };
+  }
+
+  private writeCaptured(
+    riderProfileId: string,
+    point: { latitude: string; longitude: string },
+    accuracyMetres: number | null,
+    capturedAt: Date,
+    now: Date,
+  ) {
+    return this.prisma.$executeRaw`
       INSERT INTO "rider_locations" (
-        "rider_profile_id",
-        "latitude",
-        "longitude",
-        "position",
-        "accuracy_metres",
-        "updated_at"
+        "rider_profile_id", "latitude", "longitude", "position", "accuracy_metres", "captured_at", "updated_at"
       ) VALUES (
-        CAST(${rider.riderProfileId} AS uuid),
+        CAST(${riderProfileId} AS uuid),
         ${point.latitude}::numeric,
         ${point.longitude}::numeric,
         ST_SetSRID(ST_MakePoint(${Number(point.longitude)}, ${Number(point.latitude)}), 4326)::geography,
         ${accuracyMetres},
-        ${recordedAt}
+        ${capturedAt},
+        ${now}
       )
       ON CONFLICT ("rider_profile_id") DO UPDATE SET
         "latitude" = EXCLUDED."latitude",
         "longitude" = EXCLUDED."longitude",
         "position" = EXCLUDED."position",
         "accuracy_metres" = EXCLUDED."accuracy_metres",
+        "captured_at" = EXCLUDED."captured_at",
+        "updated_at" = EXCLUDED."updated_at"
+      WHERE "rider_locations"."captured_at" IS NULL
+         OR "rider_locations"."captured_at" <= EXCLUDED."captured_at"
+    `;
+  }
+
+  private writeReceipt(
+    riderProfileId: string,
+    point: { latitude: string; longitude: string },
+    accuracyMetres: number | null,
+    now: Date,
+  ) {
+    // Receipt time keeps dispatch recovery working. Clearing captured_at means
+    // this reading cannot satisfy confirmation on its own or keep a fresher one.
+    return this.prisma.$executeRaw`
+      INSERT INTO "rider_locations" (
+        "rider_profile_id", "latitude", "longitude", "position", "accuracy_metres", "captured_at", "updated_at"
+      ) VALUES (
+        CAST(${riderProfileId} AS uuid),
+        ${point.latitude}::numeric,
+        ${point.longitude}::numeric,
+        ST_SetSRID(ST_MakePoint(${Number(point.longitude)}, ${Number(point.latitude)}), 4326)::geography,
+        ${accuracyMetres},
+        NULL,
+        ${now}
+      )
+      ON CONFLICT ("rider_profile_id") DO UPDATE SET
+        "latitude" = EXCLUDED."latitude",
+        "longitude" = EXCLUDED."longitude",
+        "position" = EXCLUDED."position",
+        "accuracy_metres" = EXCLUDED."accuracy_metres",
+        "captured_at" = NULL,
         "updated_at" = EXCLUDED."updated_at"
       WHERE "rider_locations"."updated_at" <= EXCLUDED."updated_at"
     `;
-    if (!written) throw new ConflictException('A newer rider location is already available.');
-    return { updatedAt: recordedAt.toISOString() };
   }
 }

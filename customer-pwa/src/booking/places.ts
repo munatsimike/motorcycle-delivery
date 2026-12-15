@@ -588,16 +588,13 @@ export function canRetryLocation(failure: PickupLocateFailure): boolean {
   return failure !== 'denied';
 }
 
-type ObserveSelection = (choice: { index: number; reason: string; number: string; source: string }) => void;
-
 export function reverseGeocodeOutcome(
   status: string,
   results: ReadonlyArray<{ address_components?: readonly GeocoderComponent[] | null; formatted_address?: string | null }> | null | undefined,
-  observe?: ObserveSelection,
 ): { ok: true; address: { display: string; fullAddress: string; needsStreet: boolean } } | { ok: false; reason: 'geocode-failed' | 'geocode-empty'; status: string } {
   const safeStatus = GEOCODE_DIAGNOSTICS.has(status) ? status : 'UNKNOWN_ERROR';
   if (safeStatus !== 'OK') return { ok: false, reason: 'geocode-failed', status: safeStatus };
-  const address = readReverseGeocode(results, observe);
+  const address = readReverseGeocode(results);
   if (!address?.display) return { ok: false, reason: 'geocode-empty', status: 'OK' };
   return { ok: true, address };
 }
@@ -667,30 +664,7 @@ export function coordinateInsideCoverage(latitude: number, longitude: number): b
 
 export type PickupAutofillRejection = 'denied' | 'invalid-accuracy' | 'inaccurate' | 'stale-location' | 'outside-area';
 
-const LOCATE_DIAGNOSTICS = new Set([
-  'denied',
-  'timeout',
-  'unavailable',
-  'stale-location',
-  'invalid-accuracy',
-  'inaccurate',
-  'outside-area',
-  'geocode-failed',
-  'geocode-empty',
-  'kept-manual',
-  'applied',
-]);
-
 const GEOCODE_DIAGNOSTICS = new Set(['OK', 'ZERO_RESULTS', 'OVER_QUERY_LIMIT', 'REQUEST_DENIED', 'INVALID_REQUEST', 'UNKNOWN_ERROR', 'UNAVAILABLE']);
-
-export function pickupLocateDiagnostic(reason: string): string {
-  const parts = reason.split(':');
-  const name = parts[0] ?? '';
-  const status = parts[1] ?? '';
-  if (parts.length > 2 || !LOCATE_DIAGNOSTICS.has(name)) return 'unknown';
-  if (!status) return name;
-  return GEOCODE_DIAGNOSTICS.has(status) ? `${name}:${status}` : name;
-}
 
 export function pickupAutofillRejection(input: {
   permission: 'granted' | 'prompt' | 'denied' | 'unknown';
@@ -761,14 +735,13 @@ function numberOnSameRoute(formatted: string | null | undefined, route: string):
 
 export function readReverseGeocode(
   results: ReadonlyArray<{ address_components?: readonly GeocoderComponent[] | null; formatted_address?: string | null }> | null | undefined,
-  observe?: ObserveSelection,
 ): { display: string; fullAddress: string; needsStreet: boolean } | null {
-  const ranked: Array<{ index: number; read: { display: string; fullAddress: string; needsStreet: boolean }; route: string; number: string }> = [];
-  for (const [index, result] of (results ?? []).entries()) {
+  const ranked: Array<{ read: { display: string; fullAddress: string; needsStreet: boolean }; route: string; number: string }> = [];
+  for (const result of results ?? []) {
     const read = readGeocodedAddress(result.address_components, result.formatted_address);
     if (!read?.display) continue;
     ranked.push({
-      index, read,
+      read,
       route: componentName(result.address_components, 'route').toLowerCase(),
       number: componentName(result.address_components, 'street_number') || numberOnSameRoute(result.formatted_address, componentName(result.address_components, 'route')),
     });
@@ -776,17 +749,8 @@ export function readReverseGeocode(
   const firstStreet = ranked.find((item) => item.route);
   if (firstStreet) {
     const numbered = ranked.find((item) => item.route === firstStreet.route && item.number);
-    const chosen = numbered ?? firstStreet;
-    observe?.({
-      index: chosen.index, number: chosen.number,
-      reason: numbered ? 'first-number-on-first-route' : 'first-route-without-number',
-      source: !numbered ? 'none' : componentName(results?.[chosen.index]?.address_components, 'street_number')
-        ? 'street_number' : 'formatted_address',
-    });
-    return chosen.read;
+    return (numbered ?? firstStreet).read;
   }
-  if (ranked[0]) observe?.({ index: ranked[0].index, reason: 'first-readable-no-route',
-    number: ranked[0].number, source: ranked[0].number ? 'street_number' : 'none' });
   return ranked[0]?.read ?? null;
 }
 
