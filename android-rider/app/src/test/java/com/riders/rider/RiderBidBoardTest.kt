@@ -142,6 +142,11 @@ class RiderBidBoardTest {
 
     @Test
     fun aBidAmountMustBeAPositiveUsdValue() {
+        listOf("4", "4.0", "4.00").forEach { assertEquals(400, bidAmountCents(it)) }
+        listOf("4.5", "4.50").forEach { assertEquals(450, bidAmountCents(it)) }
+        assertEquals(Int.MAX_VALUE, bidAmountCents("21474836.47"))
+        assertNull(bidAmountCents("21474836.48"))
+        assertNull(bidAmountCents("4."))
         assertEquals(1250, bidAmountCents("12.50"))
         assertEquals(1250, bidAmountCents("12.5"))
         assertNull(bidAmountCents(""))
