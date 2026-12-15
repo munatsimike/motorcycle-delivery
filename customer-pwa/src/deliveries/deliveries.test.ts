@@ -61,6 +61,9 @@ test('card status, search again, content, and address follow the native rules', 
   assert.equal(deliveryCanSearchAgain(delivery({ status: 'NO_RIDER_FOUND', serviceClass: null })), false);
   assert.equal(deliveryContentKind('documents'), 'document');
   assert.equal(deliveryContentKind('food'), 'food');
+  for (const suffix of ['Zimbabwe', 'Netherlands', 'The Netherlands', 'Nederland']) {
+    assert.equal(deliveryCardAddress('66A Mungongoma Road, Mufakose, ' + suffix), '66A Mungongoma Rd, Mufakose');
+  }
   assert.equal(deliveryCardAddress('12 Samora Machel Avenue, Harare, Zimbabwe'), '12 Samora Machel Ave');
   assert.equal(shortDeliveryReference('delivery-1'), '#VERY1');
   assert.equal(deliveryOutcomeTitle('PICKED_UP'), 'In transit');
