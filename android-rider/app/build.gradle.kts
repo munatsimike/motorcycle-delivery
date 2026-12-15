@@ -161,9 +161,17 @@ android {
                 buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", "true")
             }
         }
+
         create("development") {
             initWith(getByName("debug"))
             matchingFallbacks += "debug"
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             applicationIdSuffix = ".development"
             versionNameSuffix = "-development"
             manifestPlaceholders["RIDER_APP_LABEL"] = "@string/app_name_development"
@@ -172,9 +180,11 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"$developmentApiBaseUrl\"")
             buildConfigField("Boolean", "ECOCASH_TOP_UP_ENABLED", "true")
         }
+
         release {
-           isMinifyEnabled = true
+            isMinifyEnabled = true
             isShrinkResources = true
+            isDebuggable = false
             signingConfig = signingConfigs.getByName("release")
             buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl(true)}\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -199,8 +209,6 @@ android {
     }
 }
 
-// The Development package has no matching production Firebase client.
-tasks.matching { it.name == "processDevelopmentGoogleServices" }.configureEach { enabled = false }
 
 kotlin {
     compilerOptions {
