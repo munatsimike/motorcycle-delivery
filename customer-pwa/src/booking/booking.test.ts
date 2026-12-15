@@ -64,8 +64,10 @@ test('pickup and drop-off require an address, contact, phone, and resolved point
   const stop = emptyStop();
   assert.equal(stopEntryError(stop, 'pickup'), 'Enter the pickup address');
   stop.address = '12 Samora Machel';
-  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter the contact name.');
+  assert.equal(stopEntryError(stop, 'drop-off'), 'Name and surname required.');
   stop.contactName = 'Tariro';
+  assert.equal(stopEntryError(stop, 'drop-off'), 'Name and surname required.');
+  stop.contactName = 'Tariro Moyo';
   assert.equal(stopEntryError(stop, 'drop-off'), 'Enter a phone number.');
   stop.contactPhone = '771234567';
   assert.equal(stopEntryError(stop, 'drop-off'), null);
@@ -1206,7 +1208,7 @@ test('pickup autofill accepts a granted, fresh, accurate fix in any country', ()
 });
 
 test('the create body carries the resolved stop and offer', () => {
-  const stop = applyResolvedStop({ ...emptyStop(), address: '12 Samora', contactName: 'Tariro', contactPhone: '771234567' }, {
+  const stop = applyResolvedStop({ ...emptyStop(), address: '12 Samora', contactName: 'Tariro Moyo', contactPhone: '771234567' }, {
     label: '12 Samora Machel, Harare',
     latitude: '-17.8292000',
     longitude: '31.0522000',
@@ -1233,14 +1235,14 @@ test('booking another rider prefills a new draft and does not reuse the cancelle
     pickupAddress: '12 Samora Machel Avenue',
     pickupLatitude: -17.8292,
     pickupLongitude: 31.0522,
-    senderName: 'Sender',
+    senderName: 'Sender Moyo',
     pickupContactPhone: '+263771111111',
     pickupLandmark: null,
     pickupInstructions: 'Call on arrival',
     dropoffAddress: '4 Jason Moyo Street',
     dropoffLatitude: -17.831,
     dropoffLongitude: 31.045,
-    recipientName: 'Recipient',
+    recipientName: 'Recipient Moyo',
     recipientPhone: '+263772222222',
     dropoffLandmark: null,
     dropoffInstructions: null,
@@ -1254,7 +1256,7 @@ test('booking another rider prefills a new draft and does not reuse the cancelle
   assert.equal(draft.pickup.address, '12 Samora Machel Avenue');
   assert.equal(draft.pickup.latitude, '-17.8292');
   assert.equal(draft.pickup.contactPhone, '+263771111111');
-  assert.equal(draft.dropoff.contactName, 'Recipient');
+  assert.equal(draft.dropoff.contactName, 'Recipient Moyo');
   assert.equal(draft.dropoff.contactPhone, '+263772222222');
   assert.equal(draft.description, 'Documents');
   assert.equal(draft.size, 'MEDIUM');
@@ -1266,21 +1268,21 @@ test('booking another rider prefills a new draft and does not reuse the cancelle
   const body = v2CreateBody(prepared.booking, '4.50');
   assert.equal('id' in body, false);
   assert.equal(body.pickup.address, '12 Samora Machel Avenue');
-  assert.equal(body.dropoff.contactName, 'Recipient');
+  assert.equal(body.dropoff.contactName, 'Recipient Moyo');
   assert.equal(body.parcel.size, 'MEDIUM');
   assert.equal(body.currency, 'USD');
   const zig = bookingDraftFromDelivery({
     pickupAddress: '12 Samora Machel Avenue',
     pickupLatitude: -17.8292,
     pickupLongitude: 31.0522,
-    senderName: 'Sender',
+    senderName: 'Sender Moyo',
     pickupContactPhone: '+263771111111',
     pickupLandmark: null,
     pickupInstructions: null,
     dropoffAddress: '4 Jason Moyo Street',
     dropoffLatitude: -17.831,
     dropoffLongitude: 31.045,
-    recipientName: 'Recipient',
+    recipientName: 'Recipient Moyo',
     recipientPhone: '+263772222222',
     dropoffLandmark: null,
     dropoffInstructions: null,

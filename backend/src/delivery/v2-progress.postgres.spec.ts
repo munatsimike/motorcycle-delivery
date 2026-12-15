@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BidAcceptanceService } from './bid-acceptance.service.js';
 import { DispatchService } from './dispatch.service.js';
 import { RiderRatingService } from './rider-rating.service.js';
+import { RiderLocationService } from '../rider/rider-location.service.js';
 import { signedCentsFromDecimal } from '../rider/wallet-money.js';
 
 const exec = promisify(execFile);
@@ -25,6 +26,7 @@ const STEPS = ['COLLECTED', 'DELIVERED'] as const;
 let prisma: PrismaService;
 let acceptance: BidAcceptanceService;
 let dispatch: DispatchService;
+let locations: RiderLocationService;
 let customer: { userId: string; role: typeof UserRole.CUSTOMER; customerAccountId: string };
 let adminId = '';
 let phone = 770020000;
@@ -47,7 +49,7 @@ beforeAll(async () => {
     '--publish', `${HOST}:${PORT}:5432`,
     '--env', 'POSTGRES_PASSWORD=postgres',
     '--env', `POSTGRES_DB=${DATABASE}`,
-    'postgres:17-alpine',
+    'postgis/postgis:17-3.5',
   ], { windowsHide: true, maxBuffer: 20 * 1024 * 1024 });
   const observer = await waitForPostgres();
   const hosted = await observer.query("SELECT nspname FROM pg_namespace WHERE nspname IN ('auth', 'storage', 'supabase_migrations')");
@@ -65,6 +67,8 @@ beforeAll(async () => {
       windowsHide: true,
       maxBuffer: 20 * 1024 * 1024,
     });
+    await observer.query('CREATE EXTENSION IF NOT EXISTS postgis');
+    await observer.query('ALTER TABLE "rider_locations" ADD COLUMN IF NOT EXISTS "position" geography(Point,4326)');
     const sql = readFileSync(new URL('./commission-capture.postgres.sql', import.meta.url), 'utf8');
     for (const statement of sqlStatements(sql)) {
       await observer.query(statement);
@@ -76,6 +80,7 @@ beforeAll(async () => {
   await prisma.$connect();
   acceptance = new BidAcceptanceService(prisma);
   dispatch = new DispatchService(prisma);
+  locations = new RiderLocationService(prisma);
   const admin = await prisma.user.create({
     data: { fullName: 'Admin', phone: nextPhone(), role: UserRole.ADMIN, accountStatus: 'ACTIVE', phoneVerifiedAt: NOW },
   });
@@ -227,6 +232,22 @@ it('increments completedDeliveryCount once when two DELIVERED requests race', as
   expect((await prisma.delivery.findUnique({ where: { id: world.deliveryId } }))?.status).toBe('DELIVERED');
   expect(await completedCount(world.rider.riderProfileId)).toBe(1);
   expect(await prisma.riderWalletEntry.count({ where: { riderWalletId: world.walletId, entryType: 'PLATFORM_FEE' } })).toBe(1);
+
+  const moved = await acceptedDelivery();
+  await dispatch.progress(moved.rider, moved.deliveryId, { status: 'COLLECTED' }, NOW, `move-collected-${moved.deliveryId}`);
+  const raced = await Promise.allSettled([
+    dispatch.progress(moved.rider, moved.deliveryId, { status: 'DELIVERED' }, NOW, `move-delivered-${moved.deliveryId}`),
+    locations.update(moved.rider, { latitude: -17.7, longitude: 31.2 }, new Date(NOW.getTime() + 1_000)),
+  ]);
+  const failures = raced.flatMap((result) => result.status === 'rejected'
+    ? [result.reason instanceof Error ? result.reason.message : String(result.reason)]
+    : []);
+  expect(failures).toEqual([]);
+  expect((await prisma.delivery.findUnique({ where: { id: moved.deliveryId } }))?.status).toBe('DELIVERED');
+  expect(await prisma.riderWalletEntry.count({ where: { riderWalletId: moved.walletId, entryType: 'PLATFORM_FEE' } })).toBe(1);
+  const point = await prisma.riderLocation.findUniqueOrThrow({ where: { riderProfileId: moved.rider.riderProfileId } });
+  expect(Number(point.latitude)).toBeCloseTo(-17.8, 5);
+  expect(point.capturedAt?.toISOString()).toBe(NOW.toISOString());
 
   const replayed = await acceptedDelivery();
   await dispatch.progress(replayed.rider, replayed.deliveryId, { status: 'COLLECTED' }, NOW, `same-collected-${replayed.deliveryId}`);

@@ -56,7 +56,8 @@ describe('rider location updates', () => {
 
     const response = await service.update(RIDER, { latitude: -17.8, longitude: 31.05 }, NOW);
     expect(response).toEqual({ updatedAt: NOW.toISOString() });
-    expect(calls[0]?.sql).toContain('captured_at');
+    expect(calls[0]?.sql).toContain('WHEN "rider_locations"."captured_at" IS NULL');
+    expect(calls[0]?.sql).not.toContain('"captured_at" = NULL');
     const captured = new Date(NOW.getTime() - 20_000);
     const stamped = await service.update(RIDER, { latitude: -17.8, longitude: 31.05, capturedAt: captured.getTime() }, NOW);
     expect(stamped).toEqual({ updatedAt: NOW.toISOString() });

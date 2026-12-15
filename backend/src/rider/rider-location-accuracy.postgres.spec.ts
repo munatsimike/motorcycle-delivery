@@ -158,10 +158,11 @@ it('rejects a future or replayed capture and keeps an omitted timestamp off conf
 
   const later = new Date(NOW.getTime() + 5_000);
   await locations.update(profile, { latitude: -17.81, longitude: 31.01 }, later);
-  const cleared = await prisma.riderLocation.findUniqueOrThrow({ where: { riderProfileId: profile.riderProfileId } });
-  expect(cleared.capturedAt).toBeNull();
-  expect(cleared.updatedAt.toISOString()).toBe(later.toISOString());
-  expect(Number(cleared.latitude)).toBeCloseTo(-17.81, 5);
+  const keptPoint = await prisma.riderLocation.findUniqueOrThrow({ where: { riderProfileId: profile.riderProfileId } });
+  expect(keptPoint.capturedAt?.toISOString()).toBe(fresh.toISOString());
+  expect(keptPoint.updatedAt.toISOString()).toBe(later.toISOString());
+  expect(Number(keptPoint.latitude)).toBeCloseTo(-17.8292, 5);
+  expect(Number(keptPoint.longitude)).toBeCloseTo(31.0522, 5);
 });
 
 async function rider() {

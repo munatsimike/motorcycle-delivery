@@ -64,8 +64,8 @@ export class RiderLocationService {
     accuracyMetres: number | null,
     now: Date,
   ) {
-    // Receipt time keeps dispatch recovery working. Clearing captured_at means
-    // this reading cannot satisfy confirmation on its own or keep a fresher one.
+    // A missing capture time may create or refresh an unproven point for dispatch.
+    // It must not move coordinates that already belong to a real capture.
     return this.prisma.$executeRaw`
       INSERT INTO "rider_locations" (
         "rider_profile_id", "latitude", "longitude", "position", "accuracy_metres", "captured_at", "updated_at"
@@ -79,11 +79,22 @@ export class RiderLocationService {
         ${now}
       )
       ON CONFLICT ("rider_profile_id") DO UPDATE SET
-        "latitude" = EXCLUDED."latitude",
-        "longitude" = EXCLUDED."longitude",
-        "position" = EXCLUDED."position",
-        "accuracy_metres" = EXCLUDED."accuracy_metres",
-        "captured_at" = NULL,
+        "latitude" = CASE
+          WHEN "rider_locations"."captured_at" IS NULL THEN EXCLUDED."latitude"
+          ELSE "rider_locations"."latitude"
+        END,
+        "longitude" = CASE
+          WHEN "rider_locations"."captured_at" IS NULL THEN EXCLUDED."longitude"
+          ELSE "rider_locations"."longitude"
+        END,
+        "position" = CASE
+          WHEN "rider_locations"."captured_at" IS NULL THEN EXCLUDED."position"
+          ELSE "rider_locations"."position"
+        END,
+        "accuracy_metres" = CASE
+          WHEN "rider_locations"."captured_at" IS NULL THEN EXCLUDED."accuracy_metres"
+          ELSE "rider_locations"."accuracy_metres"
+        END,
         "updated_at" = EXCLUDED."updated_at"
       WHERE "rider_locations"."updated_at" <= EXCLUDED."updated_at"
     `;
