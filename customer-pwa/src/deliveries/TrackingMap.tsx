@@ -109,6 +109,7 @@ export function TrackingMap({
   pickup = null,
   interactive = true,
   stroke = "#17211D",
+  onDeliveredMarker,
   deliveredCallout = null,
   neighborhood = false,
   pickupLabel = null,
@@ -128,6 +129,7 @@ export function TrackingMap({
   pickup?: RoutePoint | null;
   interactive?: boolean;
   stroke?: string;
+  onDeliveredMarker?: (id: string | null) => void;
   deliveredCallout?: DeliveredCallout | null;
   neighborhood?: boolean;
   pickupLabel?: string | null;
@@ -337,6 +339,7 @@ export function TrackingMap({
         if (sheet) resize.observe(sheet);
         listeners.push({ remove: () => resize.disconnect() });
         drawRef.current();
+        if (deliveredMarker.current) onDeliveredMarker?.(props.current.deliveryId);
       })
       .catch(() => undefined);
     const onVisibility = () => {
@@ -346,6 +349,7 @@ export function TrackingMap({
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
+      onDeliveredMarker?.(null);
       cancelCameraAnimation();
       document.removeEventListener("visibilitychange", onVisibility);
       for (const listener of listeners) listener.remove();
@@ -382,7 +386,7 @@ export function TrackingMap({
       mapRef.current = null;
       mapsRef.current = null;
     };
-  }, []);
+  }, [onDeliveredMarker]);
 
   useEffect(() => {
     headingTrack.current = { heading: null, anchor: null };

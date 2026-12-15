@@ -45,7 +45,6 @@ import {
   duplicateAcceptanceNotice,
   keepsRiderLocation,
   recoverBidAcceptance,
-  offerFieldText,
   offerRemovalNotice,
   offerRiderName,
   ARRIVAL_TIME_UNAVAILABLE,
@@ -161,6 +160,7 @@ export function DeliveryDetailsPage() {
   const navigate = useNavigate();
   const { accessToken } = useSession();
   const [delivery, setDelivery] = useState<CustomerDeliveryDetail | null>(null);
+  const [mappedRecipient, setMappedRecipient] = useState<string | null>(null);
   const [offers, setOffers] = useState<CustomerBid[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1011,6 +1011,7 @@ export function DeliveryDetailsPage() {
           headingToDropoff
           line={[]}
           summary={null}
+          onDeliveredMarker={setMappedRecipient}
           deliveredCallout={{
             name: delivery.recipientName?.trim() ?? '',
             address: deliveryCardAddress(delivery.dropoffAddress),
@@ -1059,7 +1060,7 @@ export function DeliveryDetailsPage() {
       {screen === 'status' ? null : <section className={screen === 'offers' ? 'track-sheet track-offers-sheet' : 'track-sheet'} aria-label="Delivery details">
         {screen === 'offers' ? <div className="offers-handle" aria-hidden="true" /> : null}
         {screen === 'outcome' && delivery.status === 'DELIVERED' ? (
-          <DeliveredSummary delivery={delivery} recipientOnMap={!areaMap && showsDeliveredDestination(delivery)} />
+          <DeliveredSummary delivery={delivery} recipientOnMap={!areaMap && showsDeliveredDestination(delivery) && mappedRecipient === delivery.id} />
         ) : screen === 'outcome' ? (
           <OutcomeSummary
             delivery={delivery}
@@ -1297,7 +1298,7 @@ export function DeliveryDetailsPage() {
               <span className="field-control">
               <span className="book-offer-field">
                 <span aria-hidden="true">{currencyMark(delivery.currency)}</span>
-                <input id="adjust-price-input" inputMode="decimal" maxLength={7} value={priceText} aria-invalid={priceError ? true : undefined} aria-describedby={priceError ? 'adjust-price-error' : undefined} onChange={(event) => { setPriceText(offerFieldText(event.target.value)); setPriceError(null); }} />
+                <input id="adjust-price-input" inputMode="decimal" value={priceText} aria-invalid={priceError ? true : undefined} aria-describedby={priceError ? 'adjust-price-error' : undefined} onChange={(event) => { setPriceText(event.target.value); setPriceError(null); }} />
               </span>
               {priceError ? <ErrorMessage id="adjust-price-error">{priceError}</ErrorMessage> : null}
               </span>

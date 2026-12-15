@@ -518,13 +518,7 @@ export function riderPhotoPresentation(input: { hasProfilePhoto: boolean; photoU
   return input.hasProfilePhoto && input.photoUrl && !input.failed ? 'photo' : 'initials';
 }
 
-export function offerFieldText(value: string): string {
-  const cleaned = value.replace(/[^\d.]/g, '');
-  const dot = cleaned.indexOf('.');
-  if (dot === -1) return cleaned.slice(0, 4);
-  return `${cleaned.slice(0, dot).slice(0, 4)}.${cleaned.slice(dot + 1).replace(/\./g, '').slice(0, 2)}`;
-}
-
+// Validate the complete edit. Stripping characters or truncating a paste can change the price.
 export function customerOfferForBooking(value: string): { offeredPrice: string } | { error: string } {
   const trimmed = value.trim();
   if (!/^\d{1,4}(\.\d{1,2})?$/.test(trimmed) || trimmed.endsWith('.')) {

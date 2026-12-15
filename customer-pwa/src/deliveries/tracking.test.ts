@@ -16,7 +16,7 @@ import {
   clearAcceptanceKey,
   createAcceptanceGate,
   duplicateAcceptanceNotice,
-  offerFieldText,
+  offerPickupEtaSeconds,
   offersFrameHolds,
   offersMapCamera,
   offersMissingSince,
@@ -530,7 +530,7 @@ test('offers sort by price or rides, and price entry stays within the native lim
   const sorted = sortRiderOffers([bid('b', '8.00', 1), bid('a', '4.00', 9)], 'price');
   assert.deepEqual(sorted.map((item) => item.id), ['a', 'b']);
   assert.deepEqual(sortRiderOffers([bid('b', '8.00', 1), bid('a', '4.00', 9)], 'rides-low').map((item) => item.id), ['b', 'a']);
-  assert.equal(offerFieldText('12.345'), '12.34');
+  assert.ok('error' in customerOfferForBooking('12.345'));
   assert.deepEqual(customerOfferForBooking('4.5'), { offeredPrice: '4.50' });
   assert.equal('error' in customerOfferForBooking('0'), true);
   assert.equal(deliveryActions(detail({ status: 'NO_RIDER_FOUND', rider: null, riderLocation: null, pickupApproach: null })).adjustPrice, true);
@@ -978,4 +978,22 @@ test('offer notices distinguish confirmed withdrawals, expiry and unknown remova
   assert.equal(offerRemovalNotice(['a', 'b'], [offer('a', 'WITHDRAWN'), offer('b', 'OPEN')]), 'The rider withdrew this offer.');
   assert.equal(offerRemovalNotice(['a'], [offer('a', 'WITHDRAWN')], new Set(['a'])), null);
   assert.equal(offerRemovalNotice([], [offer('a', 'WITHDRAWN')]), null);
+});
+
+test('offers retain individual road ETAs and only estimate from valid distances', () => {
+  const riders = [
+    { pickupEtaSeconds: 145, distanceMeters: 5000 },
+    { distanceMeters: 500 },
+    { distanceMeters: 1500 },
+    { distanceMeters: -1 },
+    {},
+  ];
+  const bids = readCustomerBids(riders.map((rider, i) => ({
+    id: String(i), deliveryId: 'trip', amount: '4.00', currency: 'USD', status: 'OPEN',
+    rider: { ...rider, name: 'Rider ' + i },
+  })));
+  assert.deepEqual(bids.map(bid => bid.pickupEtaSeconds), [145, 120, 240, null, null]);
+  for (const distance of [null, undefined, '5', NaN, Infinity, -1]) {
+    assert.equal(offerPickupEtaSeconds(NaN, distance), null);
+  }
 });
