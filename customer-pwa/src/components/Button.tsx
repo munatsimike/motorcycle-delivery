@@ -30,7 +30,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonAsButton | ButtonAsLin
   if ('to' in props && props.to) {
     const { to, ...linkProps } = props;
     return (
-      <Link className={classes} to={to} {...linkProps}>
+      <Link className={classes} data-router-state={linkProps.state != null ? true : undefined} to={to} {...linkProps}>
         {children}
       </Link>
     );
