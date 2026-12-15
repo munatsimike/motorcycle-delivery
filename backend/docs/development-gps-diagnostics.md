@@ -5,7 +5,7 @@ Use one consenting test customer, a test rider, one backend process and one devi
 ## Enable only for the test window
 
 - On the development backend, both RIDERS_DEPLOY_ENV and RAILWAY_ENVIRONMENT_NAME must be development. RAILWAY_ENVIRONMENT must agree if present. Set GPS_TRACE_PHONE and GPS_TRACE_NAME to the exact registered E.164 phone and customer account name, ADMIN_DEVELOPER_TOOLS_OWNER_ID to the designated admin user UUID and GPS_TRACE_UNTIL to an ISO UTC time about one hour ahead.
-- Open https://dev.riders.co.zw in a fresh tab, sign in with the designated account and let the booking page finish loading before using the location button. Only that account receives gpsTraceUntil from GET /customers/me. The backend resolves the UUID from the development database and checks it on every trace request.
+- Open https://dev.riders.co.zw in a fresh tab, sign in with the designated account and open a new booking to trigger automatic pickup detection. Only that account receives gpsTraceUntil from GET /customers/me. The backend resolves the UUID from the development database and checks it on every trace request.
 - For the actual Android arrival transition, an approved development build needs the Gradle property `gpsTraceUntil` set to the deadline in Unix milliseconds. Other variants use zero. Use it only on the test device. With an existing rider app the server can still capture the last reported rider fix after pickup confirmation. That fix can be stale.
 - Retrieve `GET /admin/developer-tools/gps-traces` from the development backend with the owner admin bearer session. Use a private, non-caching client. Keep credentials and precise locations out of tickets, shared logs and screenshots.
 
@@ -13,7 +13,7 @@ Each attempt has a random UUID. A trace lasts up to one hour from its first even
 
 ## Run 20 to 30 attempts
 
-1. Keep the device stationary with the same permissions, network and orientation. Record the expected number separately. Use the existing pickup location control 20 to 30 times, waiting for each response and spacing attempts about 15 seconds apart. Do not book every attempt.
+1. Keep the device stationary with the same permissions, network and orientation. Record the expected number separately. Start a fresh booking from Home 20 to 30 times. Wait for the pickup address to populate, then return to Home. Space attempts about 15 seconds apart. Do not book every attempt.
 2. Check for reading, selected, reverse, google and outcome events. A rejected or superseded reading can end early. Record missing stages as missing data. Compare GPS timestamps to catch repeated fixes. Group attempts by exact selected latitude and longitude, then compare nearby fixes in metres and reported accuracy.
 3. For each number, compare Google's zero-based index, placeId, types, locationType, components, geometry and distanceMetres. Match the PWA selection index to returnedIndex, which accounts for discarded candidates. The selection outcome reports number, source, address and reason. A separate outcome shows whether the result was applied.
 4. On at least one incorrect result, edit only the number in place, pause one second and continue in the same booking without reloading. Compare correction, submitted and persisted. Check the label and coordinates separately, allowing for database rounding to seven decimal places. Persisted is taken from the successful transaction result or idempotent replay. Never select a replacement suggestion during this check.

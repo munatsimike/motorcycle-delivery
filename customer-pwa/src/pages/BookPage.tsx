@@ -1,4 +1,4 @@
-import { startGpsTrace, type PickupTrace } from '../booking/gpsDiagnostics';
+import { pendingGpsTrace, startGpsTrace, type PickupTrace } from '../booking/gpsDiagnostics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { keyboardViewportInset } from '../booking/keyboardInset';
@@ -399,7 +399,7 @@ export function BookPage() {
     setLocating(true);
     setLocateError(null);
     try {
-      trace = startGpsTrace(accessToken, account?.gpsTraceUntil);
+      trace = account ? startGpsTrace(accessToken, account.gpsTraceUntil) : await pendingGpsTrace(accessToken);
       const position = await readCurrentPosition(trace);
       trace?.fix('selected', position);
       if (!stillApplies()) {

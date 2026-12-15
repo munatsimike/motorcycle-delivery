@@ -1,4 +1,4 @@
-import { startGpsTrace } from './gpsDiagnostics.ts';
+import { pendingGpsTrace, startGpsTrace } from './gpsDiagnostics.ts';
 import { replaceFetch } from '../api/client.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -1674,11 +1674,16 @@ test('only an enabled development account sends correlated GPS readings and corr
     assert.equal(startGpsTrace(token, until), undefined);
     Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'https://dev.riders.co.zw' } });
     replaceFetch(async (url, init) => {
+      if (String(url) === '/customers/me') return Response.json({
+        id: 'one', name: 'Test Customer', phone: '+31000000000', kind: 'INDIVIDUAL',
+        address: 'Example Road', contactName: null, marketplaceEnabled: true, gpsTraceUntil: until,
+      });
       if (String(url) === '/customers/me/places/gps-trace') events.push(JSON.parse(String(init?.body)));
       return new Response(null, { status: 204 });
     });
     assert.equal(startGpsTrace(token), undefined);
-    const trace = startGpsTrace(token, until)!;
+    const trace = (await pendingGpsTrace(token))!;
+    assert.ok(trace?.id);
     for (const accuracy of [80, 12]) {
       const fix = { coords: { latitude: 1, longitude: 2, accuracy }, timestamp: 123 } as GeolocationPosition;
       trace.fix('reading', fix);

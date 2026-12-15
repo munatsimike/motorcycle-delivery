@@ -1,9 +1,24 @@
+import { loadSessionAccount } from '../account/sessionDataCache.ts';
 import { apiRequest } from '../api/client.ts';
 import { apiBaseUrl } from '../config/env.ts';
 import type { StopDraft } from './draft.ts';
 
 function developmentTab() {
   return location.origin === 'https://dev.riders.co.zw' && apiBaseUrl() === '';
+}
+
+// Saved addresses and account data load concurrently. Join the existing account
+// request if automatic pickup starts before its development permission arrives.
+export async function pendingGpsTrace(accessToken: () => Promise<string | null>) {
+  try {
+    if (!developmentTab()) return;
+    const token = await accessToken();
+    if (!token) return;
+    const account = await loadSessionAccount(token, undefined, 'mount');
+    return startGpsTrace(accessToken, account.gpsTraceUntil);
+  } catch {
+    return;
+  }
 }
 
 export function startGpsTrace(accessToken: () => Promise<string | null>, until = 0) {
