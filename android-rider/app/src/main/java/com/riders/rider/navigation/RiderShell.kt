@@ -53,6 +53,8 @@ import com.riders.rider.feature.delivery.domain.riderCancellationLanding
 import com.riders.rider.core.design.rememberRidersMotion
 import com.riders.rider.feature.home.DeliveriesScreen
 import com.riders.rider.feature.home.HomeScreen
+import com.riders.rider.feature.home.rememberNotificationReminder
+import com.riders.rider.feature.home.reminderOnline
 import com.riders.rider.feature.offers.presentation.OfferViewModel
 import com.riders.rider.feature.offers.presentation.compactAvailableRequests
 import com.riders.rider.feature.offers.domain.shouldPollMarketplace
@@ -122,6 +124,14 @@ fun RiderShell(
         profile.successToasts.collect { event -> showToast(event) }
     }
     val profileUi by profile.ui.collectAsStateWithLifecycle()
+    val reminder = rememberNotificationReminder(
+        accountId = profileUi.accountId,
+        availability = homeUi.onboarding?.availability,
+        online = reminderOnline(homeUi.shift.showGoOffline, homeUi.onboarding?.receiving),
+        preferenceOn = profileUi.notificationsOn,
+        error = profileUi.notificationsError,
+        enablePreference = { profile.setNotificationsEnabled(true) },
+    )
     val profilePhoto = displayedProfilePhoto(profileUi.photo, profileUi.photoBitmap, profileUi.photoPreview)
     LaunchedEffect(Unit) { profile.refresh() }
     LaunchedEffect(accountApproved) {
@@ -257,6 +267,7 @@ fun RiderShell(
                         onSetup = onSetup,
                         inShell = true,
                         homeSelected = tab == RiderDestination.Home,
+                        notificationReminder = reminder,
                         onRequestOverlayVisible = { requestOverlayVisible = it },
                         profilePhoto = profilePhoto,
                         model = home,

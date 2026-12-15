@@ -761,15 +761,7 @@ private fun NotificationsRow(
         permissionTick += 1
         if (granted) onEnable()
     }
-    val access = riderNotificationAccess(
-        sdkInt = Build.VERSION.SDK_INT,
-        permissionGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED,
-        systemNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
-        alreadyAsked = notificationPermissionWasAsked(context),
-    ).let { if (permissionTick < 0) RiderNotificationAccess.Blocked else it }
+    val access = remember(context, permissionTick) { notificationAccess(context) }
     val status = riderNotificationStatus(preferenceOn, access)
     val on = riderNotificationSwitchOn(preferenceOn, access)
     Column(Modifier.fillMaxWidth()) {
@@ -827,7 +819,17 @@ private fun NotificationsRow(
     }
 }
 
-private fun openNotificationSettings(context: Context) {
+internal fun notificationAccess(context: Context) = riderNotificationAccess(
+    sdkInt = Build.VERSION.SDK_INT,
+    permissionGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS,
+    ) == PackageManager.PERMISSION_GRANTED,
+    systemNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+    alreadyAsked = notificationPermissionWasAsked(context),
+)
+
+internal fun openNotificationSettings(context: Context) {
     val intent = if (Build.VERSION.SDK_INT >= 26) {
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)

@@ -22,9 +22,13 @@ internal fun authenticatedRiderRequest(request: okhttp3.Request, accessToken: St
 }
 
 /** Bind at call creation, not when an OkHttp worker eventually runs. */
+internal fun boundSessionRequest(request: okhttp3.Request, store: SessionStore): okhttp3.Request {
+    if (isPublic(request.url.encodedPath) || request.tag(SessionRequest::class.java) != null) return request
+    return request.newBuilder().tag(SessionRequest::class.java, SessionRequest(store.snapshot().identity)).build()
+}
+
 fun sessionBoundCalls(client: Call.Factory, store: SessionStore): Call.Factory = Call.Factory { request ->
-    if (isPublic(request.url.encodedPath)) client.newCall(request)
-    else client.newCall(request.newBuilder().tag(SessionRequest::class.java, SessionRequest(store.snapshot().identity)).build())
+    client.newCall(boundSessionRequest(request, store))
 }
 
 class SessionRequestInterceptor(private val store: SessionStore) : Interceptor {

@@ -89,7 +89,10 @@ class ProfileViewModel @Inject constructor(
     private val offerPush: OfferPushCoordinator,
     private val sessions: SessionStore,
 ) : ViewModel() {
-    private val state = MutableStateFlow(ProfileUi(accountId = riderAccountId(sessions.read()?.accessToken)))
+    private val state = MutableStateFlow(ProfileUi(
+        accountId = riderAccountId(sessions.read()?.accessToken),
+        notificationsOn = offerPush.notificationsEnabled(),
+    ))
     val ui: StateFlow<ProfileUi> = state.asStateFlow()
     private val toasts = MutableSharedFlow<RidersToastEvent>(extraBufferCapacity = 4)
     val successToasts = toasts.asSharedFlow()

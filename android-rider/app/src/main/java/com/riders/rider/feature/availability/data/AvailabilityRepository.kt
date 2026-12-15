@@ -14,6 +14,7 @@ import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.AvailabilityResponse
 import com.riders.rider.core.network.LocationRequest
 import com.riders.rider.core.network.RiderService
+import com.riders.rider.core.network.SessionRequest
 import com.riders.rider.core.network.apiCall
 import com.riders.rider.core.session.SessionStore
 import com.riders.rider.feature.availability.LocationServiceGate
@@ -28,6 +29,8 @@ import com.riders.rider.feature.availability.domain.LocationRelay
 import com.riders.rider.feature.availability.domain.LocationUploadFailure
 import com.riders.rider.feature.availability.domain.SharingAction
 import com.riders.rider.feature.availability.domain.LOCATION_ACQUISITION_GRACE_MS
+import com.riders.rider.feature.availability.domain.isDispatchUsable
+import com.riders.rider.feature.availability.domain.riderLocationWriteKept
 import com.riders.rider.core.design.NetworkLink
 import com.riders.rider.core.design.RiderNetwork
 import com.riders.rider.feature.availability.domain.classifyLocationNotice
@@ -35,7 +38,6 @@ import com.riders.rider.feature.availability.domain.commandAfterUploadFailure
 import com.riders.rider.feature.availability.domain.locationSharingDecision
 import com.riders.rider.feature.availability.domain.locationSharingPaused
 import com.riders.rider.feature.availability.domain.locationUploadFailure
-import com.riders.rider.feature.availability.domain.riderLocationWriteKept
 import com.riders.rider.feature.availability.domain.noticeAfterConnectivityRestored
 import com.riders.rider.feature.availability.domain.sharingRecovery
 import com.riders.rider.feature.availability.domain.simulatedFlagAfter
@@ -49,6 +51,10 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +66,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class AvailabilityUpdate(val availability: String, val message: String?)
+
+internal val currentLocationRequired = ApiError.Validation(
+    "A current location is required to go online. Check your location settings and try again.",
+)
 
 @Singleton
 class AvailabilityRepository @Inject constructor(
@@ -85,29 +95,67 @@ class AvailabilityRepository @Inject constructor(
     private var simulatedLocation = false
     @Volatile private var policyStop = false
 
-    suspend fun online(requireCurrentLocation: Boolean = true): ApiResult<AvailabilityUpdate> {
-        if (requireCurrentLocation) {
-            val identity = sessions.snapshot().identity
-            val fix = withTimeoutOrNull(LOCATION_ACQUISITION_GRACE_MS) { currentFix.read() }
-            if (!sessions.isCurrent(identity)) return ApiResult.Err(ApiError.SessionEnded)
-            if (fix == null || !fineLocationGranted() || !currentFix.locationProvidersEnabled()) {
-                return ApiResult.Err(ApiError.Validation(
-                    "A current location is required to go online. Check your location settings and try again.",
-                ))
+    private val changes = Mutex()
+    private val offlineIntent = MutableStateFlow<String?>(null)
+    internal val offlineOwner = offlineIntent.asStateFlow()
+
+    fun requestOffline() {
+        offlineIntent.value = sessions.identity.value
+    }
+
+    suspend fun online(): ApiResult<AvailabilityUpdate>? {
+        val owner = sessions.identity.value
+        offlineIntent.value = null
+        return onlineIfCurrent(owner) { true }
+    }
+
+    // Null means the reconciliation was superseded. No caller can skip location acquisition.
+    internal suspend fun onlineIfCurrent(
+        owner: String,
+        revalidate: suspend () -> Boolean,
+    ): ApiResult<AvailabilityUpdate>? {
+        fun allowed() = sessions.isCurrent(owner) && offlineIntent.value != owner
+        if (!allowed()) return null
+        val fix = withTimeoutOrNull(LOCATION_ACQUISITION_GRACE_MS) { currentFix.read() }
+        val readAt = SystemClock.elapsedRealtime()
+        if (!allowed()) return null
+        if (fix == null) return ApiResult.Err(currentLocationRequired)
+        if (!revalidate()) return null
+        val result = changes.withLock {
+            currentCoroutineContext().ensureActive()
+            if (!allowed()) return null
+            val age = fix.ageMillis + (SystemClock.elapsedRealtime() - readAt)
+            if (!isDispatchUsable(age, fix.accuracyMeters) || !fineLocationGranted() ||
+                !currentFix.locationProvidersEnabled()) return ApiResult.Err(currentLocationRequired)
+            // Once sent, finish this write before a queued offline command can run.
+            // The tag is the owner captured for this attempt, not whoever is signed in when OkHttp runs.
+            withContext(NonCancellable) {
+                if (!allowed()) return@withContext null
+                apiCall { riders.online(SessionRequest(owner)) }.mapAvailability()
             }
         }
-        val result = apiCall { riders.online() }.mapAvailability()
-        if (result is ApiResult.Ok) {
-            applySharing()
-        }
+        currentCoroutineContext().ensureActive()
+        if (!allowed() || result == null) return null
+        if (result is ApiResult.Ok) applySharing()
         return result
     }
 
-    suspend fun offline(): ApiResult<AvailabilityUpdate> {
-        val result = apiCall { riders.offline() }.mapAvailability()
-        if (result is ApiResult.Ok) {
-            applySharing()
-        }
+    suspend fun offline(): ApiResult<AvailabilityUpdate>? {
+        val owner = sessions.identity.value
+        requestOffline()
+        val result = confirmOffline(
+            owner = owner,
+            sessionCurrent = { sessions.isCurrent(owner) },
+            stillWanted = { offlineIntent.value == owner },
+            send = {
+                changes.withLock {
+                    if (!sessions.isCurrent(owner) || offlineIntent.value != owner) null
+                    else apiCall { riders.offline(SessionRequest(owner)) }.mapAvailability()
+                }
+            },
+            pause = { delay(OFFLINE_RETRY_DELAY_MS) },
+        )
+        if (result is ApiResult.Ok && sessions.isCurrent(owner) && offlineIntent.value == owner) applySharing()
         return result
     }
 
@@ -588,3 +636,30 @@ private fun authoritativeLocationStop(result: ApiResult<*>): Boolean {
 }
 
 private data class DashboardSharing(val onboard: RiderOnboarding?, val listed: AssignmentRefresh, val session: AuthSession?, val startedAt: Long)
+
+internal const val OFFLINE_ATTEMPTS = 3
+internal const val OFFLINE_RETRY_DELAY_MS = 2_000L
+
+/**
+ * Retries a failed offline write while the same rider still wants to be offline.
+ * Null means the session changed or the rider no longer wants offline, so the
+ * result must not be applied to whoever is signed in now.
+ */
+internal suspend fun confirmOffline(
+    owner: String,
+    sessionCurrent: () -> Boolean,
+    stillWanted: () -> Boolean,
+    send: suspend () -> ApiResult<AvailabilityUpdate>?,
+    pause: suspend () -> Unit,
+): ApiResult<AvailabilityUpdate>? {
+    var last: ApiResult<AvailabilityUpdate>? = null
+    repeat(OFFLINE_ATTEMPTS) { index ->
+        if (!sessionCurrent() || !stillWanted()) return null
+        last = send()
+        if (!sessionCurrent() || !stillWanted()) return null
+        if (last == null) return null
+        if (last is ApiResult.Ok) return last
+        if (index < OFFLINE_ATTEMPTS - 1) pause()
+    }
+    return last
+}

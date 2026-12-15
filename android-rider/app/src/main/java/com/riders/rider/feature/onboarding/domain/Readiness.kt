@@ -48,14 +48,18 @@ fun riderReadiness(onboarding: RiderOnboarding): RiderReadiness {
     val motorcycleReady = onboarding.activeVerifiedMotorcycle
     val marketplace = onboarding.receiving != null
     val staleBusy = marketplace && availability == "BUSY"
-    val ready = approved && licensed && motorcycleReady && (availability == "AVAILABLE" || availability == "BUSY")
+    val paused = availability == "AVAILABLE" && onboarding.receiving == false
+    val ready = approved && licensed && motorcycleReady && !paused && !staleBusy &&
+        (availability == "AVAILABLE" || availability == "BUSY")
     return RiderReadiness(
         canAcceptDeliveries = ready,
         canGoOnline = approved && licensed && motorcycleReady && (availability == "OFFLINE" || staleBusy),
-        availabilityLabel = if (staleBusy) "Offline" else availabilityLabel(availability),
+        availabilityLabel = if (staleBusy || paused) "Offline" else availabilityLabel(availability),
         licenceLabel = licenceLabel(onboarding.licenceVerificationStatus),
         approvalLabel = approvalLabel(onboarding.approvalStatus),
-        message = readinessMessage(onboarding, availability),
+        message = if ((paused || staleBusy) && !needsOnboarding(onboarding)) {
+            "Delivery requests are paused."
+        } else readinessMessage(onboarding, availability),
     )
 }
 

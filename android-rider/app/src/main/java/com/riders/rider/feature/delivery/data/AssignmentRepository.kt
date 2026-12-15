@@ -55,6 +55,8 @@ class AssignmentRepository @Inject constructor(
 
     suspend fun refreshList(): ApiResult<List<CommittedParcel>> = refreshStamped().result
 
+    fun isCurrent(refresh: AssignmentRefresh): Boolean = committed.isCurrentRefresh(refresh.token)
+
     suspend fun refreshStamped(): AssignmentRefresh {
         val owner = sessions.snapshot().identity
         val session = committed.readRevision().first

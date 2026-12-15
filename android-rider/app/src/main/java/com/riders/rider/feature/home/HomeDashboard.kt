@@ -161,6 +161,7 @@ fun HomeScreen(
     onSetup: () -> Unit = {},
     inShell: Boolean = false,
     homeSelected: Boolean = true,
+    notificationReminder: @Composable () -> Unit = {},
     onRequestOverlayVisible: (Boolean) -> Unit = {},
     profilePhoto: Bitmap? = null,
     model: HomeViewModel = hiltViewModel(),
@@ -542,6 +543,7 @@ fun HomeScreen(
                         includeNavigationBars = !inShell,
                         inShell = inShell,
                     )
+                    if (homeSelected && !confirmOffline) notificationReminder()
                 }
             }
         }
@@ -816,6 +818,7 @@ private fun HomeDashboard(
                             showViewApplication = ui.applicationSubmitted,
                             showGoOnline = ui.shift.showGoOnline && readiness.canGoOnline,
                             showGoOffline = ui.shift.showGoOffline,
+                            receiving = ui.onboarding?.receiving,
                             onGoOnline = onGoOnline,
                             onGoOffline = onGoOffline,
                             onSetup = onSetup,
@@ -1123,6 +1126,7 @@ private fun AvailabilityCard(
     showViewApplication: Boolean,
     showGoOnline: Boolean,
     showGoOffline: Boolean,
+    receiving: Boolean? = null,
     onGoOnline: () -> Unit,
     onGoOffline: () -> Unit,
     onSetup: () -> Unit,
@@ -1140,8 +1144,7 @@ private fun AvailabilityCard(
     val goingOffline = changingAvailability && (pendingOnline ?: heldOnline) == false
     val displayGoOnline = showGoOnline || goingOnline
     val displayGoOffline = (showGoOffline || goingOffline) && !goingOnline
-    val onlineNow = !goingOnline &&
-        (readiness.availabilityLabel == "Online" || readiness.availabilityLabel == "Available")
+    val onlineNow = !goingOnline && presentsReceiving(readiness.availabilityLabel, receiving)
     val statusTitle = RidersType.heading.copy(
         fontSize = 20.sp,
         lineHeight = 26.sp,
@@ -1465,6 +1468,11 @@ private fun HomeEmptyBackdrop(contentBottom: Float, content: @Composable () -> U
         )
         content()
     }
+}
+
+internal fun presentsReceiving(availabilityLabel: String, receiving: Boolean?): Boolean {
+    if (receiving == false) return false
+    return availabilityLabel == "Online" || availabilityLabel == "Available"
 }
 
 private fun availabilityFor(readiness: RiderReadiness): RidersAvailability = when (readiness.availabilityLabel) {

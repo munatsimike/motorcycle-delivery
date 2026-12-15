@@ -21,6 +21,7 @@ import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
+import retrofit2.http.Tag
 import java.util.concurrent.TimeUnit
 
 val ApiJson: Json = Json {
@@ -116,10 +117,10 @@ interface RiderService {
     suspend fun removeMotorcycle(@Path("id") id: String): Response<ResponseBody>
 
     @POST("riders/me/availability/online")
-    suspend fun online(): AvailabilityResponse
+    suspend fun online(@Tag session: SessionRequest): AvailabilityResponse
 
     @POST("riders/me/availability/offline")
-    suspend fun offline(): AvailabilityResponse
+    suspend fun offline(@Tag session: SessionRequest): AvailabilityResponse
 
     @PUT("riders/me/receiving")
     suspend fun receiving(@Body body: ReceivingRequest): ReceivingResponse

@@ -14,6 +14,8 @@ import com.riders.rider.core.network.ApiResult
 import com.riders.rider.core.network.WalletSummaryResponse
 import com.riders.rider.core.network.text
 import com.riders.rider.feature.availability.data.AvailabilityRepository
+import com.riders.rider.feature.availability.RiderLocationHub
+import com.riders.rider.feature.availability.data.currentLocationRequired
 import com.riders.rider.feature.delivery.data.ActiveDeliveryStore
 import com.riders.rider.feature.delivery.data.AssignmentRepository
 import com.riders.rider.feature.delivery.domain.HISTORY_CUSTOMER_CANCELLATION
@@ -96,6 +98,7 @@ class HomeViewModel @Inject constructor(
     private val wallets: WalletRepository,
     private val pendingOffers: PendingOffer,
     private val sessions: SessionStore,
+    locationHub: RiderLocationHub,
 ) : ViewModel() {
     private val state = MutableStateFlow(HomeUi(accountId = riderAccountId(sessions.read()?.accessToken)))
     val ui: StateFlow<HomeUi> = state.asStateFlow()
@@ -103,6 +106,18 @@ class HomeViewModel @Inject constructor(
     private var refreshTicket = 0
     private var eventRefreshQueued = false
     private var onlineAfterLocationGrant: Job? = null
+    private var pendingOffline: Job? = null
+    private val receivingRecovery = ReceivingRecovery(
+        scope = viewModelScope,
+        sessions = sessions,
+        offlineOwner = availability.offlineOwner,
+        fixes = locationHub.fixes,
+        attempt = ::recoverReceiving,
+        onLocationFailure = {
+            if (state.value.error == null) state.value = state.value.copy(error = currentLocationRequired.message)
+        },
+        onUpdated = ::refreshForDeliveryEvent,
+    )
 
     private fun refreshForDeliveryEvent() {
         if (dashboardBusy.value) eventRefreshQueued = true else refresh()
@@ -229,25 +244,47 @@ class HomeViewModel @Inject constructor(
                 current.onboarding?.availability == "OFFLINE" &&
                 current.shift.showGoOnline && current.readiness?.canGoOnline == true
             ) {
-                changeAvailability(online = true, requireCurrentLocation = true)
+                changeAvailability(online = true)
             }
         }
     }
 
     fun goOffline() {
         onlineAfterLocationGrant?.cancel()
-        changeAvailability(online = false)
+        receivingRecovery.cancel()
+        availability.requestOffline()
+        if (pendingOffline?.isActive == true) return
+        val owner = sessions.identity.value
+        pendingOffline = viewModelScope.launch {
+            while (true) {
+                when (nextOfflineStep(
+                    sessionCurrent = sessions.isCurrent(owner),
+                    offlineWanted = availability.offlineOwner.value == owner,
+                    dashboardBusy = dashboardBusy.value,
+                    changingAvailability = state.value.changingAvailability,
+                )) {
+                    OfflineStep.Abandon -> return@launch
+                    OfflineStep.Wait -> {
+                        if (dashboardBusy.value) dashboardBusy.first { !it }
+                        if (state.value.changingAvailability) state.first { !it.changingAvailability }
+                    }
+                    OfflineStep.Send -> if (changeAvailability(online = false)) return@launch
+                }
+            }
+        }
     }
 
-    private fun changeAvailability(online: Boolean, requireCurrentLocation: Boolean = true) {
+    private fun changeAvailability(online: Boolean): Boolean {
         val started = beginAvailabilityChange(
             AvailabilityChange(
                 availability = state.value.onboarding?.availability,
                 changing = dashboardBusy.value || state.value.changingAvailability,
             ),
-        ) ?: return
+        ) ?: return false
+        receivingRecovery.cancel()
         dashboardBusy.value = true
         ++refreshTicket
+        val owner = sessions.identity.value
         state.value = state.value.copy(
             changingAvailability = started.changing,
             pendingOnline = online,
@@ -255,7 +292,12 @@ class HomeViewModel @Inject constructor(
         )
         viewModelScope.launch {
             try {
-                val result = if (online) availability.online(requireCurrentLocation) else availability.offline()
+                val result = if (online) availability.online() else availability.offline()
+                if (!sessions.isCurrent(owner)) return@launch
+                if (result == null) {
+                    state.value = state.value.copy(changingAvailability = false, pendingOnline = null)
+                    return@launch
+                }
                 when (result) {
                     is ApiResult.Ok -> {
                         val confirmed = confirmAvailability(
@@ -276,11 +318,21 @@ class HomeViewModel @Inject constructor(
                             AvailabilityChange(started.availability, changing = true),
                             result.error.text(),
                         )
-                        state.value = state.value.copy(
-                            changingAvailability = failed.changing,
-                            pendingOnline = null,
-                            error = failed.error,
-                        )
+                        if (!online) {
+                            load(
+                                confirmedAvailability = null,
+                                notice = failed.error,
+                                confirmedReceiving = null,
+                                includeWallet = false,
+                                includeProfile = state.value.fullName.isBlank(),
+                            )
+                        } else {
+                            state.value = state.value.copy(
+                                changingAvailability = failed.changing,
+                                pendingOnline = null,
+                                error = failed.error,
+                            )
+                        }
                     }
                 }
             } finally {
@@ -289,6 +341,7 @@ class HomeViewModel @Inject constructor(
                 drainEventRefresh()
             }
         }
+        return true
     }
 
     private suspend fun load(
@@ -318,7 +371,8 @@ class HomeViewModel @Inject constructor(
                 marketplace = previous.onboarding?.receiving != null,
             ),
         )
-        val snapshotSession = sessions.read()
+        val snapshot = sessions.snapshot()
+        val snapshotSession = snapshot.session
         val snapshotStarted = SystemClock.elapsedRealtime()
         val (onboard, profileName) = coroutineScope {
             val onboardCall = async { onboarding.loadCurrent(shareInFlight = shareInFlight) }
@@ -369,7 +423,16 @@ class HomeViewModel @Inject constructor(
             lookup = assignments::lookup,
         ).reconcile()
         val active = recovery.visible
-        val loaded = alignReceiving((onboard as? ApiResult.Ok)?.value)
+        if (!sessions.isCurrent(snapshot.identity)) return
+        val rawOnboard = (onboard as? ApiResult.Ok)?.value
+        val loaded = if (rawOnboard != null &&
+            receivingAlignment(rawOnboard.availability, rawOnboard.receiving) == ReceivingAlignment.Disable
+        ) {
+            when (val result = availability.offline()) {
+                is ApiResult.Ok -> rawOnboard.copy(availability = result.value.availability, receiving = false)
+                is ApiResult.Err, null -> rawOnboard
+            }
+        } else rawOnboard
         if (loaded != null) {
             assignments.rememberMarketplace(loaded.receiving != null)
         }
@@ -402,12 +465,15 @@ class HomeViewModel @Inject constructor(
         if (refreshTicket != null && refreshTicket != this.refreshTicket) {
             return
         }
-        val rawOnboard = (onboard as? ApiResult.Ok)?.value
         if (confirmedAvailability == null && confirmedReceiving == null && rawOnboard != null &&
             receivingAlignment(rawOnboard.availability, rawOnboard.receiving) == ReceivingAlignment.None) {
             availability.applyDashboardSharing(rawOnboard, stamped, snapshotSession, snapshotStarted)
         } else {
             availability.applySharing()
+        }
+        if (!sessions.isCurrent(snapshot.identity)) return
+        val target = loaded?.let {
+            recoveryTarget(snapshot.identity, it, (listed as? ApiResult.Ok)?.value)
         }
         val onboardFailure = (onboard as? ApiResult.Err)?.error
         val offline = recovery.offline || (
@@ -482,29 +548,30 @@ class HomeViewModel @Inject constructor(
             assignmentRefreshPending = listed is ApiResult.Err && failureUncertain,
             applicationSubmitted = submitted,
         )
+        receivingRecovery.reconcile(target)
     }
 
     fun retryLocationSharing() {
         viewModelScope.launch { availability.retryLocationSharing() }
     }
 
-    private suspend fun alignReceiving(loaded: RiderOnboarding?): RiderOnboarding? {
-        if (loaded == null) {
-            return null
+    private suspend fun recoverReceiving(target: ReceivingTarget): RecoveryResult {
+        dashboardBusy.first { !it }
+        var changed = false
+        val result = availability.onlineIfCurrent(target.owner) {
+            // GPS may take 15 seconds. Read both authoritative values after the wait.
+            dashboardBusy.first { !it }
+            val fresh = (onboarding.loadCurrent() as? ApiResult.Ok)?.value ?: return@onlineIfCurrent false
+            if (!sessions.isCurrent(target.owner)) return@onlineIfCurrent false
+            val listed = assignments.refreshStamped()
+            val active = (listed.result as? ApiResult.Ok)?.value ?: return@onlineIfCurrent false
+            changed = recoveryTarget(target.owner, fresh, active) != target
+            !changed && assignments.isCurrent(listed)
         }
-        return when (receivingAlignment(loaded.availability, loaded.receiving)) {
-            ReceivingAlignment.Enable, ReceivingAlignment.ReleaseBusy -> when (val result = availability.online()) {
-                is ApiResult.Ok -> loaded.copy(
-                    availability = result.value.availability,
-                    receiving = result.value.availability == "AVAILABLE",
-                )
-                is ApiResult.Err -> loaded
-            }
-            ReceivingAlignment.Disable -> when (val result = availability.offline()) {
-                is ApiResult.Ok -> loaded.copy(availability = result.value.availability, receiving = false)
-                is ApiResult.Err -> loaded
-            }
-            ReceivingAlignment.None -> loaded
+        return when {
+            changed || result is ApiResult.Ok -> RecoveryResult.Updated
+            result is ApiResult.Err && result.error === currentLocationRequired -> RecoveryResult.MissingLocation
+            else -> RecoveryResult.Stop
         }
     }
 
