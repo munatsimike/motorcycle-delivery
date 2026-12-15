@@ -16,8 +16,8 @@ export default defineConfig({
         test: {
           name: 'unit',
           ...shared,
-          include: ['**/*.spec.ts'],
-          exclude: ['**/*.postgres.spec.ts'],
+          include: ['src/**/*.spec.ts'],
+          exclude: ['**/*.postgres.spec.ts', '**/.tmp/**', '**/dist/**'],
         },
       },
       {
@@ -25,7 +25,8 @@ export default defineConfig({
         test: {
           name: 'postgres',
           ...shared,
-          include: ['**/*.postgres.spec.ts'],
+          include: ['src/**/*.postgres.spec.ts'],
+          exclude: ['**/.tmp/**', '**/dist/**'],
           fileParallelism: false,
           maxWorkers: 1,
           testTimeout: 30_000,
