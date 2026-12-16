@@ -3188,6 +3188,26 @@ button.home-status:disabled {
   margin-bottom: var(--space-lg);
 }
 
+.book-fields.book-parcel-fields {
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.book-parcel-fields .book-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.book-parcel-fields .book-block > legend {
+  margin: 0;
+  padding: 0;
+}
+
+.book-parcel-fields .book-block > * + * {
+  margin-top: 16px;
+}
+
 .book-review {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-md);
@@ -3508,6 +3528,21 @@ button.home-status:disabled {
 
 .book-review .book-stop-copy {
   position: relative;
+}
+
+.book-review .book-stop-copy p.book-stop-kind {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.book-review .book-stop-copy .stop-address {
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .book-review .book-stop .stop-address {
@@ -5081,7 +5116,7 @@ html:has(.home) .shell-main:has(> .home) {
 .address-book-page .address-card { box-shadow: none; }
 
 /* Parcel option group: breathing room below the question. */
-.book-block:has(.book-squares) .book-squares { margin-top: 14px; }
+.book-block:has(.book-squares) .book-squares { margin-top: 16px; }
 /* Consistent inline progress indicator on booking and address-save buttons. */
 .book-actions .button:has(.auth-button-spinner),
 .book-save-dialog .confirm-accept:has(.auth-button-spinner),
@@ -6213,8 +6248,9 @@ html, body { overscroll-behavior-y: none; }
   margin-bottom: var(--space-sm);
 }
 
-/* Parcel details uses the same gap under the heading as sender and recipient. */
-.book-header--parcel {
+/* Parcel details and review use the same heading and progress spacing as sender and recipient. */
+.book-header--parcel,
+.book-header--review {
   position: relative;
   grid-template-columns: 3.75rem minmax(0, 1fr) 3.75rem;
   align-items: start;
@@ -6222,26 +6258,43 @@ html, body { overscroll-behavior-y: none; }
   padding-top: var(--space-sm);
   padding-bottom: 0;
 }
-.book-header--parcel .book-back {
+.book-header--parcel .book-back,
+.book-header--review .book-back {
   position: absolute;
   top: 0;
   left: var(--space-lg);
   margin-top: 0;
 }
-.book-header--parcel h1 {
+.book-header--parcel h1,
+.book-header--review h1 {
   grid-column: 2;
   grid-row: 1;
   font-size: clamp(1.125rem, 5vw, 1.25rem);
   line-height: 1.2;
 }
-.book-header--parcel + .book-scroll {
+.book-header--parcel + .book-scroll,
+.book-header--review + .book-scroll {
   padding-top: var(--space-lg);
+}
+.book-header--parcel + .book-scroll .book-progress,
+.book-header--review + .book-scroll .book-progress {
+  margin-bottom: var(--space-sm);
 }
 .book .book-actions > .button {
   background: var(--primary);
   color: var(--text-inverse);
 }
-.book .book-actions > .button:hover:not(:disabled) {
+/* The light-theme CTA lock is more specific than a normal hover, so booking actions opt back in. */
+:root:not([data-theme="dark"]) .book .book-actions > .button:not(.button-outline):not(.button-secondary):not(.button-tertiary):not(.button-destructive):not(.auth-different-number):hover:not(:active) {
+  background: var(--primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme="dark"]) .book .book-actions > .button:not(.button-outline):not(.button-secondary):not(.button-tertiary):not(.button-destructive):not(.auth-different-number):hover:not(:active) {
+    background: var(--primary-dark);
+  }
+}
+:root:not([data-theme="dark"]) .book .book-actions > .button:not(.button-outline):not(.button-secondary):not(.button-tertiary):not(.button-destructive):not(.auth-different-number):active:not(:disabled),
+.book .book-actions > .button:active:not(:disabled) {
   background: var(--primary-dark);
 }
 

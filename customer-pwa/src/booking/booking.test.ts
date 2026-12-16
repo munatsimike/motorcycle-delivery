@@ -27,6 +27,7 @@ import {
   replaceBookingStop,
   selectParcelContent,
   stopEntryError,
+  paymentSelectionLabel,
   v2CreateBody,
 } from './draft.ts';
 import {
@@ -65,6 +66,9 @@ test('booking headings identify the sender and recipient without duplicate step 
   assert.equal(bookingStepTitle('destination'), 'Recipient details');
   assert.equal(bookingStepTitle('parcel'), 'Parcel details');
   assert.equal(bookingStepTitle('review'), 'Review');
+  assert.equal(paymentSelectionLabel('CASH', 'USD'), 'Cash · USD');
+  assert.equal(paymentSelectionLabel('ECOCASH', 'USD'), 'EcoCash · USD');
+  assert.equal(paymentSelectionLabel('ECOCASH', 'ZWG'), 'EcoCash · ZiG');
 });
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {

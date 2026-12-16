@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -59,7 +59,7 @@ test('the home map keeps its height above the rider card in portrait and landsca
 test('parcel details matches the sender heading gap and uses circular options', async () => {
   assert.ok(browsers[0], 'Chrome or Edge is required to measure parcel details');
   const layout = await render(browsers[0], 390, 844, parcelDetailsMarkup());
-  assert.ok(layout.parcel);
+  assert.ok(layout.parcel, JSON.stringify(layout).slice(0, 800));
   assert.equal(layout.parcel.parcelGap, layout.parcel.senderGap);
   assert.equal(layout.parcel.backClearsBar, true);
   assert.equal(layout.parcel.radioRadius, '50%');
@@ -77,6 +77,25 @@ test('parcel details matches the sender heading gap and uses circular options', 
   assert.equal(layout.parcel.squareRadius, '12px');
   assert.equal(layout.parcel.darkNoteBackground, 'rgb(22, 53, 42)');
   assert.notEqual(layout.parcel.darkNoteColor, 'rgb(55, 65, 81)');
+  assert.equal(layout.parcel.sectionGap, 24);
+  assert.equal(layout.parcel.headingGap, 16);
+  assert.equal(layout.parcel.noteGap, 16);
+  assert.equal(layout.parcel.continueGap, 24);
+  assert.equal(layout.parcel.titleSize, layout.parcel.senderTitleSize);
+  assert.equal(layout.parcel.progressMargin, layout.parcel.senderProgressMargin);
+  assert.match(readFileSync(styles, 'utf8'), /@media \(hover: hover\) and \(pointer: fine\) \{[^}]*book-actions > \.button/);
+  assert.ok(layout.review);
+  assert.equal(layout.review.reviewGap, layout.parcel.senderGap);
+  assert.equal(layout.review.titleSize, layout.parcel.senderTitleSize);
+  assert.equal(layout.review.buttonBackground, 'rgb(22, 155, 98)');
+  assert.equal(layout.review.cardGap, layout.review.nextCardGap);
+  assert.equal(layout.review.pickupLabel, 'Pickup');
+  assert.equal(layout.review.dropoffLabel, 'Drop-off');
+  assert.equal(layout.review.labelSize, '12px');
+  assert.equal(layout.review.labelColor, 'rgb(102, 116, 109)');
+  assert.equal(layout.review.addressWeight, '600');
+  assert.equal(layout.review.payment, 'Cash · USD');
+  assert.equal(layout.review.darkLabelColor, 'rgb(154, 171, 163)');
 });
 
 test('the location notice uses equal compact buttons with an eight pixel gap', async () => {
@@ -181,6 +200,28 @@ type Measurement = {
     squareRadius: string;
     darkNoteBackground: string;
     darkNoteColor: string;
+    sectionGap: number;
+    headingGap: number;
+    noteGap: number;
+    continueGap: number;
+    titleSize: string;
+    senderTitleSize: string;
+    progressMargin: string;
+    senderProgressMargin: string;
+  } | null;
+  review?: {
+    reviewGap: number;
+    titleSize: string;
+    buttonBackground: string;
+    cardGap: number;
+    nextCardGap: number;
+    pickupLabel: string;
+    dropoffLabel: string;
+    labelSize: string;
+    labelColor: string;
+    addressWeight: string;
+    payment: string;
+    darkLabelColor: string;
   } | null;
 };
 
@@ -190,6 +231,7 @@ async function render(browser: string, width: number, height: number, body: stri
   const file = join(directory, 'layout.html');
   writeFileSync(file, `<!doctype html><html><head><link rel="stylesheet" href="file:///${href}"></head><body>${body}<script>
     window.addEventListener('load', () => {
+      try {
       const box = (selector) => {
         const node = document.querySelector(selector);
         if (!node) return { height: 0, bottom: 0, top: 0 };
@@ -219,9 +261,12 @@ async function render(browser: string, width: number, height: number, body: stri
         const darkStyle = getComputedStyle(darkNote);
         const button = document.querySelector('#parcel .book-actions .button');
         const senderButton = document.querySelector('#sender .book-actions .button');
+        const between = (start, end) => Math.round(end.getBoundingClientRect().top - start.getBoundingClientRect().bottom);
+        const sections = [...document.querySelectorAll('#parcel .book-parcel-fields > .book-block')];
+        const paymentChoices = sections.at(-1)?.querySelector('.book-choices');
         parcel = {
-          senderGap: Math.round(senderBar.getBoundingClientRect().top - senderSubtitle.getBoundingClientRect().bottom),
-          parcelGap: Math.round(parcelBar.getBoundingClientRect().top - parcelTitle.getBoundingClientRect().bottom),
+          senderGap: between(senderSubtitle, senderBar),
+          parcelGap: between(parcelTitle, parcelBar),
           backClearsBar: parcelBack.getBoundingClientRect().bottom <= parcelBar.getBoundingClientRect().top + 1,
           radioRadius: getComputedStyle(checked).borderRadius,
           checkedColor: getComputedStyle(checked.closest('label')).color,
@@ -238,6 +283,37 @@ async function render(browser: string, width: number, height: number, body: stri
           squareRadius: getComputedStyle(document.querySelector('#parcel .book-squares button')).borderRadius,
           darkNoteBackground: darkStyle.backgroundColor,
           darkNoteColor: darkStyle.color,
+          sectionGap: between(sections[0], sections[1]),
+          headingGap: between(sections[0].querySelector('legend'), sections[0].querySelector('.book-squares')),
+          noteGap: between(paymentChoices, note),
+          continueGap: between(note, button),
+          titleSize: getComputedStyle(parcelTitle).fontSize,
+          senderTitleSize: getComputedStyle(document.querySelector('#sender h1')).fontSize,
+          progressMargin: getComputedStyle(document.querySelector('#parcel .book-progress')).marginBottom,
+          senderProgressMargin: getComputedStyle(document.querySelector('#sender .book-progress')).marginBottom,
+        };
+      }
+      const reviewTitle = document.querySelector('.book-header--review h1');
+      const reviewBar = document.querySelector('#review .book-progress-track');
+      const reviewCards = [...document.querySelectorAll('#review .book-review > *')];
+      let review = null;
+      if (reviewTitle && reviewBar && reviewCards.length >= 3) {
+        const between = (start, end) => Math.round(end.getBoundingClientRect().top - start.getBoundingClientRect().bottom);
+        const label = document.querySelector('#review .book-stop-kind');
+        const darkLabel = document.querySelector('[data-theme="dark"] .book-stop-kind');
+        review = {
+          reviewGap: between(reviewTitle, reviewBar),
+          titleSize: getComputedStyle(reviewTitle).fontSize,
+          buttonBackground: getComputedStyle(document.querySelector('#review .book-actions .button')).backgroundColor,
+          cardGap: between(reviewCards[0], reviewCards[1]),
+          nextCardGap: between(reviewCards[1], reviewCards[2]),
+          pickupLabel: document.querySelector('#review .book-stop:first-child .book-stop-kind').textContent,
+          dropoffLabel: document.querySelector('#review .book-stop:last-child .book-stop-kind').textContent,
+          labelSize: getComputedStyle(label).fontSize,
+          labelColor: getComputedStyle(label).color,
+          addressWeight: getComputedStyle(document.querySelector('#review .stop-address')).fontWeight,
+          payment: document.querySelector('#review .book-facts div:last-child dd').textContent,
+          darkLabelColor: getComputedStyle(darkLabel).color,
         };
       }
       let notice = null;
@@ -288,6 +364,7 @@ async function render(browser: string, width: number, height: number, body: stri
         arrival = { before, after: measureLiveTracking() };
       }
       document.documentElement.dataset.layout = JSON.stringify({
+        review,
         appWidth: box('.customer-app').width,
         appLeft: box('.customer-app').left,
         navWidth: nav.width,
@@ -312,6 +389,9 @@ async function render(browser: string, width: number, height: number, body: stri
         notice,
         parcel,
       });
+      } catch (error) {
+        document.documentElement.dataset.layout = JSON.stringify({ scriptError: String(error.stack || error) });
+      }
     });
   </script></body></html>`);
   try {
@@ -359,8 +439,9 @@ function locationNoticeMarkup(): string {
 function parcelDetailsMarkup(): string {
   const progress = '<div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 1 of 4</p></div>';
   const sender = `<main class="book" id="sender"><header class="book-header book-header--stop"><button type="button" class="book-back" aria-label="Back"></button><h1>Sender details</h1><p class="book-header-subtitle">Who is sending the parcel?</p></header><div class="book-scroll"><div class="book-column">${progress}<div class="book-actions"><button class="button" type="button">Continue</button></div></div></div></main>`;
-  const parcel = `<main class="book" id="parcel"><header class="book-header book-header--parcel"><button type="button" class="book-back" aria-label="Back"></button><h1>Parcel details</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 3 of 4</p></div><div class="book-fields"><fieldset class="book-block"><legend>What are you sending?</legend><div class="book-squares"><button type="button" class="is-selected">Parcel</button><button type="button">Document</button><button type="button">Food</button></div></fieldset><fieldset class="book-block"><legend>Delivery type</legend><div class="book-choices"><label><input type="radio" checked>Flexible</label><label><input type="radio">Urgent</label></div></fieldset><p class="book-payment-note"><svg class="book-payment-note-icon" viewBox="0 0 24 24"></svg><span>Payment is made directly to the rider.</span></p></div><div class="book-actions"><button class="button" type="button">Continue</button></div></div></div></main><div data-theme="dark"><p class="book-payment-note"><span>Payment is made directly to the rider.</span></p></div>`;
-  return `<div id="root"><div class="customer-app">${sender}${parcel}</div></div>`;
+  const parcel = `<main class="book" id="parcel"><header class="book-header book-header--parcel"><button type="button" class="book-back" aria-label="Back"></button><h1>Parcel details</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 3 of 4</p></div><div class="book-fields book-parcel-fields"><fieldset class="book-block"><legend>What are you sending?</legend><div class="book-squares"><button type="button" class="is-selected">Parcel</button><button type="button">Document</button><button type="button">Food</button></div></fieldset><fieldset class="book-block"><legend>Delivery type</legend><div class="book-choices"><label><input type="radio" checked>Flexible</label><label><input type="radio">Urgent</label></div></fieldset><fieldset class="book-block"><legend>Currency</legend><div class="book-choices"><label><input type="radio" checked>USD</label><label><input type="radio">ZiG</label></div></fieldset><fieldset class="book-block"><legend>Payment method</legend><div class="book-choices"><label><input type="radio" checked>Cash</label><label><input type="radio">EcoCash</label></div><p class="book-payment-note"><svg class="book-payment-note-icon" viewBox="0 0 24 24"></svg><span>Payment is made directly to the rider.</span></p></fieldset></div><div class="message-with-action"><div class="book-actions"><button class="button" type="button">Continue</button></div></div></div></div></main>`;
+  const review = `<main class="book" id="review"><header class="book-header book-header--review"><button type="button" class="book-back" aria-label="Back"></button><h1>Review</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 4 of 4</p></div><div class="book-review"><div class="book-route"><div class="book-stop"><div class="book-stop-copy"><p class="book-stop-kind">Pickup</p><p class="stop-address">12 Samora Machel</p></div></div><div class="book-stop"><div class="book-stop-copy"><p class="book-stop-kind">Drop-off</p><p class="stop-address">4 Jason Moyo</p></div></div></div><dl class="book-facts"><div><dt>Sending</dt><dd>Parcel</dd></div><div><dt>Delivery type</dt><dd>Flexible</dd></div><div><dt>Payment</dt><dd>Cash · USD</dd></div></dl><div class="book-price"><label class="book-offer"><span>Your offer</span><span class="book-offer-field"><input value="4.50"></span></label></div></div><div class="message-with-action"><div class="book-actions"><button class="button" type="button">Confirm booking</button></div></div></div></div></main>`;
+  return `<div id="root"><div class="customer-app">${sender}${parcel}${review}</div></div><div data-theme="dark"><p class="book-payment-note"><span>Payment is made directly to the rider.</span></p><div class="book-review"><div class="book-stop-copy"><p class="book-stop-kind">Pickup</p></div></div></div>`;
 }
 
 function bookMarkup(): string {

@@ -579,6 +579,11 @@ export function paymentMethodLabel(method: PaymentMethod): string {
   return 'Cash';
 }
 
+export function paymentSelectionLabel(method: PaymentMethod, currency: BookingCurrency): string {
+  const currencyLabel = requestBookingCurrency(currency) === 'ZWG' ? 'ZiG' : 'USD';
+  return `${paymentMethodLabel(method)} · ${currencyLabel}`;
+}
+
 export function describeParcel(draft: BookingDraft): string {
   const description = draft.description.trim();
   if (description === 'Parcel' || description === 'Document' || description === 'Food') return description;

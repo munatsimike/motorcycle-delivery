@@ -42,7 +42,7 @@ import {
   applyGpsLocation,
   hasSelectedCoordinates,
   parcelError,
-  paymentMethodLabel,
+  paymentSelectionLabel,
   prepareBooking,
   quoteIdentity,
   replaceBookingStop,
@@ -868,11 +868,12 @@ export function BookPage() {
   const progressSteps = BOOKING_STEPS.filter((item) => item !== 'confirm');
   const index = Math.min(bookingStepIndex(step), progressSteps.length - 1);
   const stopLabel = step === 'pickup' ? 'pickup' : step === 'destination' ? 'drop-off' : null;
+  const stageHeader = step === 'parcel' ? ' book-header--parcel' : step === 'review' || step === 'confirm' ? ' book-header--review' : '';
   const fieldHandled = (stopLabel !== null && stopFieldError(error, stopLabel) !== null) || (step === 'parcel' && parcelFieldError(error) !== null);
   const actionError = fieldHandled ? null : error;
   return (
     <section className="book page-stage">
-      <header className={`book-header${stopLabel !== null ? ' book-header--stop' : ''}${step === 'parcel' ? ' book-header--parcel' : ''}`}>
+      <header className={`book-header${stopLabel !== null ? ' book-header--stop' : ''}${stageHeader}`}>
         <button type="button" className="book-back" aria-label="Back" disabled={busy !== null || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={goBack}>
           <BackIcon />
         </button>
@@ -1128,7 +1129,7 @@ function ParcelForm({ draft, onChange, fieldError }: { draft: BookingDraft; onCh
     { value: 'ZWG', label: 'ZiG' },
   ];
   return (
-    <div className="book-fields">
+    <div className="book-fields book-parcel-fields">
       <fieldset className="book-block" aria-describedby={fieldError === 'contents' ? 'parcel-contents-error' : undefined}>
         <legend>What are you sending?</legend>
         <div className="book-squares">
@@ -1227,7 +1228,7 @@ function ReviewForm({
           <div>
             <ReviewIcon path={draft.paymentMethod === 'ECOCASH' ? PHONE_ICON : CASH_ICON} />
             <dt>Payment</dt>
-            <dd>{paymentMethodLabel(draft.paymentMethod)}</dd>
+            <dd>{paymentSelectionLabel(draft.paymentMethod, draft.currency)}</dd>
           </div>
         ) : null}
       </dl>
@@ -1271,6 +1272,7 @@ function StopSummary({ stop, dropoff }: { stop: StopDraft; dropoff: boolean }) {
   return (
     <div className="book-stop">
       <div className="book-stop-copy">
+        <p className="book-stop-kind">{dropoff ? 'Drop-off' : 'Pickup'}</p>
         <p className="stop-address">
           <StopAddressPin dropoff={dropoff} label={dropoff ? 'Drop-off' : 'Pickup'} />
           {deliveryCardAddress(stop.address.trim())}
