@@ -40,21 +40,47 @@ export function installSurface(pathname: string, search: string): InstallSurface
   return 'other';
 }
 
+export const IOS_INSTALL_TITLE = 'Install Riders';
+export const IOS_INSTALL_STEPS = [
+  'Tap Share.',
+  'Select Add to Home Screen.',
+  'Tap Add.',
+] as const;
+export const IOS_INSTALL_DISMISS = 'Got it';
+
+/** iPhone and iPod browsers. iPad and desktop Safari stay on the existing prompt path. */
+export function isIosInstallDevice(userAgent: string): boolean {
+  return /iPhone|iPod/i.test(userAgent);
+}
+
 export function installToastVisible(input: {
   available: boolean;
   standalone: boolean;
+  iosDevice: boolean;
   surface: InstallSurface;
   now: number;
   dismissedUntil: number;
   blockedByOverlay: boolean;
 }): boolean {
+  if (input.iosDevice) return false;
   if (!input.available || input.standalone || input.blockedByOverlay) return false;
   if (input.surface !== 'welcome' && input.surface !== 'home') return false;
   return input.dismissedUntil <= input.now;
 }
 
-export function installMenuAvailable(available: boolean, standalone: boolean): boolean {
-  return available && !standalone;
+export function installMenuAvailable(available: boolean, standalone: boolean, iosDevice = false): boolean {
+  if (standalone) return false;
+  return available || iosDevice;
+}
+
+/** iPhone shows the home-screen steps. Android keeps the browser install prompt. */
+export function installSelection(iosDevice: boolean): 'guide' | 'prompt' {
+  return iosDevice ? 'guide' : 'prompt';
+}
+
+/** Closing the iPhone steps leaves the app uninstalled until it is opened from the home screen. */
+export function completeIosInstallGuide(): { installed: false } {
+  return { installed: false };
 }
 
 export function nextInstallDismissal(now: number): number {

@@ -6,9 +6,11 @@ import { readMobileAccessSignals, subscribeCustomerMobileAccess } from '../app/m
 import {
   INSTALL_TOAST_MOTION_MS,
   INSTALL_TOAST_MS,
+  installMenuAvailable,
   installPromptSnapshot,
   installSurface,
   installToastVisible,
+  isIosInstallDevice,
   readInstallDismissedUntil,
   requestAppInstall,
   subscribeInstallPrompt,
@@ -30,6 +32,7 @@ export function InstallPromptHost() {
   const prompt = useSyncExternalStore(subscribeInstallPrompt, installPromptSnapshot, () => ({ available: false, installed: false }));
   const successToast = useSyncExternalStore(subscribeSuccessToast, currentSuccessToast, () => null);
   const standalone = useSyncExternalStore(subscribeCustomerMobileAccess, () => readMobileAccessSignals().standalone, () => false);
+  const iosDevice = useIosInstallDevice();
   const overlay = useOverlayOpen();
   const [dismissedUntil, setDismissedUntil] = useState(() => readInstallDismissedUntil(browserStorage()));
   const [rendered, setRendered] = useState(false);
@@ -37,6 +40,7 @@ export function InstallPromptHost() {
   const visible = installToastVisible({
     available: prompt.available,
     standalone,
+    iosDevice,
     surface: installSurface(pathname, search),
     now: Date.now(),
     dismissedUntil,
@@ -95,10 +99,19 @@ export function InstallPromptHost() {
   );
 }
 
+export function useIosInstallDevice() {
+  return useSyncExternalStore(
+    subscribeCustomerMobileAccess,
+    () => isIosInstallDevice(readMobileAccessSignals().userAgent),
+    () => false,
+  );
+}
+
 export function useInstallPromptAvailable() {
   const prompt = useSyncExternalStore(subscribeInstallPrompt, installPromptSnapshot, () => ({ available: false, installed: false }));
   const standalone = useSyncExternalStore(subscribeCustomerMobileAccess, () => readMobileAccessSignals().standalone, () => false);
-  return prompt.available && !standalone;
+  const iosDevice = useIosInstallDevice();
+  return installMenuAvailable(prompt.available, standalone, iosDevice);
 }
 
 function useOverlayOpen() {

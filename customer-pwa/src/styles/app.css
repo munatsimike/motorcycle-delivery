@@ -4022,7 +4022,7 @@ button.home-status:disabled {
   margin-bottom: var(--space-sm);
 }
 
-.profile-appearance button {
+.profile-appearance:not(.install-guide) button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4036,15 +4036,35 @@ button.home-status:disabled {
   text-align: left;
 }
 
-.profile-appearance button.is-selected {
+.profile-appearance:not(.install-guide) button.is-selected {
   background: var(--surface);
   color: var(--primary-dark);
   font-weight: 600;
 }
 
-[data-theme="dark"] .profile-appearance button.is-selected {
+[data-theme="dark"] .profile-appearance:not(.install-guide) button.is-selected {
   background: var(--primary-light);
   color: var(--primary);
+}
+
+.install-guide {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.profile-appearance.install-guide h2 {
+  margin-bottom: 0;
+}
+
+.install-guide-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--text);
+  font-weight: 400;
+}
+
+.install-guide-steps li + li {
+  margin-top: var(--space-sm);
 }
 
 .profile-radio {

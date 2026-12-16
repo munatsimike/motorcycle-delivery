@@ -24,8 +24,8 @@ import { notificationAccountIdFromAccessToken, notificationSettingsAction, pushN
 import { readCustomerPushPermission, subscribeCustomerPushPermission } from '../pwa/pushPermission';
 import { setCustomerNotificationsEnabled } from '../pwa/pushSync';
 import { beginPageTransition } from '../motion/pageTransition';
-import { useInstallPromptAvailable } from '../pwa/InstallPromptHost';
-import { requestAppInstall } from '../pwa/installPrompt';
+import { useInstallPromptAvailable, useIosInstallDevice } from '../pwa/InstallPromptHost';
+import { completeIosInstallGuide, installSelection, IOS_INSTALL_DISMISS, IOS_INSTALL_STEPS, IOS_INSTALL_TITLE, requestAppInstall } from '../pwa/installPrompt';
 import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 import { useContainedScroll } from '../app/useContainedScroll';
 
@@ -375,11 +375,34 @@ export function ProfilePage() {
 
 function InstallAppRow() {
   const available = useInstallPromptAvailable();
+  const iosDevice = useIosInstallDevice();
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guideMotion = usePresence(guideOpen, DIALOG_CLOSE_MS);
   if (!available) return null;
+  function closeGuide() {
+    completeIosInstallGuide();
+    setGuideOpen(false);
+  }
   return (
-    <button type="button" className="profile-row" onClick={() => { void requestAppInstall(); }}>
-      <MoreRowIcon kind="install" /><span><strong>Install app</strong></span>
-    </button>
+    <>
+      <button type="button" className="profile-row" onClick={() => {
+        if (installSelection(iosDevice) === 'guide') setGuideOpen(true);
+        else void requestAppInstall();
+      }}>
+        <MoreRowIcon kind="install" /><span><strong>Install app</strong></span>
+      </button>
+      {guideMotion.mounted ? (
+        <div className={motionClass('profile-sheet-backdrop', 'sheet', guideMotion.visible)} onClick={closeGuide}>
+          <div className="profile-appearance install-guide" role="dialog" aria-modal="true" aria-labelledby="install-guide-title" onClick={(event) => event.stopPropagation()}>
+            <h2 id="install-guide-title">{IOS_INSTALL_TITLE}</h2>
+            <ol className="install-guide-steps">
+              {IOS_INSTALL_STEPS.map((step) => <li key={step}>{step}</li>)}
+            </ol>
+            <Button type="button" onClick={closeGuide}>{IOS_INSTALL_DISMISS}</Button>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
