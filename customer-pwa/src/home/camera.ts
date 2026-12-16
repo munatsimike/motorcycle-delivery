@@ -1,5 +1,5 @@
-/** Centre of Zimbabwe. The Home map uses this until a customer location arrives. */
-export const ZIMBABWE = { latitude: -19.0154, longitude: 29.1549 };
+/** Zimbabwe fallback, slightly east of the geographic centre to keep Harare in view. */
+export const ZIMBABWE = { latitude: -19.0154, longitude: 29.95 };
 /** Country view. Parts of Zimbabwe stay outside the screen, the same way the old city view did. */
 export const ZIMBABWE_ZOOM = 7;
 export const NEIGHBORHOOD_SPAN = 0.027;

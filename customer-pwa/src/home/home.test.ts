@@ -36,7 +36,7 @@ test('an unchanged customer location keeps the same point', () => {
 
 test('the first camera is Zimbabwe and a later fix stays locked', () => {
   assert.equal(ZIMBABWE.latitude, -19.0154);
-  assert.equal(ZIMBABWE.longitude, 29.1549);
+  assert.equal(ZIMBABWE.longitude, 29.95);
   assert.ok(ZIMBABWE.latitude < -15.6 && ZIMBABWE.latitude > -22.5);
   assert.ok(ZIMBABWE.longitude > 25.2 && ZIMBABWE.longitude < 33.1);
   assert.equal(ZIMBABWE_ZOOM, 7);
