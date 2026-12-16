@@ -1,11 +1,22 @@
 package com.riders.rider
 
+import com.riders.rider.feature.profile.presentation.PROFILE_ABOVE_AVATAR_DP
+import com.riders.rider.feature.profile.presentation.PROFILE_AVATAR_DP
+import com.riders.rider.feature.profile.presentation.PROFILE_SHEET_OFFSET_DP
 import com.riders.rider.feature.profile.presentation.profileNeedsScroll
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileScrollTest {
+    @Test
+    fun moreHeaderUsesTheCustomerSpacing() {
+        assertEquals(20, PROFILE_ABOVE_AVATAR_DP)
+        assertEquals(60, PROFILE_SHEET_OFFSET_DP)
+        assertEquals(PROFILE_AVATAR_DP / 2, PROFILE_SHEET_OFFSET_DP - PROFILE_ABOVE_AVATAR_DP)
+    }
+
     @Test
     fun aFittingProfileDoesNotScrollOnCommonScreenHeights() {
         val screens = listOf(

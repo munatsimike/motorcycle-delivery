@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -134,6 +133,14 @@ import com.riders.rider.navigation.deliveryForwardExit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Customer More screen: mint from the status bar to the top of the avatar. */
+internal const val PROFILE_ABOVE_AVATAR_DP = 20
+
+/** Customer More screen: mint from the status bar to the white profile sheet. */
+internal const val PROFILE_SHEET_OFFSET_DP = 60
+
+internal const val PROFILE_AVATAR_DP = 80
 
 /** Shortest sheet that fills the screen under the status bar and the mint gap. */
 internal fun profileSheetFloor(viewportHeight: Int, statusTop: Int, topGap: Int): Int {
@@ -233,16 +240,16 @@ fun ProfileScreen(
             .background(RidersColors.canvas),
     ) {
         val sheetShape = RoundedCornerShape(topStart = RidersRadius.xl, topEnd = RidersRadius.xl)
-        val avatarSize = 80.dp
-        val avatarOverlap = avatarSize / 2
-        val mapGap = 8.dp
+        val aboveAvatar = PROFILE_ABOVE_AVATAR_DP.dp
+        val avatarOverlap = (PROFILE_SHEET_OFFSET_DP - PROFILE_ABOVE_AVATAR_DP).dp
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = LocalDensity.current
             val sheetMinHeight = with(density) {
                 profileSheetFloor(
                     viewportHeight = maxHeight.roundToPx(),
-                    statusTop = WindowInsets.statusBars.getTop(this),
-                    topGap = mapGap.roundToPx(),
+                    // The rider shell already clears the status bar.
+                    statusTop = 0,
+                    topGap = aboveAvatar.roundToPx(),
                 ).toDp()
             }
             Box(
@@ -259,10 +266,9 @@ fun ProfileScreen(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
                     .verticalScroll(rememberScrollState()),
             ) {
-                Spacer(Modifier.height(mapGap))
+                Spacer(Modifier.height(aboveAvatar))
                 Box(Modifier.fillMaxWidth()) {
             val profilePageState = !hasProfile && ((ui.loading || !board.loaded) || board.error != null)
             Column(
@@ -452,7 +458,7 @@ private fun ProfileAvatarOverlap(
     onRemovePhoto: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.size(80.dp)) {
+    Box(modifier.size(PROFILE_AVATAR_DP.dp)) {
         ProfileAvatar(
             name = name,
             accountId = accountId,
