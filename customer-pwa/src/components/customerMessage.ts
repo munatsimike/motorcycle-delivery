@@ -102,6 +102,8 @@ export function customerFacingMessage(message: string): string {
   if (copy) return copy;
   const technical = TECHNICAL[trimmed];
   if (technical) return remember(trimmed, technical);
+  // The backend supplies the exact tariff minimum; preserve this actionable validation error.
+  if (/^Pickup and drop-off must be at least \d+(?:\.\d+)? km apart\.$/.test(trimmed)) return trimmed;
   if (trimmed.startsWith('ROUTE_COOLDOWN_UNTIL ')) return remember(trimmed, 'Request expired. Try again shortly.');
   if (/^Invalid response from server \(\d+\)\.?$/.test(trimmed) || /^Request failed \(\d+\)\.?$/.test(trimmed)) {
     return remember(trimmed, 'Something went wrong. Try again.');
