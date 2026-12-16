@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { adminApi, recordTopUp, type TopUpResult } from '../lib/client';
+import { formatMotorcycleText } from '../lib/displayText';
 import { label, when } from '../lib/labels';
 import { deliveryMoney, moneyValue, newTopUpKey, type TopUpDraft, type TopUpMethod } from '../lib/money';
 import type {
@@ -610,9 +611,9 @@ export function RiderPage() {
                     {bike.isActive ? <Status value="ACTIVE" /> : null}
                   </div>
                   <DetailFields>
-                    <DetailField label="Make">{bike.make}</DetailField>
-                    <DetailField label="Model">{bike.model}</DetailField>
-                    <DetailField label="Colour">{bike.colour}</DetailField>
+                    <DetailField label="Make">{formatMotorcycleText(bike.make)}</DetailField>
+                    <DetailField label="Model">{formatMotorcycleText(bike.model)}</DetailField>
+                    <DetailField label="Colour">{formatMotorcycleText(bike.colour)}</DetailField>
                   </DetailFields>
                   <div className="actions">
                     {bike.verificationStatus === 'PENDING' ? (

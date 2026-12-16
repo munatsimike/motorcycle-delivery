@@ -1,5 +1,6 @@
 package com.riders.rider.feature.delivery.domain
 
+import com.riders.rider.core.text.formatStopHint
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -52,8 +53,8 @@ private val streetTypePattern = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-/** A typed hint with the surrounding spaces removed. Blank text stays hidden. */
-fun visibleStopHint(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
+/** A typed hint in sentence case. Blank text stays hidden, and the stored value is left unchanged. */
+fun visibleStopHint(value: String?): String? = formatStopHint(value.orEmpty()).takeIf { it.isNotEmpty() }
 
 private val pickupHintStatuses = setOf(
     "ASSIGNED",

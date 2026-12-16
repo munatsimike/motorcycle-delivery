@@ -1,3 +1,4 @@
+import { formatMotorcycleText } from '../text/format.ts';
 import { readDeliveryEstimate, type DeliveryEstimate } from './estimate.ts';
 import { zoomForSpan, cameraFor, nearbyVerticalPadding, homeSpanForPoints, mercatorNorthing } from '../home/camera.ts';
 import { deliveryCardStatusLabel, deliveryCanSearchAgain, deliveryGroup, isKnownDeliveryStatus, type CustomerDelivery, type DeliveryCancellation, type DeliveryStatus } from './rules.ts';
@@ -727,7 +728,9 @@ export function riderInitials(name: string): string {
 }
 
 export function riderBikeLine(motorcycle: string | null, registrationNumber: string | null): string | null {
-  const line = [motorcycle, registrationNumber].filter((part): part is string => Boolean(part)).join(' ');
+  const bike = motorcycle ? formatMotorcycleText(motorcycle) : '';
+  const plate = registrationNumber?.trim() ?? '';
+  const line = [bike, plate].filter((part) => part.length > 0).join(' ');
   return line || null;
 }
 

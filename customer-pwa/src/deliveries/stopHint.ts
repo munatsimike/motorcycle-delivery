@@ -1,5 +1,7 @@
-/** A typed hint with the surrounding spaces removed. Blank text stays hidden. */
+import { formatStopHint } from '../text/format.ts';
+
+/** A typed hint in sentence case. Blank text stays hidden, and the stored value is left unchanged. */
 export function visibleStopHint(value: string | null | undefined): string | null {
-  const text = value?.trim() ?? '';
+  const text = formatStopHint(value ?? '');
   return text ? text : null;
 }

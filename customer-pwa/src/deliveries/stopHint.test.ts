@@ -9,6 +9,10 @@ test('blank hints stay hidden and a real hint keeps its text', () => {
   assert.equal(visibleStopHint(''), null);
   assert.equal(visibleStopHint('   '), null);
   assert.equal(visibleStopHint('  Blue gate  '), 'Blue gate');
+  assert.equal(visibleStopHint('NEXT TO THE PARK'), 'Next to the park');
+  assert.equal(visibleStopHint('opposite OK SUPERMARKET'), 'Opposite OK supermarket');
+  assert.equal(visibleStopHint('next to the cbd'), 'Next to the CBD');
+  assert.equal(visibleStopHint('BLUE GATE'), 'Blue gate');
 });
 
 test('hints appear on review and delivery details, not on the home screen or list cards', () => {

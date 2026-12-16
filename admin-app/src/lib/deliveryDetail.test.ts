@@ -127,6 +127,10 @@ describe('delivery detail presentation', () => {
     });
     expect(assignedRider(active)?.riderName).toBe('Tariro Moyo');
     expect(motorcycleLabel(assignedRider(active))).toBe('Yamaha 125 · ABC 123 · Blue');
+    expect(motorcycleLabel({
+      ...assignedRider(active)!,
+      motorcycle: { registrationNumber: 'AFS 1234', make: 'HYNDAI', model: 'BINGO', colour: 'BLACK' },
+    })).toBe('Hyndai Bingo · AFS 1234 · Black');
     expect(assignedRider(delivery({ status: 'CREATED', activeAssignment: null, assignments: [] }))).toBeNull();
     expect(motorcycleLabel(null)).toBeNull();
   });

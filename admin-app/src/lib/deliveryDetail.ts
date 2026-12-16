@@ -1,3 +1,4 @@
+import { formatMotorcycleText } from './displayText';
 import type { AdminAcceptance, DeliveryDetail } from './types';
 
 const ACTIVE_DELIVERY = new Set([
@@ -31,8 +32,8 @@ export function assignedRider(delivery: DeliveryDetail): Assignment | null {
 export function motorcycleLabel(assignment: Assignment | null): string | null {
   const motorcycle = assignment?.motorcycle;
   if (!motorcycle) return null;
-  const name = [motorcycle.make, motorcycle.model].filter(Boolean).join(' ');
-  const label = [name, motorcycle.registrationNumber, motorcycle.colour].filter(Boolean).join(' · ');
+  const name = [formatMotorcycleText(motorcycle.make), formatMotorcycleText(motorcycle.model)].filter(Boolean).join(' ');
+  const label = [name, motorcycle.registrationNumber, formatMotorcycleText(motorcycle.colour)].filter(Boolean).join(' · ');
   return label || null;
 }
 

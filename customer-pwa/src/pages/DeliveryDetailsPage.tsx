@@ -24,6 +24,7 @@ import { RiderPhoto } from '../deliveries/RiderPhoto';
 import { TrackingMap } from '../deliveries/TrackingMap';
 import { DeliveryStopContent } from '../deliveries/DeliveryStopContent';
 import { visibleStopHint } from '../deliveries/stopHint';
+import { formatMotorcycleText } from '../text/format';
 import { offerRiderMarkers } from '../deliveries/offerMarkers';
 import { fetchNearbyRiders } from '../home/nearbyApi';
 import { filterValidNearbyRiderPoints, NEARBY_MARKER_PRUNE_MS, type NearbyRiderMapPoint } from '../home/nearby';
@@ -1102,7 +1103,7 @@ export function DeliveryDetailsPage() {
             <div>
               <strong>{delivery.rider.name}</strong>
               {riderBikeLine(delivery.rider.motorcycle, delivery.rider.registrationNumber) ? <p>{riderBikeLine(delivery.rider.motorcycle, delivery.rider.registrationNumber)}</p> : null}
-              {delivery.rider.colour ? <p>{delivery.rider.colour}</p> : null}
+              {delivery.rider.colour ? <p>{formatMotorcycleText(delivery.rider.colour)}</p> : null}
             </div>
             {actions.contact ? (
               <ContactLinks
@@ -1418,7 +1419,7 @@ function OutcomeSummary({
           />
           <div>
             <strong>{rider.name}</strong>
-            {rider.motorcycle ? <p>{rider.motorcycle}</p> : null}
+            {rider.motorcycle ? <p>{formatMotorcycleText(rider.motorcycle)}</p> : null}
           </div>
           {riderDialUrl(rider.phone) ? (
             <ContactLinks phone={rider.phone} callLabel={`Call ${rider.name}`} whatsAppLabel={`WhatsApp ${rider.name}`} />

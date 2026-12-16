@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.R
 import com.riders.rider.core.design.RiderTransition
+import com.riders.rider.core.text.motorcycleName
 import com.riders.rider.core.design.RidersButtonTone
 import com.riders.rider.core.design.rememberRidersMotion
 import com.riders.rider.core.design.AppearanceMode
@@ -1036,7 +1037,7 @@ private tailrec fun Context.findActivity(): ComponentActivity = when (this) {
 
 private fun motorcycleSummary(motorcycles: List<MotorcycleDetails>): String {
     val chosen = motorcycles.firstOrNull { it.isActive } ?: motorcycles.firstOrNull() ?: return "No motorcycle yet"
-    val name = listOf(chosen.make, chosen.model).filter { it.isNotBlank() }.joinToString(" ")
+    val name = motorcycleName(chosen.make, chosen.model)
     return listOf(chosen.registrationNumber, name)
         .filter { it.isNotBlank() }
         .joinToString(" · ")

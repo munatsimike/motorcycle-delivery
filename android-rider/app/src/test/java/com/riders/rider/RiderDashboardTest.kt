@@ -389,7 +389,9 @@ class RiderDashboardTest {
         assertEquals(address, offerStopLine(address, address))
         assertEquals(address, offerStopLine(address, "haarlem netherlands"))
         assertEquals("1Z Generaal Joubertstraat, Haarlem", offerStopLine("1Z Generaal Joubertstraat, Haarlem", null))
-        assertEquals("$address, blue gate", offerStopLine(address, "blue gate"))
+        assertEquals("$address, Blue gate", offerStopLine(address, "blue gate"))
+        assertEquals("$address, Next to the park", offerStopLine(address, "NEXT TO THE PARK"))
+        assertEquals(address, offerStopLine(address, "   "))
     }
 
     @Test

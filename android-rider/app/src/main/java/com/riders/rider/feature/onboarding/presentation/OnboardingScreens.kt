@@ -86,6 +86,7 @@ import com.riders.rider.core.design.RidersSecondaryButton
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersTextField
 import com.riders.rider.core.design.RidersType
+import com.riders.rider.core.text.motorcycleName
 import com.riders.rider.feature.onboarding.domain.ApplicationCheck
 import com.riders.rider.feature.onboarding.domain.LICENCE_IMAGE_MAX_BYTES
 import com.riders.rider.feature.onboarding.domain.MotorcycleDetails
@@ -975,7 +976,7 @@ private fun MotorcycleChoice(
                     }
                 }
                 Text(
-                    listOf(motorcycle.make, motorcycle.model).filter { it.isNotBlank() }.joinToString(" "),
+                    motorcycleName(motorcycle.make, motorcycle.model),
                     style = RidersType.body,
                     color = RidersColors.textSecondary,
                 )

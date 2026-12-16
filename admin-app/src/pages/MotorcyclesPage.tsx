@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
+import { formatMotorcycleText } from '../lib/displayText';
 import { ListRefresh, ListSummary, useListSummary } from '../ListSummary';
 import { label } from '../lib/labels';
 import type { MotorcycleRow, Page } from '../lib/types';
@@ -103,7 +104,7 @@ export function MotorcyclesPage() {
                   <ClickableTableRow key={bike.id} to={bike.rider ? `/riders/${bike.riderProfileId}` : undefined}>
                     <td>{bike.registrationNumber}</td>
                     <td>{bike.rider ? <Link to={`/riders/${bike.riderProfileId}`}>{bike.rider.fullName}</Link> : '—'}</td>
-                    <td>{bike.make} {bike.model} · {bike.colour}</td>
+                    <td>{formatMotorcycleText(bike.make)} {formatMotorcycleText(bike.model)} · {formatMotorcycleText(bike.colour)}</td>
                     <td><Status value={bike.verificationStatus} /></td>
                     <td><BikeActions bike={bike} onChoose={setChoice} /></td>
                   </ClickableTableRow>

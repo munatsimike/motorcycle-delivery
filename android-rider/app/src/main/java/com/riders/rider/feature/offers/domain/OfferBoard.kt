@@ -1,6 +1,7 @@
 package com.riders.rider.feature.offers.domain
 
 import com.riders.rider.core.money.moneyLabel
+import com.riders.rider.core.text.formatStopHint
 import com.riders.rider.core.network.OfferResponse
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -249,7 +250,8 @@ fun offerStopLine(address: String, landmark: String?): String {
     if (markKey.isEmpty() || placeKey == markKey || placeKey.contains(markKey) || markKey.contains(placeKey)) {
         return place.ifBlank { mark }
     }
-    return if (place.isEmpty()) mark else "$place, $mark"
+    val hint = formatStopHint(mark)
+    return if (place.isEmpty()) hint else "$place, $hint"
 }
 
 private fun normalizePlace(value: String): String {
