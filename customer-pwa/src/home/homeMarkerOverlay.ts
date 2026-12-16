@@ -23,7 +23,7 @@ type Entry = {
 };
 
 /** A single map overlay reuses marker nodes across polls and recalculates groups on map draws. */
-export function createHomeMarkerOverlay(OverlayView: OverlayConstructor, map: MarkerMap, motorcycleUrl: (id: string) => string) {
+export function createHomeMarkerOverlay(OverlayView: OverlayConstructor, map: MarkerMap, motorcycleUrl: (id: string) => string, onCameraGesture?: () => void) {
   const overlay = new OverlayView();
   const entries = new Map<string, Entry>();
   let root: HTMLDivElement | null = null;
@@ -76,6 +76,7 @@ export function createHomeMarkerOverlay(OverlayView: OverlayConstructor, map: Ma
           const { anchor: target } = current.group;
           const zoom = map.getZoom() ?? 14;
           if (canExpand(current.group, zoom)) {
+            onCameraGesture?.();
             lastZoomAttempt = { id: target.point.id, zoom };
             selected = null;
             map.setCenter({ lat: target.point.latitude, lng: target.point.longitude });

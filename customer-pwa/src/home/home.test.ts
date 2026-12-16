@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HARARE, INITIAL_SPAN, NEIGHBORHOOD_SPAN, cameraFor, homeMapPadding, homeSpanForPoints, sameMapPoint, shouldAutoFrame } from './camera.ts';
 import { CUSTOMER_LOCATION_DOT, customerLocationIcon } from './customerLocation.ts';
+import { bindHomeMapGestures } from './homeMapGestures.ts';
 import {
   closestNearbyMarkers,
   filterValidNearbyRiderPoints,
@@ -51,6 +52,54 @@ test('the first camera is Harare and a later fix stays locked', () => {
   assert.equal(shouldAutoFrame({ gestured: true, locked: false, customer, cardHeight: 220 }), false);
   assert.equal(shouldAutoFrame({ gestured: false, locked: true, customer, cardHeight: 220 }), false);
   assert.equal(shouldAutoFrame({ gestured: false, locked: false, customer: null, cardHeight: 220 }), false);
+});
+
+test('map initialization cannot prevent the first location frame when no riders are nearby', () => {
+  const mapEvents = new Map<string, () => void>();
+  const domEvents = new Map<string, EventListener>();
+  const element = {
+    addEventListener: (name: string, handler: EventListener) => domEvents.set(name, handler),
+    removeEventListener: (name: string) => domEvents.delete(name),
+  } as unknown as HTMLElement;
+  let gestured = false;
+  let drags = 0;
+  const release = bindHomeMapGestures(element, (name, handler) => {
+    mapEvents.set(name, handler);
+    return { remove: () => { mapEvents.delete(name); } };
+  }, () => { gestured = true; }, () => { drags += 1; });
+  const customer = { latitude: 52.37, longitude: 4.89 };
+  const points: NearbyMarker[] = [];
+
+  // Maps can emit these events after initialization, layout changes, or setZoom.
+  for (const name of ['zoom_changed', 'heading_changed', 'tilt_changed', 'center_changed']) mapEvents.get(name)?.();
+  assert.equal(gestured, false);
+  assert.equal(shouldAutoFrame({ gestured, locked: false, customer, cardHeight: 220 }), true);
+  const camera = cameraFor({ center: customer, size: { width: 390, height: 700 }, span: homeSpanForPoints(customer, points), padding: homeMapPadding(700), pin: customer });
+  assert.equal(camera.center.longitude, customer.longitude);
+  assert.ok(Math.abs(camera.center.latitude - customer.latitude) < 0.01);
+  assert.equal(homeSpanForPoints(customer, points), NEIGHBORHOOD_SPAN);
+
+  for (const name of ['dragstart', 'dblclick']) {
+    gestured = false;
+    mapEvents.get(name)?.();
+    assert.equal(gestured, true, name);
+  }
+  assert.equal(drags, 1);
+  for (const [name, event] of [
+    ['wheel', { }], ['touchstart', { touches: [{}, {}] }], ['keydown', { key: 'ArrowUp' }],
+  ] as const) {
+    gestured = false;
+    domEvents.get(name)?.(event as unknown as Event);
+    assert.equal(gestured, true, name);
+  }
+  assert.equal(shouldAutoFrame({ gestured, locked: false, customer, cardHeight: 220 }), false);
+  gestured = false;
+  domEvents.get('touchstart')?.({ touches: [{}] } as unknown as Event);
+  domEvents.get('keydown')?.({ key: 'Tab' } as unknown as Event);
+  assert.equal(gestured, false);
+  release();
+  assert.equal(mapEvents.size, 0);
+  assert.equal(domEvents.size, 0);
 });
 
 const RIDERS = [

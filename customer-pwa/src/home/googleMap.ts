@@ -9,6 +9,7 @@ import {
   type MapPoint,
 } from './camera';
 import { customerLocationIcon } from './customerLocation';
+import { bindHomeMapGestures } from './homeMapGestures';
 import { createHomeMarkerOverlay, type OverlayConstructor } from './homeMarkerOverlay';
 import { directionalMotorcycleUrl } from './directionalMotorcycles';
 import type { NearbyMarker } from './nearby';
@@ -99,7 +100,6 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
     onAuthFailure();
   };
 
-  let programmatic = false;
   let gestured = false;
   let locked = false;
   let framedCustomer: MapPoint | null = null;
@@ -110,35 +110,18 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
   const map = createMap(maps, element);
   const releaseTheme = bindMapTheme(map);
   let currentCustomer: MapPoint | null = null;
-  const markers = createHomeMarkerOverlay(maps.OverlayView, map, directionalMotorcycleUrl);
+  let currentCardHeight = 0;
+  const markGesture = () => { gestured = true; };
+  const markers = createHomeMarkerOverlay(maps.OverlayView, map, directionalMotorcycleUrl, markGesture);
   const listeners: MapListener[] = [
     maps.event.addListener(map, 'click', () => markers.closeDetails()),
     maps.event.addListener(map, 'idle', () => markers.update(shownPoints, currentCustomer)),
-    maps.event.addListener(map, 'dragstart', () => {
-      gestured = true;
-      markers.closeDetails();
-    }),
-    maps.event.addListener(map, 'zoom_changed', () => {
-      if (!programmatic) gestured = true;
-    }),
-    maps.event.addListener(map, 'heading_changed', () => {
-      if (!programmatic) gestured = true;
-    }),
-    maps.event.addListener(map, 'tilt_changed', () => {
-      if (!programmatic) gestured = true;
-    }),
   ];
-  const markGesture = () => {
-    gestured = true;
-  };
-  const onTouch = (event: TouchEvent) => {
-    if (event.touches.length >= 2) markGesture();
-  };
-  element.addEventListener('wheel', markGesture, { passive: true });
-  element.addEventListener('touchstart', onTouch, { passive: true });
+  const releaseGestures = bindHomeMapGestures(element, (name, handler) => maps.event.addListener(map, name, handler), markGesture, () => markers.closeDetails());
   const resize = new ResizeObserver(() => {
     if (locked || gestured) return;
-    show(HARARE, INITIAL_SPAN, null);
+    if (currentCustomer) maybeFrameCustomer();
+    else show(HARARE, INITIAL_SPAN, null);
   });
   resize.observe(element);
 
@@ -146,9 +129,9 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
     framedCustomer = customer;
     framedCard = cardHeight;
     framedSpan = NEIGHBORHOOD_SPAN;
-    show(customer, framedSpan, customer);
     locked = true;
     gestured = false;
+    show(customer, framedSpan, customer);
     revealMarkers(shownPoints);
   };
 
@@ -192,22 +175,22 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
       revealMarkers(points);
     },
     tryInitialFrame(customer, cardHeight) {
+      currentCardHeight = cardHeight;
       showCustomer(customer);
-      if (!customer || !shouldAutoFrame({ gestured, locked, customer, cardHeight })) return;
-      frame(customer, cardHeight);
+      maybeFrameCustomer();
     },
     recenter(customer, cardHeight) {
+      currentCardHeight = cardHeight;
       showCustomer(customer);
-      if (cardHeight <= 0) return;
-      frame(customer, cardHeight);
+      if (!currentCustomer || cardHeight <= 0) return;
+      frame(currentCustomer, cardHeight);
     },
     destroy() {
       customerMarker?.setMap(null);
       customerMarker = null;
       releaseTheme();
       resize.disconnect();
-      element.removeEventListener('wheel', markGesture);
-      element.removeEventListener('touchstart', onTouch);
+      releaseGestures();
       for (const listener of listeners) listener.remove();
       markers.destroy();
       maps.event.clearInstanceListeners(map);
@@ -217,6 +200,13 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
       googleWindow.gm_authFailure = previousAuthFailure;
     },
   };
+
+  function maybeFrameCustomer() {
+    if (!currentCustomer || !shouldAutoFrame({ gestured, locked, customer: currentCustomer, cardHeight: currentCardHeight })) return;
+    const { width, height } = element.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
+    frame(currentCustomer, currentCardHeight);
+  }
 
   function revealMarkers(points: readonly NearbyMarker[]) {
     if (!framedCustomer || framedCard <= 0 || points.length === 0 || gestured) return;
@@ -235,10 +225,8 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
       padding: pin ? homeMapPadding(rect.height) : { top: 0, right: 0, bottom: 0, left: 0 },
       pin,
     });
-    programmatic = true;
     map.setCenter({ lat: camera.center.latitude, lng: camera.center.longitude });
     map.setZoom(camera.zoom);
-    programmatic = false;
   }
 }
 

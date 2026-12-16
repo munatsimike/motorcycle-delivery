@@ -62,12 +62,12 @@ export function HomePage() {
         <div ref={setMapNode} className="home-map-canvas" />
         {home.mapProblem ? <p className="home-map-note">{home.mapProblem}</p> : null}
       </div>
-      {home.customer ? (
+      {!home.mapProblem ? (
         <button
           type="button"
           className="home-recenter"
           style={{ bottom: cardHeight + 18 }}
-          aria-label="Recenter map"
+          aria-label={home.customer ? 'Recenter map' : 'Find my location'}
           onClick={home.recenter}
         >
           <CrosshairIcon />
