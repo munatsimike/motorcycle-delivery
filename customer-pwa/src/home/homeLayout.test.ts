@@ -99,6 +99,10 @@ test('parcel details matches the sender heading gap and uses circular options', 
   assert.equal(layout.review.addressWeight, '600');
   assert.equal(layout.review.payment, 'Cash · USD');
   assert.equal(layout.review.darkLabelColor, 'rgb(154, 171, 163)');
+  assert.deepEqual(layout.review.factBorders, ['0px', '0px', '0px']);
+  assert.deepEqual(layout.review.factBackgrounds, ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+  assert.deepEqual(layout.review.factRadii, ['0px', '0px', '0px']);
+  assert.deepEqual(layout.review.outerCardBorders, ['1px', '1px']);
 });
 
 test('the location notice uses equal compact buttons with an eight pixel gap', async () => {
@@ -228,6 +232,10 @@ type Measurement = {
     addressWeight: string;
     payment: string;
     darkLabelColor: string;
+    factBorders: string[];
+    factBackgrounds: string[];
+    factRadii: string[];
+    outerCardBorders: string[];
   } | null;
 };
 
@@ -311,6 +319,7 @@ async function render(browser: string, width: number, height: number, body: stri
         const between = (start, end) => Math.round(end.getBoundingClientRect().top - start.getBoundingClientRect().bottom);
         const label = document.querySelector('#review .book-stop-kind');
         const darkLabel = document.querySelector('[data-theme="dark"] .book-stop-kind');
+        const facts = [...document.querySelectorAll('#review .book-facts > div')];
         review = {
           reviewGap: between(reviewTitle, reviewBar),
           titleSize: getComputedStyle(reviewTitle).fontSize,
@@ -324,6 +333,10 @@ async function render(browser: string, width: number, height: number, body: stri
           addressWeight: getComputedStyle(document.querySelector('#review .stop-address')).fontWeight,
           payment: document.querySelector('#review .book-facts div:last-child dd').textContent,
           darkLabelColor: getComputedStyle(darkLabel).color,
+          factBorders: facts.map(fact => getComputedStyle(fact).borderTopWidth),
+          factBackgrounds: facts.map(fact => getComputedStyle(fact).backgroundColor),
+          factRadii: facts.map(fact => getComputedStyle(fact).borderTopLeftRadius),
+          outerCardBorders: [reviewCards[0], reviewCards[2]].map(card => getComputedStyle(card).borderTopWidth),
         };
       }
       let notice = null;

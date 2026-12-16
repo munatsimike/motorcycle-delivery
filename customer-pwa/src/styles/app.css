@@ -3614,10 +3614,7 @@ button.home-status:disabled {
   grid-template-rows: 20px auto auto;
   gap: var(--space-xs);
   min-width: 0;
-  padding: 10px var(--space-md);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--background);
+  padding: var(--space-xs) var(--space-sm);
 }
 
 .book-fact-icon {
@@ -3626,7 +3623,7 @@ button.home-status:disabled {
   fill: var(--text-secondary);
 }
 
-/* Keep all three summary cards aligned, including when a label wraps. */
+/* Keep all three summary columns aligned, including when a label wraps. */
 @supports (grid-template-rows: subgrid) {
   .book-facts {
     display: grid;
@@ -3762,7 +3759,7 @@ button.home-status:disabled {
 
 @media (max-width: 360px) {
   .book-facts div {
-    padding-inline: var(--space-sm);
+    padding-inline: var(--space-xs);
   }
 }
 
