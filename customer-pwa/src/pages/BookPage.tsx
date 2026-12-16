@@ -1068,6 +1068,13 @@ function StopForm({
         <h2>{label === 'pickup' ? 'Sender details' : 'Recipient details'}</h2>
         <p>{label === 'pickup' ? 'Who is sending the parcel?' : 'Who is receiving the parcel?'}</p>
       </div>
+      <label className="field" htmlFor={`${label}-contact-name`}>
+        {label === 'pickup' ? "Sender’s name" : "Recipient’s name"}
+        <span className="field-control">
+        <input id={`${label}-contact-name`} value={stop.contactName} placeholder={label === 'pickup' ? 'e.g. John Muti' : 'e.g. Linda Moyo'} maxLength={200} autoComplete="off" aria-invalid={slot === 'name' ? true : undefined} aria-describedby={slot === 'name' ? `${label}-contact-name-error` : undefined} onChange={(event) => onChange({ contactName: event.target.value })} />
+        {slot === 'name' && fieldMessage ? <ErrorMessage id={`${label}-contact-name-error`}>{fieldMessage}</ErrorMessage> : null}
+        </span>
+      </label>
       <AddressField savedAddresses={savedAddresses} onSelectSaved={onSelectSaved} stop={stop} onChange={onChange} onManualInput={onManualInput} placeholder={label === 'pickup' ? 'Enter pickup address' : 'Enter drop-off address'} locating={locating} locateError={locateError} addressError={slot === 'address' ? fieldMessage : null} searchPlaces={search} resolvePlace={resolve} />
       {onLocate ? (
         <button type="button" className="book-current-location" disabled={locating} onClick={onLocate} style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'flex-start', color: '#169b62', background: 'none', border: 0, padding: '8px 0', font: 'inherit', cursor: locating ? 'wait' : 'pointer' }}>
@@ -1080,13 +1087,6 @@ function StopForm({
         <span className="field-control">
         <input id={`${label}-landmark`} value={stop.landmark} maxLength={200} autoComplete="off" placeholder="e.g. Opposite OK Supermarket" aria-invalid={slot === 'landmark' ? true : undefined} aria-describedby={slot === 'landmark' ? `${label}-landmark-error` : undefined} onChange={(event) => onChange({ landmark: event.target.value })} />
         {slot === 'landmark' && fieldMessage ? <ErrorMessage id={`${label}-landmark-error`}>{fieldMessage}</ErrorMessage> : null}
-        </span>
-      </label>
-      <label className="field" htmlFor={`${label}-contact-name`}>
-        {label === 'pickup' ? "Sender’s name" : "Recipient’s name"}
-        <span className="field-control">
-        <input id={`${label}-contact-name`} value={stop.contactName} placeholder={label === 'pickup' ? 'e.g. John Muti' : 'e.g. Linda Moyo'} maxLength={200} autoComplete="off" aria-invalid={slot === 'name' ? true : undefined} aria-describedby={slot === 'name' ? `${label}-contact-name-error` : undefined} onChange={(event) => onChange({ contactName: event.target.value })} />
-        {slot === 'name' && fieldMessage ? <ErrorMessage id={`${label}-contact-name-error`}>{fieldMessage}</ErrorMessage> : null}
         </span>
       </label>
       <ZimbabwePhoneField
