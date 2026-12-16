@@ -92,19 +92,18 @@ test('parcel details matches the sender heading gap and uses circular options', 
   assert.equal(layout.review.titleSize, layout.parcel.senderTitleSize);
   assert.equal(layout.review.buttonBackground, 'rgb(22, 155, 98)');
   assert.equal(layout.review.cardGap, layout.review.nextCardGap);
-  assert.equal(layout.review.pickupLabel, 'Pickup');
-  assert.equal(layout.review.dropoffLabel, 'Drop-off');
-  assert.equal(layout.review.labelSize, '12px');
-  assert.equal(layout.review.labelColor, 'rgb(102, 116, 109)');
+  assert.equal(layout.review.visibleStopLabels, 0);
+  assert.deepEqual(layout.review.pinLabels, ['Pickup', 'Drop-off']);
+  assert.equal(layout.review.addressesFirst, true);
   assert.equal(layout.review.addressWeight, '600');
   assert.deepEqual(layout.review.stopGaps, [2, 4, 2, 16, 2]);
   assert.deepEqual(layout.review.supportingSizes, ['13px', '14px', '14px']);
-  assert.equal(layout.review.supportingColors[0], layout.review.labelColor);
+  assert.equal(layout.review.supportingColors[0], 'rgb(102, 116, 109)');
   assert.deepEqual(layout.review.supportingColors.slice(1), [layout.review.addressColor, layout.review.addressColor]);
   assert.notEqual(layout.review.supportingColors[0], layout.review.addressColor);
   assert.deepEqual(layout.review.supportingWeights, ['400', '400', '400']);
   assert.equal(layout.review.payment, 'Cash · USD');
-  assert.equal(layout.review.darkLabelColor, 'rgb(154, 171, 163)');
+  assert.equal(layout.review.darkHintColor, 'rgb(154, 171, 163)');
   assert.deepEqual(layout.review.factBorders, ['0px', '0px', '0px']);
   assert.deepEqual(layout.review.factBackgrounds, ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   assert.deepEqual(layout.review.factRadii, ['0px', '0px', '0px']);
@@ -234,10 +233,9 @@ type Measurement = {
     buttonBackground: string;
     cardGap: number;
     nextCardGap: number;
-    pickupLabel: string;
-    dropoffLabel: string;
-    labelSize: string;
-    labelColor: string;
+    visibleStopLabels: number;
+    pinLabels: string[];
+    addressesFirst: boolean;
     addressWeight: string;
     stopGaps: number[];
     supportingSizes: string[];
@@ -245,7 +243,7 @@ type Measurement = {
     addressColor: string;
     supportingWeights: string[];
     payment: string;
-    darkLabelColor: string;
+    darkHintColor: string;
     factBorders: string[];
     factBackgrounds: string[];
     factRadii: string[];
@@ -334,7 +332,6 @@ async function render(browser: string, width: number, height: number, body: stri
       let review = null;
       if (reviewTitle && reviewBar && reviewCards.length >= 3) {
         const between = (start, end) => Math.round(end.getBoundingClientRect().top - start.getBoundingClientRect().bottom);
-        const label = document.querySelector('#review .book-stop-kind');
         const [pickup, dropoff] = document.querySelectorAll('#review .book-stop');
         const pickupAddress = pickup.querySelector('.stop-address');
         const hint = pickup.querySelector('.book-stop-hint');
@@ -342,7 +339,7 @@ async function render(browser: string, width: number, height: number, body: stri
         const phone = pickup.querySelector('.book-stop-copy > p:last-child');
         const dropoffAddress = dropoff.querySelector('.stop-address');
         const dropoffName = dropoff.querySelector('.book-stop-person');
-        const darkLabel = document.querySelector('[data-theme="dark"] .book-stop-kind');
+        const darkHint = document.querySelector('[data-theme="dark"] .book-stop-hint');
         const facts = [...document.querySelectorAll('#review .book-facts > div')];
         const sectionStyles = [reviewCards[0], reviewCards[2]].map(card => getComputedStyle(card));
         review = {
@@ -351,10 +348,9 @@ async function render(browser: string, width: number, height: number, body: stri
           buttonBackground: getComputedStyle(document.querySelector('#review .book-actions .button')).backgroundColor,
           cardGap: between(reviewCards[0], reviewCards[1]),
           nextCardGap: between(reviewCards[1], reviewCards[2]),
-          pickupLabel: document.querySelector('#review .book-stop:first-child .book-stop-kind').textContent,
-          dropoffLabel: document.querySelector('#review .book-stop:last-child .book-stop-kind').textContent,
-          labelSize: getComputedStyle(label).fontSize,
-          labelColor: getComputedStyle(label).color,
+          visibleStopLabels: document.querySelectorAll('#review .book-stop-kind').length,
+          pinLabels: [...document.querySelectorAll('#review .stop-address-pin')].map(pin => pin.getAttribute('aria-label')),
+          addressesFirst: [pickup, dropoff].every(stop => stop.querySelector('.book-stop-copy').firstElementChild.classList.contains('stop-address')),
           addressWeight: getComputedStyle(pickupAddress).fontWeight,
           stopGaps: [between(pickupAddress, hint), between(hint, name), between(name, phone), between(pickup, dropoff), between(dropoffAddress, dropoffName)],
           supportingSizes: [hint, name, phone].map(node => getComputedStyle(node).fontSize),
@@ -362,7 +358,7 @@ async function render(browser: string, width: number, height: number, body: stri
           addressColor: getComputedStyle(pickupAddress).color,
           supportingWeights: [hint, name, phone].map(node => getComputedStyle(node).fontWeight),
           payment: document.querySelector('#review .book-facts div:last-child dd').textContent,
-          darkLabelColor: getComputedStyle(darkLabel).color,
+          darkHintColor: getComputedStyle(darkHint).color,
           factBorders: facts.map(fact => getComputedStyle(fact).borderTopWidth),
           factBackgrounds: facts.map(fact => getComputedStyle(fact).backgroundColor),
           factRadii: facts.map(fact => getComputedStyle(fact).borderTopLeftRadius),
@@ -497,8 +493,8 @@ function parcelDetailsMarkup(): string {
   const progress = '<div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 1 of 4</p></div>';
   const sender = `<main class="book" id="sender"><header class="book-header book-header--stop"><button type="button" class="book-back" aria-label="Back"></button><h1>Sender details</h1><p class="book-header-subtitle">Who is sending the parcel?</p></header><div class="book-scroll"><div class="book-column">${progress}<div class="book-actions"><button class="button" type="button">Continue</button></div></div></div></main>`;
   const parcel = `<main class="book" id="parcel"><header class="book-header book-header--parcel"><button type="button" class="book-back" aria-label="Back"></button><h1>Parcel details</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 3 of 4</p></div><div class="book-fields book-parcel-fields"><fieldset class="book-block"><legend>What are you sending?</legend><div class="book-squares"><button type="button" class="is-selected">Parcel</button><button type="button">Document</button><button type="button">Food</button></div></fieldset><fieldset class="book-block"><legend>Delivery type</legend><div class="book-choices"><label><input type="radio" checked>Flexible</label><label><input type="radio">Urgent</label></div></fieldset><fieldset class="book-block"><legend>Currency</legend><div class="book-choices"><label><input type="radio" checked>USD</label><label><input type="radio">ZiG</label></div></fieldset><fieldset class="book-block"><legend>Payment method</legend><div class="book-choices"><label><input type="radio" checked>Cash</label><label><input type="radio">EcoCash</label></div><p class="book-payment-note"><svg class="book-payment-note-icon" viewBox="0 0 24 24"></svg><span>Payment is made directly to the rider.</span></p></fieldset></div><div class="message-with-action"><div class="book-actions"><button class="button" type="button">Continue</button></div></div></div></div></main>`;
-  const review = `<main class="book" id="review"><header class="book-header book-header--review"><button type="button" class="book-back" aria-label="Back"></button><h1>Review</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 4 of 4</p></div><div class="book-review"><div class="book-route"><div class="book-stop"><div class="book-stop-copy"><p class="book-stop-kind">Pickup</p><p class="stop-address">12 Samora Machel</p><p class="book-stop-hint">Use the side entrance</p><p class="book-stop-person">John Muti</p><p class="book-stop-person">+263 771234567</p></div></div><div class="book-stop"><div class="book-stop-copy"><p class="book-stop-kind">Drop-off</p><p class="stop-address">4 Jason Moyo</p><p class="book-stop-person">Mary Muti</p><p class="book-stop-person">+263 772345678</p></div></div></div><dl class="book-facts"><div><dt>Sending</dt><dd>Parcel</dd></div><div><dt>Delivery type</dt><dd>Flexible</dd></div><div><dt>Payment</dt><dd>Cash · USD</dd></div></dl><div class="book-price"><label class="book-offer"><span>Your offer</span><span class="book-offer-field"><input value="4.50"></span></label></div></div><div class="message-with-action"><div class="book-actions"><button class="button" type="button">Confirm booking</button></div></div></div></div></main>`;
-  return `<div id="root"><div class="customer-app">${sender}${parcel}${review}</div></div><div data-theme="dark"><p class="book-payment-note"><span>Payment is made directly to the rider.</span></p><div class="book-review"><div class="book-stop-copy"><p class="book-stop-kind">Pickup</p></div></div></div>`;
+  const review = `<main class="book" id="review"><header class="book-header book-header--review"><button type="button" class="book-back" aria-label="Back"></button><h1>Review</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 4 of 4</p></div><div class="book-review"><div class="book-route"><div class="book-stop"><div class="book-stop-copy"><p class="stop-address"><svg class="stop-address-pin" aria-label="Pickup" viewBox="4 1 16 22"></svg>12 Samora Machel</p><p class="book-stop-hint">Use the side entrance</p><p class="book-stop-person">John Muti</p><p class="book-stop-person">+263 771234567</p></div></div><div class="book-stop"><div class="book-stop-copy"><p class="stop-address"><svg class="stop-address-pin" aria-label="Drop-off" viewBox="4 1 16 22"></svg>4 Jason Moyo</p><p class="book-stop-person">Mary Muti</p><p class="book-stop-person">+263 772345678</p></div></div></div><dl class="book-facts"><div><dt>Sending</dt><dd>Parcel</dd></div><div><dt>Delivery type</dt><dd>Flexible</dd></div><div><dt>Payment</dt><dd>Cash · USD</dd></div></dl><div class="book-price"><label class="book-offer"><span>Your offer</span><span class="book-offer-field"><input value="4.50"></span></label></div></div><div class="message-with-action"><div class="book-actions"><button class="button" type="button">Confirm booking</button></div></div></div></div></main>`;
+  return `<div id="root"><div class="customer-app">${sender}${parcel}${review}</div></div><div data-theme="dark"><p class="book-payment-note"><span>Payment is made directly to the rider.</span></p><div class="book-review"><div class="book-stop-copy"><p class="stop-address">12 Samora Machel</p><p class="book-stop-hint">Use the side entrance</p></div></div></div>`;
 }
 
 function bookMarkup(): string {

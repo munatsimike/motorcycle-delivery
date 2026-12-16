@@ -1274,7 +1274,6 @@ function StopSummary({ stop, dropoff }: { stop: StopDraft; dropoff: boolean }) {
   return (
     <div className="book-stop">
       <div className="book-stop-copy">
-        <p className="book-stop-kind">{dropoff ? 'Drop-off' : 'Pickup'}</p>
         <p className="stop-address">
           <StopAddressPin dropoff={dropoff} label={dropoff ? 'Drop-off' : 'Pickup'} />
           {deliveryCardAddress(stop.address.trim())}
