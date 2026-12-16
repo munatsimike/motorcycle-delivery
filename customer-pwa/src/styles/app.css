@@ -3072,7 +3072,7 @@ button.home-status:disabled {
 
 .book-progress {
   display: grid;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
   margin-bottom: var(--space-lg);
 }
 
@@ -6069,10 +6069,6 @@ html, body { overscroll-behavior-y: none; }
   font-size: clamp(1.125rem, 5vw, 1.25rem);
   line-height: 1.2;
 }
-.book-header--stop .book-header-step {
-  grid-column: 3;
-  grid-row: 1;
-}
 .book-header-subtitle {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -6089,9 +6085,9 @@ html, body { overscroll-behavior-y: none; }
   margin-bottom: var(--space-lg);
 }
 
-.book-header-step {
+.book-progress .book-progress-step {
   justify-self: end;
-  color: var(--text-secondary);
+  text-align: right;
   font-size: 0.75rem;
   white-space: nowrap;
 }
