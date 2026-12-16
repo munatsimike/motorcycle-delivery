@@ -31,6 +31,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
   const pointsRef = useRef<readonly NearbyMarker[]>([]);
   const customerRef = useRef<MapPoint | null>(null);
   const cardRef = useRef(cardHeight);
+  const recenterPending = useRef(false);
   const blockLocation = useRef(false);
   const refreshing = useRef(false);
   const request = useRef(0);
@@ -42,6 +43,15 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
     pointsRef.current = shown;
     setPoints(shown);
     setAvailability(next);
+  }, []);
+
+  const frameLocation = useCallback((map: HomeMap, location: MapPoint | null, height: number) => {
+    if (recenterPending.current && location && height > 0) {
+      recenterPending.current = false;
+      map.recenter(location, height);
+      return;
+    }
+    map.tryInitialFrame(location, height);
   }, []);
 
   useEffect(() => {
@@ -61,7 +71,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
       });
       mapRef.current = created;
       created.showMarkers(closestNearbyMarkers(pointsRef.current, customerRef.current));
-      created.tryInitialFrame(customerRef.current, cardRef.current);
+      frameLocation(created, customerRef.current, cardRef.current);
       return loaded;
     }).catch(() => {
       if (!cancelled) setMapProblem('Map is unavailable');
@@ -71,15 +81,15 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
       created?.destroy();
       if (mapRef.current === created) mapRef.current = null;
     };
-  }, [mapElement]);
+  }, [frameLocation, mapElement]);
 
   useEffect(() => {
     mapRef.current?.showMarkers(closestNearbyMarkers(points, customer));
   }, [customer, points]);
 
   useEffect(() => {
-    mapRef.current?.tryInitialFrame(customer, cardHeight);
-  }, [cardHeight, customer]);
+    if (mapRef.current) frameLocation(mapRef.current, customer, cardHeight);
+  }, [cardHeight, customer, frameLocation]);
 
   const refresh = useCallback(async (mode: 'poll' | 'retry') => {
     if (mode === 'poll' && blockLocation.current) return;
@@ -91,6 +101,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
       const location = await readBrowserLocation(mode === 'retry' ? 0 : POLL_MAX_AGE_MS);
       if (request.current !== current) return;
       if (location.status !== 'ready') {
+        recenterPending.current = false;
         blockLocation.current = pausesLocation(location);
         setCustomer((previous) => (sameMapPoint(previous, null) ? previous : null));
         const shown = nextNearbyMarkers(pointsRef.current, { status: 'failed' }, new Date());
@@ -163,9 +174,13 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
   }, [refresh]);
 
   const recenter = useCallback(() => {
-    if (!customer) return;
-    mapRef.current?.recenter(customer, cardHeight);
-  }, [cardHeight, customer]);
+    recenterPending.current = true;
+    if (customer && mapRef.current) {
+      frameLocation(mapRef.current, customer, cardHeight);
+    } else if (!customer) {
+      retry();
+    }
+  }, [cardHeight, customer, frameLocation, retry]);
 
   return { availability, customer, mapProblem, retry, recenter };
 }

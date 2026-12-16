@@ -101,12 +101,12 @@ export function HomePage() {
         {home.mapProblem ? <p className="home-map-note">{home.mapProblem}</p> : null}
         {showLocationNotice ? <LocationNotice onEnable={() => { void enableLocation(); }} onDismiss={dismissNotice} /> : null}
       </div>
-      {showHomeRecenter(home.customer) ? (
+      {showHomeRecenter(!home.mapProblem) ? (
         <button
           type="button"
           className="home-recenter"
           style={{ bottom: cardHeight + 18 }}
-          aria-label="Recenter map"
+          aria-label={home.customer ? 'Recenter map' : 'Find my location'}
           onClick={home.recenter}
         >
           <CrosshairIcon />

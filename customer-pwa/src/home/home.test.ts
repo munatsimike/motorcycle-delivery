@@ -11,6 +11,7 @@ import {
   showHomeRecenter,
 } from './locationNotice.ts';
 import { CUSTOMER_LOCATION_DOT, customerLocationIcon } from './customerLocation.ts';
+import { bindHomeMapGestures } from './homeMapGestures.ts';
 import {
   closestNearbyMarkers,
   filterValidNearbyRiderPoints,
@@ -80,9 +81,8 @@ test('a customer fix frames the map when no riders are nearby and polling does n
   assert.equal(shouldMoveHomeCamera('poll', false, false), false);
   assert.equal(shouldMoveHomeCamera('poll', true, true), false);
   assert.equal(shouldMoveHomeCamera('recenter', true, true), true);
-  assert.equal(showHomeRecenter(customer), true);
-  assert.equal(showHomeRecenter(null), false);
-  assert.equal(showHomeRecenter({ latitude: 120, longitude: 31 }), false);
+  assert.equal(showHomeRecenter(true), true);
+  assert.equal(showHomeRecenter(false), false);
 });
 
 test('the location notice stays dismissed for the session and hides when location returns', async () => {
@@ -114,6 +114,54 @@ test('the location notice stays dismissed for the session and hides when locatio
   assert.equal(await readGeolocationPermission({ query: async () => ({ state: 'prompt' }) }), 'prompt');
   assert.equal(await readGeolocationPermission({ query: async () => ({ state: 'denied' }) }), 'denied');
   resetLocationNoticeForTests();
+});
+
+test('map initialization cannot prevent the first location frame when no riders are nearby', () => {
+  const mapEvents = new Map<string, () => void>();
+  const domEvents = new Map<string, EventListener>();
+  const element = {
+    addEventListener: (name: string, handler: EventListener) => domEvents.set(name, handler),
+    removeEventListener: (name: string) => domEvents.delete(name),
+  } as unknown as HTMLElement;
+  let gestured = false;
+  let drags = 0;
+  const release = bindHomeMapGestures(element, (name, handler) => {
+    mapEvents.set(name, handler);
+    return { remove: () => { mapEvents.delete(name); } };
+  }, () => { gestured = true; }, () => { drags += 1; });
+  const customer = { latitude: 52.37, longitude: 4.89 };
+  const points: NearbyMarker[] = [];
+
+  // Maps can emit these events after initialization, layout changes, or setZoom.
+  for (const name of ['zoom_changed', 'heading_changed', 'tilt_changed', 'center_changed']) mapEvents.get(name)?.();
+  assert.equal(gestured, false);
+  assert.equal(shouldAutoFrame({ gestured, locked: false, customer, cardHeight: 220 }), true);
+  const camera = cameraFor({ center: customer, size: { width: 390, height: 700 }, span: homeSpanForPoints(customer, points), padding: homeMapPadding(700), pin: customer });
+  assert.equal(camera.center.longitude, customer.longitude);
+  assert.ok(Math.abs(camera.center.latitude - customer.latitude) < 0.01);
+  assert.equal(homeSpanForPoints(customer, points), NEIGHBORHOOD_SPAN);
+
+  for (const name of ['dragstart', 'dblclick']) {
+    gestured = false;
+    mapEvents.get(name)?.();
+    assert.equal(gestured, true, name);
+  }
+  assert.equal(drags, 1);
+  for (const [name, event] of [
+    ['wheel', { }], ['touchstart', { touches: [{}, {}] }], ['keydown', { key: 'ArrowUp' }],
+  ] as const) {
+    gestured = false;
+    domEvents.get(name)?.(event as unknown as Event);
+    assert.equal(gestured, true, name);
+  }
+  assert.equal(shouldAutoFrame({ gestured, locked: false, customer, cardHeight: 220 }), false);
+  gestured = false;
+  domEvents.get('touchstart')?.({ touches: [{}] } as unknown as Event);
+  domEvents.get('keydown')?.({ key: 'Tab' } as unknown as Event);
+  assert.equal(gestured, false);
+  release();
+  assert.equal(mapEvents.size, 0);
+  assert.equal(domEvents.size, 0);
 });
 
 const RIDERS = [

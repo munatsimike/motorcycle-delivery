@@ -1,5 +1,3 @@
-import { isValidMapPoint, type MapPoint } from './camera.ts';
-
 export type GeolocationPermission = 'granted' | 'prompt' | 'denied' | 'unknown';
 
 export type LocationDisabledStatus = 'services-off' | 'permission-denied';
@@ -69,7 +67,7 @@ export async function readGeolocationPermission(
   return 'unknown';
 }
 
-/** The recenter control follows a valid customer fix, including when no riders are nearby. */
-export function showHomeRecenter(customer: MapPoint | null): boolean {
-  return isValidMapPoint(customer);
+/** The recenter control stays available whenever the map can be shown, including with no riders nearby. */
+export function showHomeRecenter(mapAvailable: boolean): boolean {
+  return mapAvailable;
 }
