@@ -34,7 +34,6 @@ import {
   bookingPhoneDisplay,
   bookingPhoneStored,
   deliveryContactPhone,
-  zimbabweMobileE164,
   ZIMBABWE_PHONE_ERROR,
   describeParcel,
   displayPhone,
@@ -93,6 +92,7 @@ import {
 } from '../booking/places';
 import {
   bookingSaveLabel,
+  prepareBookingSave,
   saveRequest,
   stopFromSavedAddress,
   type BookingSaveChoice,
@@ -482,8 +482,9 @@ export function BookPage() {
       const label = step === 'pickup' ? 'pickup' : 'drop-off';
       if (which === 'pickup' && locating) return;
       let located = draftRef.current[which];
-      if (!located.address.trim()) {
-        setError(`Enter the ${label} address`);
+      const entryError = stopEntryError(located, label);
+      if (entryError) {
+        setError(entryError);
         return;
       }
       if (!hasSelectedCoordinates(located) && located.coordinateSource !== 'CUSTOMER_ENTERED') {
@@ -709,13 +710,12 @@ export function BookPage() {
         const message = outcome.reason === 'authentication'
           ? 'Sign in to search for an address.'
           : 'Address search is unavailable. Try again.';
-        if (purpose === 'save') setInlineSaveError(message);
-        else setError(message);
+        setError(message);
         return null;
       }
       if (outcome.status === 'failed') {
         if (purpose === 'save') {
-          setInlineSaveError(manualPriceBookingsEnabled() ? UNRESOLVED_ADDRESS_SAVE : ADDRESS_NOT_LOCATED);
+          setError(manualPriceBookingsEnabled() ? UNRESOLVED_ADDRESS_SAVE : ADDRESS_NOT_LOCATED);
           return null;
         }
         const decision = unresolvedPickupForContinue({
@@ -733,46 +733,58 @@ export function BookPage() {
         updateStop(side, entered);
         return entered;
       }
-      updateStop(side, outcome.stop);
-      return outcome.stop;
+      // Address lookup must not overwrite contact edits made while it was running.
+      const { contactName, contactPhone, landmark, instructions } = draftRef.current[side];
+      const resolved = { ...outcome.stop, contactName, contactPhone, landmark, instructions };
+      updateStop(side, resolved);
+      return resolved;
     } finally {
       setBusy(null);
     }
   }
 
-  async function saveDraftStop(side: 'pickup' | 'dropoff', provided?: StopDraft) {
-    await serviceAreaReady();
-    const stop = provided ?? draftRef.current[side];
+  async function openSaveAddress(side: 'pickup' | 'dropoff') {
+    if (retryingRef.current || savingStopRef.current || busyRef.current || (side === 'pickup' && locating)) return;
+    if (inlineSaveChoice[side].status !== 'idle') return;
+    savingStopRef.current = true;
+    setInlineSaveError(null);
+    setError(null);
+    try {
+      await serviceAreaReady();
+      const label = side === 'pickup' ? 'pickup' : 'drop-off';
+      let stop = draftRef.current[side];
+      const entryError = stopEntryError(stop, label);
+      if (entryError) {
+        setError(entryError);
+        return;
+      }
+      if (!hasSelectedCoordinates(stop) && stop.coordinateSource !== 'CUSTOMER_ENTERED') {
+        const resolved = await resolveTypedStop(side, stop, 'save');
+        if (!resolved) return;
+        stop = resolved;
+      }
+      const candidate = prepareBookingSave(stop, label);
+      if (!candidate.ok) {
+        setError(candidate.error);
+        return;
+      }
+      if (stepRef.current !== (side === 'pickup' ? 'pickup' : 'destination')) return;
+      setInlineSaveOpen(side);
+    } finally { savingStopRef.current = false; }
+  }
+
+  async function saveDraftStop(side: 'pickup' | 'dropoff') {
     const choice = { ...inlineSaveChoice[side], label: inlineSaveChoice[side].label ?? 'HOME' };
     if (choice.status !== 'idle' || savingStopRef.current) return;
     savingStopRef.current = true;
     try {
-      let currentStop = stop;
-      if (!hasSelectedCoordinates(currentStop)) {
-        const resolved = await resolveTypedStop(side, currentStop, 'save');
-        if (!resolved) return;
-        currentStop = resolved;
-      }
-      const resolvedLatitude = Number(currentStop.latitude);
-      const resolvedLongitude = Number(currentStop.longitude);
-      if (currentStop.coordinateSource === 'CUSTOMER_ENTERED' || !currentStop.address.trim() || !Number.isFinite(resolvedLatitude) || !Number.isFinite(resolvedLongitude) || Math.abs(resolvedLatitude) > 90 || Math.abs(resolvedLongitude) > 180) {
-        setInlineSaveError(currentStop.coordinateSource === 'CUSTOMER_ENTERED' ? UNRESOLVED_ADDRESS_SAVE : ADDRESS_NOT_LOCATED);
+      const candidate = prepareBookingSave(draftRef.current[side], side === 'pickup' ? 'pickup' : 'drop-off');
+      if (!candidate.ok) {
+        setInlineSaveOpen(null);
+        setError(candidate.error);
         return;
       }
-      if (!stop.contactName.trim() || !stop.contactPhone.trim()) {
-        setInlineSaveError('Enter the contact name and phone.');
-        return;
-      }
-      const contactPhone = zimbabweMobileE164(stop.contactPhone);
-      if (!contactPhone) {
-        setInlineSaveError(ZIMBABWE_PHONE_ERROR);
-        return;
-      }
-      const body = saveRequest({
-        address: currentStop.address.trim(), latitude: resolvedLatitude, longitude: resolvedLongitude,
-        contactName: currentStop.contactName.trim(), contactPhone,
-        placeId: currentStop.placeId, coordinateSource: currentStop.coordinateSource ?? 'DEVICE_GEOCODER',
-      }, choice);
+      const body = saveRequest(candidate.stop, choice);
       if (!body) return;
       setInlineSaveError(null);
       setInlineSaveChoice((current) => ({ ...current, [side]: { ...current[side], status: 'saving' } }));
@@ -897,7 +909,7 @@ export function BookPage() {
             />
             <div className="book-inline-save">
               {!inlineSaveOpen && inlineSaveError ? <ErrorMessage>{inlineSaveError}</ErrorMessage> : null}
-              <Button type="button" variant="tertiary" size="compact" className="book-inline-save-toggle" disabled={Boolean(busy) || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={() => { setInlineSaveError(null); setInlineSaveOpen(step === 'pickup' ? 'pickup' : 'dropoff'); }}>
+              <Button type="button" variant="tertiary" size="compact" className="book-inline-save-toggle" disabled={Boolean(busy) || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={() => { void openSaveAddress(step === 'pickup' ? 'pickup' : 'dropoff'); }}>
                 {inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saving' ? <><ButtonSpinner />Saving...</> : inlineSaveChoice[step === 'pickup' ? 'pickup' : 'dropoff'].status === 'saved' ? 'Address saved' : 'Save address'}
               </Button>
             </div>
@@ -1019,7 +1031,7 @@ function emptySaveChoice(): BookingSaveChoice & { status: SaveState } {
 
 function stopFieldError(error: string | null, label: 'pickup' | 'drop-off'): 'address' | 'name' | 'phone' | 'landmark' | null {
   if (!error) return null;
-  if (error === `Enter the ${label} address` || error === ADDRESS_NOT_LOCATED) return 'address';
+  if (error === `Enter the ${label} address` || error === ADDRESS_NOT_LOCATED || error === UNRESOLVED_ADDRESS_SAVE) return 'address';
   if (error === 'Hint is too long.' || error === 'Instructions are too long.') return 'landmark';
   if (error === 'Name and surname required.' || error === 'Enter the contact name.') return 'name';
   if (error === 'Enter a phone number.' || error === ZIMBABWE_PHONE_ERROR) return 'phone';
@@ -1069,7 +1081,7 @@ function StopForm({
         <p>{label === 'pickup' ? 'Who is sending the parcel?' : 'Who is receiving the parcel?'}</p>
       </div>
       <label className="field" htmlFor={`${label}-contact-name`}>
-        {label === 'pickup' ? "Sender’s name" : "Recipient’s name"}
+        Full name
         <span className="field-control">
         <input id={`${label}-contact-name`} value={stop.contactName} placeholder={label === 'pickup' ? 'e.g. John Muti' : 'e.g. Linda Moyo'} maxLength={200} autoComplete="off" aria-invalid={slot === 'name' ? true : undefined} aria-describedby={slot === 'name' ? `${label}-contact-name-error` : undefined} onChange={(event) => onChange({ contactName: event.target.value })} />
         {slot === 'name' && fieldMessage ? <ErrorMessage id={`${label}-contact-name-error`}>{fieldMessage}</ErrorMessage> : null}

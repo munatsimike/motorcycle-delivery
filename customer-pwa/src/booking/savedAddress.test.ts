@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearStopLocation, emptyStop, hasSelectedCoordinates } from './draft.ts';
+import { clearStopLocation, emptyStop, hasSelectedCoordinates, stopEntryError } from './draft.ts';
 import {
   automaticGpsMayApply,
   bookingSaveBody,
@@ -10,6 +10,7 @@ import {
   invalidateAutomaticPickup,
   isRebookState,
   placesAutocompleteSignature,
+  prepareBookingSave,
   readSavedAddresses,
   filterSavedAddresses,
   savedAddressLabel,
@@ -230,4 +231,31 @@ test('one invalid saved address is skipped and the valid addresses remain', () =
   assert.equal(emptyAddressList(readSavedAddresses([
     { id: 'broken', address: 'No coordinates' },
   ])), true);
+});
+
+test('Save address uses the Continue validation for both pickup and drop-off', () => {
+  for (const label of ['pickup', 'drop-off'] as const) {
+    const valid = stopFromSavedAddress(emptyStop(), office);
+    for (const patch of [
+      { address: '' },
+      { contactName: '' },
+      { contactName: 'Rudo' },
+      { contactPhone: '' },
+      { contactPhone: '622528250' },
+      { landmark: 'a'.repeat(201) },
+    ]) {
+      const stop = { ...valid, ...patch };
+      const expected = stopEntryError(stop, label);
+      assert.ok(expected);
+      assert.deepEqual(prepareBookingSave(stop, label), { ok: false, error: expected });
+    }
+    const candidate = prepareBookingSave(valid, label);
+    assert.ok(candidate.ok);
+    assert.equal(candidate.stop.contactName, 'Rudo Ncube');
+    assert.equal(candidate.stop.contactPhone, '+263772222222');
+    assert.equal(saveRequest(candidate.stop, { label: 'HOME' })?.label, 'HOME');
+    assert.equal(prepareBookingSave({ ...valid, latitude: '' }, label).ok, false);
+    assert.equal(prepareBookingSave({ ...valid, requiresResolution: true }, label).ok, false);
+    assert.equal(prepareBookingSave({ ...valid, coordinateSource: 'CUSTOMER_ENTERED', latitude: '', longitude: '', placeId: null }, label).ok, false);
+  }
 });
