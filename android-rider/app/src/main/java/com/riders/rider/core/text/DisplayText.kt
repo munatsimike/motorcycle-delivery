@@ -4,6 +4,7 @@ import java.util.Locale
 
 /** Brands written as acronyms. Ordinary words such as Ace and Black stay in title case. */
 private val motorcycleAcronyms = setOf("BMW", "KYMCO", "KTM", "SYM", "TVS")
+private val modelTokens = setOf("BM", "CB", "CBR", "CG", "XL", "XR", "YBR")
 private val hintAcronyms = motorcycleAcronyms + setOf("CBD", "OK", "PO", "NW", "NE", "SW", "SE")
 private val modelCode = Regex("^(?=.*\\d)(?=.*\\p{L})[\\p{L}\\d-]+$")
 private val lettersOnly = Regex("^[\\p{L}]+$")
@@ -47,7 +48,7 @@ fun formatStopHint(value: String): String {
 
 private fun formatMotorcycleWord(word: String): String {
     val acronym = word.uppercase(Locale.ROOT)
-    if (acronym in motorcycleAcronyms) return acronym
+    if (acronym in motorcycleAcronyms || acronym in modelTokens) return acronym
     if (modelCode.matches(word)) return acronym
     return titleWord(word)
 }

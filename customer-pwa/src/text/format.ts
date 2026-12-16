@@ -3,6 +3,8 @@ const PLACE_ABBREVIATION = /^(?=.*\p{L})[\p{Lu}\d]{2,4}$/u;
 const ADDRESS_ABBREVIATIONS = new Set(['CBD', 'PO', 'NW', 'NE', 'SW', 'SE']);
 /** Brands written as acronyms. Ordinary words such as Ace and Black stay in title case. */
 const MOTORCYCLE_ACRONYMS = new Set(['BMW', 'KYMCO', 'KTM', 'SYM', 'TVS']);
+/** Letter-only model codes. A digit in the token is recognised separately. */
+const MODEL_TOKENS = new Set(['BM', 'CB', 'CBR', 'CG', 'XL', 'XR', 'YBR']);
 const HINT_ACRONYMS = new Set([...ADDRESS_ABBREVIATIONS, ...MOTORCYCLE_ACRONYMS, 'OK']);
 const MODEL_CODE = /^(?=.*\d)(?=.*\p{L})[\p{L}\d-]+$/u;
 
@@ -89,7 +91,7 @@ function formatNameWord(word: string): string {
 
 function formatMotorcycleWord(word: string): string {
   const acronym = word.toLocaleUpperCase();
-  if (MOTORCYCLE_ACRONYMS.has(acronym)) return acronym;
+  if (MOTORCYCLE_ACRONYMS.has(acronym) || MODEL_TOKENS.has(acronym)) return acronym;
   if (MODEL_CODE.test(word)) return acronym;
   return formatNameWord(word);
 }

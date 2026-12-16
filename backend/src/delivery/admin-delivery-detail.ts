@@ -60,7 +60,9 @@ export type AdminDeliverySource = StoredDeliveryEstimate & {
   deliveryType: string;
   status: string;
   pickupAddress: string;
+  pickupLandmark: string | null;
   dropoffAddress: string;
+  dropoffLandmark: string | null;
   parcelSize: string | null;
   price: unknown;
   suggestedPrice: unknown;
@@ -90,7 +92,9 @@ export const ADMIN_DELIVERY_DETAIL_SELECT = {
   deliveryType: true,
   status: true,
   pickupAddress: true,
+  pickupLandmark: true,
   dropoffAddress: true,
+  dropoffLandmark: true,
   parcelSize: true,
   price: true,
   suggestedPrice: true,
@@ -224,7 +228,9 @@ export function toAdminDeliveryDetail(delivery: AdminDeliverySource) {
     deliveryType: delivery.deliveryType,
     status: delivery.status,
     pickupAddress: delivery.pickupAddress,
+    pickupLandmark: delivery.pickupLandmark,
     dropoffAddress: delivery.dropoffAddress,
+    dropoffLandmark: delivery.dropoffLandmark,
     parcelSize: delivery.parcelSize,
     price: delivery.price,
     suggestedPrice: delivery.suggestedPrice,

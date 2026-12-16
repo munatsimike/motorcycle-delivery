@@ -89,6 +89,26 @@ describe('manual-price booking validation', () => {
     }
   });
 
+  it('trims a hint when saving and keeps the typed letters', () => {
+    const previous = process.env.MANUAL_PRICE_BOOKINGS_ENABLED;
+    process.env.MANUAL_PRICE_BOOKINGS_ENABLED = 'true';
+    try {
+      const draft = readV2DeliveryDraft(body({
+        dropoff: { ...unresolvedStop('Blue gate, Damrak'), landmark: '  NEXT TO THE PARK  ' },
+      }), NOW);
+      expect(draft.dropoffLandmark).toBe('NEXT TO THE PARK');
+      expect(draft.dropoffAddress).toBe('Blue gate, Damrak');
+      expect(draft.dropoffContactName).toBe('Tendai Moyo');
+      const blank = readV2DeliveryDraft(body({
+        dropoff: { ...unresolvedStop('Blue gate, Damrak'), landmark: '   ' },
+      }), NOW);
+      expect(blank.dropoffLandmark).toBeNull();
+    } finally {
+      if (previous === undefined) delete process.env.MANUAL_PRICE_BOOKINGS_ENABLED;
+      else process.env.MANUAL_PRICE_BOOKINGS_ENABLED = previous;
+    }
+  });
+
   it('still requires coordinates for a quote', () => {
     expect(() => readQuotePins(body({ dropoff: unresolvedStop('Blue gate') }))).toThrow('Enter a valid drop-off location');
   });

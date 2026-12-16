@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { adminApi } from '../lib/client';
 import { assignedRider, commissionPercent, commissionStateLabel, commissionStateTime, motorcycleLabel } from '../lib/deliveryDetail';
+import { formatStopHint } from '../lib/displayText';
 import { label, when } from '../lib/labels';
 import { deliveryMoney } from '../lib/money';
 import type { AdminAcceptance, DeliveryDetail } from '../lib/types';
@@ -101,7 +102,9 @@ function DeliveryRecord({ trip }: { trip: DeliveryDetail }) {
           <h2>Stops</h2>
           <DetailFields>
             <DetailField label="Pickup">{trip.pickupAddress}</DetailField>
+            {formatStopHint(trip.pickupLandmark) ? <DetailField label="Pickup hint">{formatStopHint(trip.pickupLandmark)}</DetailField> : null}
             <DetailField label="Drop-off">{trip.dropoffAddress}</DetailField>
+            {formatStopHint(trip.dropoffLandmark) ? <DetailField label="Drop-off hint">{formatStopHint(trip.dropoffLandmark)}</DetailField> : null}
             {trip.pickupAreaLabel ? <DetailField label="Confirmed pickup area (approximate)">{trip.pickupAreaLabel}</DetailField> : null}
             {trip.dropoffAreaLabel ? <DetailField label="Confirmed drop-off area (approximate)">{trip.dropoffAreaLabel}</DetailField> : null}
             {trip.deliverBy ? <DetailField label="Deliver by">{when(trip.deliverBy)}</DetailField> : null}

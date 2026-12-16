@@ -30,6 +30,8 @@ test('title-cases motorcycle details and keeps acronyms, model codes, and plates
   assert.equal(formatMotorcycleText('tvs apache'), 'TVS Apache');
   assert.equal(formatMotorcycleText('bmw g310'), 'BMW G310');
   assert.equal(formatMotorcycleText('honda cb125'), 'Honda CB125');
+  assert.equal(formatMotorcycleText('cb'), 'CB');
+  assert.equal(formatMotorcycleText('xl'), 'XL');
   assert.equal(formatMotorcycleText(''), '');
   assert.equal(formatMotorcycleText('   '), '');
 });

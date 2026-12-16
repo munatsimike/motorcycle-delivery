@@ -15,6 +15,8 @@ class DisplayTextTest {
         assertEquals("White", formatMotorcycleText("white"))
         assertEquals("TVS Apache", formatMotorcycleText("tvs apache"))
         assertEquals("Honda CB125", formatMotorcycleText("honda cb125"))
+        assertEquals("CB", formatMotorcycleText("cb"))
+        assertEquals("XL", formatMotorcycleText("xl"))
         assertEquals("BMW G310", motorcycleName("bmw", "g310"))
         assertEquals("", formatMotorcycleText("   "))
     }

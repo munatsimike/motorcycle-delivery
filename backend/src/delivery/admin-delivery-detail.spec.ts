@@ -40,7 +40,9 @@ function source(patch: Partial<AdminDeliverySource> = {}): AdminDeliverySource {
     deliveryType: 'PARCEL',
     status: 'ASSIGNED',
     pickupAddress: 'Avondale',
+    pickupLandmark: null,
     dropoffAddress: 'CBD',
+    dropoffLandmark: null,
     parcelSize: 'SMALL',
     price: '5.00',
     suggestedPrice: '5.00',
@@ -126,6 +128,16 @@ describe('admin delivery detail', () => {
     const detail = toAdminDeliveryDetail(row);
 
     expect(detail.deliveryId).toBe(DELIVERY_ID);
+    expect(detail.pickupLandmark).toBeNull();
+    expect(detail.dropoffLandmark).toBeNull();
+    expect(toAdminDeliveryDetail(source({
+      pickupLandmark: 'NEXT TO THE PARK',
+      dropoffLandmark: 'opposite OK SUPERMARKET',
+    })).pickupLandmark).toBe('NEXT TO THE PARK');
+    expect(toAdminDeliveryDetail(source({
+      pickupLandmark: 'NEXT TO THE PARK',
+      dropoffLandmark: 'opposite OK SUPERMARKET',
+    })).dropoffLandmark).toBe('opposite OK SUPERMARKET');
     expect(detail.price).toBe('5.00');
     expect(detail.suggestedPrice).toBe('5.00');
     expect(detail.paymentMethod).toBe('CASH');

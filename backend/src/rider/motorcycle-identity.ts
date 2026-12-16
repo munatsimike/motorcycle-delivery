@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { formatMotorcycleText } from './motorcycle-text.js';
 
 export type MotorcycleIdentity = {
   registrationNumber: string;
@@ -30,10 +31,11 @@ export function normalizeRegistrationNumber(value: unknown): string {
 
 export function normalizeVehicleText(value: unknown, field: 'make' | 'model' | 'colour', maxLength: number): string {
   const normalized = collapse(value);
-  if (!normalized || normalized.length > maxLength) {
+  const formatted = normalized ? formatMotorcycleText(normalized) : '';
+  if (!formatted || formatted.length > maxLength) {
     throw new BadRequestException(`Enter a ${field}`);
   }
-  return normalized;
+  return formatted;
 }
 
 function collapse(value: unknown): string | undefined {

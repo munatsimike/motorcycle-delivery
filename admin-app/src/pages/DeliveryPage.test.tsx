@@ -78,6 +78,19 @@ function detail(patch: Partial<DeliveryDetail> = {}): DeliveryDetail {
 }
 
 describe('DeliveryPage', () => {
+  it('shows a hint in sentence case and hides a blank hint', async () => {
+    request.mockResolvedValue(detail({
+      pickupLandmark: 'NEXT TO THE PARK',
+      dropoffLandmark: '   ',
+    }));
+    renderPage();
+    expect(await screen.findByText('Next to the park')).toBeTruthy();
+    expect(screen.getByText('Pickup hint')).toBeTruthy();
+    expect(screen.queryByText('Drop-off hint')).toBeNull();
+    expect(screen.getByText('Avondale')).toBeTruthy();
+    expect(screen.getByText('CBD')).toBeTruthy();
+  });
+
   it('shows estimated pricing and confirmed areas without exposing the tariff version', async () => {
     request.mockResolvedValue(detail({
       pickupAddress: 'Blue gate next to the shop',

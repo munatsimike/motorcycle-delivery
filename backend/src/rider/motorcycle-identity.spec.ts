@@ -13,7 +13,18 @@ describe('motorcycle identity', () => {
       registrationNumber: 'AB 123',
       make: 'Honda',
       model: 'CB 125',
-      colour: 'red',
+      colour: 'Red',
+    });
+    expect(readMotorcycleIdentity({
+      registrationNumber: 'afs 1234',
+      make: 'HONDA',
+      model: 'ACE',
+      colour: 'BLACK',
+    })).toEqual({
+      registrationNumber: 'AFS 1234',
+      make: 'Honda',
+      model: 'Ace',
+      colour: 'Black',
     });
   });
 

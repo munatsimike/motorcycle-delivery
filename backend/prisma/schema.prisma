@@ -452,10 +452,25 @@ model Motorcycle {
   verifiedBy   User?        @relation("MotorcycleVerifier", fields: [verifiedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
   rejectedBy   User?        @relation("MotorcycleRejector", fields: [rejectedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
   revokedBy    User?        @relation("MotorcycleRevoker", fields: [revokedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  textSnapshot MotorcycleTextSnapshot?
 
   @@unique([id, riderProfileId], map: "motorcycles_id_rider_profile_id_key")
   @@index([riderProfileId, verificationStatus])
   @@map("motorcycles")
+}
+
+// Original make, model, and colour captured before the title-case migration.
+// The first snapshot is kept so a later run cannot overwrite it with formatted text.
+model MotorcycleTextSnapshot {
+  motorcycleId   String   @id @map("motorcycle_id") @db.Uuid
+  previousMake   String   @map("previous_make") @db.VarChar(80)
+  previousModel  String   @map("previous_model") @db.VarChar(80)
+  previousColour String   @map("previous_colour") @db.VarChar(40)
+  capturedAt     DateTime @map("captured_at") @db.Timestamptz(6)
+
+  motorcycle Motorcycle @relation(fields: [motorcycleId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("motorcycle_text_snapshots")
 }
 
 enum PricingModel {
