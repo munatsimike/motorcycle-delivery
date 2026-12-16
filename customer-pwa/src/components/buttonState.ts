@@ -3,6 +3,7 @@ export const BUTTON_LOADING_LABEL = {
   choose: 'Confirming...',
   decline: 'Declining...',
   retry: 'Retrying...',
+  refresh: 'Refreshing...',
   loadMore: 'Loading...',
   cancel: 'Cancelling...',
   delete: 'Deleting...',

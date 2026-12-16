@@ -73,13 +73,16 @@ test('buttons suppress the browser tap colour and destructive presses stay red',
   assert.match(css, /transition: opacity 250ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
 });
 
-test('refresh shows the shared spinner without resizing or dimming the orange button', () => {
+test('refresh uses the shared spinner and loading label without dimming the orange button', () => {
+  assert.equal(pageActionFeedback('refresh', false), null);
+  assert.deepEqual(pageActionFeedback('refresh', true), { label: 'Refreshing...', spinner: true });
   const component = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'UpdateNotice.tsx'), 'utf8');
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles/app.css'), 'utf8');
-  assert.match(component, /disabled=\{processing\}\s+aria-busy=\{processing\}\s+aria-label=\{processing \? 'Refreshing\.\.\.' : undefined\}/);
-  assert.match(component, /<span className="update-refresh-label">Refresh<\/span>\s*\{processing \? \(\s*<span className="update-refresh-spinner" aria-hidden="true"><ButtonSpinner \/><\/span>/);
-  assert.match(css, /\.banner-update-refresh\[aria-busy="true"\] > \.update-refresh-label \{\s*visibility: hidden;/);
-  assert.match(css, /\.banner-update-refresh > \.update-refresh-spinner \{\s*position: absolute;\s*inset: 0;\s*display: grid;\s*place-items: center;/);
+  assert.match(component, /pageActionFeedback\('refresh', processing\)/);
+  assert.match(component, /disabled=\{processing\}\s+aria-busy=\{processing\}\s+aria-label=\{feedback\?\.label\}/);
+  assert.match(component, /\{feedback\?\.spinner \? \(\s*<span className="update-refresh-spinner" aria-hidden="true"><ButtonSpinner \/><\/span>\s*\) : null\}\s*<span className="update-refresh-label">\{feedback\?\.label \?\? 'Refresh'\}<\/span>/);
+  assert.match(css, /\.banner-update-refresh:focus-visible \{[^}]*gap: 8px;\s*white-space: nowrap;/);
+  assert.match(css, /\.banner-update-refresh > \.update-refresh-spinner \{\s*display: inline-flex;\s*flex: 0 0 auto;/);
   assert.match(css, /\.banner-update-refresh:disabled \{\s*opacity: 1;\s*cursor: wait;/);
   assert.match(css, /\.banner-update-refresh:focus-visible \{[^}]*background: #e67e22;/);
 });

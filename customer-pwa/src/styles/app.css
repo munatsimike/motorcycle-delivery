@@ -1211,10 +1211,11 @@ button.home-status:disabled {
 .banner-update-refresh:active,
 .banner-update-refresh:focus,
 .banner-update-refresh:focus-visible {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
   width: auto;
   min-height: 40px;
   padding: 0 var(--space-lg);
@@ -1233,16 +1234,9 @@ button.home-status:disabled {
   cursor: wait;
 }
 
-.banner-update-refresh[aria-busy="true"] > .update-refresh-label {
-  visibility: hidden;
-}
-
 .banner-update-refresh > .update-refresh-spinner {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
+  display: inline-flex;
+  flex: 0 0 auto;
 }
 
 .banner-update-refresh:focus-visible {

@@ -3,6 +3,7 @@ import { subscribeToAppUpdate } from '../pwa';
 import { criticalMutationActive } from '../app/criticalMutation';
 import { bannerRefresh } from '../pwa/updateRecovery';
 import { ButtonSpinner } from './ButtonSpinner';
+import { pageActionFeedback } from './buttonState';
 
 export function UpdateNotice() {
   const [reload, setReload] = useState<(() => void) | null>(null);
@@ -29,6 +30,8 @@ export function UpdateNotice() {
     return null;
   }
 
+  const feedback = pageActionFeedback('refresh', processing);
+
   return (
     <div className="banner banner-update-host">
       <div className="banner-update" role="status">
@@ -39,12 +42,12 @@ export function UpdateNotice() {
           onClick={handleRefresh}
           disabled={processing}
           aria-busy={processing}
-          aria-label={processing ? 'Refreshing...' : undefined}
+          aria-label={feedback?.label}
         >
-          <span className="update-refresh-label">Refresh</span>
-          {processing ? (
+          {feedback?.spinner ? (
             <span className="update-refresh-spinner" aria-hidden="true"><ButtonSpinner /></span>
           ) : null}
+          <span className="update-refresh-label">{feedback?.label ?? 'Refresh'}</span>
         </button>
       </div>
     </div>
