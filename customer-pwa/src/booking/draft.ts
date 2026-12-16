@@ -243,7 +243,7 @@ export function deliveryContactPhone(input: string): string | null {
   return zimbabweMobileE164(input) ?? dutchMobileE164(input);
 }
 
-export const ZIMBABWE_PHONE_ERROR = 'Enter a valid phone number.';
+export const ZIMBABWE_PHONE_ERROR = 'Enter a valid Zimbabwean cell number.';
 
 export function contactPhoneError(input: string, emptyMessage: string): string | null {
   if (!input.trim()) return emptyMessage;

@@ -1,4 +1,4 @@
-import { hasSelectedCoordinates, stopEntryError, zimbabweMobileE164, type StopDraft } from './draft.ts';
+import { hasSelectedCoordinates, stopEntryError, zimbabweMobileE164, ZIMBABWE_PHONE_ERROR, type StopDraft } from './draft.ts';
 import { UNRESOLVED_ADDRESS_SAVE } from './pickupArea.ts';
 import { ADDRESS_NOT_LOCATED } from './places.ts';
 
@@ -124,7 +124,7 @@ export function prepareBookingSave(stop: StopDraft, label: 'pickup' | 'drop-off'
     return { ok: false as const, error: ADDRESS_NOT_LOCATED };
   }
   const contactPhone = zimbabweMobileE164(stop.contactPhone);
-  if (!contactPhone) return { ok: false as const, error: 'Enter a valid phone number.' };
+  if (!contactPhone) return { ok: false as const, error: ZIMBABWE_PHONE_ERROR };
   return {
     ok: true as const,
     stop: {
