@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
@@ -615,6 +616,14 @@ private fun respondToOffer(model: OfferViewModel, offer: OfferResponse) {
     }
 }
 
+/** Card spacing is 8dp on both sides of this spacer, leaving 20dp above Distance/Price. */
+internal val requestModalDistanceSpacer = 4.dp
+
+/** Space between the drop-off block and Distance/Price. Hints sit inside the drop-off block. */
+internal fun requestDistanceGap(spacer: Dp, cardItemSpacing: Dp = RidersSpacing.sm): Dp {
+    return cardItemSpacing + spacer + cardItemSpacing
+}
+
 @Composable
 fun OfferRequestCard(
     offer: OfferResponse,
@@ -633,6 +642,7 @@ fun OfferRequestCard(
     deferLoading: Boolean = false,
     submitError: String? = null,
     submitProgress: OfferActionProgress? = null,
+    distanceSpacer: Dp = RidersSpacing.md,
     @Suppress("UNUSED_PARAMETER") onInterest: () -> Unit = {},
     onOpen: (() -> Unit)? = null,
     fresh: Boolean = false,
@@ -656,7 +666,7 @@ fun OfferRequestCard(
         confirmed = false,
     ) && !accepting && !submittingBid
     RidersCard(modifier = Modifier.fillMaxWidth(), onClick = if (settled) null else onOpen, bordered = false, bottomPadding = RidersSpacing.xs) {
-        OfferSummary(offer, tickingNow, detailed = false, statusLabel = statusLabel, fresh = fresh)
+        OfferSummary(offer, tickingNow, detailed = false, statusLabel = statusLabel, fresh = fresh, distanceSpacer = distanceSpacer)
         // Keep the map controls and dialogs composed during genuine bid-state
         // invalidation or connectivity loss; canAct still uses the live bidsOpen gate.
         if (requestActionControlsVisible(settled, bidsOpen, offer.serviceClass, onMap = mapDecline)) {
@@ -690,7 +700,14 @@ fun OfferRequestCard(
 }
 
 @Composable
-private fun OfferSummary(offer: OfferResponse, nowMillis: Long, detailed: Boolean, statusLabel: String? = null, fresh: Boolean = false) {
+private fun OfferSummary(
+    offer: OfferResponse,
+    nowMillis: Long,
+    detailed: Boolean,
+    statusLabel: String? = null,
+    fresh: Boolean = false,
+    distanceSpacer: Dp = RidersSpacing.md,
+) {
     val hasDeadline = offer.expiresAt.isNotBlank()
     val expired = hasDeadline && offerIsExpired(offer.expiresAt, nowMillis)
     Row(
@@ -731,7 +748,7 @@ private fun OfferSummary(offer: OfferResponse, nowMillis: Long, detailed: Boolea
             Text(it, style = RidersType.caption, color = RidersColors.textSecondary)
         }
     }
-    Spacer(Modifier.height(RidersSpacing.md))
+    Spacer(Modifier.height(distanceSpacer))
     DeliveryDistancePrice(
         distanceMeters = offer.distanceMeters,
         estimatedDistanceMeters = offer.estimate?.distanceMeters,

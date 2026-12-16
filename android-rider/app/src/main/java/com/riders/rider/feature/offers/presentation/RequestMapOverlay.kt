@@ -256,6 +256,7 @@ fun RequestMapOverlay(
                 onInterest = onInterest,
                 settled = settled,
                 mapDecline = true,
+                distanceSpacer = requestModalDistanceSpacer,
             )
             if (!error.isNullOrBlank()) {
                 if (error == com.riders.rider.feature.bids.domain.BID_AMOUNT_INVALID ||
