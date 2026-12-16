@@ -1219,7 +1219,7 @@ button.home-status:disabled {
   padding: 0 var(--space-lg);
   border: 0;
   border-radius: var(--radius-lg);
-  background: #b45309;
+  background: #e67e22;
   color: var(--text-inverse);
   font: inherit;
   font-size: var(--button);
