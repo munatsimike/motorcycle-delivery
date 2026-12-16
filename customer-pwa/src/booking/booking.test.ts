@@ -41,6 +41,7 @@ import {
   bookingOutcomeUncertain,
   bookingPopResult,
   bookingStepAfterAddressResult,
+  bookingStepTitle,
   consumeAddressSuggestionHistory,
   dismissAddressSuggestionHistory,
   nextBookingStep,
@@ -58,6 +59,13 @@ import {
 } from './flow.ts';
 import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, cachedAddressSuggestions, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, chooseCustomerAccuracy, EXACT_CUSTOMER_ACCURACY_METRES, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
+
+test('booking headings identify the sender and recipient without duplicate step titles', () => {
+  assert.equal(bookingStepTitle('pickup'), 'Sender details');
+  assert.equal(bookingStepTitle('destination'), 'Recipient details');
+  assert.equal(bookingStepTitle('parcel'), 'Parcel details');
+  assert.equal(bookingStepTitle('review'), 'Review');
+});
 
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
   const stop = emptyStop();

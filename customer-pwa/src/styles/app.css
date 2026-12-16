@@ -6045,20 +6045,23 @@ html, body { overscroll-behavior-y: none; }
   margin-top: 0;
 }
 
-/* Booking pickup and drop-off section headings. */
-.book-stop-heading {
-  display: grid;
-  gap: 4px;
+/* Sender and recipient headings share the top booking header. */
+.book-header--stop {
+  grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem;
+  grid-template-rows: minmax(3.5rem, auto) auto;
+  padding-bottom: var(--space-sm);
+  flex-shrink: 0;
 }
-.book-stop-heading h2 {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--text);
+.book-header--stop h1 {
+  min-width: 0;
+  font-size: clamp(1rem, 4.5vw, 1.125rem);
+  line-height: 1.25;
 }
-.book-stop-heading p {
+.book-header-subtitle {
+  grid-column: 1 / -1;
   margin: 0;
-  font-size: 0.875rem;
+  text-align: center;
+  font-size: var(--caption);
   color: var(--text-secondary);
   line-height: 1.4;
 }

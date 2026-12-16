@@ -872,12 +872,13 @@ export function BookPage() {
   const actionError = fieldHandled ? null : error;
   return (
     <section className="book page-stage">
-      <header className="book-header">
+      <header className={`book-header${stopLabel !== null ? ' book-header--stop' : ''}`}>
         <button type="button" className="book-back" aria-label="Back" disabled={busy !== null || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={goBack}>
           <BackIcon />
         </button>
         <h1>{bookingStepTitle(step)}</h1>
         {stopLabel !== null ? <span className="book-header-step">Step {index + 1} of {progressSteps.length}</span> : null}
+        {stopLabel !== null ? <p className="book-header-subtitle">{stopLabel === 'pickup' ? 'Who is sending the parcel?' : 'Who is receiving the parcel?'}</p> : null}
       </header>
       <BookScroll>
         <div className="book-column">
@@ -1076,10 +1077,6 @@ function StopForm({
   const slot = stopFieldError(fieldMessage, label);
   return (
     <div className="book-fields">
-      <div className="book-stop-heading">
-        <h2>{label === 'pickup' ? 'Sender details' : 'Recipient details'}</h2>
-        <p>{label === 'pickup' ? 'Who is sending the parcel?' : 'Who is receiving the parcel?'}</p>
-      </div>
       <label className="field" htmlFor={`${label}-contact-name`}>
         Full name
         <span className="field-control">
