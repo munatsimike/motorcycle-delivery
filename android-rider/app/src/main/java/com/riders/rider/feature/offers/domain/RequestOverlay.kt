@@ -325,7 +325,47 @@ fun fresherRequest(current: OfferResponse, incoming: OfferResponse): OfferRespon
     val incomingAttempt = requestAttemptKey(incoming)
     val newer = incomingAttempt > currentAttempt
     val sameAttempt = incomingAttempt.isNotEmpty() && incomingAttempt == currentAttempt
-    return if (newer || sameAttempt) incoming else current
+    val chosen = if (newer || sameAttempt) incoming else current
+    if (!sameAttempt) return chosen
+    return chosen.withStopHintsFrom(if (chosen === incoming) current else incoming)
+}
+
+/**
+ * Keep an already open request on screen and fill pickup or drop-off hints when a later
+ * payload has them. A blank refresh must not clear hints already shown. A new search attempt
+ * replaces the previous request instead of mixing its hints in.
+ */
+fun mergeOpenRequestDetails(current: List<OfferResponse>, incoming: List<OfferResponse>): List<OfferResponse> {
+    if (current.isEmpty() || incoming.isEmpty()) return incoming
+    val previous = current.associateBy { requestAttemptIdentity(it) }
+    return incoming.map { offer ->
+        val prior = previous[requestAttemptIdentity(offer)] ?: return@map offer
+        offer.withStopHintsFrom(prior)
+    }
+}
+
+/** The request shown on the open map. Hints update in place; the map is not opened again. */
+fun openModalRequest(shown: OfferResponse?, latest: OfferResponse?): OfferResponse? {
+    if (latest == null) return null
+    if (shown == null || shown.deliveryId != latest.deliveryId) return latest
+    if (requestAttemptIdentity(shown) != requestAttemptIdentity(latest)) return latest
+    val merged = latest.withStopHintsFrom(shown)
+    return if (merged == shown) shown else merged
+}
+
+private fun OfferResponse.withStopHintsFrom(prior: OfferResponse): OfferResponse {
+    val pickupHint = keptStopHint(pickup.landmark, prior.pickup.landmark)
+    val dropoffHint = keptStopHint(dropoff.landmark, prior.dropoff.landmark)
+    if (pickupHint == pickup.landmark && dropoffHint == dropoff.landmark) return this
+    return copy(
+        pickup = pickup.copy(landmark = pickupHint),
+        dropoff = dropoff.copy(landmark = dropoffHint),
+    )
+}
+
+private fun keptStopHint(incoming: String?, shown: String?): String? {
+    if (!incoming.isNullOrBlank()) return incoming
+    return if (shown.isNullOrBlank()) incoming else shown
 }
 
 private fun requestAttemptKey(offer: OfferResponse): String {

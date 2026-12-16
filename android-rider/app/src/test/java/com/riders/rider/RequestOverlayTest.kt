@@ -39,6 +39,8 @@ import com.riders.rider.feature.offers.domain.requestMapNotice
 import com.riders.rider.feature.bids.data.OPEN_REQUESTS_REUSE_MS
 import com.riders.rider.feature.bids.data.recentOpenRequestsReusable
 import com.riders.rider.feature.offers.domain.cachedNotificationOffer
+import com.riders.rider.feature.offers.domain.mergeOpenRequestDetails
+import com.riders.rider.feature.offers.domain.openModalRequest
 import com.riders.rider.feature.offers.domain.openNotificationRequest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -392,6 +394,39 @@ class RequestOverlayTest {
         )
         assertNull(closed.offer)
         assertTrue(closed.confirmed)
+    }
+
+    @Test
+    fun anOpenRequestKeepsItsMapAndShowsHintsWhenDetailsArrive() {
+        val search = "2026-10-28T12:00:00Z"
+        val early = requestOffer("delivery-1", "4.00").copy(searchExpiresAt = search)
+        val both = early.copy(
+            pickup = early.pickup.copy(landmark = "Blue gate"),
+            dropoff = early.dropoff.copy(landmark = "Next to the park"),
+        )
+        val pickupOnly = early.copy(pickup = early.pickup.copy(landmark = "Blue gate"))
+        val blank = early.copy(
+            pickup = early.pickup.copy(landmark = "   "),
+            dropoff = early.dropoff.copy(landmark = null),
+        )
+        assertEquals("Blue gate", openModalRequest(early, both)?.pickup?.landmark)
+        assertEquals("Next to the park", openModalRequest(early, both)?.dropoff?.landmark)
+        assertEquals("4.00", openModalRequest(early, both)?.offeredPrice)
+        assertEquals(search, openModalRequest(early, both)?.searchExpiresAt)
+        assertEquals("Blue gate", openModalRequest(early, pickupOnly)?.pickup?.landmark)
+        assertNull(openModalRequest(early, pickupOnly)?.dropoff?.landmark)
+        assertNull(openModalRequest(null, early)?.pickup?.landmark)
+        assertEquals("Blue gate", openModalRequest(both, blank)?.pickup?.landmark)
+        assertEquals("Next to the park", openModalRequest(both, blank)?.dropoff?.landmark)
+        val refreshed = mergeOpenRequestDetails(listOf(early), listOf(both)).single()
+        assertEquals("Blue gate", refreshed.pickup.landmark)
+        assertEquals("Next to the park", refreshed.dropoff.landmark)
+        val kept = mergeOpenRequestDetails(listOf(both), listOf(blank)).single()
+        assertEquals("Blue gate", kept.pickup.landmark)
+        assertEquals("Next to the park", kept.dropoff.landmark)
+        val renewed = both.copy(searchExpiresAt = "2026-10-28T13:00:00Z", pickup = both.pickup.copy(landmark = null), dropoff = both.dropoff.copy(landmark = null))
+        assertNull(openModalRequest(both, renewed)?.pickup?.landmark)
+        assertEquals("delivery-1", openModalRequest(both, renewed)?.deliveryId)
     }
 
     @Test

@@ -118,6 +118,7 @@ import com.riders.rider.feature.offers.domain.dismissedForSettledAttempts
 import com.riders.rider.feature.offers.domain.handleRequestMapSuccess
 import com.riders.rider.feature.offers.domain.cachedNotificationOffer
 import com.riders.rider.feature.offers.domain.offerSentToast
+import com.riders.rider.feature.offers.domain.openModalRequest
 import com.riders.rider.feature.offers.domain.overlayAfterSearchAttempt
 import com.riders.rider.feature.offers.domain.REQUEST_UNAVAILABLE
 import com.riders.rider.feature.offers.domain.closeExpiredRequest
@@ -234,6 +235,7 @@ fun HomeScreen(
     var sealedAttempts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val showToast = LocalRidersToast.current
     val catalog = offersUi.offers
+    var shownRequest by remember { mutableStateOf<OfferResponse?>(null) }
     val pendingTap = requestTap?.trim()?.takeIf { it.isNotEmpty() && it != ignoredTap }
     val requestClock = offersUi.nowMillis
     LaunchedEffect(offersUi.settledIds, catalog) {
@@ -309,8 +311,13 @@ fun HomeScreen(
         }
     }
     // Every visible map has an explicitly selected id. An incoming tap cannot substitute a
-    // different preview while another request is being considered.
-    val displayRequest = if (homeSelected) catalog.firstOrNull { it.deliveryId == overlay.openId } else null
+    // different preview while another request is being considered. Later request details,
+    // including hints, update this same map.
+    val latestRequest = if (homeSelected) catalog.firstOrNull { it.deliveryId == overlay.openId } else null
+    val displayRequest = openModalRequest(shownRequest, latestRequest)
+    SideEffect {
+        if (shownRequest != displayRequest) shownRequest = displayRequest
+    }
     val openingRequest = homeSelected && pendingTap != null && overlay.openId == null
     SideEffect { onRequestOverlayVisible(displayRequest != null || openingRequest) }
     LaunchedEffect(offersUi.expiryDismissals) {

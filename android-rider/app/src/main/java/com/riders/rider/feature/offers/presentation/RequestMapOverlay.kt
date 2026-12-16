@@ -5,14 +5,18 @@ import android.graphics.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -188,7 +192,8 @@ fun RequestMapOverlay(
     var mapAttached by remember(offer.deliveryId) { mutableStateOf(false) }
     LaunchedEffect(offer.deliveryId) { mapAttached = true }
     val cardShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-    Box(Modifier.fillMaxSize().background(RidersColors.background)) {
+    val sheetScroll = rememberScrollState()
+    BoxWithConstraints(Modifier.fillMaxSize().background(RidersColors.background)) {
         if (mapAttached) RequestRouteMap(
             deliveryId = offer.deliveryId,
             pickup = pickup,
@@ -225,10 +230,12 @@ fun RequestMapOverlay(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .heightIn(max = maxHeight - 72.dp)
                 .onSizeChanged { sheetHeight = with(density) { it.height.toDp() } }
                 .shadow(12.dp, cardShape, ambientColor = RidersColors.shadow, spotColor = RidersColors.shadow)
                 .clip(cardShape)
                 .background(RidersColors.background)
+                .verticalScroll(sheetScroll)
                 .padding(start = RidersSpacing.lg, end = RidersSpacing.lg, bottom = RidersSpacing.lg),
         ) {
             OfferRequestCard(

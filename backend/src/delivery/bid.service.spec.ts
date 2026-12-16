@@ -501,6 +501,20 @@ describe('V2 bid lifecycle', () => {
       paymentMethod: null,
       dispatchRadiusMetres: 10_000,
     })]);
+    ctx.deliveries[0]!.pickupLandmark = 'Blue gate';
+    ctx.deliveries[0]!.dropoffLandmark = null;
+    const pickupOnly = await bids.listOpenRequests(RIDER_CONTEXT, NOW);
+    expect(pickupOnly[0]?.pickupLandmark).toBe('Blue gate');
+    expect(pickupOnly[0]?.dropoffLandmark).toBeNull();
+    ctx.deliveries[0]!.dropoffLandmark = 'Opposite the shop';
+    const both = await bids.listOpenRequests(RIDER_CONTEXT, NOW);
+    expect(both[0]?.pickupLandmark).toBe('Blue gate');
+    expect(both[0]?.dropoffLandmark).toBe('Opposite the shop');
+    ctx.deliveries[0]!.pickupLandmark = '   ';
+    ctx.deliveries[0]!.dropoffLandmark = '';
+    const blank = await bids.listOpenRequests(RIDER_CONTEXT, NOW);
+    expect(blank[0]?.pickupLandmark).toBe('   ');
+    expect(blank[0]?.dropoffLandmark).toBe('');
     ctx.deliveries[0]!.paymentMethod = 'ECOCASH';
     const payable = await bids.listOpenRequests(RIDER_CONTEXT, NOW);
     expect(payable[0]?.paymentMethod).toBe('ECOCASH');
@@ -792,6 +806,8 @@ function store(options?: { basisPoints?: number; borrowingLimit?: string; rate?:
     distanceMeters: number;
     pickupAddress: string;
     dropoffAddress: string;
+    pickupLandmark?: string | null;
+    dropoffLandmark?: string | null;
     parcelDescription: string;
     parcelSize: string;
     pickupContactPhone: string;

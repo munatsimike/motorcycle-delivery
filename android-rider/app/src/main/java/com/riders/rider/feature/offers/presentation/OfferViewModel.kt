@@ -67,6 +67,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.riders.rider.feature.offers.domain.mergeOpenRequestDetails
 import com.riders.rider.feature.offers.domain.retainActionableRequests
 import com.riders.rider.feature.offers.domain.stepIncomingRequest
 import com.riders.rider.feature.offers.domain.matchingOfferIndex
@@ -610,7 +611,7 @@ class OfferViewModel @Inject constructor(
         val now = nowMillis()
         state.update { current ->
             val board = retainActionableRequests(
-                withoutSettledRequests(listed, current.settledIds),
+                mergeOpenRequestDetails(current.offers, withoutSettledRequests(listed, current.settledIds)),
                 current.expirySeenAt,
                 current.retiredAttempts,
                 now,
