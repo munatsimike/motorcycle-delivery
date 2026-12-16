@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chunkFailureAction, isChunkLoadError, loaderForPath } from './lazyRoute.ts';
+import { readFileSync } from 'node:fs';
+import { bookingSuccessPath } from '../booking/quote.ts';
+import { chunkFailureAction, isChunkLoadError, lazyScreenKey, loaderForPath, type PageLoader } from './lazyRoute.ts';
 
 test('only a failed lazy chunk offers recovery', () => {
   assert.equal(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: /assets/home.js')), true);
@@ -33,4 +35,25 @@ test('a failed lazy chunk retries once and then waits for the customer', () => {
   assert.equal(chunkFailureAction(0), 'retry');
   assert.equal(chunkFailureAction(1), 'show-recovery');
   assert.equal(chunkFailureAction(2), 'show-recovery');
+});
+
+test('booking confirmation resets the lazy screen when opening the delivery bids', () => {
+  const book = loaderForPath('/book');
+  const bids = loaderForPath(bookingSuccessPath('delivery-1'));
+  assert.ok(book);
+  assert.ok(bids);
+  assert.notEqual(lazyScreenKey(book), lazyScreenKey(bids));
+  assert.equal(lazyScreenKey(bids), lazyScreenKey(loaderForPath('/deliveries/delivery-2')!));
+  assert.equal(lazyScreenKey(book), lazyScreenKey(loaderForPath('/book')!));
+  // Each loader must own its React component instance, including its retry cache.
+  const source = readFileSync(new URL('./lazyPages.tsx', import.meta.url), 'utf8');
+  assert.match(source, /<LazyScreenAttempt key=\{lazyScreenKey\(load\)\} load=\{load\} \/>/);
+});
+
+test('retry state is keyed by loader identity, not potentially identical function names', () => {
+  const first: PageLoader = async function load() { return { default: () => null }; };
+  const second: PageLoader = async function load() { return { default: () => null }; };
+  assert.equal(first.name, second.name);
+  assert.notEqual(lazyScreenKey(first), lazyScreenKey(second));
+  assert.equal(lazyScreenKey(first), lazyScreenKey(first));
 });

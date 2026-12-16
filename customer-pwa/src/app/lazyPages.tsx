@@ -5,7 +5,7 @@ import { Loading } from '../components/Loading';
 import { activateWaitingUpdate, chunkUpdateAvailable } from '../pwa/updateActivation';
 import { activationFailed, chunkRecoveryOffer, controlArrived, initialUpdateSession, pressRecovery } from '../pwa/updateRecovery';
 import { criticalMutationActive } from './criticalMutation';
-import { chunkFailureAction, isChunkLoadError, resolvedLazyPage, type PageLoader } from './lazyRoute';
+import { chunkFailureAction, isChunkLoadError, lazyScreenKey, resolvedLazyPage, type PageLoader } from './lazyRoute';
 import { ScreenErrorBoundary } from './screenError';
 
 function RouteLoading() {
@@ -89,6 +89,10 @@ class ChunkErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 }
 
 export function LazyScreen({ load }: { load: PageLoader }) {
+  return <LazyScreenAttempt key={lazyScreenKey(load)} load={load} />;
+}
+
+function LazyScreenAttempt({ load }: { load: PageLoader }) {
   const [attempt, setAttempt] = useState(0);
   const [recovery, setRecovery] = useState(false);
   const handledAttempt = useRef(-1);

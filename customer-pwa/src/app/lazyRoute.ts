@@ -54,6 +54,19 @@ export function prefetchHomePage(): void {
 type PageComponent = import('react').ComponentType;
 export type PageLoader = () => Promise<{ default: PageComponent }>;
 
+// React Router can preserve the same route element while switching to another loader.
+// A stable key per loader prevents its retry state and lazy component leaking across screens.
+const lazyScreenKeys = new WeakMap<PageLoader, number>();
+let nextLazyScreenKey = 0;
+
+export function lazyScreenKey(load: PageLoader): number {
+  const existing = lazyScreenKeys.get(load);
+  if (existing !== undefined) return existing;
+  const key = nextLazyScreenKey++;
+  lazyScreenKeys.set(load, key);
+  return key;
+}
+
 const resolvedPages = new Map<PageLoader, PageComponent>();
 
 export function resolvedLazyPage(load: PageLoader): PageComponent | undefined {
