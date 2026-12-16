@@ -6082,7 +6082,7 @@ html, body { overscroll-behavior-y: none; }
   padding-top: var(--space-lg);
 }
 .book-header--stop + .book-scroll .book-progress {
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--space-sm);
 }
 
 .book-progress .book-progress-step {
