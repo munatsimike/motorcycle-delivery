@@ -3189,8 +3189,8 @@ button.home-status:disabled {
 }
 
 .book-fields.book-parcel-fields {
-  gap: 24px;
-  margin-bottom: 24px;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
 }
 
 .book-parcel-fields .book-block {
@@ -3206,6 +3206,20 @@ button.home-status:disabled {
 
 .book-parcel-fields .book-block > * + * {
   margin-top: 16px;
+}
+
+/* Radio labels already centre their controls inside a 44px touch target.
+   Count that internal space in the visual rhythm instead of adding it twice. */
+.book-parcel-fields > .book-block:has(> .book-squares) {
+  margin-bottom: var(--space-md);
+}
+
+.book-parcel-fields .book-block > legend + .book-choices {
+  margin-top: 0;
+}
+
+.book-parcel-fields .book-block > .book-choices + .book-payment-note {
+  margin-top: var(--space-xs);
 }
 
 .book-review {

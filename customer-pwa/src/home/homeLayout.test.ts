@@ -77,10 +77,13 @@ test('parcel details matches the sender heading gap and uses circular options', 
   assert.equal(layout.parcel.squareRadius, '12px');
   assert.equal(layout.parcel.darkNoteBackground, 'rgb(22, 53, 42)');
   assert.notEqual(layout.parcel.darkNoteColor, 'rgb(55, 65, 81)');
-  assert.equal(layout.parcel.sectionGap, 24);
+  assert.equal(layout.parcel.sectionGap, 20);
   assert.equal(layout.parcel.headingGap, 16);
-  assert.equal(layout.parcel.noteGap, 16);
-  assert.equal(layout.parcel.continueGap, 24);
+  for (const gap of layout.parcel.radioHeadingGaps) assert.ok(gap >= 12 && gap <= 16, `radio heading gap: ${gap}px`);
+  for (const gap of layout.parcel.radioSectionGaps) assert.ok(gap >= 20 && gap <= 24, `radio section gap: ${gap}px`);
+  assert.ok(layout.parcel.radioTouchHeight >= 44);
+  assert.ok(layout.parcel.noteGap >= 16 && layout.parcel.noteGap <= 20, `payment note gap: ${layout.parcel.noteGap}px`);
+  assert.equal(layout.parcel.continueGap, 16);
   assert.equal(layout.parcel.titleSize, layout.parcel.senderTitleSize);
   assert.equal(layout.parcel.progressMargin, layout.parcel.senderProgressMargin);
   assert.match(readFileSync(styles, 'utf8'), /@media \(hover: hover\) and \(pointer: fine\) \{[^}]*book-actions > \.button/);
@@ -202,6 +205,9 @@ type Measurement = {
     darkNoteColor: string;
     sectionGap: number;
     headingGap: number;
+    radioHeadingGaps: number[];
+    radioSectionGaps: number[];
+    radioTouchHeight: number;
     noteGap: number;
     continueGap: number;
     titleSize: string;
@@ -263,7 +269,8 @@ async function render(browser: string, width: number, height: number, body: stri
         const senderButton = document.querySelector('#sender .book-actions .button');
         const between = (start, end) => Math.round(end.getBoundingClientRect().top - start.getBoundingClientRect().bottom);
         const sections = [...document.querySelectorAll('#parcel .book-parcel-fields > .book-block')];
-        const paymentChoices = sections.at(-1)?.querySelector('.book-choices');
+        const radioSections = sections.filter(section => section.querySelector('.book-choices'));
+        const radio = section => section.querySelector('.book-choices input[type="radio"]');
         parcel = {
           senderGap: between(senderSubtitle, senderBar),
           parcelGap: between(parcelTitle, parcelBar),
@@ -285,7 +292,10 @@ async function render(browser: string, width: number, height: number, body: stri
           darkNoteColor: darkStyle.color,
           sectionGap: between(sections[0], sections[1]),
           headingGap: between(sections[0].querySelector('legend'), sections[0].querySelector('.book-squares')),
-          noteGap: between(paymentChoices, note),
+          radioHeadingGaps: radioSections.map(section => between(section.querySelector('legend'), radio(section))),
+          radioSectionGaps: radioSections.slice(0, -1).map((section, index) => between(radio(section), radioSections[index + 1].querySelector('legend'))),
+          radioTouchHeight: Math.min(...radioSections.flatMap(section => [...section.querySelectorAll('.book-choices label')].map(label => label.getBoundingClientRect().height))),
+          noteGap: between(radio(radioSections.at(-1)), note),
           continueGap: between(note, button),
           titleSize: getComputedStyle(parcelTitle).fontSize,
           senderTitleSize: getComputedStyle(document.querySelector('#sender h1')).fontSize,
@@ -388,6 +398,7 @@ async function render(browser: string, width: number, height: number, body: stri
         arrival,
         notice,
         parcel,
+        review,
       });
       } catch (error) {
         document.documentElement.dataset.layout = JSON.stringify({ scriptError: String(error.stack || error) });
