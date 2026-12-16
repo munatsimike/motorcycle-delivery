@@ -6048,32 +6048,45 @@ html, body { overscroll-behavior-y: none; }
 /* Sender and recipient headings share the top booking header. */
 .book-header--stop {
   grid-template-columns: 3.75rem minmax(0, 1fr) 3.75rem;
-  grid-template-rows: minmax(2.75rem, auto) auto;
+  grid-template-rows: auto auto;
+  min-height: 0;
+  row-gap: 2px;
+  padding-top: var(--space-sm);
   padding-bottom: 0;
   flex-shrink: 0;
 }
+/* Keep a full-size back target without forcing a tall title row. */
+.book-header--stop .book-back {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: start;
+  margin-top: calc(-1 * var(--space-sm));
+}
 .book-header--stop h1 {
+  grid-column: 2;
+  grid-row: 1;
   min-width: 0;
   font-size: clamp(1.125rem, 5vw, 1.25rem);
   line-height: 1.2;
 }
+.book-header--stop .book-header-step {
+  grid-column: 3;
+  grid-row: 1;
+}
 .book-header-subtitle {
   grid-column: 1 / -1;
-  margin: -4px 0 0;
+  grid-row: 2;
+  margin: 0;
   text-align: center;
   font-size: var(--caption);
   color: var(--text-secondary);
   line-height: 1.3;
 }
 .book-header--stop + .book-scroll {
-  padding-top: var(--space-sm);
+  padding-top: var(--space-lg);
 }
 .book-header--stop + .book-scroll .book-progress {
-  margin-bottom: var(--space-sm);
-}
-/* Allow a wrapped title to keep its own space on very narrow screens. */
-@media (max-width: 319px) {
-  .book-header-subtitle { margin-top: 0; }
+  margin-bottom: var(--space-lg);
 }
 
 .book-header-step {
