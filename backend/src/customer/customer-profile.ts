@@ -6,7 +6,7 @@ export type CustomerProfileInput = {
   kind: CustomerAccountKind;
   name: string;
   contactName: string | null;
-  address: string;
+  address: string | null;
   personName: string;
 };
 
@@ -16,7 +16,7 @@ export function readCustomerProfile(body: unknown): CustomerProfileInput {
   }
   const record = body as Record<string, unknown>;
   const kind = readKind(record.accountKind);
-  const address = readAddress(record.address);
+  const address = readOptionalCustomerAddress(record.address);
   if (kind === CustomerAccountKind.BUSINESS) {
     const contactName = readCustomerPerson(record.contactName, 'Enter the contact name');
     const name = readPerson(record.businessName, 'Enter the business name');
@@ -56,6 +56,20 @@ function readCustomerPerson(value: unknown, message: string): string {
     throw new BadRequestException('Enter your first name and surname.');
   }
   return name;
+}
+
+/** Registration may omit the address. A supplied address still has to be usable. */
+export function readOptionalCustomerAddress(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw new BadRequestException('Address is required');
+  }
+  const address = value.trim().replace(/\s+/g, ' ');
+  if (!address) return null;
+  if (address.length > 500 || /[\u0000-\u001f]/.test(address)) {
+    throw new BadRequestException('Address is required');
+  }
+  return address;
 }
 
 export function readAddress(value: unknown): string {

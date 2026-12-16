@@ -120,7 +120,7 @@ function toCustomer(customer: {
   kind: string;
   name: string;
   contactName: string | null;
-  address: string;
+  address: string | null;
   createdAt: Date;
   updatedAt: Date;
   user: { fullName: string; phone: string | null; accountStatus: string };

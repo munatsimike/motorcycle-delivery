@@ -50,14 +50,12 @@ export function verifyWhatsAppRegistration(phone: string, code: string): Promise
 export function completeWhatsAppRegistration(request: {
   registrationToken: string;
   fullName: string;
-  address: string;
 }): Promise<AuthSession> {
   return apiRequest<unknown>('/auth/customer/register/whatsapp/complete', {
     body: {
       registrationToken: request.registrationToken,
       accountKind: 'INDIVIDUAL',
       fullName: request.fullName,
-      address: request.address,
     },
   }).then(readSession);
 }

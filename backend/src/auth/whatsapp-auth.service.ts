@@ -60,7 +60,7 @@ const GENERIC_FAILURE = 'Authentication failed';
 
 const accountInclude = {
   riderProfile: { select: { id: true, approvalStatus: true } },
-  customerAccount: { select: { id: true } },
+  customerAccount: { select: { id: true, address: true } },
 } satisfies Prisma.UserInclude;
 
 type AccountRecord = Prisma.UserGetPayload<{ include: typeof accountInclude }>;
@@ -784,7 +784,7 @@ export class WhatsAppAuthService {
               kind: profile.kind,
               name: profile.name,
               contactName: profile.contactName,
-              address: profile.address,
+              address: profile.address ?? existing.customerAccount.address,
               updatedAt: now,
             },
           } : undefined,

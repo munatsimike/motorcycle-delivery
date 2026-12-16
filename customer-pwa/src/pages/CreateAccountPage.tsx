@@ -2,12 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { completeWhatsAppRegistration } from '../auth/api';
 import { ApiError } from '../api/client';
-import {
-  REGISTRATION_ADDRESS_REQUIRED,
-  registrationDetailsIssue,
-  registrationNameFieldError,
-} from '../auth/name';
-import { formatManualAddress, formatPersonName } from '../text/format';
+import { registrationDetailsIssue, registrationNameFieldError } from '../auth/name';
+import { formatPersonName } from '../text/format';
 import { clearRegistrationProof, readRegistrationProof, saveRegistrationProof, verifiedRegistrationPhone } from '../auth/proof';
 import { readReturnPath, safeReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
@@ -41,7 +37,6 @@ function RegistrationDetails() {
   const { saveSession } = useSession();
   const proof = readRegistrationProof();
   const [fullName, setFullName] = useState(proof?.fullName ?? '');
-  const [address, setAddress] = useState(proof?.address ?? '');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const phone = proof ? verifiedRegistrationPhone(proof.registrationToken) : null;
@@ -70,22 +65,19 @@ function RegistrationDetails() {
       return;
     }
     const name = formatPersonName(fullName);
-    const place = formatManualAddress(address);
     setFullName(name);
-    setAddress(place);
-    const issue = registrationDetailsIssue(name, place);
+    const issue = registrationDetailsIssue(name);
     if (issue) {
       setError(issue);
       return;
     }
-    saveRegistrationProof({ ...proof, fullName: name, address: place });
+    saveRegistrationProof({ ...proof, fullName: name, address: '' });
     setIsLoading(true);
     setError(null);
     try {
       const session = await completeWhatsAppRegistration({
         registrationToken: proof.registrationToken,
         fullName: name,
-        address: place,
       });
       clearRegistrationProof();
       const destination = safeReturnPath(fromState(location.state)) ?? readReturnPath() ?? '/home';
@@ -106,8 +98,7 @@ function RegistrationDetails() {
   }
 
   const nameError = registrationNameFieldError(error);
-  const addressError = error === REGISTRATION_ADDRESS_REQUIRED ? error : null;
-  const actionError = error && error !== nameError && error !== addressError ? error : null;
+  const actionError = error && error !== nameError ? error : null;
 
   return (
     <AuthScreen>
@@ -128,23 +119,6 @@ function RegistrationDetails() {
             required
             error={nameError}
           />
-          <label className="field" htmlFor="create-address">
-            Address
-            <span className="field-control">
-            <textarea
-              id="create-address"
-              value={address}
-              onChange={(event) => setAddress(event.target.value)}
-              onBlur={() => setAddress((current) => formatManualAddress(current))}
-              disabled={isLoading}
-              required
-              rows={3}
-              aria-invalid={addressError ? true : undefined}
-              aria-describedby={addressError ? 'create-address-error' : undefined}
-            />
-            {addressError ? <ErrorMessage id="create-address-error">{addressError}</ErrorMessage> : null}
-            </span>
-          </label>
           <div className="message-with-action">
           {actionError ? <ErrorMessage>{actionError}</ErrorMessage> : null}
           <Button type="submit" disabled={isLoading}>

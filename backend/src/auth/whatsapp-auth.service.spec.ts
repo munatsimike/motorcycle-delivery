@@ -932,6 +932,40 @@ describe('WhatsApp verification', () => {
     expect(ctx.issued).toEqual([ctx.users[0]?.id]);
   });
 
+  it('creates a customer account without an address and keeps an address an older client already saved', async () => {
+    const ctx = harness();
+    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    delete process.env.WHATSAPP_VERIFICATION_ENABLED;
+    delete process.env.WHATSAPP_VERIFICATION_PROVIDER;
+    await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.95');
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    await ctx.service.completeCustomerRegistration({
+      registrationToken: registrationToken(proof),
+      accountKind: 'INDIVIDUAL',
+      fullName: 'Rudo Ncube',
+    });
+    expect(ctx.users[0]?.customerAccount).toMatchObject({ address: null });
+
+    const kept = harness();
+    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    await kept.service.startRegistration(AuthSubjectRole.CUSTOMER, {
+      phone: PHONE,
+      accountKind: 'INDIVIDUAL',
+      fullName: 'Rudo Ncube',
+      address: '4 Jason Moyo',
+      whatsappConsent: true,
+    }, '203.0.113.95');
+    expect(kept.users[0]?.customerAccount).toMatchObject({ address: '4 Jason Moyo' });
+    kept.now.setTime(kept.now.getTime() + 60_000);
+    await kept.service.startRegistration(AuthSubjectRole.CUSTOMER, {
+      phone: PHONE,
+      accountKind: 'INDIVIDUAL',
+      fullName: 'Rudo Ncube',
+      whatsappConsent: true,
+    }, '203.0.113.95');
+    expect(kept.users[0]?.customerAccount).toMatchObject({ address: '4 Jason Moyo' });
+  });
+
   it('returns the session again when completion already saved the account and the response was lost', async () => {
     const ctx = harness();
     process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
@@ -2437,7 +2471,7 @@ type UserRow = {
   whatsappConsentAt: Date | null;
   privateTestAccount: boolean;
   riderProfile: { id: string; approvalStatus: RiderApprovalStatus; address: string | null } | null;
-  customerAccount: { id: string } | null;
+  customerAccount: { id: string; address?: string | null } | null;
 };
 
 type ChallengeRow = {
@@ -2525,8 +2559,8 @@ function memory(
       },
     },
     customerAccount: {
-      async create({ data }: { data: { userId: string } }) {
-        const account = { id: randomUUID() };
+      async create({ data }: { data: { userId: string; address?: string | null } }) {
+        const account = { id: randomUUID(), address: data.address ?? null };
         const owner = users.find((row) => row.id === data.userId);
         if (owner) {
           owner.customerAccount = account;

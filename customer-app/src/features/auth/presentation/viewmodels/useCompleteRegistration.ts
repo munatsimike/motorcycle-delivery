@@ -19,18 +19,17 @@ export function useCompleteRegistration(registrationToken: string) {
   const [error, setError] = useState<string | null>(null);
   const flight = useRef(createSingleFlight());
 
-  async function complete(fullName: string, address: string): Promise<RegistrationCompletion> {
+  async function complete(fullName: string): Promise<RegistrationCompletion> {
     if (!flight.current.enter()) {
       return { status: 'busy' };
     }
-    const issue = registrationFullNameIssue(fullName, address);
+    const issue = registrationFullNameIssue(fullName);
     if (issue) {
       flight.current.leave();
       setError(issue);
       return { status: 'interrupted', message: issue };
     }
     const name = collapseRegistrationName(fullName);
-    const place = address.trim();
     setIsLoading(true);
     setError(null);
     try {
@@ -38,7 +37,6 @@ export function useCompleteRegistration(registrationToken: string) {
         registrationToken,
         accountKind: 'INDIVIDUAL',
         fullName: name,
-        address: place,
       });
       return { status: 'created', session };
     } catch (caught) {

@@ -39,11 +39,11 @@ export function readCustomerAccount(value: unknown): CustomerAccount {
   }
   const kind = value.kind === 'BUSINESS' ? 'BUSINESS' : value.kind === 'INDIVIDUAL' ? 'INDIVIDUAL' : null;
   const name = text(value.name);
-  const address = text(value.address);
+  const address = text(value.address) ?? '';
   const phone = text(value.phone);
   const email = readEmail(value.email);
   const contactName = value.contactName === null ? null : text(value.contactName);
-  if (!kind || !name || !address || !phone || contactName === undefined) {
+  if (!kind || !name || !phone || contactName === undefined) {
     throw new Error('Account details are unavailable.');
   }
   if (typeof value.marketplaceEnabled !== 'boolean') {

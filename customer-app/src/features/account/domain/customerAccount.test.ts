@@ -26,6 +26,21 @@ describe('readCustomerAccount', () => {
     });
   });
 
+  it('keeps the name and phone when registration stored no address', () => {
+    expect(readCustomerAccount({
+      kind: 'INDIVIDUAL',
+      name: 'Rudo Ncube',
+      contactName: null,
+      address: null,
+      phone: '+263771234567',
+      marketplaceEnabled: true,
+    })).toMatchObject({
+      name: 'Rudo Ncube',
+      phone: '+263771234567',
+      address: '',
+    });
+  });
+
   it('reads a business account', () => {
     expect(readCustomerAccount({
       kind: 'BUSINESS',

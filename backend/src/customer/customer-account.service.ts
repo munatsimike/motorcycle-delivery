@@ -11,7 +11,7 @@ export type CustomerAccountResponse = {
   kind: CustomerAccountKind;
   name: string;
   contactName: string | null;
-  address: string;
+  address: string | null;
   phone: string;
   email: string | null;
   hasProfilePhoto: boolean;
@@ -23,7 +23,7 @@ type AccountRow = {
   kind: CustomerAccountKind;
   name: string;
   contactName: string | null;
-  address: string;
+  address: string | null;
 };
 
 @Injectable()

@@ -1,4 +1,3 @@
-export const REGISTRATION_NAME_AND_ADDRESS = 'Enter your name and address.';
 export const REGISTRATION_NAME_AND_SURNAME = 'Enter your name and surname.';
 export const REGISTRATION_NAME_LETTERS = 'Each name must be at least 3 letters.';
 
@@ -9,10 +8,10 @@ export function registrationNameFieldError(error: string | null): string | null 
   return null;
 }
 
-export function registrationFullNameIssue(fullName: string, address: string): string | null {
+export function registrationFullNameIssue(fullName: string): string | null {
   const name = collapseRegistrationName(fullName);
   if (!name) {
-    return REGISTRATION_NAME_AND_ADDRESS;
+    return REGISTRATION_NAME_AND_SURNAME;
   }
   const words = name.split(' ');
   if (words.length < 2) {

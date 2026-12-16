@@ -91,13 +91,13 @@ test('reads login, session, and registration responses without keeping partial t
   });
 });
 
-test('requires a name, surname, and address before registration can finish', () => {
-  assert.equal(registrationDetailsIssue('Tariro', '12 Samora Machel'), 'Enter your first and last name.');
-  assert.equal(registrationDetailsIssue('  Mary   Ann   Smith  ', '12 Samora Machel'), null);
-  assert.equal(registrationDetailsIssue("Mary-Ann O'Connor", '12 Samora Machel'), null);
-  assert.equal(registrationDetailsIssue('Jo Lee', '12 Samora Machel'), null);
-  assert.equal(registrationDetailsIssue('Tariro Moyo', ''), 'Enter your name and address.');
-  assert.equal(registrationDetailsIssue('Tariro Moyo', '12 Samora Machel'), null);
+test('registration finishes with a full name and does not ask for an address', () => {
+  assert.equal(registrationDetailsIssue('Tariro'), 'Enter your first and last name.');
+  assert.equal(registrationDetailsIssue(''), 'Enter your first and last name.');
+  assert.equal(registrationDetailsIssue('  Mary   Ann   Smith  '), null);
+  assert.equal(registrationDetailsIssue("Mary-Ann O'Connor"), null);
+  assert.equal(registrationDetailsIssue('Jo Lee'), null);
+  assert.equal(registrationDetailsIssue('Tariro Moyo'), null);
 });
 
 test('restores a session only while the refresh token is still valid', () => {
@@ -221,6 +221,11 @@ test('reads the customer profile fields the website displays', () => {
   });
   assert.equal(account.name, 'Tariro Moyo');
   assert.equal(account.phone, '+263771234567');
+  assert.equal(account.address, '12 Samora Machel');
+  const withoutAddress = readCustomerAccount({ ...account, address: null });
+  assert.equal(withoutAddress.name, 'Tariro Moyo');
+  assert.equal(withoutAddress.phone, '+263771234567');
+  assert.equal(withoutAddress.address, '');
   assert.equal(account.hasProfilePhoto, true);
   assert.equal(account.marketplaceEnabled, true);
   assert.throws(() => readCustomerAccount({ ...account, marketplaceEnabled: undefined }), /Account details are unavailable/);

@@ -757,7 +757,8 @@ model CustomerAccount {
   kind        CustomerAccountKind
   name        String              @db.VarChar(200)
   contactName String?             @map("contact_name") @db.VarChar(200)
-  address     String              @db.VarChar(500)
+  // Null when registration did not collect a home address. Existing addresses stay.
+  address     String?             @db.VarChar(500)
   createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 

@@ -42,14 +42,14 @@ export type RegistrationVerification = RegistrationProof | SignInRequired | Auth
 export type IndividualProfile = {
   accountKind: 'INDIVIDUAL';
   fullName: string;
-  address: string;
+  address?: string;
 };
 
 export type BusinessProfile = {
   accountKind: 'BUSINESS';
   businessName: string;
   contactName: string;
-  address: string;
+  address?: string;
 };
 
 export type CustomerProfile = IndividualProfile | BusinessProfile;

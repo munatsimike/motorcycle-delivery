@@ -86,7 +86,7 @@ export class CustomerAuthController {
   @ApiOperation({ summary: 'Create the customer profile for a verified phone and create the session' })
   @ApiBody({ type: CustomerRegistrationCompleteBody })
   @ApiOkResponse({ type: SessionResponse })
-  @ApiBadRequestResponse({ description: 'The name or address is invalid.' })
+  @ApiBadRequestResponse({ description: 'The name is invalid.' })
   @ApiUnauthorizedResponse({ description: 'Authentication failed' })
   @ApiServiceUnavailableResponse({ description: 'WhatsApp verification is unavailable.' })
   completeWhatsAppRegistration(@Body() body: unknown) {

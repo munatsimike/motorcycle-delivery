@@ -46,7 +46,7 @@ export default function CompleteRegistrationScreen({ route, navigation }: Comple
     }
     setSubmitting(true);
     try {
-      const outcome = await complete(fullName, '');
+      const outcome = await complete(fullName);
       if (outcome.status === 'busy' || outcome.status === 'interrupted') {
         return;
       }

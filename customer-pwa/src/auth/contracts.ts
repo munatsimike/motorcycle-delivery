@@ -93,9 +93,9 @@ export function readCustomerAccount(value: unknown): CustomerAccount {
   const kind = value.kind === 'BUSINESS' ? 'BUSINESS' : value.kind === 'INDIVIDUAL' ? 'INDIVIDUAL' : null;
   const name = textField(value.name);
   const phone = textField(value.phone);
-  const address = textField(value.address);
+  const address = textField(value.address) ?? '';
   const contactName = value.contactName === null ? null : textField(value.contactName);
-  if (!kind || !name || !phone || !address || contactName === undefined) {
+  if (!kind || !name || !phone || contactName === undefined) {
     throw new Error('Account details are unavailable.');
   }
   if (typeof value.marketplaceEnabled !== 'boolean') {
