@@ -102,7 +102,10 @@ test('parcel details matches the sender heading gap and uses circular options', 
   assert.deepEqual(layout.review.factBorders, ['0px', '0px', '0px']);
   assert.deepEqual(layout.review.factBackgrounds, ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   assert.deepEqual(layout.review.factRadii, ['0px', '0px', '0px']);
-  assert.deepEqual(layout.review.outerCardBorders, ['1px', '1px']);
+  assert.deepEqual(layout.review.sectionBorders, [['0px', '0px', '1px', '0px'], ['1px', '0px', '0px', '0px']]);
+  assert.deepEqual(layout.review.sectionRadii, ['0px', '0px']);
+  assert.deepEqual(layout.review.dividerColors, ['rgb(225, 232, 227)', 'rgb(225, 232, 227)']);
+  assert.equal(layout.review.offerBorder, '1px');
 });
 
 test('the location notice uses equal compact buttons with an eight pixel gap', async () => {
@@ -235,7 +238,10 @@ type Measurement = {
     factBorders: string[];
     factBackgrounds: string[];
     factRadii: string[];
-    outerCardBorders: string[];
+    sectionBorders: string[][];
+    sectionRadii: string[];
+    dividerColors: string[];
+    offerBorder: string;
   } | null;
 };
 
@@ -320,6 +326,7 @@ async function render(browser: string, width: number, height: number, body: stri
         const label = document.querySelector('#review .book-stop-kind');
         const darkLabel = document.querySelector('[data-theme="dark"] .book-stop-kind');
         const facts = [...document.querySelectorAll('#review .book-facts > div')];
+        const sectionStyles = [reviewCards[0], reviewCards[2]].map(card => getComputedStyle(card));
         review = {
           reviewGap: between(reviewTitle, reviewBar),
           titleSize: getComputedStyle(reviewTitle).fontSize,
@@ -336,7 +343,10 @@ async function render(browser: string, width: number, height: number, body: stri
           factBorders: facts.map(fact => getComputedStyle(fact).borderTopWidth),
           factBackgrounds: facts.map(fact => getComputedStyle(fact).backgroundColor),
           factRadii: facts.map(fact => getComputedStyle(fact).borderTopLeftRadius),
-          outerCardBorders: [reviewCards[0], reviewCards[2]].map(card => getComputedStyle(card).borderTopWidth),
+          sectionBorders: sectionStyles.map(style => [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]),
+          sectionRadii: sectionStyles.map(style => style.borderTopLeftRadius),
+          dividerColors: [sectionStyles[0].borderBottomColor, sectionStyles[1].borderTopColor],
+          offerBorder: getComputedStyle(document.querySelector('#review .book-offer-field')).borderTopWidth,
         };
       }
       let notice = null;

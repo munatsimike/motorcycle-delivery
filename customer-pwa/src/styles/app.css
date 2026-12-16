@@ -3519,18 +3519,11 @@ button.home-status:disabled {
   overflow: auto;
   list-style: none;
 }
-.book-route,
-.book-price {
-  padding: var(--space-md) var(--space-lg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--background);
-}
-
 .book-route {
   display: grid;
   gap: 10px;
-  padding-left: var(--space-xs);
+  padding: var(--space-xs) var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--border);
 }
 
 .book-stop {
@@ -3663,6 +3656,8 @@ button.home-status:disabled {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--border);
 }
 
 .book-price-row {
