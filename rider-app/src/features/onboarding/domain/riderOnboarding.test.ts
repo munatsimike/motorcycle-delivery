@@ -32,7 +32,7 @@ describe('rider onboarding status', () => {
     expect(readiness.canAcceptDeliveries).toBe(false);
     expect(readiness.availabilityLabel).toBe('Offline');
     expect(readiness.approvalLabel).toBe('Pending');
-    expect(readiness.message).toContain('waiting for approval');
+    expect(readiness.message).toContain('still being reviewed');
   });
 
   it('explains a busy rider cannot change availability', () => {

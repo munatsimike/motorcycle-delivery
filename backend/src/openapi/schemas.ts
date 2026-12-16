@@ -752,8 +752,8 @@ export class LicenceRejectBody {
 }
 
 export class ApprovalBody {
-  @ApiProperty({ enum: ['APPROVE', 'SUSPEND'] })
-  decision!: 'APPROVE' | 'SUSPEND';
+  @ApiProperty({ enum: ['SUSPEND', 'REACTIVATE'] })
+  decision!: 'SUSPEND' | 'REACTIVATE';
 }
 
 export class MotorcycleVerificationBody {

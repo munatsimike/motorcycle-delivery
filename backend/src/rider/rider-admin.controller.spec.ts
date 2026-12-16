@@ -35,6 +35,7 @@ describe('rider admin and onboarding controllers', () => {
     expect(() => admin.riderActivity({}, 'profile-1', {})).toThrow(ForbiddenException);
     expect(() => admin.verifyLicence({ admin: { userId: 'admin-1' } }, 'profile-1', { decision: 'CLOSE' })).toThrow(BadRequestException);
     expect(() => admin.approval({ admin: { userId: 'admin-1' } }, 'profile-1', { decision: 'REJECT' })).toThrow(BadRequestException);
+    expect(() => admin.approval({ admin: { userId: 'admin-1' } }, 'profile-1', { decision: 'APPROVE' })).toThrow(BadRequestException);
     expect(() => onboarding.current({})).toThrow(ForbiddenException);
   });
 

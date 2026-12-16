@@ -378,10 +378,10 @@ model User {
   @@map("users")
 }
 
-// Registration creates this row when the account is finished. Licence verification,
-// motorcycle verification, and rider approval stay separate. Zimbabwean
-// licences have no expiry date, so a missing expiry is never stored or
-// rejected. The migration check rider_profiles_licence_verification_chk
+// Registration creates this row when the account is finished. Account approval
+// follows the licence and motorcycle results. Suspension stays independent.
+// Zimbabwean licences have no expiry date, so a missing expiry is never stored
+// or rejected. The migration check rider_profiles_licence_verification_chk
 // requires a licence number, class, verification time, and reviewer only
 // once verification_status is VERIFIED. Availability still requires approval.
 model RiderProfile {

@@ -12,10 +12,11 @@ import type { AdminContext } from '../auth/admin-access.service.js';
 import { adminPage, readAdminPage } from '../http/admin-query.js';
 import { ensureDefaultMotorcycle } from './motorcycle-default.js';
 import { hasAcceptedAssignment, lockRiderMotorcycles, lockRiderProfile } from './motorcycle-lock.js';
+import { riderAccountStatusFromRequirements } from './rider-account-approval.js';
 import { awardWelcomeBonus } from './wallet-ledger.js';
 import { recordRiderApproved } from '../delivery/v2-outbox.js';
 
-export type ApprovalDecision = 'APPROVE' | 'SUSPEND';
+export type ApprovalDecision = 'SUSPEND' | 'REACTIVATE';
 
 // Approval also posts the welcome bonus. Production round-trips exceed Prisma's
 // default 5 second interactive transaction, which was rolling the decision back.
@@ -40,6 +41,13 @@ export class RiderApprovalService {
   ): Promise<RiderApprovalResponse> {
     return this.prisma.$transaction(
       (tx) => applyDecision(tx, admin, riderProfileId, decision, now),
+      APPROVAL_TX,
+    );
+  }
+
+  async sync(admin: AdminContext, riderProfileId: string, now = new Date()): Promise<RiderApprovalResponse> {
+    return this.prisma.$transaction(
+      (tx) => syncRiderAccountApproval(tx, admin, riderProfileId, now),
       APPROVAL_TX,
     );
   }
@@ -92,10 +100,26 @@ export function readApprovalDecision(body: unknown): ApprovalDecision {
     throw new BadRequestException('Choose an approval decision');
   }
   const decision = (body as { decision: unknown }).decision;
-  if (decision !== 'APPROVE' && decision !== 'SUSPEND') {
-    throw new BadRequestException('Choose an approval decision');
+  if (decision !== 'SUSPEND' && decision !== 'REACTIVATE') {
+    throw new BadRequestException('Choose suspend or reactivate');
   }
   return decision;
+}
+
+export async function syncRiderAccountApproval(
+  tx: Prisma.TransactionClient,
+  admin: AdminContext,
+  riderProfileId: string,
+  now: Date,
+  locked = false,
+): Promise<RiderApprovalResponse> {
+  const profile = locked
+    ? await tx.riderProfile.findUnique({ where: { id: riderProfileId } })
+    : await lockRiderProfile(tx, riderProfileId, 'Rider profile not found');
+  if (!profile) {
+    throw new NotFoundException('Rider profile not found');
+  }
+  return applyDerived(tx, admin, profile, now, false);
 }
 
 async function applyDecision(
@@ -106,8 +130,8 @@ async function applyDecision(
   now: Date,
 ): Promise<RiderApprovalResponse> {
   const profile = await lockRiderProfile(tx, riderProfileId, 'Rider profile not found');
-  if (decision === 'APPROVE') {
-    return approve(tx, admin, profile.id, profile.approvalStatus, profile.verificationStatus, now);
+  if (decision === 'REACTIVATE') {
+    return applyDerived(tx, admin, profile, now, true);
   }
   return suspend(
     tx,
@@ -119,6 +143,49 @@ async function applyDecision(
   );
 }
 
+async function applyDerived(
+  tx: Prisma.TransactionClient,
+  admin: AdminContext,
+  profile: {
+    id: string;
+    approvalStatus: RiderApprovalStatus;
+    verificationStatus: RiderVerificationStatus;
+    availability: RiderAvailability;
+  },
+  now: Date,
+  reactivate: boolean,
+): Promise<RiderApprovalResponse> {
+  if (profile.approvalStatus === RiderApprovalStatus.SUSPENDED && !reactivate) {
+    return toResponse(profile);
+  }
+  if (reactivate && profile.approvalStatus !== RiderApprovalStatus.SUSPENDED) {
+    throw new ConflictException('Only a suspended rider can be reactivated');
+  }
+  const motorcycles = await tx.motorcycle.findMany({
+    where: { riderProfileId: profile.id, removedAt: null },
+    select: { verificationStatus: true },
+  });
+  const next = riderAccountStatusFromRequirements(
+    profile.verificationStatus,
+    motorcycles.map((motorcycle) => motorcycle.verificationStatus),
+  );
+  if (next === profile.approvalStatus) {
+    return toResponse(profile);
+  }
+  if (next === RiderApprovalStatus.APPROVED) {
+    return approve(tx, admin, profile.id, profile.approvalStatus, profile.verificationStatus, now);
+  }
+  const updated = await tx.riderProfile.update({
+    where: { id: profile.id },
+    data: {
+      approvalStatus: next,
+      availability: profile.approvalStatus === RiderApprovalStatus.APPROVED ? RiderAvailability.OFFLINE : profile.availability,
+      updatedAt: now,
+    },
+  });
+  return toResponse(updated);
+}
+
 async function approve(
   tx: Prisma.TransactionClient,
   admin: AdminContext,
@@ -127,7 +194,7 @@ async function approve(
   verificationStatus: RiderVerificationStatus,
   now: Date,
 ): Promise<RiderApprovalResponse> {
-  if (approvalStatus !== RiderApprovalStatus.PENDING && approvalStatus !== RiderApprovalStatus.SUSPENDED) {
+  if (approvalStatus === RiderApprovalStatus.APPROVED) {
     throw new ConflictException('This rider cannot be approved');
   }
   if (verificationStatus !== RiderVerificationStatus.VERIFIED) {

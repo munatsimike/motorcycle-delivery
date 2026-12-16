@@ -127,7 +127,7 @@ fun previousOnboardingStep(current: OnboardingStep): OnboardingStep? = when (cur
 
 fun approvalStatusTitle(status: String): String = when (status) {
     "APPROVED" -> "Approved"
-    "REJECTED" -> "Rejected"
+    "REJECTED" -> "Not approved"
     "SUSPENDED" -> "Suspended"
     else -> "Pending review"
 }
@@ -194,10 +194,10 @@ fun motorbikeApplicationCheck(
 }
 
 const val APPLICATION_REVIEW_MESSAGE =
-    "Our team will review your application. Once your account, driving licence and motorbike are approved, other delivery requirements still apply before you can accept deliveries."
+    "Our team will review your driving licence and motorbike. Once both are approved, other delivery requirements still apply before you can accept deliveries."
 
 private const val APPLICATION_REMAINING_REQUIREMENTS =
-    "Once your account, driving licence and motorbike are approved, other delivery requirements still apply before you can accept deliveries."
+    "Once your driving licence and motorbike are approved, other delivery requirements still apply before you can accept deliveries."
 
 fun applicationProgressMessage(
     account: ApplicationCheck,

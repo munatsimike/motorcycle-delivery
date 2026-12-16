@@ -304,7 +304,10 @@ describe('MotorcycleService', () => {
       revokedById: ADMIN.userId,
     });
     await expect(ctx.review.review(ADMIN, bike.id, 'VERIFY', NOW)).rejects.toBeInstanceOf(ConflictException);
-    expect(snapshot(ctx)).toEqual(before);
+    expect(snapshot(ctx)).toEqual({
+      ...before,
+      approvalStatus: RiderApprovalStatus.REJECTED,
+    });
   });
 
   it('does not make an unapproved rider available', async () => {

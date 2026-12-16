@@ -7,6 +7,7 @@ import { v2MarketplaceEnabled } from '../auth/v2-flags.js';
 import { readMotorcycleIdentity } from './motorcycle-identity.js';
 import { assertCanChangeMotorcycle, hasAcceptedAssignment, lockRiderMotorcycles, lockRiderProfile } from './motorcycle-lock.js';
 import { activeMotorbikeSuccessor } from './motorcycle-removal.js';
+import { syncRiderAccountApproval } from './rider-approval.service.js';
 
 export type MotorcycleResponse = {
   id: string;
@@ -101,6 +102,7 @@ export class MotorcycleService {
             updatedAt: now,
           },
         });
+        await syncRiderAccountApproval(tx, { userId: rider.userId }, rider.riderProfileId, now, true);
         return toResponse(updated);
       } catch (error) {
         if (isUniqueConstraint(error)) {
@@ -154,6 +156,7 @@ export class MotorcycleService {
             : { availability: RiderAvailability.OFFLINE, updatedAt: now },
         });
       }
+      await syncRiderAccountApproval(tx, { userId: rider.userId }, rider.riderProfileId, now, true);
     });
   }
 

@@ -4,7 +4,7 @@ import { ApiError } from './lib/client';
 import { label } from './lib/labels';
 
 const GOOD = new Set(['APPROVED', 'VERIFIED', 'DELIVERED', 'AVAILABLE', 'ACTIVE', 'SENT', 'credited']);
-const BAD = new Set(['REJECTED', 'SUSPENDED', 'REVOKED', 'CANCELLED', 'FAILED', 'credited_conflict', 'REVERSED']);
+const BAD = new Set(['REJECTED', 'NOT_APPROVED', 'SUSPENDED', 'REVOKED', 'CANCELLED', 'FAILED', 'credited_conflict', 'REVERSED']);
 const WARN = new Set(['PENDING', 'UNRESOLVED', 'SEARCHING', 'NO_RIDER_FOUND', 'CREATED', 'verified_uncredited', 'EXPIRED']);
 const INFO = new Set(['BUSY', 'ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'ARRIVED_AT_PICKUP', 'ARRIVED_AT_DROPOFF']);
 

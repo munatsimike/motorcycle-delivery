@@ -131,7 +131,7 @@ export class RiderAdminController {
 
   @Post(':riderProfileId/approval')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Approve or suspend a rider' })
+  @ApiOperation({ summary: 'Suspend or reactivate a rider' })
   @ApiParam({ name: 'riderProfileId' })
   @ApiBody({ type: ApprovalBody })
   @ApiOkResponse({ description: 'The rider approval state after the decision.' })

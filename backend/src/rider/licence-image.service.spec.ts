@@ -311,6 +311,11 @@ function context() {
   const db = {
     riderProfile: profilesApi,
     riderLicenceImage: imagesApi,
+    motorcycle: {
+      async findMany() {
+        return [];
+      },
+    },
     riderLicenceReview: {
       async create() {
         reviewMutations.push('create');

@@ -141,7 +141,7 @@ class RiderNavigationTest {
     @Test
     fun approvalStatesUseTheExistingReadinessExplanation() {
         assertEquals("Approved", riderReadiness(account("APPROVED")).approvalLabel)
-        assertTrue(riderReadiness(account("PENDING")).message.contains("waiting for approval"))
+        assertTrue(riderReadiness(account("PENDING")).message.contains("still being reviewed"))
         assertTrue(riderReadiness(account("REJECTED")).message.contains("not approved"))
         assertTrue(riderReadiness(account("SUSPENDED")).message.contains("suspended"))
     }

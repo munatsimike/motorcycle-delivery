@@ -30,7 +30,7 @@ type RiderTab = (typeof RIDER_TABS)[number][0];
 type Confirm =
   | { kind: 'licence-verify'; licenceNumber: string; licenceClass: string }
   | { kind: 'licence-reject'; reason: string }
-  | { kind: 'approve' }
+  | { kind: 'reactivate' }
   | { kind: 'suspend' }
   | { kind: 'motorcycle'; id: string; decision: 'VERIFY' | 'REJECT' | 'REVOKE'; label: string }
   | null;
@@ -118,10 +118,10 @@ export function RiderPage() {
           : { decision: 'REJECT', licenceImageId: imageId, rejectionReason: next.reason };
         return adminApi.request(`/admin/riders/${riderProfileId}/licence-verification`, { method: 'POST', body });
       }
-      if (next.kind === 'approve' || next.kind === 'suspend') {
+      if (next.kind === 'reactivate' || next.kind === 'suspend') {
         return adminApi.request(`/admin/riders/${riderProfileId}/approval`, {
           method: 'POST',
-          body: { decision: next.kind === 'approve' ? 'APPROVE' : 'SUSPEND' },
+          body: { decision: next.kind === 'reactivate' ? 'REACTIVATE' : 'SUSPEND' },
         });
       }
       return adminApi.request(`/admin/motorcycles/${next.id}/verification`, {
@@ -294,18 +294,18 @@ export function RiderPage() {
         <section className="panel">
           <h2>Account status</h2>
           <DetailFields>
-            <DetailField label="Account approval"><Status value={person.approvalStatus} /></DetailField>
+            <DetailField label="Account approval"><Status value={person.approvalStatus === 'REJECTED' ? 'NOT_APPROVED' : person.approvalStatus} /></DetailField>
             <DetailField label="Driving licence"><Status value={person.verificationStatus} /></DetailField>
             <DetailField label="Availability"><Status value={person.availability} /></DetailField>
             <DetailField label="Account"><Status value={person.accountStatus} /></DetailField>
           </DetailFields>
         </section>
         <section className="panel">
-          <h2>Approval</h2>
-          <p className="muted">Approval stays separate from the licence review. The server still requires a verified licence and a verified motorcycle before approval.</p>
+          <h2>Account access</h2>
+          <p className="muted">The account is approved when the driving licence and a motorcycle are both approved. A rejection leaves the account not approved. Suspension and reactivation stay separate from those reviews.</p>
           <div className="actions">
-            {person.approvalStatus === 'PENDING' || person.approvalStatus === 'SUSPENDED' ? (
-              <button className="button" type="button" onClick={() => setConfirm({ kind: 'approve' })}>Approve rider</button>
+            {person.approvalStatus === 'SUSPENDED' ? (
+              <button className="button" type="button" onClick={() => setConfirm({ kind: 'reactivate' })}>Reactivate rider</button>
             ) : null}
             {person.approvalStatus === 'APPROVED' ? (
               <button className="button-danger" type="button" onClick={() => setConfirm({ kind: 'suspend' })}>Suspend rider</button>
@@ -314,7 +314,7 @@ export function RiderPage() {
         </section>
         <HistoryPanel
           title="Approval history"
-          note="Approve and suspend actions for this rider. Passwords and session tokens are not stored."
+          note="Suspension and reactivation for this rider. Account approval itself follows the licence and motorcycle. Passwords and session tokens are not stored."
           loading={approvalAudits.isLoading}
           error={approvalAudits.error}
           empty={approvalAudits.data?.data.length === 0}
@@ -744,7 +744,7 @@ function limitSource(source: string): string {
 }
 
 function confirmText(confirm: Exclude<Confirm, null>, name: string): string {
-  if (confirm.kind === 'approve') return `Approve ${name}? The server will refuse this if the licence or motorcycle is not verified.`;
+  if (confirm.kind === 'reactivate') return `Reactivate ${name}? The account status will follow the current licence and motorcycle results.`;
   if (confirm.kind === 'suspend') return `Suspend ${name}? The server will refuse this during an accepted delivery.`;
   if (confirm.kind === 'licence-verify') return `Verify licence ${confirm.licenceNumber}, class ${confirm.licenceClass}?`;
   if (confirm.kind === 'licence-reject') return `Reject the licence? Reason: ${confirm.reason}`;

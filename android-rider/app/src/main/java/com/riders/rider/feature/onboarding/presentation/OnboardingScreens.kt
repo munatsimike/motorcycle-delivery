@@ -1039,7 +1039,7 @@ private fun StatusStep(ui: OnboardingUi, onHome: () -> Unit) {
         StatusLine(
             icon = R.drawable.ic_nav_profile,
             label = "Account",
-            value = applicationCheckLabel(account),
+            value = if (account == ApplicationCheck.Rejected) "Not approved" else applicationCheckLabel(account),
             check = account,
         )
         StatusLine(

@@ -55,7 +55,7 @@ export function RidersPage() {
         { label: "Approved", value: stats?.approved, icon: "check", tone: "individual", selected: approvalStatus === "APPROVED" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "APPROVED", verificationStatus: "", phone: "" }); } },
         { label: "Pending approval", value: stats?.pending, icon: "clock", tone: "business", selected: approvalStatus === "PENDING" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "PENDING", verificationStatus: "", phone: "" }); } },
         { label: "Suspended", value: stats?.suspended, icon: "pause", tone: "neutral", selected: approvalStatus === "SUSPENDED" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "SUSPENDED", verificationStatus: "", phone: "" }); } },
-        { label: "Rejected", value: stats?.rejected, icon: "cross", tone: "danger", selected: approvalStatus === "REJECTED" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "REJECTED", verificationStatus: "", phone: "" }); } },
+        { label: "Not approved", value: stats?.rejected, icon: "cross", tone: "danger", selected: approvalStatus === "REJECTED" && !verificationStatus && !phone, onSelect: () => { setPhoneError(null); update({ approvalStatus: "REJECTED", verificationStatus: "", phone: "" }); } },
       ]}/>
       <form key={JSON.stringify([approvalStatus, verificationStatus, phone])} className="filters admin-list-filters" onSubmit={(event) => {
         event.preventDefault();
@@ -74,7 +74,7 @@ export function RidersPage() {
             <option value="PENDING">Pending</option>
             <option value="APPROVED">Approved</option>
             <option value="SUSPENDED">Suspended</option>
-            <option value="REJECTED">Rejected</option>
+            <option value="REJECTED">Not approved</option>
           </select>
         </label>
         <label>Licence
@@ -104,7 +104,7 @@ export function RidersPage() {
                   <ClickableTableRow key={rider.riderProfileId} to={`/riders/${rider.riderProfileId}`}>
                     <td><Link to={`/riders/${rider.riderProfileId}`}>{rider.fullName}</Link></td>
                     <td>{rider.phone}</td>
-                    <td><Status value={rider.approvalStatus} /></td>
+                    <td><Status value={accountStatus(rider.approvalStatus)} /></td>
                     <td><Status value={rider.verificationStatus} /></td>
                     <td><Status value={rider.availability} /></td>
                     <td>{when(rider.createdAt)}</td>
@@ -118,7 +118,7 @@ export function RidersPage() {
               <li key={rider.riderProfileId}><article>
                 <Link to={`/riders/${rider.riderProfileId}`}><strong>{rider.fullName}</strong></Link>
                 <span>{rider.phone}</span>
-                <span><Status value={rider.approvalStatus} /> <Status value={rider.verificationStatus} /></span>
+                <span><Status value={accountStatus(rider.approvalStatus)} /> <Status value={rider.verificationStatus} /></span>
               </article></li>
             ))}
           </ul>
@@ -127,4 +127,8 @@ export function RidersPage() {
       ) : null}
     </div>
   );
+}
+
+function accountStatus(status: string): string {
+  return status === 'REJECTED' ? 'NOT_APPROVED' : status;
 }

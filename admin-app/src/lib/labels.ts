@@ -32,6 +32,7 @@ const WORDS: Record<string, string> = {
   APPROVED: 'Approved',
   SUSPENDED: 'Suspended',
   REJECTED: 'Rejected',
+  NOT_APPROVED: 'Not approved',
   VERIFIED: 'Verified',
   REVOKED: 'Revoked',
   AVAILABLE: 'Available',

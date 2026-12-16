@@ -127,7 +127,7 @@ class RiderOnboardingTest {
     fun approvalStatesStaySeparateFromLicenceAndMotorcycleVerification() {
         assertEquals("Pending review", approvalStatusTitle("PENDING"))
         assertEquals("Approved", approvalStatusTitle("APPROVED"))
-        assertEquals("Rejected", approvalStatusTitle("REJECTED"))
+        assertEquals("Not approved", approvalStatusTitle("REJECTED"))
         assertEquals("Suspended", approvalStatusTitle("SUSPENDED"))
         val pending = riderReadiness(sample("PENDING", "PENDING", false))
         assertFalse(pending.canGoOnline)

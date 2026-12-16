@@ -385,6 +385,11 @@ function context() {
     riderProfile: profilesApi,
     riderLicenceImage: imagesApi,
     riderLicenceReview: reviewsApi,
+    motorcycle: {
+      async findMany() {
+        return [];
+      },
+    },
     async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
       const sql = strings.join(' ');
       if (sql.includes('rider_profiles') && sql.includes('FOR UPDATE')) {

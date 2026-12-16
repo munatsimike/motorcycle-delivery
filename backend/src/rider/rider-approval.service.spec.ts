@@ -24,7 +24,7 @@ describe('rider approval', () => {
     ctx.motorcycles.push({ id: 'bike-1', riderProfileId: 'profile-1', verificationStatus: MotorcycleVerificationStatus.VERIFIED, isActive: false, createdAt: NOW });
     ctx.profile.verificationStatus = RiderVerificationStatus.VERIFIED;
 
-    await expect(ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW)).resolves.toEqual({
+    await expect(ctx.service.sync(ADMIN, 'profile-1', NOW)).resolves.toEqual({
       riderProfileId: 'profile-1',
       approvalStatus: RiderApprovalStatus.APPROVED,
       availability: RiderAvailability.OFFLINE,
@@ -53,7 +53,7 @@ describe('rider approval', () => {
       { id: 'bike-pending', riderProfileId: 'profile-1', verificationStatus: MotorcycleVerificationStatus.PENDING, isActive: false, createdAt: NOW },
     );
 
-    await ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW);
+    await ctx.service.sync(ADMIN, 'profile-1', NOW);
 
     expect(ctx.motorcycles.map((row) => [row.id, row.isActive])).toEqual([
       ['bike-later', false],
@@ -70,21 +70,57 @@ describe('rider approval', () => {
       { id: 'bike-chosen', riderProfileId: 'profile-1', verificationStatus: MotorcycleVerificationStatus.VERIFIED, isActive: true, createdAt: LATER },
     );
 
-    await ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW);
+    await ctx.service.sync(ADMIN, 'profile-1', NOW);
 
     expect(ctx.motorcycles.find((row) => row.isActive)?.id).toBe('bike-chosen');
   });
 
-  it('refuses approval without a verified licence or a verified motorcycle', async () => {
+  it('keeps the account pending until both requirements are approved and rejects a failed requirement', async () => {
     const pending = context();
     pending.motorcycles.push({ id: 'bike-1', riderProfileId: 'profile-1', verificationStatus: MotorcycleVerificationStatus.VERIFIED, isActive: true });
-    await expect(pending.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW)).rejects.toBeInstanceOf(ConflictException);
-    expect(pending.profile.approvalStatus).toBe(RiderApprovalStatus.PENDING);
+    await expect(pending.service.sync(ADMIN, 'profile-1', NOW)).resolves.toMatchObject({
+      approvalStatus: RiderApprovalStatus.PENDING,
+    });
 
     const unlicensed = context();
     unlicensed.profile.verificationStatus = RiderVerificationStatus.VERIFIED;
-    await expect(unlicensed.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW)).rejects.toBeInstanceOf(ConflictException);
-    expect(unlicensed.profile.approvalStatus).toBe(RiderApprovalStatus.PENDING);
+    await expect(unlicensed.service.sync(ADMIN, 'profile-1', NOW)).resolves.toMatchObject({
+      approvalStatus: RiderApprovalStatus.PENDING,
+    });
+
+    const rejectedLicence = context();
+    rejectedLicence.profile.verificationStatus = RiderVerificationStatus.REJECTED;
+    rejectedLicence.motorcycles.push({ id: 'bike-1', riderProfileId: 'profile-1', verificationStatus: MotorcycleVerificationStatus.VERIFIED, isActive: true });
+    await expect(rejectedLicence.service.sync(ADMIN, 'profile-1', NOW)).resolves.toMatchObject({
+      approvalStatus: RiderApprovalStatus.REJECTED,
+    });
+
+    const rejectedBike = context();
+    rejectedBike.profile.verificationStatus = RiderVerificationStatus.VERIFIED;
+    rejectedBike.profile.approvalStatus = RiderApprovalStatus.APPROVED;
+    rejectedBike.profile.availability = RiderAvailability.AVAILABLE;
+    rejectedBike.motorcycles.push({ id: 'bike-1', riderProfileId: 'profile-1', verificationStatus: MotorcycleVerificationStatus.REJECTED, isActive: false });
+    await expect(rejectedBike.service.sync(ADMIN, 'profile-1', NOW)).resolves.toMatchObject({
+      approvalStatus: RiderApprovalStatus.REJECTED,
+      availability: RiderAvailability.OFFLINE,
+    });
+  });
+
+  it('keeps a suspension in place until an administrator reactivates the rider', async () => {
+    const suspended = ready();
+    suspended.profile.approvalStatus = RiderApprovalStatus.SUSPENDED;
+    suspended.profile.availability = RiderAvailability.OFFLINE;
+
+    await expect(suspended.service.sync(ADMIN, 'profile-1', NOW)).resolves.toMatchObject({
+      approvalStatus: RiderApprovalStatus.SUSPENDED,
+    });
+    expect(suspended.approvalAudits).toHaveLength(0);
+
+    suspended.profile.verificationStatus = RiderVerificationStatus.PENDING;
+    await expect(suspended.service.decide(ADMIN, 'profile-1', 'REACTIVATE', NOW)).resolves.toMatchObject({
+      approvalStatus: RiderApprovalStatus.PENDING,
+      availability: RiderAvailability.OFFLINE,
+    });
   });
 
   it('suspends an approved rider and refuses suspension during an accepted delivery', async () => {
@@ -119,7 +155,7 @@ describe('rider approval', () => {
     ctx.configs[0].welcomeBonus = '2.50';
     ctx.configs[0].configVersion = 7;
 
-    await expect(ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW)).resolves.toMatchObject({
+    await expect(ctx.service.sync(ADMIN, 'profile-1', NOW)).resolves.toMatchObject({
       approvalStatus: RiderApprovalStatus.APPROVED,
     });
     expect(ctx.locks[0]).toBe('profile');
@@ -140,7 +176,9 @@ describe('rider approval', () => {
     expect(ctx.wallets[0]).toMatchObject({ balance: '0.00', promotionalBalance: '2.50', welcomeBonusAwardedAt: NOW });
     expect(ledgerCents(ctx)).toBe(signedCentsFromDecimal('2.50'));
 
-    await expect(ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', LATER)).rejects.toBeInstanceOf(ConflictException);
+    await expect(ctx.service.sync(ADMIN, 'profile-1', LATER)).resolves.toMatchObject({
+      approvalStatus: RiderApprovalStatus.APPROVED,
+    });
     expect(ctx.promotionalEntries).toHaveLength(1);
     expect(ctx.wallets[0].welcomeBonusAwardedAt).toBe(NOW);
     expect(ctx.wallets[0].balance).toBe('0.00');
@@ -151,7 +189,7 @@ describe('rider approval', () => {
     const ctx = ready();
     ctx.configs[0].welcomeBonus = '0.00';
 
-    await ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW);
+    await ctx.service.sync(ADMIN, 'profile-1', NOW);
 
     expect(ctx.profile.approvalStatus).toBe(RiderApprovalStatus.APPROVED);
     expect(ctx.entries).toHaveLength(0);
@@ -160,9 +198,9 @@ describe('rider approval', () => {
 
   it('does not award a second bonus when a suspended rider is approved again', async () => {
     const ctx = ready();
-    await ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW);
+    await ctx.service.sync(ADMIN, 'profile-1', NOW);
     await ctx.service.decide(ADMIN, 'profile-1', 'SUSPEND', LATER);
-    await ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', LATER);
+    await ctx.service.decide(ADMIN, 'profile-1', 'REACTIVATE', LATER);
 
     expect(ctx.profile).toMatchObject({
       approvalStatus: RiderApprovalStatus.APPROVED,
@@ -179,14 +217,16 @@ describe('rider approval', () => {
     approved.profile.approvalStatus = RiderApprovalStatus.APPROVED;
     approved.wallets[0].welcomeBonusAwardedAt = backfilled;
 
-    await expect(approved.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW)).rejects.toBeInstanceOf(ConflictException);
+    await expect(approved.service.sync(ADMIN, 'profile-1', NOW)).resolves.toMatchObject({
+      approvalStatus: RiderApprovalStatus.APPROVED,
+    });
     expect(approved.entries).toHaveLength(0);
     expect(approved.wallets[0]).toMatchObject({ balance: '0.00', welcomeBonusAwardedAt: backfilled });
 
     const suspended = ready();
     suspended.profile.approvalStatus = RiderApprovalStatus.SUSPENDED;
     suspended.wallets[0].welcomeBonusAwardedAt = backfilled;
-    await suspended.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW);
+    await suspended.service.decide(ADMIN, 'profile-1', 'REACTIVATE', NOW);
 
     expect(suspended.profile.approvalStatus).toBe(RiderApprovalStatus.APPROVED);
     expect(suspended.entries).toHaveLength(0);
@@ -196,14 +236,14 @@ describe('rider approval', () => {
   it('rolls approval back when the bonus posting fails', async () => {
     const missing = ready();
     missing.configs.splice(0, missing.configs.length);
-    await expect(missing.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW)).rejects.toBeInstanceOf(ConflictException);
+    await expect(missing.service.sync(ADMIN, 'profile-1', NOW)).rejects.toBeInstanceOf(ConflictException);
     expect(missing.profile.approvalStatus).toBe(RiderApprovalStatus.PENDING);
     expect(missing.entries).toHaveLength(0);
     expect(missing.wallets[0].welcomeBonusAwardedAt).toBeNull();
 
     const drifted = ready();
     drifted.wallets[0].balance = '5.00';
-    await expect(drifted.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW)).rejects.toBeInstanceOf(ConflictException);
+    await expect(drifted.service.sync(ADMIN, 'profile-1', NOW)).rejects.toBeInstanceOf(ConflictException);
     expect(drifted.profile.approvalStatus).toBe(RiderApprovalStatus.PENDING);
     expect(drifted.entries).toHaveLength(0);
     expect(drifted.wallets[0]).toMatchObject({ balance: '5.00', welcomeBonusAwardedAt: null });
@@ -212,15 +252,15 @@ describe('rider approval', () => {
   it('lets one of two concurrent approvals award the bonus', async () => {
     const ctx = ready();
     ctx.pauseFirstLock = true;
-    const first = ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW);
+    const first = ctx.service.sync(ADMIN, 'profile-1', NOW);
     await waitUntil(() => ctx.paused);
-    const second = ctx.service.decide(ADMIN, 'profile-1', 'APPROVE', NOW);
+    const second = ctx.service.sync(ADMIN, 'profile-1', NOW);
     await waitUntil(() => ctx.waiting > 0);
     ctx.releasePause();
 
     const results = await Promise.allSettled([first, second]);
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(2);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(0);
     expect(ctx.profile.approvalStatus).toBe(RiderApprovalStatus.APPROVED);
     expect(ctx.promotionalEntries).toHaveLength(1);
     expect(ctx.entries).toHaveLength(0);
@@ -333,6 +373,11 @@ function context() {
       },
     },
     motorcycle: {
+      async findMany({ where }: { where: { riderProfileId: string } }) {
+        return motorcycles
+          .filter((row) => row.riderProfileId === where.riderProfileId)
+          .map((row) => ({ verificationStatus: row.verificationStatus }));
+      },
       async count({ where }: { where: { riderProfileId: string; verificationStatus: MotorcycleVerificationStatus } }) {
         return motorcycles.filter((row) => row.riderProfileId === where.riderProfileId && row.verificationStatus === where.verificationStatus).length;
       },

@@ -71,7 +71,7 @@ private fun readinessMessage(onboarding: RiderOnboarding, availability: String):
         return "Your rider account is suspended. You cannot accept deliveries."
     }
     if (onboarding.approvalStatus != "APPROVED") {
-        return "Your account is waiting for approval. You cannot accept deliveries yet."
+        return "Your licence and motorcycle are still being reviewed. You cannot accept deliveries yet."
     }
     if (onboarding.licenceVerificationStatus == "REJECTED") {
         return onboarding.rejectionReason?.let { "Your licence was rejected: $it" }
@@ -98,7 +98,7 @@ private fun licenceLabel(status: String): String = when (status) {
 private fun approvalLabel(status: String): String = when (status) {
     "APPROVED" -> "Approved"
     "SUSPENDED" -> "Suspended"
-    "REJECTED" -> "Rejected"
+    "REJECTED" -> "Not approved"
     else -> "Pending"
 }
 

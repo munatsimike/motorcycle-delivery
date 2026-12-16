@@ -26,6 +26,7 @@ import {
   supersededRetentionMs,
 } from './licence.constants.js';
 import { lockRiderLicenceImages, lockRiderProfile } from './motorcycle-lock.js';
+import { syncRiderAccountApproval } from './rider-approval.service.js';
 import { ObjectStorage } from './object-storage.js';
 import { logStorageFailure } from './storage-log.js';
 
@@ -137,6 +138,7 @@ export class LicenceImageService {
             where: { id: profile.id, verificationStatus: RiderVerificationStatus.REJECTED },
             data: { verificationStatus: RiderVerificationStatus.PENDING, reviewerId: null },
           });
+          await syncRiderAccountApproval(tx, { userId: rider.userId }, profile.id, now, true);
         }
         return saved;
       });

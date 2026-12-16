@@ -1236,7 +1236,7 @@ private fun AvailabilityCard(
                             Text("You are offline", style = statusTitle, color = RidersColors.text)
                         }
                         Text(
-                            "Your account is waiting for approval",
+                            "Your licence and motorcycle are still being reviewed",
                             style = RidersType.body,
                             color = RidersColors.textSecondary,
                         )
@@ -1660,7 +1660,7 @@ private fun previewUi(readiness: RiderReadiness, active: ActiveDelivery? = null)
         approvalStatus = when (readiness.approvalLabel) {
             "Approved" -> "APPROVED"
             "Suspended" -> "SUSPENDED"
-            "Rejected" -> "REJECTED"
+            "Not approved", "Rejected" -> "REJECTED"
             else -> "PENDING"
         },
         availability = when (readiness.availabilityLabel) {
@@ -1716,7 +1716,7 @@ private fun pendingApproval() = RiderReadiness(
     availabilityLabel = "Offline",
     licenceLabel = "Pending review",
     approvalLabel = "Pending",
-    message = "Your account is waiting for approval. You cannot accept deliveries yet.",
+    message = "Your licence and motorcycle are still being reviewed. You cannot accept deliveries yet.",
 )
 
 private fun rejectedLicence() = RiderReadiness(

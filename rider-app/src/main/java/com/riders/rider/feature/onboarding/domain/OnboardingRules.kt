@@ -108,7 +108,7 @@ fun previousOnboardingStep(current: OnboardingStep): OnboardingStep? = when (cur
 
 fun approvalStatusTitle(status: String): String = when (status) {
     "APPROVED" -> "Approved"
-    "REJECTED" -> "Rejected"
+    "REJECTED" -> "Not approved"
     "SUSPENDED" -> "Suspended"
     else -> "Pending review"
 }

@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { AdminContext } from '../auth/admin-access.service.js';
 import { ensureDefaultMotorcycle } from './motorcycle-default.js';
 import { hasAcceptedAssignment, lockMotorcycle, lockRiderProfile } from './motorcycle-lock.js';
+import { syncRiderAccountApproval } from './rider-approval.service.js';
 import type { MotorcycleResponse } from './motorcycle.service.js';
 
 export type VerificationDecision = 'VERIFY' | 'REJECT' | 'REVOKE';
@@ -50,20 +51,20 @@ export class MotorcycleReviewService {
         throw new NotFoundException('Motorcycle not found');
       }
 
-      if (decision === 'VERIFY') {
-        return toReview(await verify(tx, current, admin.userId, now));
-      }
-      if (decision === 'REJECT') {
-        return toReview(await reject(tx, current, admin.userId, now));
-      }
-      return toReview(await revoke(
-        tx,
-        current,
-        profile.availability,
-        await hasAcceptedAssignment(tx, profile.id),
-        admin.userId,
-        now,
-      ));
+      const reviewed = decision === 'VERIFY'
+        ? await verify(tx, current, admin.userId, now)
+        : decision === 'REJECT'
+          ? await reject(tx, current, admin.userId, now)
+          : await revoke(
+            tx,
+            current,
+            profile.availability,
+            await hasAcceptedAssignment(tx, profile.id),
+            admin.userId,
+            now,
+          );
+      await syncRiderAccountApproval(tx, admin, current.riderProfileId, now, true);
+      return toReview(reviewed);
     });
   }
 }

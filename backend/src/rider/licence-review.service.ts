@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { AdminContext } from '../auth/admin-access.service.js';
 import { adminPage, readAdminPage } from '../http/admin-query.js';
 import { lockLicenceImage, lockRiderProfile } from './motorcycle-lock.js';
+import { syncRiderAccountApproval } from './rider-approval.service.js';
 import { ObjectStorage } from './object-storage.js';
 import { logStorageFailure } from './storage-log.js';
 
@@ -203,6 +204,7 @@ async function applyReview(
         updatedAt: now,
       },
     });
+    await syncRiderAccountApproval(tx, { userId: reviewerId }, profile.id, now, true);
     return {
       riderProfileId: updated.id,
       verificationStatus: updated.verificationStatus,
@@ -237,6 +239,7 @@ async function applyReview(
       updatedAt: now,
     },
   });
+  await syncRiderAccountApproval(tx, { userId: reviewerId }, profile.id, now, true);
   return {
     riderProfileId: updated.id,
     verificationStatus: updated.verificationStatus,

@@ -35,7 +35,7 @@ const APPROVAL_LABELS: Record<RiderApprovalStatus, string> = {
   PENDING: 'Pending',
   APPROVED: 'Approved',
   SUSPENDED: 'Suspended',
-  REJECTED: 'Rejected',
+  REJECTED: 'Not approved',
 };
 
 const AVAILABILITY_LABELS: Record<RiderAvailability, string> = {
@@ -92,7 +92,7 @@ function readinessMessage(onboarding: RiderOnboarding, availability: RiderAvaila
     return 'Your rider account is suspended. You cannot accept deliveries.';
   }
   if (onboarding.approvalStatus !== 'APPROVED') {
-    return 'Your account is waiting for approval. You cannot accept deliveries yet.';
+    return 'Your licence and motorcycle are still being reviewed. You cannot accept deliveries yet.';
   }
   if (onboarding.licenceVerificationStatus === 'REJECTED') {
     return onboarding.rejectionReason
