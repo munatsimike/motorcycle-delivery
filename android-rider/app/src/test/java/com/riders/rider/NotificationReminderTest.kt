@@ -9,37 +9,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NotificationReminderTest {
-    @Test fun dismissHidesTheReminderUntilTheNextOfflineToOnlineTransition() {
+    @Test fun dismissHidesTheReminderUntilTheNextAppLaunch() {
         var session = ReminderSession.Showing.dismiss()
         assertEquals(ReminderSession.Dismissed, session)
-        for (status in listOf("AVAILABLE", null, "BUSY", "AVAILABLE")) {
+        for (status in listOf("AVAILABLE", null, "BUSY", "OFFLINE", "AVAILABLE")) {
             session = session.refresh(status, enabled = false)
             assertEquals(ReminderSession.Dismissed, session)
             assertFalse(session.visible(true, "one", false))
         }
         assertEquals(ReminderSession.Dismissed, session.refresh("AVAILABLE", enabled = true))
-        session = session.refresh("OFFLINE", enabled = false)
-        assertEquals(ReminderSession.ConfirmedOffline, session)
-        assertFalse(session.visible(true, "one", false))
-        assertEquals(ReminderSession.ConfirmedOffline, session.refresh(null, enabled = false))
-        session = session.refresh("AVAILABLE", enabled = false)
-        assertEquals(ReminderSession.Ready, session)
-        assertTrue(session.visible(true, "one", false))
-        assertTrue(ReminderSession.ConfirmedOffline.refresh("BUSY", false).visible(true, "one", false))
+        assertTrue(ReminderSession.Ready.visible(true, "one", false))
     }
 
     @Test fun enablingClearsAVisibleReminderAndDenialKeepsIt() {
         assertEquals(ReminderSession.Ready, ReminderSession.Showing.refresh("AVAILABLE", enabled = true))
         assertEquals(ReminderSession.Showing, ReminderSession.Showing.refresh("AVAILABLE", enabled = false))
-        assertEquals(ReminderSession.Ready, ReminderSession.Showing.refresh("OFFLINE", false))
+        val hiddenByOffline = ReminderSession.Showing.refresh("OFFLINE", false)
+        assertEquals(ReminderSession.Dismissed, hiddenByOffline)
+        assertFalse(hiddenByOffline.refresh("AVAILABLE", false).visible(true, "one", false))
+        assertTrue(ReminderSession.Ready.visible(true, "one", false))
     }
 
-    @Test fun dismissalDoesNotHideAnotherAccountOrTheNextOnlineSession() {
+    @Test fun dismissalDoesNotHideAnotherAccountAndOnlineOfflineDoesNotRestoreIt() {
         val dismissed = ReminderSession.Showing.dismiss()
         assertFalse(dismissed.visible(true, "one", false))
         assertTrue(ReminderSession.Ready.visible(true, "two", false))
         assertFalse(dismissed.refresh("OFFLINE", false).visible(true, "one", false))
-        assertTrue(dismissed.refresh("OFFLINE", false).refresh("AVAILABLE", false).visible(true, "one", false))
+        assertFalse(dismissed.refresh("OFFLINE", false).refresh("AVAILABLE", false).visible(true, "one", false))
     }
 
     @Test fun visibilityRequiresOnlineAccountAndEitherSystemOrRiderNotificationsOff() {
@@ -57,19 +53,38 @@ class NotificationReminderTest {
         }
     }
 
-    @Test fun systemDenialSuppressesTheReminderForThatOnlineSessionOnly() {
-        assertFalse(reminderSuppressedBySystemDenial(null, RiderNotificationAccess.Blocked, online = true))
-        assertFalse(reminderSuppressedBySystemDenial(RiderNotificationAccess.Blocked, RiderNotificationAccess.Blocked, online = true))
-        assertFalse(reminderSuppressedBySystemDenial(RiderNotificationAccess.CanAsk, RiderNotificationAccess.Blocked, online = false))
-        assertFalse(reminderSuppressedBySystemDenial(RiderNotificationAccess.CanAsk, RiderNotificationAccess.Granted, online = true))
-        assertTrue(reminderSuppressedBySystemDenial(RiderNotificationAccess.CanAsk, RiderNotificationAccess.Blocked, online = true))
+    @Test fun systemDenialSuppressesTheReminderUntilTheNextAppLaunch() {
+        assertFalse(reminderSuppressedBySystemDenial(null, RiderNotificationAccess.Blocked))
+        assertFalse(reminderSuppressedBySystemDenial(RiderNotificationAccess.Blocked, RiderNotificationAccess.Blocked))
+        assertTrue(reminderSuppressedBySystemDenial(RiderNotificationAccess.CanAsk, RiderNotificationAccess.Blocked))
+        assertFalse(reminderSuppressedBySystemDenial(RiderNotificationAccess.CanAsk, RiderNotificationAccess.Granted))
 
         var session = ReminderSession.Ready.suppressAfterSystemDenial()
         assertEquals(ReminderSession.Dismissed, session)
         assertFalse(session.visible(true, "one", false, permissionsSatisfied = true, access = RiderNotificationAccess.Blocked))
         assertEquals(ReminderSession.ConfirmedOffline, ReminderSession.ConfirmedOffline.suppressAfterSystemDenial())
         session = session.refresh("OFFLINE", false).refresh("AVAILABLE", false)
-        assertTrue(session.visible(true, "one", false, permissionsSatisfied = true, access = RiderNotificationAccess.Blocked))
+        assertEquals(ReminderSession.Dismissed, session)
+        assertFalse(session.visible(true, "one", false, permissionsSatisfied = true, access = RiderNotificationAccess.Blocked))
+    }
+
+    @Test fun firstLaunchDenialStaysHiddenAfterLocationApprovalUntilAFreshLaunch() {
+        assertTrue(reminderSuppressedBySystemDenial(RiderNotificationAccess.CanAsk, RiderNotificationAccess.Blocked))
+        assertFalse(reminderPermissionsSatisfied(locationReady = false, permissionRequestIdle = true))
+
+        var session = ReminderSession.Ready.suppressAfterSystemDenial()
+        session = session.refresh("OFFLINE", enabled = false)
+        assertEquals(ReminderSession.Dismissed, session)
+        assertFalse(session.visible(false, "one", false, permissionsSatisfied = false, access = RiderNotificationAccess.Blocked))
+
+        assertTrue(reminderPermissionsSatisfied(locationReady = true, permissionRequestIdle = true))
+        session = session.refresh("OFFLINE", enabled = false)
+        assertEquals(ReminderSession.Dismissed, session)
+        assertFalse(session.visible(false, "one", false, permissionsSatisfied = true, access = RiderNotificationAccess.Blocked))
+        session = session.refresh("AVAILABLE", enabled = false)
+        assertEquals(ReminderSession.Dismissed, session)
+        assertFalse(session.visible(true, "one", false, permissionsSatisfied = true, access = RiderNotificationAccess.Blocked))
+        assertTrue(ReminderSession.Ready.visible(true, "one", false, permissionsSatisfied = true, access = RiderNotificationAccess.Blocked))
     }
 
     @Test fun reminderWaitsForRequiredPermissionsAndAReceivingRider() {
@@ -87,6 +102,7 @@ class NotificationReminderTest {
         assertEquals(ReminderSession.Dismissed, hidden)
         assertFalse(hidden.visible(true, "one", false, permissionsSatisfied = true, access = RiderNotificationAccess.CanAsk))
         assertFalse(hidden.visible(true, "one", false, permissionsSatisfied = true, access = RiderNotificationAccess.Blocked))
-        assertEquals(ReminderSession.Ready, hidden.refresh("OFFLINE", false).refresh("AVAILABLE", false))
+        assertEquals(ReminderSession.Dismissed, hidden.refresh("OFFLINE", false).refresh("AVAILABLE", false))
+        assertFalse(hidden.refresh("OFFLINE", false).refresh("AVAILABLE", false).visible(true, "one", false))
     }
 }

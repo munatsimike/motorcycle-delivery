@@ -40,34 +40,32 @@ internal enum class ReminderSession {
         return (this == Ready || this == Showing) && online && accountId.isNotBlank() && !enabled
     }
 
-    /** Hides the card until the next confirmed offline-to-online transition. Nothing is stored. */
+    /** Hides the card until the next app launch. Online and offline do not bring it back. */
     fun dismiss(): ReminderSession = Dismissed
 
     /** Enable uses the same hold so the card is gone before a system dialog or Settings opens. */
     fun hideBeforeSystemPermission(): ReminderSession = dismiss()
 
-    /** A denial of the automatic system prompt holds the card for this online visit. */
+    /** A denial of the automatic system prompt holds the card until the next app launch. */
     fun suppressAfterSystemDenial(): ReminderSession = when (this) {
         ConfirmedOffline -> ConfirmedOffline
         else -> Dismissed
     }
 
+    /** Availability changes do not show the card again after it was shown, denied, or dismissed. */
     fun refresh(availability: String?, enabled: Boolean): ReminderSession = when {
-        this == Dismissed && availability == "OFFLINE" -> ConfirmedOffline
-        this == ConfirmedOffline && availability != null && availability != "OFFLINE" -> Ready
         this == Dismissed || this == ConfirmedOffline -> this
-        availability == "OFFLINE" || enabled -> Ready
+        this == Showing && availability == "OFFLINE" -> Dismissed
+        enabled -> Ready
         else -> this
     }
 }
 
-/** True only for the online visit in which the system prompt changed from askable to denied. */
+/** True when the system prompt changes from askable to denied, online or not. */
 internal fun reminderSuppressedBySystemDenial(
     previousAccess: RiderNotificationAccess?,
     access: RiderNotificationAccess,
-    online: Boolean,
-): Boolean = online &&
-    previousAccess == RiderNotificationAccess.CanAsk &&
+): Boolean = previousAccess == RiderNotificationAccess.CanAsk &&
     access == RiderNotificationAccess.Blocked
 
 internal fun reminderPermissionsSatisfied(locationReady: Boolean, permissionRequestIdle: Boolean): Boolean =
@@ -100,14 +98,12 @@ internal fun rememberNotificationReminder(
     val enabled = riderNotificationSwitchOn(preferenceOn, access)
     val permissionsSatisfied = reminderPermissionsSatisfied(permissions.canGoOnline, ready)
     val observedAccess = observedAccessName?.let { runCatching { RiderNotificationAccess.valueOf(it) }.getOrNull() }
-    val systemDenial = reminderSuppressedBySystemDenial(observedAccess, access, online)
-    val displayed = if (systemDenial) session.suppressAfterSystemDenial() else session
+    val systemDenial = reminderSuppressedBySystemDenial(observedAccess, access)
+    val displayed = (if (systemDenial) session.suppressAfterSystemDenial() else session)
+        .refresh(availability, enabled)
     SideEffect {
-        if (systemDenial) session = displayed
         observedAccessName = access.name
-    }
-    LaunchedEffect(accountId, availability, enabled) {
-        session = session.refresh(availability, enabled)
+        if (session != displayed) session = displayed
     }
     LaunchedEffect(accountId, ready, access, enabling) {
         if (ready && enabling && access == RiderNotificationAccess.Granted) {
