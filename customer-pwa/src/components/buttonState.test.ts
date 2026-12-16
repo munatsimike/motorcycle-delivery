@@ -72,3 +72,14 @@ test('buttons suppress the browser tap colour and destructive presses stay red',
   assert.match(css, /\.motion-dialog\.is-open \.confirm-dialog,\s*\.motion-dialog\.is-open \.profile-dialog-card,\s*\.motion-dialog\.is-open \.deliveries-sheet \{\s*transform: translateY\(0\) scale\(1\);\s*transition-duration: 300ms;/);
   assert.match(css, /transition: opacity 250ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
 });
+
+test('refresh shows the shared spinner without resizing or dimming the orange button', () => {
+  const component = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'UpdateNotice.tsx'), 'utf8');
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles/app.css'), 'utf8');
+  assert.match(component, /disabled=\{processing\}\s+aria-busy=\{processing\}\s+aria-label=\{processing \? 'Refreshing\.\.\.' : undefined\}/);
+  assert.match(component, /<span className="update-refresh-label">Refresh<\/span>\s*\{processing \? \(\s*<span className="update-refresh-spinner" aria-hidden="true"><ButtonSpinner \/><\/span>/);
+  assert.match(css, /\.banner-update-refresh\[aria-busy="true"\] > \.update-refresh-label \{\s*visibility: hidden;/);
+  assert.match(css, /\.banner-update-refresh > \.update-refresh-spinner \{\s*position: absolute;\s*inset: 0;\s*display: grid;\s*place-items: center;/);
+  assert.match(css, /\.banner-update-refresh:disabled \{\s*opacity: 1;\s*cursor: wait;/);
+  assert.match(css, /\.banner-update-refresh:focus-visible \{[^}]*background: #e67e22;/);
+});
