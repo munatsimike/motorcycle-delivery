@@ -266,6 +266,8 @@ private fun CompletedDeliveryCard(parcel: CommittedParcel, onOpen: (String) -> U
         status = parcel.status,
         pickup = parcel.pickupAddress,
         dropoff = parcel.dropoffAddress,
+        pickupHint = parcel.pickupLandmark,
+        dropoffHint = parcel.dropoffLandmark,
         onClick = { onOpen(parcelRoute(parcel.deliveryId, completed = true, assignmentId = parcel.assignmentId)) },
         modifier = Modifier.fillMaxWidth(),
         listBadge = true,

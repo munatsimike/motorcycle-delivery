@@ -98,7 +98,10 @@ import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersType
 import com.riders.rider.feature.delivery.domain.CollectedPrimaryAction
 import com.riders.rider.feature.delivery.domain.collectedPrimaryAction
+import com.riders.rider.feature.delivery.domain.cardShowsDropoffHint
+import com.riders.rider.feature.delivery.domain.cardShowsPickupHint
 import com.riders.rider.feature.delivery.domain.distinctStopDetail
+import com.riders.rider.feature.delivery.domain.visibleStopHint
 import com.riders.rider.feature.delivery.domain.riderCancelReasonChoices
 import com.riders.rider.feature.delivery.domain.navigationActionLabel
 import com.riders.rider.feature.delivery.domain.MAPS_UNAVAILABLE
@@ -475,7 +478,13 @@ fun DeliveryScreen(
             )
             else -> {
                 Column(Modifier.fillMaxWidth()) {
-                DeliveryStatusHero(ui.status, ui.dropoffAddress, ui.pickupAddress)
+                DeliveryStatusHero(
+                    ui.status,
+                    ui.dropoffAddress,
+                    ui.pickupAddress,
+                    pickupHint = ui.pickupLandmark,
+                    dropoffHint = ui.dropoffLandmark,
+                )
                 DeliveryActionBlock(
                     ui = ui,
                     riderArrived = riderArrived,
@@ -675,6 +684,7 @@ private fun CollectionSheetHeader(ui: DeliveryUi) {
         instruction = "Collect the parcel at",
         address = ui.pickupAddress,
         fallback = riderDetailsSupport("RIDER_ASSIGNED"),
+        hint = ui.pickupLandmark,
     )
 }
 
@@ -885,8 +895,8 @@ private fun DeliveryActionBlock(
                         modifier = Modifier.fillMaxWidth(),
                         pickupContact = { StopContactLine(ui, sender = true) },
                         dropoffContact = { StopContactLine(ui, sender = false) },
-                pickupDetail = { StopNotes(ui.pickupAddress, ui.pickupLandmark, ui.pickupInstructions) },
-                dropoffDetail = { StopNotes(ui.dropoffAddress, ui.dropoffLandmark, ui.dropoffInstructions) },
+                pickupDetail = { StopNotes(ui.pickupAddress, ui.pickupLandmark, ui.pickupInstructions, cardShowsPickupHint(ui.status)) },
+                dropoffDetail = { StopNotes(ui.dropoffAddress, ui.dropoffLandmark, ui.dropoffInstructions, cardShowsDropoffHint(ui.status)) },
                     )
                 } else {
             val canCancel = readyForCollection(ui.status) &&
@@ -1115,8 +1125,8 @@ private fun ParcelDetailsSheet(
                 dropoffContact = {
                     StopContactLine(ui, sender = false, sheet = true, address = deliveryCardAddress(ui.dropoffAddress))
                 },
-                pickupDetail = { StopNotes(ui.pickupAddress, ui.pickupLandmark, ui.pickupInstructions) },
-                dropoffDetail = { StopNotes(ui.dropoffAddress, ui.dropoffLandmark, ui.dropoffInstructions) },
+                pickupDetail = { StopNotes(ui.pickupAddress, ui.pickupLandmark, ui.pickupInstructions, cardShowsPickupHint(ui.status)) },
+                dropoffDetail = { StopNotes(ui.dropoffAddress, ui.dropoffLandmark, ui.dropoffInstructions, cardShowsDropoffHint(ui.status)) },
             )
         }
     }
@@ -1451,6 +1461,7 @@ private fun CollectedPage(
                                 instruction = "Deliver parcel to",
                                 address = ui.dropoffAddress,
                                 fallback = riderDetailsSupport("COLLECTED"),
+                                hint = ui.dropoffLandmark,
                             )
                             Spacer(Modifier.height(16.dp))
                             PickupDirections(
@@ -1769,7 +1780,13 @@ private fun CancellationDetailFact(label: String, value: String) {
 }
 
 @Composable
-private fun DeliveryStatusHero(status: String, dropoffAddress: String, pickupAddress: String = "") {
+private fun DeliveryStatusHero(
+    status: String,
+    dropoffAddress: String,
+    pickupAddress: String = "",
+    pickupHint: String? = null,
+    dropoffHint: String? = null,
+) {
     if (status == "DELIVERED") {
         return
     }
@@ -1820,11 +1837,13 @@ private fun DeliveryStatusHero(status: String, dropoffAddress: String, pickupAdd
                     instruction = "Deliver parcel to",
                     address = dropoffAddress,
                     fallback = riderDetailsSupport("COLLECTED"),
+                    hint = dropoffHint,
                 )
                 readyForCollection(status) -> DeliveryPlaceLine(
                     instruction = "Collect the parcel at",
                     address = pickupAddress,
                     fallback = riderDetailsSupport("RIDER_ASSIGNED"),
+                    hint = pickupHint,
                 )
                 else -> Text(
                     riderDetailsSupport(status),
@@ -1841,6 +1860,7 @@ private fun DeliveryPlaceLine(
     instruction: String,
     address: String,
     fallback: String,
+    hint: String? = null,
 ) {
     val place = deliveryCardAddress(address).trim()
     if (place.isEmpty()) {
@@ -1865,6 +1885,7 @@ private fun DeliveryPlaceLine(
             color = RidersColors.text,
             modifier = Modifier.fillMaxWidth(),
         )
+        StopHint(hint)
     }
 }
 
@@ -1898,11 +1919,19 @@ private fun StopNotes(
     address: String,
     landmark: String?,
     instructions: String?,
+    showHint: Boolean,
 ) {
-    distinctStopDetail(address, landmark)?.let {
-        Text(it, style = RidersType.caption, color = RidersColors.textSecondary)
+    val hint = if (showHint) visibleStopHint(landmark) else null
+    val note = distinctStopDetail(address, instructions)
+    if (hint == null && note == null) {
+        return
     }
-    distinctStopDetail(address, instructions)?.let {
-        Text(it, style = RidersType.caption, color = RidersColors.textSecondary)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (hint != null) {
+            StopHint(hint)
+        }
+        if (note != null) {
+            Text(note, style = RidersType.caption, color = RidersColors.textSecondary)
+        }
     }
 }

@@ -14,8 +14,11 @@ import com.riders.rider.feature.delivery.domain.DeliveryActionGate
 import com.riders.rider.feature.delivery.domain.DeliveryContacts
 import com.riders.rider.feature.delivery.domain.DeliveryRecoveryCoordinator
 import com.riders.rider.feature.delivery.domain.DeliverySyncKind
+import com.riders.rider.feature.delivery.domain.cardShowsDropoffHint
+import com.riders.rider.feature.delivery.domain.cardShowsPickupHint
 import com.riders.rider.feature.delivery.domain.deliveryCardAddress
 import com.riders.rider.feature.delivery.domain.distinctStopDetail
+import com.riders.rider.feature.delivery.domain.visibleStopHint
 import com.riders.rider.feature.delivery.domain.destinationSuburb
 import com.riders.rider.feature.delivery.domain.deliveryPriceLabel
 import com.riders.rider.feature.delivery.domain.deliveryWhenLabel
@@ -256,6 +259,26 @@ class RiderDeliveryTest {
         assertNull(distinctStopDetail("12 Samora Machel Avenue, Harare", "12 Samora Machel Avenue, Harare, Zimbabwe"))
         assertNull(distinctStopDetail("45 Parklaan, Haarlem", "45 Parklaan, Haarlem Netherlands"))
         assertEquals("blue gate", distinctStopDetail("45 Parklaan, Haarlem", "blue gate"))
+        assertEquals("Blue gate", visibleStopHint("  Blue gate  "))
+        assertNull(visibleStopHint(null))
+        assertNull(visibleStopHint(""))
+        assertNull(visibleStopHint("   "))
+        listOf("ASSIGNED", "ARRIVED_AT_PICKUP", "RIDER_ASSIGNED", "COLLECTING").forEach { status ->
+            assertTrue(cardShowsPickupHint(status))
+            assertFalse(cardShowsDropoffHint(status))
+        }
+        listOf("PICKED_UP", "IN_TRANSIT", "ARRIVED_AT_DROPOFF", "COLLECTED", "OUT_FOR_DELIVERY").forEach { status ->
+            assertFalse(cardShowsPickupHint(status))
+            assertTrue(cardShowsDropoffHint(status))
+        }
+        assertFalse(cardShowsPickupHint("DELIVERED"))
+        assertFalse(cardShowsDropoffHint("DELIVERED"))
+        val kept = offer().copy(
+            pickup = offer().pickup.copy(landmark = "Blue gate"),
+            dropoff = offer().dropoff.copy(landmark = "   "),
+        ).toActiveDelivery("delivery-1", "assignment-1", "DELIVERED")
+        assertEquals("Blue gate", kept.pickupLandmark)
+        assertEquals("   ", kept.dropoffLandmark)
         assertEquals("9 Nelson Mandela Ave", deliveryCardAddress("9 Nelson Mandela Avenue"))
         assertEquals("45 Parklaan, Haarlem", deliveryCardAddress("45 Parklaan, Haarlem, Netherlands"))
         assertEquals("45 Parklaan, Haarlem", deliveryCardAddress("45 Parklaan, Haarlem Netherlands"))

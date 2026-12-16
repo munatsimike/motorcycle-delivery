@@ -237,6 +237,8 @@ private fun AssignmentCard(parcel: CommittedParcel, onOpen: (String) -> Unit) {
         status = parcel.status,
         pickup = parcel.pickupAddress,
         dropoff = parcel.dropoffAddress,
+        pickupHint = parcel.pickupLandmark,
+        dropoffHint = parcel.dropoffLandmark,
         onClick = { onOpen(parcel.deliveryId) },
         modifier = Modifier.fillMaxWidth(),
         listBadge = true,

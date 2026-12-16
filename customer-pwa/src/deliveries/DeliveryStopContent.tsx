@@ -1,7 +1,9 @@
 import { deliveryCardAddress } from './rules';
+import { visibleStopHint } from './stopHint';
 
-export function DeliveryStopContent({ address, name, dropoff }: { address: string; name?: string | null; dropoff: boolean }) {
+export function DeliveryStopContent({ address, name, dropoff, hint }: { address: string; name?: string | null; dropoff: boolean; hint?: string | null }) {
   const contact = name?.trim();
+  const shownHint = visibleStopHint(hint);
   const addressLine = (
     <span className="stop-address">
       <StopAddressPin dropoff={dropoff} />
@@ -9,12 +11,14 @@ export function DeliveryStopContent({ address, name, dropoff }: { address: strin
     </span>
   );
 
-  return contact ? (
+  if (!contact && !shownHint) return addressLine;
+  return (
     <span className="delivery-stop-copy">
-      <strong>{contact}</strong>
+      {contact ? <strong>{contact}</strong> : null}
       {addressLine}
+      {shownHint ? <span className="delivery-stop-hint">{shownHint}</span> : null}
     </span>
-  ) : addressLine;
+  );
 }
 
 export function StopAddressPin({ dropoff, label }: { dropoff: boolean; label?: string }) {

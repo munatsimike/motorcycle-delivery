@@ -3552,6 +3552,17 @@ button.home-status:disabled {
   line-height: 1.4;
 }
 
+.book-review .book-stop-copy p.book-stop-hint {
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
 .book-review .book-stop .stop-address {
   position: static;
 }
@@ -5480,6 +5491,19 @@ html:has(.home) .shell-main:has(> .home) {
   line-height: 1.4;
 }
 .delivered-summary .delivery-stop-copy span {
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.delivery-facts-card .delivery-stop-hint,
+.delivered-summary .delivery-stop-hint {
+  display: block;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 13px;
   font-weight: 400;
   line-height: 1.4;
 }

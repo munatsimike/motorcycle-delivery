@@ -52,6 +52,30 @@ private val streetTypePattern = Regex(
     RegexOption.IGNORE_CASE,
 )
 
+/** A typed hint with the surrounding spaces removed. Blank text stays hidden. */
+fun visibleStopHint(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
+
+private val pickupHintStatuses = setOf(
+    "ASSIGNED",
+    "ARRIVED_AT_PICKUP",
+    "RIDER_ASSIGNED",
+    "COLLECTING",
+)
+
+private val dropoffHintStatuses = setOf(
+    "PICKED_UP",
+    "IN_TRANSIT",
+    "ARRIVED_AT_DROPOFF",
+    "COLLECTED",
+    "OUT_FOR_DELIVERY",
+)
+
+/** Pickup hint on a delivery card while the rider is still going to pickup. */
+fun cardShowsPickupHint(status: String): Boolean = status in pickupHintStatuses
+
+/** Drop-off hint on a delivery card while the rider is going to drop-off. */
+fun cardShowsDropoffHint(status: String): Boolean = status in dropoffHintStatuses
+
 /** A landmark or instruction that only repeats the address already shown on the stop. */
 fun distinctStopDetail(address: String, detail: String?): String? {
     val extra = detail?.trim().orEmpty()

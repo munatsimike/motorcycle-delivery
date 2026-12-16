@@ -74,6 +74,7 @@ import com.riders.rider.feature.delivery.presentation.ContentIcon
 import com.riders.rider.feature.delivery.presentation.ContentLabel
 import com.riders.rider.feature.delivery.presentation.DeliveryStop
 import com.riders.rider.feature.delivery.presentation.ServiceClassLabel
+import com.riders.rider.feature.delivery.presentation.StopHint
 import com.riders.rider.feature.delivery.presentation.cardLocationPinHeight
 import com.riders.rider.feature.delivery.presentation.cardLocationPinWidth
 import com.riders.rider.feature.delivery.presentation.deliveryContentMatches
@@ -99,8 +100,6 @@ import com.riders.rider.feature.offers.domain.requestAmountLabel
 import com.riders.rider.feature.offers.domain.requestCurrencyLabel
 import com.riders.rider.feature.delivery.domain.DeliveryListSort
 import com.riders.rider.feature.delivery.domain.sortDeliveries
-import com.riders.rider.feature.offers.domain.offerStopLine
-
 @Composable
 fun OffersScreen(
     inShell: Boolean = false,
@@ -713,9 +712,19 @@ private fun OfferSummary(offer: OfferResponse, nowMillis: Long, detailed: Boolea
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        OfferStop(offerStopLine(offer.pickup.address, offer.pickup.landmark), pickup = true, connected = false)
+        OfferStop(
+            offer.pickup.address.trim(),
+            pickup = true,
+            connected = false,
+            below = { StopHint(offer.pickup.landmark) },
+        )
         Spacer(Modifier.height(8.dp))
-        OfferStop(offerStopLine(offer.dropoff.address, offer.dropoff.landmark), pickup = false, connected = false)
+        OfferStop(
+            offer.dropoff.address.trim(),
+            pickup = false,
+            connected = false,
+            below = { StopHint(offer.dropoff.landmark) },
+        )
     }
     if (detailed) {
         offer.parcel.instructions?.takeIf { it.isNotBlank() }?.let {
@@ -788,6 +797,7 @@ private fun OfferStop(
     pickup: Boolean,
     connected: Boolean,
     above: @Composable () -> Unit = {},
+    below: @Composable () -> Unit = {},
 ) {
     DeliveryStop(
         line,
@@ -799,5 +809,6 @@ private fun OfferStop(
         fontSize = 16.sp,
         lineHeight = 21.sp,
         above = above,
+        below = below,
     )
 }

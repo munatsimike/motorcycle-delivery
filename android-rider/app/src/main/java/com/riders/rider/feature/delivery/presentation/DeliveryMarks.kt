@@ -47,7 +47,10 @@ import com.riders.rider.core.design.RidersColors
 import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersType
+import com.riders.rider.feature.delivery.domain.cardShowsDropoffHint
+import com.riders.rider.feature.delivery.domain.cardShowsPickupHint
 import com.riders.rider.feature.delivery.domain.deliveryCardAddress
+import com.riders.rider.feature.delivery.domain.visibleStopHint
 import com.riders.rider.feature.delivery.domain.deliveryPriceLabel
 import com.riders.rider.feature.offers.presentation.RequestPaymentMark
 import com.riders.rider.feature.delivery.domain.deliveryListBadge
@@ -225,6 +228,8 @@ fun DeliverySummaryCard(
     filled: Boolean = true,
     containerColor: Color? = null,
     interactionEnabled: Boolean = true,
+    pickupHint: String? = null,
+    dropoffHint: String? = null,
 ) {
     val shape = RoundedCornerShape(RidersRadius.lg)
     val dark = LocalAppDark.current
@@ -275,6 +280,8 @@ fun DeliverySummaryCard(
                     constantSpacing = true,
                     addressFontSize = 16.sp,
                     addressLineHeight = 21.sp,
+                    pickupHint = if (cardShowsPickupHint(status)) pickupHint else null,
+                    dropoffHint = if (cardShowsDropoffHint(status)) dropoffHint else null,
                 )
             }
             RidersChangingText(
@@ -300,6 +307,8 @@ fun DeliveryRoute(
     constantSpacing: Boolean = false,
     addressFontSize: TextUnit = 14.sp,
     addressLineHeight: TextUnit = 18.sp,
+    pickupHint: String? = null,
+    dropoffHint: String? = null,
 ) {
     val pickupLine = deliveryCardAddress(pickup)
     val dropoffLine = deliveryCardAddress(dropoff)
@@ -317,6 +326,7 @@ fun DeliveryRoute(
                 pinHeight = cardLocationPinHeight,
                 fontSize = addressFontSize,
                 lineHeight = addressLineHeight,
+                below = { StopHint(pickupHint) },
             )
         }
         if (dropoffLine.isNotBlank()) {
@@ -329,9 +339,24 @@ fun DeliveryRoute(
                 pinHeight = cardLocationPinHeight,
                 fontSize = addressFontSize,
                 lineHeight = addressLineHeight,
+                below = { StopHint(dropoffHint) },
             )
         }
     }
+}
+
+@Composable
+fun StopHint(hint: String?) {
+    val text = visibleStopHint(hint) ?: return
+    Text(
+        text,
+        style = RidersType.body.copy(
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        color = RidersColors.textSecondary,
+    )
 }
 
 @Composable
@@ -695,7 +720,7 @@ fun DeliveryStop(
             )
             Box(
                 Modifier
-                    .padding(top = if (belowHeight > 0.dp) 2.dp else 0.dp)
+                    .padding(top = if (belowHeight > 0.dp) 4.dp else 0.dp)
                     .onSizeChanged { size ->
                         belowHeight = with(density) { size.height.toDp() }
                     },

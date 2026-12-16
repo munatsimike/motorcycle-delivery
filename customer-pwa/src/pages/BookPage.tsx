@@ -10,6 +10,7 @@ import { RecoverableRead, deferredRecovery, type ReadFollowUp, type ReadReason }
 import { loadSessionAccount, loadSessionAddresses } from '../account/sessionDataCache';
 import { currencyMark, deliveryCardAddress, deliveryContentKind, type DeliveryContentKind } from '../deliveries/rules';
 import { StopAddressPin } from '../deliveries/DeliveryStopContent';
+import { visibleStopHint } from '../deliveries/stopHint';
 import { deliveryErrorMessage, listDeliveries, loadDelivery, searchForRider } from '../deliveries/api';
 import type { CustomerAccount } from '../auth/contracts';
 import { readStoredSession } from '../auth/contracts';
@@ -1269,6 +1270,7 @@ function ReviewForm({
 
 function StopSummary({ stop, dropoff }: { stop: StopDraft; dropoff: boolean }) {
   const phone = displayPhone(stop.contactPhone);
+  const hint = visibleStopHint(stop.landmark);
   return (
     <div className="book-stop">
       <div className="book-stop-copy">
@@ -1277,7 +1279,7 @@ function StopSummary({ stop, dropoff }: { stop: StopDraft; dropoff: boolean }) {
           <StopAddressPin dropoff={dropoff} label={dropoff ? 'Drop-off' : 'Pickup'} />
           {deliveryCardAddress(stop.address.trim())}
         </p>
-        {stop.landmark.trim() ? <p className="book-stop-contact">{stop.landmark.trim()}</p> : null}
+        {hint ? <p className="book-stop-hint">{hint}</p> : null}
         {stop.instructions.trim() ? <p className="book-stop-contact">{stop.instructions.trim()}</p> : null}
         {stop.contactName.trim() ? <p className="book-stop-contact">{stop.contactName.trim()}</p> : null}
         {phone ? <p>{deliveryContactPhone(stop.contactPhone) ? phone : stop.contactPhone.trim()}</p> : null}
