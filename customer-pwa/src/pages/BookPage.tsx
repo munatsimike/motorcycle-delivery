@@ -1281,8 +1281,8 @@ function StopSummary({ stop, dropoff }: { stop: StopDraft; dropoff: boolean }) {
         </p>
         {hint ? <p className="book-stop-hint">{hint}</p> : null}
         {stop.instructions.trim() ? <p className="book-stop-contact">{stop.instructions.trim()}</p> : null}
-        {stop.contactName.trim() ? <p className="book-stop-contact">{stop.contactName.trim()}</p> : null}
-        {phone ? <p>{deliveryContactPhone(stop.contactPhone) ? phone : stop.contactPhone.trim()}</p> : null}
+        {stop.contactName.trim() ? <p className="book-stop-person">{stop.contactName.trim()}</p> : null}
+        {phone ? <p className="book-stop-person">{deliveryContactPhone(stop.contactPhone) ? phone : stop.contactPhone.trim()}</p> : null}
       </div>
     </div>
   );

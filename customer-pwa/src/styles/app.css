@@ -3622,6 +3622,12 @@ button.home-status:disabled {
   font-size: 0.8125rem;
 }
 
+.book-review .book-stop-copy p.book-stop-person {
+  font-size: 0.875rem;
+  color: var(--text);
+  font-weight: 400;
+}
+
 .book-facts {
   display: flex;
   gap: var(--space-sm);
