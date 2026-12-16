@@ -56,6 +56,29 @@ test('the home map keeps its height above the rider card in portrait and landsca
   assert.ok(tracking.screenHeight >= tracking.viewportHeight);
 });
 
+test('parcel details matches the sender heading gap and uses circular options', async () => {
+  assert.ok(browsers[0], 'Chrome or Edge is required to measure parcel details');
+  const layout = await render(browsers[0], 390, 844, parcelDetailsMarkup());
+  assert.ok(layout.parcel);
+  assert.equal(layout.parcel.parcelGap, layout.parcel.senderGap);
+  assert.equal(layout.parcel.backClearsBar, true);
+  assert.equal(layout.parcel.radioRadius, '50%');
+  assert.equal(layout.parcel.checkedColor, 'rgb(22, 155, 98)');
+  assert.equal(layout.parcel.uncheckedColor, 'rgb(55, 65, 81)');
+  assert.equal(layout.parcel.buttonBackground, layout.parcel.senderButtonBackground);
+  assert.equal(layout.parcel.buttonBackground, 'rgb(22, 155, 98)');
+  assert.equal(layout.parcel.noteBackground, 'rgb(231, 245, 237)');
+  assert.equal(layout.parcel.noteColor, 'rgb(55, 65, 81)');
+  assert.equal(layout.parcel.noteWeight, '400');
+  assert.equal(layout.parcel.notePadding, '12px');
+  assert.equal(layout.parcel.noteRadius, '10px');
+  assert.equal(layout.parcel.noteBorder, '0px');
+  assert.equal(layout.parcel.noteShadow, 'none');
+  assert.equal(layout.parcel.squareRadius, '12px');
+  assert.equal(layout.parcel.darkNoteBackground, 'rgb(22, 53, 42)');
+  assert.notEqual(layout.parcel.darkNoteColor, 'rgb(55, 65, 81)');
+});
+
 test('the location notice uses equal compact buttons with an eight pixel gap', async () => {
   assert.ok(browsers[0], 'Chrome or Edge is required to measure the location notice');
   const layout = await render(browsers[0], 390, 900, locationNoticeMarkup());
@@ -139,6 +162,26 @@ type Measurement = {
     enableRadius: string;
     dismissRadius: string;
   } | null;
+  parcel?: {
+    senderGap: number;
+    parcelGap: number;
+    backClearsBar: boolean;
+    radioRadius: string;
+    checkedColor: string;
+    uncheckedColor: string;
+    noteBackground: string;
+    noteColor: string;
+    noteWeight: string;
+    notePadding: string;
+    noteRadius: string;
+    noteBorder: string;
+    noteShadow: string;
+    buttonBackground: string;
+    senderButtonBackground: string;
+    squareRadius: string;
+    darkNoteBackground: string;
+    darkNoteColor: string;
+  } | null;
 };
 
 async function render(browser: string, width: number, height: number, body: string): Promise<Measurement> {
@@ -161,6 +204,42 @@ async function render(browser: string, width: number, height: number, body: stri
       const dismiss = document.querySelector('.location-notice-dismiss');
       const actions = document.querySelector('.location-notice-actions');
       const noticeNode = document.querySelector('.location-notice');
+      const senderSubtitle = document.querySelector('.book-header-subtitle');
+      const senderBar = document.querySelector('#sender .book-progress-track');
+      const parcelTitle = document.querySelector('.book-header--parcel h1');
+      const parcelBar = document.querySelector('#parcel .book-progress-track');
+      const parcelBack = document.querySelector('.book-header--parcel .book-back');
+      let parcel = null;
+      if (senderSubtitle && senderBar && parcelTitle && parcelBar && parcelBack) {
+        const checked = document.querySelector('#parcel .book-choices input:checked');
+        const unchecked = document.querySelector('#parcel .book-choices input:not(:checked)');
+        const note = document.querySelector('#parcel .book-payment-note');
+        const noteStyle = getComputedStyle(note);
+        const darkNote = document.querySelector('[data-theme="dark"] .book-payment-note');
+        const darkStyle = getComputedStyle(darkNote);
+        const button = document.querySelector('#parcel .book-actions .button');
+        const senderButton = document.querySelector('#sender .book-actions .button');
+        parcel = {
+          senderGap: Math.round(senderBar.getBoundingClientRect().top - senderSubtitle.getBoundingClientRect().bottom),
+          parcelGap: Math.round(parcelBar.getBoundingClientRect().top - parcelTitle.getBoundingClientRect().bottom),
+          backClearsBar: parcelBack.getBoundingClientRect().bottom <= parcelBar.getBoundingClientRect().top + 1,
+          radioRadius: getComputedStyle(checked).borderRadius,
+          checkedColor: getComputedStyle(checked.closest('label')).color,
+          uncheckedColor: getComputedStyle(unchecked.closest('label')).color,
+          noteBackground: noteStyle.backgroundColor,
+          noteColor: noteStyle.color,
+          noteWeight: noteStyle.fontWeight,
+          notePadding: noteStyle.padding,
+          noteRadius: noteStyle.borderRadius,
+          noteBorder: noteStyle.borderTopWidth,
+          noteShadow: noteStyle.boxShadow,
+          buttonBackground: getComputedStyle(button).backgroundColor,
+          senderButtonBackground: getComputedStyle(senderButton).backgroundColor,
+          squareRadius: getComputedStyle(document.querySelector('#parcel .book-squares button')).borderRadius,
+          darkNoteBackground: darkStyle.backgroundColor,
+          darkNoteColor: darkStyle.color,
+        };
+      }
       let notice = null;
       if (enable && dismiss && actions && noticeNode) {
         const enableStyle = getComputedStyle(enable);
@@ -231,6 +310,7 @@ async function render(browser: string, width: number, height: number, body: stri
         viewportHeight: window.innerHeight,
         arrival,
         notice,
+        parcel,
       });
     });
   </script></body></html>`);
@@ -274,6 +354,13 @@ function homeMarkup(): string {
 
 function locationNoticeMarkup(): string {
   return `<div id="root"><div class="customer-app"><div class="shell"><main class="home" id="main"><div class="home-map"><div class="location-notice" role="status"><h2>Location is off</h2><p>Enable location to see riders near you.</p><div class="location-notice-actions"><button type="button" class="location-notice-enable">Enable location</button><button type="button" class="location-notice-dismiss">Dismiss</button></div></div></div></main></div></div></div>`;
+}
+
+function parcelDetailsMarkup(): string {
+  const progress = '<div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 1 of 4</p></div>';
+  const sender = `<main class="book" id="sender"><header class="book-header book-header--stop"><button type="button" class="book-back" aria-label="Back"></button><h1>Sender details</h1><p class="book-header-subtitle">Who is sending the parcel?</p></header><div class="book-scroll"><div class="book-column">${progress}<div class="book-actions"><button class="button" type="button">Continue</button></div></div></div></main>`;
+  const parcel = `<main class="book" id="parcel"><header class="book-header book-header--parcel"><button type="button" class="book-back" aria-label="Back"></button><h1>Parcel details</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 3 of 4</p></div><div class="book-fields"><fieldset class="book-block"><legend>What are you sending?</legend><div class="book-squares"><button type="button" class="is-selected">Parcel</button><button type="button">Document</button><button type="button">Food</button></div></fieldset><fieldset class="book-block"><legend>Delivery type</legend><div class="book-choices"><label><input type="radio" checked>Flexible</label><label><input type="radio">Urgent</label></div></fieldset><p class="book-payment-note"><svg class="book-payment-note-icon" viewBox="0 0 24 24"></svg><span>Payment is made directly to the rider.</span></p></div><div class="book-actions"><button class="button" type="button">Continue</button></div></div></div></main><div data-theme="dark"><p class="book-payment-note"><span>Payment is made directly to the rider.</span></p></div>`;
+  return `<div id="root"><div class="customer-app">${sender}${parcel}</div></div>`;
 }
 
 function bookMarkup(): string {

@@ -3287,9 +3287,21 @@ button.home-status:disabled {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  color: var(--text-secondary);
+  color: #374151;
   font-size: var(--caption);
   font-weight: 500;
+}
+
+.book-choices label:has(input:checked) {
+  color: var(--primary);
+}
+
+[data-theme="dark"] .book-choices label {
+  color: #d1d5db;
+}
+
+[data-theme="dark"] .book-choices label:has(input:checked) {
+  color: var(--primary);
 }
 
 .book-choices input[type="radio"] {
@@ -3301,7 +3313,7 @@ button.home-status:disabled {
   height: 16px;
   margin: 0;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 50%;
   background: var(--background);
 }
 
@@ -3313,8 +3325,36 @@ button.home-status:disabled {
   content: "";
   width: 6px;
   height: 6px;
-  border-radius: 3px;
+  border-radius: 50%;
   background: var(--primary);
+}
+
+.book-payment-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #e7f5ed;
+  box-shadow: none;
+  color: #374151;
+  font-size: var(--caption);
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.book-payment-note-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 1px;
+}
+
+[data-theme="dark"] .book-payment-note {
+  background: var(--primary-light);
+  color: var(--text);
 }
 
 
@@ -6151,6 +6191,38 @@ html, body { overscroll-behavior-y: none; }
 }
 .book-header--stop + .book-scroll .book-progress {
   margin-bottom: var(--space-sm);
+}
+
+/* Parcel details uses the same gap under the heading as sender and recipient. */
+.book-header--parcel {
+  position: relative;
+  grid-template-columns: 3.75rem minmax(0, 1fr) 3.75rem;
+  align-items: start;
+  min-height: 0;
+  padding-top: var(--space-sm);
+  padding-bottom: 0;
+}
+.book-header--parcel .book-back {
+  position: absolute;
+  top: 0;
+  left: var(--space-lg);
+  margin-top: 0;
+}
+.book-header--parcel h1 {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: clamp(1.125rem, 5vw, 1.25rem);
+  line-height: 1.2;
+}
+.book-header--parcel + .book-scroll {
+  padding-top: var(--space-lg);
+}
+.book .book-actions > .button {
+  background: var(--primary);
+  color: var(--text-inverse);
+}
+.book .book-actions > .button:hover:not(:disabled) {
+  background: var(--primary-dark);
 }
 
 .book-progress .book-progress-step {

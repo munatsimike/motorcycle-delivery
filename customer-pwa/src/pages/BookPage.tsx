@@ -872,7 +872,7 @@ export function BookPage() {
   const actionError = fieldHandled ? null : error;
   return (
     <section className="book page-stage">
-      <header className={`book-header${stopLabel !== null ? ' book-header--stop' : ''}`}>
+      <header className={`book-header${stopLabel !== null ? ' book-header--stop' : ''}${step === 'parcel' ? ' book-header--parcel' : ''}`}>
         <button type="button" className="book-back" aria-label="Back" disabled={busy !== null || retrying || inlineSaveChoice.pickup.status === 'saving' || inlineSaveChoice.dropoff.status === 'saving'} onClick={goBack}>
           <BackIcon />
         </button>
@@ -1177,7 +1177,14 @@ function ParcelForm({ draft, onChange, fieldError }: { draft: BookingDraft; onCh
             </label>
           ))}
         </div>
-        <p className="message message-info">Payment is made directly to the rider.</p>
+        <p className="book-payment-note">
+          <svg className="book-payment-note-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.25" />
+            <path d="M12 11.2V16" strokeLinecap="round" />
+            <circle cx="12" cy="8.2" r="0.9" fill="currentColor" stroke="none" />
+          </svg>
+          <span>Payment is made directly to the rider.</span>
+        </p>
       </fieldset>
     </div>
   );
