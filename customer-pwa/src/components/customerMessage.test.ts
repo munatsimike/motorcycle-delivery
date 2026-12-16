@@ -30,3 +30,9 @@ test('customer messages hide technical booking and provider errors', () => {
   assert.equal(customerFacingMessage("We couldn't locate this address. Try a nearby street, business or landmark."), 'Address not found. Check and try again.');
   assert.equal(customerFacingMessage('Enter a valid location'), 'Address not found. Check and try again.');
 });
+
+test('minimum-trip validation retains the configured distance while technical errors stay hidden', () => {
+  assert.equal(customerFacingMessage('Pickup and drop-off must be at least 1 km apart.'), 'Pickup and drop-off must be at least 1 km apart.');
+  assert.equal(customerFacingMessage('Pickup and drop-off must be at least 1.5 km apart.'), 'Pickup and drop-off must be at least 1.5 km apart.');
+  assert.equal(customerFacingMessage('Pickup and drop-off must be at least 1 km apart. Prisma stack trace'), 'Something went wrong. Try again.');
+});

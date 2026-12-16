@@ -41,6 +41,7 @@ import {
   bookingOutcomeUncertain,
   bookingPopResult,
   bookingStepAfterAddressResult,
+  bookingStepTitle,
   consumeAddressSuggestionHistory,
   dismissAddressSuggestionHistory,
   nextBookingStep,
@@ -59,6 +60,13 @@ import {
 import { ADDRESS_NOT_LOCATED, acceptSearchResult, applyServiceAreaMode, cachedAddressSuggestions, canRetryLocation, chooseNamedDestinations, decideAddressAutofill, chooseCustomerAccuracy, EXACT_CUSTOMER_ACCURACY_METRES, geolocationFailure, namedDestinationAgrees, namedDestinationMatch, pickupAutofillFix, pickupAutofillRejection, placeSelectionStillCurrent, readGeocodedAddress, readReverseGeocode, readReverseGeocodeBody, resolveManualAddress, reverseGeocodeOutcome, resolvedAutomaticPlace, selectAutomaticPlace, selectManualGeocode, selectedAddressLabel, suggestionAddress } from './places.ts';
 import { bookingSuccessPath, confirmQuoteDecision, nextCustomerOffer, quotesMatch, readDeliveryQuote } from './quote.ts';
 
+test('booking headings identify the sender and recipient without duplicate step titles', () => {
+  assert.equal(bookingStepTitle('pickup'), 'Sender details');
+  assert.equal(bookingStepTitle('destination'), 'Recipient details');
+  assert.equal(bookingStepTitle('parcel'), 'Parcel details');
+  assert.equal(bookingStepTitle('review'), 'Review');
+});
+
 test('pickup and drop-off require an address, contact, phone, and resolved point', () => {
   const stop = emptyStop();
   assert.equal(stopEntryError(stop, 'pickup'), 'Enter the pickup address');
@@ -71,9 +79,9 @@ test('pickup and drop-off require an address, contact, phone, and resolved point
   stop.contactPhone = '771234567';
   assert.equal(stopEntryError(stop, 'drop-off'), null);
   stop.contactPhone = '+31612345678';
-  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter a valid phone number.');
+  assert.equal(stopEntryError(stop, 'drop-off'), 'Enter a valid Zimbabwean cell number.');
   stop.contactPhone = '12345';
-  assert.equal(stopEntryError(stop, 'pickup'), 'Enter a valid phone number.');
+  assert.equal(stopEntryError(stop, 'pickup'), 'Enter a valid Zimbabwean cell number.');
   stop.contactPhone = '771234567';
   const draft = emptyBookingDraft();
   draft.dropoff = { ...stop, coordinateSource: 'GOOGLE_PLACES', placeId: null, latitude: '-17.8', longitude: '31.0' };

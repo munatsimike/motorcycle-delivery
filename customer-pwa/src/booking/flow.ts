@@ -3,8 +3,8 @@ export type BookingStep = (typeof BOOKING_STEPS)[number];
 export type BookingBusy = 'quote' | 'create' | 'locate' | null;
 
 const STEP_LABELS: Record<BookingStep, string> = {
-  pickup: 'Pickup',
-  destination: 'Drop-off',
+  pickup: 'Sender details',
+  destination: 'Recipient details',
   parcel: 'Parcel details',
   review: 'Review',
   confirm: 'Confirm',

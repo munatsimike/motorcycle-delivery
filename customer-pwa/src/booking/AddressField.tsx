@@ -237,6 +237,8 @@ export function AddressField({
     }
   }
 
+  const showingLocateStatus = locating && !searching && !stop.address.trim();
+
   return (
     <div
       className="book-address"
@@ -250,8 +252,8 @@ export function AddressField({
       <label className="field">
         Address
         <span className="field-control">
-        <span className={locating && !searching && !stop.address.trim() ? 'book-address-control is-loading is-searching' : 'book-address-control'}>
-          {locating && !searching && !stop.address.trim() ? (
+        <span className={showingLocateStatus ? 'book-address-control is-loading is-searching' : 'book-address-control'}>
+          {showingLocateStatus ? (
             <span className="book-address-status" role="status">
               <span className="book-address-spinner" aria-hidden="true" />
               Searching address
@@ -259,7 +261,7 @@ export function AddressField({
           ) : null}
           <input
             value={stop.address}
-            placeholder={placeholder}
+            placeholder={showingLocateStatus ? undefined : placeholder}
             maxLength={500}
             autoComplete="off"
             aria-autocomplete="list"

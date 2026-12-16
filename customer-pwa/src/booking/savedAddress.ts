@@ -1,4 +1,6 @@
-import type { StopDraft } from './draft';
+import { hasSelectedCoordinates, stopEntryError, zimbabweMobileE164, ZIMBABWE_PHONE_ERROR, type StopDraft } from './draft.ts';
+import { UNRESOLVED_ADDRESS_SAVE } from './pickupArea.ts';
+import { ADDRESS_NOT_LOCATED } from './places.ts';
 
 export type SavedAddressLabel = 'HOME' | 'WORK' | 'CUSTOM';
 export type SavedCoordinateSource = 'GOOGLE_PLACES' | 'DEVICE_GEOCODER';
@@ -111,6 +113,30 @@ export function isRebookState(state: unknown): boolean {
 export function bookingSaveLabel(choice: BookingSaveChoice): { label: 'HOME' | 'WORK'; customLabel: null } | null {
   if (choice.label !== 'HOME' && choice.label !== 'WORK') return null;
   return { label: choice.label, customLabel: null };
+}
+
+/** Only a complete, resolved booking stop may open the save-address dialog. */
+export function prepareBookingSave(stop: StopDraft, label: 'pickup' | 'drop-off') {
+  const error = stopEntryError(stop, label);
+  if (error) return { ok: false as const, error };
+  if (stop.coordinateSource === 'CUSTOMER_ENTERED') return { ok: false as const, error: UNRESOLVED_ADDRESS_SAVE };
+  if (!hasSelectedCoordinates(stop) || (stop.coordinateSource !== 'GOOGLE_PLACES' && stop.coordinateSource !== 'DEVICE_GEOCODER')) {
+    return { ok: false as const, error: ADDRESS_NOT_LOCATED };
+  }
+  const contactPhone = zimbabweMobileE164(stop.contactPhone);
+  if (!contactPhone) return { ok: false as const, error: ZIMBABWE_PHONE_ERROR };
+  return {
+    ok: true as const,
+    stop: {
+      address: stop.address.trim(),
+      latitude: Number(stop.latitude),
+      longitude: Number(stop.longitude),
+      contactName: stop.contactName.trim(),
+      contactPhone,
+      placeId: stop.placeId,
+      coordinateSource: stop.coordinateSource,
+    },
+  };
 }
 
 export function bookingSaveBody(stop: {
