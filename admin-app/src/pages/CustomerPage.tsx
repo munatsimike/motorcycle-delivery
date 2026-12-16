@@ -45,7 +45,6 @@ export function CustomerPage() {
           <DetailField label="Phone">{person.phone}</DetailField>
           <DetailField label="Kind"><Status value={person.kind} /></DetailField>
           <DetailField label="Account"><Status value={person.accountStatus} /></DetailField>
-          <DetailField label="Address">{person.address}</DetailField>
           <DetailField label="Joined">{when(person.createdAt)}</DetailField>
           <DetailField label="Updated">{when(person.updatedAt)}</DetailField>
         </DetailFields>

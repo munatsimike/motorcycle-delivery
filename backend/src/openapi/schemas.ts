@@ -27,9 +27,6 @@ export class CustomerWhatsAppRegistrationBody {
   @ApiPropertyOptional({ maxLength: 200 })
   contactName?: string;
 
-  @ApiPropertyOptional({ minLength: 1, maxLength: 500, description: 'Optional. Older clients may still send a home address with the code request.' })
-  address?: string;
-
   @ApiProperty({ description: 'Must be true. The account consents to WhatsApp authentication messages. The name is collected after the code is verified.' })
   whatsappConsent!: boolean;
 }
@@ -78,9 +75,6 @@ export class IndividualCustomerRegistrationBody {
 
   @ApiProperty({ maxLength: 200 })
   fullName!: string;
-
-  @ApiPropertyOptional({ minLength: 1, maxLength: 500, description: 'Optional. Older clients may still send a home address.' })
-  address?: string;
 }
 
 export class BusinessCustomerRegistrationBody {
@@ -95,9 +89,6 @@ export class BusinessCustomerRegistrationBody {
 
   @ApiProperty({ maxLength: 200 })
   contactName!: string;
-
-  @ApiPropertyOptional({ minLength: 1, maxLength: 500, description: 'Optional. Older clients may still send a home address.' })
-  address?: string;
 }
 
 export class OtpVerifyBody {
@@ -123,9 +114,6 @@ export class CustomerRegistrationCompleteBody {
 
   @ApiPropertyOptional({ maxLength: 200 })
   contactName?: string;
-
-  @ApiPropertyOptional({ minLength: 1, maxLength: 500, description: 'Optional. Registration succeeds without an address. Older clients may still send one.' })
-  address?: string;
 }
 
 export class PendingResponse {
@@ -656,9 +644,6 @@ export class IndividualCustomerProfileBody {
 
   @ApiProperty({ maxLength: 200 })
   fullName!: string;
-
-  @ApiPropertyOptional({ minLength: 1, maxLength: 500, description: 'Optional. A customer account can be created without a home address.' })
-  address?: string;
 }
 
 export class BusinessCustomerProfileBody {
@@ -670,9 +655,6 @@ export class BusinessCustomerProfileBody {
 
   @ApiProperty({ maxLength: 200 })
   contactName!: string;
-
-  @ApiPropertyOptional({ minLength: 1, maxLength: 500, description: 'Optional. A customer account can be created without a home address.' })
-  address?: string;
 }
 
 export class CustomerAccountResponse {

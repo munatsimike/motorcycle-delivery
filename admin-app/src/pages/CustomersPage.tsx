@@ -122,7 +122,6 @@ export function CustomersPage() {
                   <th scope="col">Phone</th>
                   <th scope="col">Account</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Address</th>
                   <th scope="col">Joined</th>
                 </tr>
               </thead>
@@ -134,7 +133,6 @@ export function CustomersPage() {
                     <td className="customer-phone">{customer.phone}</td>
                     <td><span className="customer-kind"><Status value={customer.kind} /></span></td>
                     <td><span className="customer-status"><Status value={customer.accountStatus} /></span></td>
-                    <td>{customer.address || '—'}</td>
                     <td className="customer-joined">{when(customer.createdAt)}</td>
                   </ClickableTableRow>
                 ))}
@@ -148,7 +146,6 @@ export function CustomersPage() {
                   <div className="customer-mobile-head"><CustomerName customer={customer}/><span className="customer-status"><Status value={customer.accountStatus}/></span></div>
                   <span>{customer.phone}</span>
                   <span className="customer-kind"><Status value={customer.kind}/></span>
-                  <span>{customer.address || '—'}</span>
                   <small className="muted">Joined {when(customer.createdAt)}</small>
                 </article>
               </li>

@@ -7,7 +7,6 @@ const CUSTOMER_SELECT = {
   kind: true,
   name: true,
   contactName: true,
-  address: true,
   createdAt: true,
   updatedAt: true,
   user: {
@@ -120,7 +119,6 @@ function toCustomer(customer: {
   kind: string;
   name: string;
   contactName: string | null;
-  address: string | null;
   createdAt: Date;
   updatedAt: Date;
   user: { fullName: string; phone: string | null; accountStatus: string };
@@ -133,7 +131,6 @@ function toCustomer(customer: {
     phone: customer.user.phone ?? '',
     accountStatus: customer.user.accountStatus,
     kind: customer.kind,
-    address: customer.address,
     createdAt: customer.createdAt,
     updatedAt: customer.updatedAt,
   };

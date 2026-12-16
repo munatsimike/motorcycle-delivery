@@ -54,16 +54,14 @@ function renderPage(path = '/customers') {
 }
 
 describe('customer search', () => {
-  it('renders customer address and joined date without decorative icons', async () => {
+  it('shows the joined date without a registration address', async () => {
     renderPage();
-    const address = await screen.findByRole('cell', { name: customer.address });
-    expect(address.querySelector('svg')).toBeNull();
-    const joined = address.nextElementSibling;
-    expect(joined?.textContent?.trim()).toBeTruthy();
-    expect(joined?.querySelector('svg')).toBeNull();
-    const mobileAddress = screen.getAllByText(customer.address).find((element) => element.closest('.customer-mobile-cards'));
-    expect(mobileAddress).toBeTruthy();
-    expect(mobileAddress?.querySelector('svg')).toBeNull();
+    const joined = await screen.findByRole('cell', { name: /2026|Oct/ });
+    expect(joined.classList.contains('customer-joined')).toBe(true);
+    expect(joined.querySelector('svg')).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Address' })).toBeNull();
+    expect(screen.queryByText(customer.address)).toBeNull();
+    expect(document.querySelector('.customer-mobile-cards')?.textContent).not.toContain(customer.address);
   });
 
   it('opens customer details when clicking a non-name cell', async () => {
@@ -81,7 +79,7 @@ describe('customer search', () => {
     expect((await screen.findAllByRole('link', { name: 'Ada Stores' }))[0].getAttribute('href')).toBe(`/customers/${customer.customerAccountId}`);
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'View Ada Stores' })).toBeNull();
-    expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6);
     expect(document.querySelector('.customer-avatar')).toBeNull();
     expect(screen.queryByText('AS')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));

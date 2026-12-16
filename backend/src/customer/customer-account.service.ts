@@ -88,7 +88,7 @@ export class CustomerAccountService {
           kind: profile.kind,
           name: profile.name,
           contactName: profile.contactName,
-          address: profile.address,
+          address: null,
           updatedAt: now,
         },
       });

@@ -87,7 +87,6 @@ export type CustomerRow = {
   phone: string;
   accountStatus: string;
   kind: string;
-  address: string;
   createdAt: string;
   updatedAt: string;
 };

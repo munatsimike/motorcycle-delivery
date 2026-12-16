@@ -64,7 +64,10 @@ describe('AdminCustomerListService', () => {
     const page = await customers.list({ q: 'Ada', page: '2', limit: '10' });
     expect(page.pagination).toEqual({ page: 2, limit: 10, total: 1, totalPages: 1 });
     expect(page.data[0]).toMatchObject({ name: 'Ada Stores', phone: '+263771000001' });
+    expect(page.data[0]).not.toHaveProperty('address');
     const count = calls.find((call) => call.action === 'count');
+    expect(JSON.stringify(count?.args)).not.toContain('address');
+    expect(JSON.stringify(calls.find((call) => call.action === 'findMany')?.args)).not.toContain('address');
     expect(count?.args).toMatchObject({
       where: {
         OR: expect.arrayContaining([
@@ -101,6 +104,7 @@ describe('AdminCustomerListService', () => {
     calls.length = 0;
     const history = await customers.listDeliveries(CUSTOMER_ID, { page: '1', limit: '20' });
     expect(found.customerAccountId).toBe(CUSTOMER_ID);
+    expect(found).not.toHaveProperty('address');
     expect(profile?.args).toMatchObject({ where: { id: CUSTOMER_ID } });
     expect(history.data[0]).toMatchObject({ status: 'DELIVERED', price: '4.00' });
     expect(calls.find((call) => call.model === 'delivery' && call.action === 'findMany')?.args).toMatchObject({

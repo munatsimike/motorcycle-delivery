@@ -932,7 +932,7 @@ describe('WhatsApp verification', () => {
     expect(ctx.issued).toEqual([ctx.users[0]?.id]);
   });
 
-  it('creates a customer account without an address and keeps an address an older client already saved', async () => {
+  it('ignores a registration address and keeps an address already stored on the account', async () => {
     const ctx = harness();
     process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
     delete process.env.WHATSAPP_VERIFICATION_ENABLED;
@@ -943,6 +943,7 @@ describe('WhatsApp verification', () => {
       registrationToken: registrationToken(proof),
       accountKind: 'INDIVIDUAL',
       fullName: 'Rudo Ncube',
+      address: '4 Jason Moyo',
     });
     expect(ctx.users[0]?.customerAccount).toMatchObject({ address: null });
 
@@ -955,7 +956,9 @@ describe('WhatsApp verification', () => {
       address: '4 Jason Moyo',
       whatsappConsent: true,
     }, '203.0.113.95');
-    expect(kept.users[0]?.customerAccount).toMatchObject({ address: '4 Jason Moyo' });
+    expect(kept.users[0]?.customerAccount).toMatchObject({ address: null });
+    const stored = kept.users[0]?.customerAccount;
+    if (stored) stored.address = '4 Jason Moyo';
     kept.now.setTime(kept.now.getTime() + 60_000);
     await kept.service.startRegistration(AuthSubjectRole.CUSTOMER, {
       phone: PHONE,

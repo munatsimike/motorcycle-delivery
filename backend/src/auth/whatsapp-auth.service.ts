@@ -60,7 +60,7 @@ const GENERIC_FAILURE = 'Authentication failed';
 
 const accountInclude = {
   riderProfile: { select: { id: true, approvalStatus: true } },
-  customerAccount: { select: { id: true, address: true } },
+  customerAccount: { select: { id: true } },
 } satisfies Prisma.UserInclude;
 
 type AccountRecord = Prisma.UserGetPayload<{ include: typeof accountInclude }>;
@@ -349,7 +349,7 @@ export class WhatsAppAuthService {
             kind: profile.kind,
             name: profile.name,
             contactName: profile.contactName,
-            address: profile.address,
+            address: null,
             updatedAt: now,
           },
         });
@@ -784,7 +784,6 @@ export class WhatsAppAuthService {
               kind: profile.kind,
               name: profile.name,
               contactName: profile.contactName,
-              address: profile.address ?? existing.customerAccount.address,
               updatedAt: now,
             },
           } : undefined,
@@ -826,7 +825,7 @@ export class WhatsAppAuthService {
               kind: profile.kind,
               name: profile.name,
               contactName: profile.contactName,
-              address: profile.address,
+              address: null,
               updatedAt: now,
             },
           });
@@ -1437,8 +1436,7 @@ function isPhoneOnlyRegistration(body: unknown): boolean {
   return body.accountKind === undefined
     && body.fullName === undefined
     && body.businessName === undefined
-    && body.contactName === undefined
-    && body.address === undefined;
+    && body.contactName === undefined;
 }
 
 function readCustomerProof(token: string, now: Date) {
