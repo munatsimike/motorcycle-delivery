@@ -4,8 +4,9 @@ import {
   NEIGHBORHOOD_SPAN,
   cameraFor,
   homeMapPadding,
-  homeSpanForPoints,
+  isValidMapPoint,
   shouldAutoFrame,
+  shouldMoveHomeCamera,
   type MapPoint,
 } from './camera';
 import { customerLocationIcon } from './customerLocation';
@@ -102,9 +103,6 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
   let programmatic = false;
   let gestured = false;
   let locked = false;
-  let framedCustomer: MapPoint | null = null;
-  let framedCard = 0;
-  let framedSpan = NEIGHBORHOOD_SPAN;
   let shownPoints: readonly NearbyMarker[] = [];
   let customerMarker: GoogleMarker | null = null;
   const map = createMap(maps, element);
@@ -137,29 +135,19 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
   element.addEventListener('wheel', markGesture, { passive: true });
   element.addEventListener('touchstart', onTouch, { passive: true });
   const resize = new ResizeObserver(() => {
-    if (locked || gestured) return;
+    if (!shouldMoveHomeCamera('fallback', gestured, locked)) return;
     show(HARARE, INITIAL_SPAN, null);
   });
   resize.observe(element);
 
-  const frame = (customer: MapPoint, cardHeight: number) => {
-    framedCustomer = customer;
-    framedCard = cardHeight;
-    framedSpan = NEIGHBORHOOD_SPAN;
-    show(customer, framedSpan, customer);
+  const frame = (customer: MapPoint) => {
+    show(customer, NEIGHBORHOOD_SPAN, customer);
     locked = true;
     gestured = false;
-    revealMarkers(shownPoints);
   };
 
   const showCustomer = (customer: MapPoint | null) => {
-    const valid = customer !== null
-      && Number.isFinite(customer.latitude)
-      && Number.isFinite(customer.longitude)
-      && customer.latitude >= -90
-      && customer.latitude <= 90
-      && customer.longitude >= -180
-      && customer.longitude <= 180;
+    const valid = isValidMapPoint(customer);
     currentCustomer = valid ? customer : null;
     markers.update(shownPoints, currentCustomer);
     if (!valid || !customer) {
@@ -189,17 +177,17 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
     showMarkers(points) {
       shownPoints = points;
       markers.update(points, currentCustomer);
-      revealMarkers(points);
     },
     tryInitialFrame(customer, cardHeight) {
       showCustomer(customer);
       if (!customer || !shouldAutoFrame({ gestured, locked, customer, cardHeight })) return;
-      frame(customer, cardHeight);
+      if (!shouldMoveHomeCamera('customer', gestured, locked)) return;
+      frame(customer);
     },
     recenter(customer, cardHeight) {
       showCustomer(customer);
-      if (cardHeight <= 0) return;
-      frame(customer, cardHeight);
+      if (cardHeight <= 0 || !shouldMoveHomeCamera('recenter', gestured, locked)) return;
+      frame(customer);
     },
     destroy() {
       customerMarker?.setMap(null);
@@ -217,14 +205,6 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
       googleWindow.gm_authFailure = previousAuthFailure;
     },
   };
-
-  function revealMarkers(points: readonly NearbyMarker[]) {
-    if (!framedCustomer || framedCard <= 0 || points.length === 0 || gestured) return;
-    const span = homeSpanForPoints(framedCustomer, points);
-    if (span <= framedSpan + 0.00001) return;
-    framedSpan = span;
-    show(framedCustomer, framedSpan, framedCustomer);
-  }
 
   function show(center: MapPoint, span: number, pin: MapPoint | null) {
     const rect = element.getBoundingClientRect();

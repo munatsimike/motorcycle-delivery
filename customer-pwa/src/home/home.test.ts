@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HARARE, INITIAL_SPAN, NEIGHBORHOOD_SPAN, cameraFor, homeMapPadding, homeSpanForPoints, sameMapPoint, shouldAutoFrame } from './camera.ts';
+import { HARARE, INITIAL_SPAN, NEIGHBORHOOD_SPAN, cameraFor, homeMapPadding, homeSpanForPoints, isValidMapPoint, sameMapPoint, shouldAutoFrame, shouldMoveHomeCamera } from './camera.ts';
+import {
+  dismissLocationNotice,
+  homeLocationNoticeVisible,
+  locationEnableAction,
+  locationEnableChoice,
+  readGeolocationPermission,
+  resetLocationNoticeForTests,
+  showHomeRecenter,
+} from './locationNotice.ts';
 import { CUSTOMER_LOCATION_DOT, customerLocationIcon } from './customerLocation.ts';
 import {
   closestNearbyMarkers,
@@ -51,6 +60,60 @@ test('the first camera is Harare and a later fix stays locked', () => {
   assert.equal(shouldAutoFrame({ gestured: true, locked: false, customer, cardHeight: 220 }), false);
   assert.equal(shouldAutoFrame({ gestured: false, locked: true, customer, cardHeight: 220 }), false);
   assert.equal(shouldAutoFrame({ gestured: false, locked: false, customer: null, cardHeight: 220 }), false);
+  assert.equal(shouldAutoFrame({ gestured: false, locked: false, customer, cardHeight: 0 }), false);
+});
+
+test('a customer fix frames the map when no riders are nearby and polling does not move it', () => {
+  const customer = { latitude: -17.8, longitude: 31.04 };
+  assert.equal(isValidMapPoint(customer), true);
+  assert.equal(isValidMapPoint(null), false);
+  assert.equal(isValidMapPoint({ latitude: Number.NaN, longitude: 31 }), false);
+  assert.equal(isValidMapPoint({ latitude: 91, longitude: 31 }), false);
+  assert.equal(homeSpanForPoints(customer, []), NEIGHBORHOOD_SPAN);
+  assert.equal(shouldAutoFrame({ gestured: false, locked: false, customer, cardHeight: 220 }), true);
+  assert.equal(shouldMoveHomeCamera('customer', false, false), true);
+  assert.equal(shouldMoveHomeCamera('fallback', false, false), true);
+  assert.equal(shouldMoveHomeCamera('fallback', true, false), false);
+  assert.equal(shouldMoveHomeCamera('fallback', false, true), false);
+  assert.equal(shouldMoveHomeCamera('customer', true, false), false);
+  assert.equal(shouldMoveHomeCamera('customer', false, true), false);
+  assert.equal(shouldMoveHomeCamera('poll', false, false), false);
+  assert.equal(shouldMoveHomeCamera('poll', true, true), false);
+  assert.equal(shouldMoveHomeCamera('recenter', true, true), true);
+  assert.equal(showHomeRecenter(customer), true);
+  assert.equal(showHomeRecenter(null), false);
+  assert.equal(showHomeRecenter({ latitude: 120, longitude: 31 }), false);
+});
+
+test('the location notice stays dismissed for the session and hides when location returns', async () => {
+  resetLocationNoticeForTests();
+  assert.equal(homeLocationNoticeVisible('loading'), false);
+  assert.equal(homeLocationNoticeVisible('position-unavailable'), false);
+  assert.equal(homeLocationNoticeVisible('ready'), false);
+  assert.equal(homeLocationNoticeVisible('services-off'), true);
+  assert.equal(homeLocationNoticeVisible('services-off'), true);
+  assert.equal(homeLocationNoticeVisible('permission-denied'), true);
+  assert.equal(homeLocationNoticeVisible('ready'), false);
+  assert.equal(homeLocationNoticeVisible('permission-denied'), true);
+  dismissLocationNotice();
+  assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+  assert.equal(homeLocationNoticeVisible('services-off'), false);
+  assert.equal(homeLocationNoticeVisible('ready'), false);
+  assert.equal(locationEnableChoice('prompt', 'permission-denied'), 'request');
+  assert.equal(locationEnableChoice('unknown', 'permission-denied'), 'request');
+  assert.equal(locationEnableChoice('denied', 'permission-denied'), 'settings');
+  assert.equal(locationEnableChoice('granted', 'services-off'), 'settings');
+  const android = locationEnableAction('denied', 'services-off', 'Mozilla/5.0 (Linux; Android 14)');
+  assert.equal(android.type, 'settings');
+  assert.match(android.type === 'settings' ? android.url : '', /LOCATION_SOURCE_SETTINGS/);
+  assert.deepEqual(locationEnableAction('denied', 'permission-denied', 'Mozilla/5.0 (Linux; Android 14)'), { type: 'request' });
+  assert.deepEqual(locationEnableAction('prompt', 'permission-denied', 'Mozilla/5.0'), { type: 'request' });
+  assert.deepEqual(locationEnableAction('granted', 'services-off', 'Mozilla/5.0 (Macintosh)'), { type: 'request' });
+  assert.equal(await readGeolocationPermission(undefined), 'unknown');
+  assert.equal(await readGeolocationPermission({ query: async () => { throw new Error('unsupported'); } }), 'unknown');
+  assert.equal(await readGeolocationPermission({ query: async () => ({ state: 'prompt' }) }), 'prompt');
+  assert.equal(await readGeolocationPermission({ query: async () => ({ state: 'denied' }) }), 'denied');
+  resetLocationNoticeForTests();
 });
 
 const RIDERS = [

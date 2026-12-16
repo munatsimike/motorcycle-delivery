@@ -99,11 +99,32 @@ export function cameraFor(input: {
   };
 }
 
+export function isValidMapPoint(point: MapPoint | null): point is MapPoint {
+  return point !== null
+    && Number.isFinite(point.latitude)
+    && Number.isFinite(point.longitude)
+    && point.latitude >= -90
+    && point.latitude <= 90
+    && point.longitude >= -180
+    && point.longitude <= 180;
+}
+
 export function shouldAutoFrame(input: {
   gestured: boolean;
   locked: boolean;
   customer: MapPoint | null;
   cardHeight: number;
 }): boolean {
-  return !input.gestured && !input.locked && input.customer !== null && input.cardHeight > 0;
+  return !input.gestured && !input.locked && isValidMapPoint(input.customer) && input.cardHeight > 0;
+}
+
+/** Polling updates markers only. Harare is the unlocked fallback, not a later reset. */
+export function shouldMoveHomeCamera(
+  reason: 'fallback' | 'customer' | 'poll' | 'recenter',
+  gestured: boolean,
+  locked: boolean,
+): boolean {
+  if (reason === 'poll') return false;
+  if (reason === 'recenter') return true;
+  return !gestured && !locked;
 }

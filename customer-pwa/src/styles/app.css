@@ -687,6 +687,74 @@ body:has(.auth-screen),
   height: 22px;
 }
 
+.location-notice {
+  position: absolute;
+  top: calc(var(--space-md) + env(safe-area-inset-top, 0px));
+  right: var(--space-md);
+  left: var(--space-md);
+  z-index: 4;
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border-radius: 16px;
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.location-notice h2,
+.location-notice p {
+  margin: 0;
+}
+
+.location-notice h2 {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.location-notice p {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.location-notice-actions {
+  display: flex;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.location-notice-enable,
+.location-notice-dismiss {
+  flex: 1 1 0;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.location-notice-enable {
+  background: var(--primary);
+  color: var(--text-inverse);
+}
+
+.location-notice-enable:active {
+  background: var(--primary-dark);
+}
+
+.location-notice-dismiss {
+  background: var(--dismiss);
+  color: var(--dismiss-text);
+}
+
 .home-card {
   position: relative;
   z-index: 2;

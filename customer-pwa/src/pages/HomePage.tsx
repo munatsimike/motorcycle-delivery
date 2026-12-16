@@ -1,10 +1,20 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { CrosshairIcon } from '../components/CrosshairIcon';
 import riderCutout from '../assets/rider-cutout.webp';
 import { readPersistedSession } from '../auth/contracts';
 import { firebasePushConfigured } from '../config/firebaseWeb';
+import { LocationNotice } from '../home/HomeLocationNotice';
+import {
+  dismissLocationNotice,
+  homeLocationNoticeVisible,
+  locationEnableAction,
+  locationIsDisabled,
+  locationNoticeWasDismissed,
+  readGeolocationPermission,
+  showHomeRecenter,
+} from '../home/locationNotice';
 import { nearbyHomeCountLabel } from '../home/nearby';
 import { useCustomerHome } from '../home/useCustomerHome';
 import {
@@ -30,6 +40,34 @@ export function HomePage() {
   const home = useCustomerHome(mapNode, cardHeight);
   const navigate = useNavigate();
   const openingBooking = useRef(false);
+  const settingsReturn = useRef<(() => void) | null>(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(locationNoticeWasDismissed);
+  useEffect(() => () => settingsReturn.current?.(), []);
+  const showLocationNotice = !noticeDismissed && homeLocationNoticeVisible(home.availability.status);
+  async function enableLocation() {
+    const status = home.availability.status;
+    if (!locationIsDisabled(status)) return;
+    const permission = await readGeolocationPermission(navigator.permissions);
+    const action = locationEnableAction(permission, status, navigator.userAgent);
+    if (action.type === 'settings') {
+      settingsReturn.current?.();
+      const retryOnReturn = () => {
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', retryOnReturn);
+        settingsReturn.current = null;
+        home.retry();
+      };
+      settingsReturn.current = () => document.removeEventListener('visibilitychange', retryOnReturn);
+      document.addEventListener('visibilitychange', retryOnReturn);
+      window.location.assign(action.url);
+      return;
+    }
+    home.retry();
+  }
+  function dismissNotice() {
+    dismissLocationNotice();
+    setNoticeDismissed(true);
+  }
   function sendParcel() {
     if (openingBooking.current) return;
     const accountId = notificationAccountIdFromAccessToken(
@@ -61,8 +99,9 @@ export function HomePage() {
       <div className={home.mapProblem ? 'home-map is-unavailable' : 'home-map'}>
         <div ref={setMapNode} className="home-map-canvas" />
         {home.mapProblem ? <p className="home-map-note">{home.mapProblem}</p> : null}
+        {showLocationNotice ? <LocationNotice onEnable={() => { void enableLocation(); }} onDismiss={dismissNotice} /> : null}
       </div>
-      {home.customer ? (
+      {showHomeRecenter(home.customer) ? (
         <button
           type="button"
           className="home-recenter"

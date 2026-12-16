@@ -56,6 +56,23 @@ test('the home map keeps its height above the rider card in portrait and landsca
   assert.ok(tracking.screenHeight >= tracking.viewportHeight);
 });
 
+test('the location notice uses equal compact buttons with an eight pixel gap', async () => {
+  assert.ok(browsers[0], 'Chrome or Edge is required to measure the location notice');
+  const layout = await render(browsers[0], 390, 900, locationNoticeMarkup());
+  assert.ok(layout.notice);
+  assert.equal(layout.notice.enableHeight, layout.notice.dismissHeight);
+  assert.equal(layout.notice.enableHeight, 40);
+  assert.equal(layout.notice.gap, '8px');
+  assert.equal(layout.notice.padding, '12px');
+  assert.equal(layout.notice.radius, '16px');
+  assert.equal(layout.notice.enableRadius, '12px');
+  assert.equal(layout.notice.dismissRadius, '12px');
+  assert.equal(layout.notice.enableBackground, 'rgb(22, 155, 98)');
+  assert.equal(layout.notice.enableColor, 'rgb(255, 255, 255)');
+  assert.equal(layout.notice.dismissBackground, 'rgb(241, 243, 244)');
+  assert.equal(layout.notice.dismissColor, 'rgb(55, 65, 81)');
+});
+
 test('drop-off arrival keeps the live map at full size behind the bottom sheet', async () => {
   assert.ok(browsers[0], 'Chrome or Edge is required to measure live tracking');
   for (const [width, height] of [[390, 900], [900, 420], [900, 620], [1280, 900]]) {
@@ -109,6 +126,19 @@ type Measurement = {
   viewportWidth: number;
   viewportHeight: number;
   arrival?: { before: LiveTrackingMeasurement; after: LiveTrackingMeasurement };
+  notice?: {
+    enableHeight: number;
+    dismissHeight: number;
+    gap: string;
+    padding: string;
+    radius: string;
+    enableBackground: string;
+    enableColor: string;
+    dismissBackground: string;
+    dismissColor: string;
+    enableRadius: string;
+    dismissRadius: string;
+  } | null;
 };
 
 async function render(browser: string, width: number, height: number, body: string): Promise<Measurement> {
@@ -127,6 +157,29 @@ async function render(browser: string, width: number, height: number, body: stri
       const card = box('.home-card');
       const nav = box('.shell-nav');
       const screen = box('.track, .auth-screen');
+      const enable = document.querySelector('.location-notice-enable');
+      const dismiss = document.querySelector('.location-notice-dismiss');
+      const actions = document.querySelector('.location-notice-actions');
+      const noticeNode = document.querySelector('.location-notice');
+      let notice = null;
+      if (enable && dismiss && actions && noticeNode) {
+        const enableStyle = getComputedStyle(enable);
+        const dismissStyle = getComputedStyle(dismiss);
+        const noticeStyle = getComputedStyle(noticeNode);
+        notice = {
+          enableHeight: enable.getBoundingClientRect().height,
+          dismissHeight: dismiss.getBoundingClientRect().height,
+          gap: getComputedStyle(actions).columnGap,
+          padding: noticeStyle.padding,
+          radius: noticeStyle.borderRadius,
+          enableBackground: enableStyle.backgroundColor,
+          enableColor: enableStyle.color,
+          dismissBackground: dismissStyle.backgroundColor,
+          dismissColor: dismissStyle.color,
+          enableRadius: enableStyle.borderRadius,
+          dismissRadius: dismissStyle.borderRadius,
+        };
+      }
       const app = document.querySelector('.customer-app');
       const liveSheet = document.querySelector('.track-live > .track-sheet');
       let arrival;
@@ -177,6 +230,7 @@ async function render(browser: string, width: number, height: number, body: stri
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
         arrival,
+        notice,
       });
     });
   </script></body></html>`);
@@ -216,6 +270,10 @@ function dumpDom(browser: string, file: string, width: number, height: number): 
 
 function homeMarkup(): string {
   return `<div id="root"><div class="customer-app"><a class="skip" href="#main">Skip</a><div class="shell"><div class="shell-main"><main class="home" id="main"><div class="home-map"><div class="home-map-canvas"></div></div><section class="home-card" style="height:160px">Nearby riders</section></main></div><nav class="shell-nav">Home</nav><div class="confirm-dialog-backdrop" style="visibility:hidden"></div></div></div></div>`;
+}
+
+function locationNoticeMarkup(): string {
+  return `<div id="root"><div class="customer-app"><div class="shell"><main class="home" id="main"><div class="home-map"><div class="location-notice" role="status"><h2>Location is off</h2><p>Enable location to see riders near you.</p><div class="location-notice-actions"><button type="button" class="location-notice-enable">Enable location</button><button type="button" class="location-notice-dismiss">Dismiss</button></div></div></div></main></div></div></div>`;
 }
 
 function bookMarkup(): string {
