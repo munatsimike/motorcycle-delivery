@@ -1,7 +1,7 @@
 import {
-  HARARE,
-  INITIAL_SPAN,
   NEIGHBORHOOD_SPAN,
+  ZIMBABWE,
+  ZIMBABWE_ZOOM,
   cameraFor,
   homeMapPadding,
   isValidMapPoint,
@@ -119,7 +119,7 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
   const resize = new ResizeObserver(() => {
     if (!shouldMoveHomeCamera('fallback', gestured, locked)) return;
     if (currentCustomer) maybeFrameCustomer();
-    else show(HARARE, INITIAL_SPAN, null);
+    else showCountry();
   });
   resize.observe(element);
 
@@ -196,6 +196,11 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
     frame(currentCustomer);
   }
 
+  function showCountry() {
+    map.setCenter({ lat: ZIMBABWE.latitude, lng: ZIMBABWE.longitude });
+    map.setZoom(ZIMBABWE_ZOOM);
+  }
+
   function show(center: MapPoint, span: number, pin: MapPoint | null) {
     const rect = element.getBoundingClientRect();
     const camera = cameraFor({
@@ -211,17 +216,9 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
 }
 
 function createMap(maps: GoogleMaps, element: HTMLElement): GoogleMap {
-  const rect = element.getBoundingClientRect();
-  const camera = cameraFor({
-    center: HARARE,
-    size: { width: rect.width, height: rect.height },
-    span: INITIAL_SPAN,
-    padding: { top: 0, right: 0, bottom: 0, left: 0 },
-    pin: null,
-  });
   const base = {
-    center: { lat: HARARE.latitude, lng: HARARE.longitude },
-    zoom: camera.zoom,
+    center: { lat: ZIMBABWE.latitude, lng: ZIMBABWE.longitude },
+    zoom: ZIMBABWE_ZOOM,
     disableDefaultUI: true,
     clickableIcons: false,
     gestureHandling: 'greedy',

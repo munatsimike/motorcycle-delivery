@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HARARE, INITIAL_SPAN, NEIGHBORHOOD_SPAN, cameraFor, homeMapPadding, homeSpanForPoints, isValidMapPoint, sameMapPoint, shouldAutoFrame, shouldMoveHomeCamera } from './camera.ts';
+import { NEIGHBORHOOD_SPAN, ZIMBABWE, ZIMBABWE_ZOOM, cameraFor, homeMapPadding, homeSpanForPoints, isValidMapPoint, sameMapPoint, shouldAutoFrame, shouldMoveHomeCamera } from './camera.ts';
 import {
   dismissLocationNotice,
   homeLocationNoticeVisible,
@@ -34,19 +34,13 @@ test('an unchanged customer location keeps the same point', () => {
   assert.equal(sameMapPoint(point, null), false);
 });
 
-test('the first camera is Harare and a later fix stays locked', () => {
-  assert.equal(HARARE.latitude, -17.8292);
-  assert.equal(HARARE.longitude, 31.0522);
-  assert.equal(INITIAL_SPAN, 0.07);
+test('the first camera is Zimbabwe and a later fix stays locked', () => {
+  assert.equal(ZIMBABWE.latitude, -19.0154);
+  assert.equal(ZIMBABWE.longitude, 29.1549);
+  assert.ok(ZIMBABWE.latitude < -15.6 && ZIMBABWE.latitude > -22.5);
+  assert.ok(ZIMBABWE.longitude > 25.2 && ZIMBABWE.longitude < 33.1);
+  assert.equal(ZIMBABWE_ZOOM, 7);
   assert.equal(NEIGHBORHOOD_SPAN, 0.027);
-  const initial = cameraFor({
-    center: HARARE,
-    size: { width: 390, height: 700 },
-    span: INITIAL_SPAN,
-    padding: { top: 0, right: 0, bottom: 0, left: 0 },
-    pin: null,
-  });
-  assert.equal(initial.center.latitude, HARARE.latitude);
   const customer = { latitude: -17.8, longitude: 31.04 };
   const framed = cameraFor({
     center: customer,
@@ -57,6 +51,7 @@ test('the first camera is Harare and a later fix stays locked', () => {
   });
   assert.ok(framed.center.latitude > customer.latitude);
   assert.equal(framed.center.longitude, customer.longitude);
+  assert.ok(framed.zoom > ZIMBABWE_ZOOM);
   assert.equal(shouldAutoFrame({ gestured: false, locked: false, customer, cardHeight: 220 }), true);
   assert.equal(shouldAutoFrame({ gestured: true, locked: false, customer, cardHeight: 220 }), false);
   assert.equal(shouldAutoFrame({ gestured: false, locked: true, customer, cardHeight: 220 }), false);

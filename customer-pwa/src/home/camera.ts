@@ -1,5 +1,7 @@
-export const HARARE = { latitude: -17.8292, longitude: 31.0522 };
-export const INITIAL_SPAN = 0.07;
+/** Centre of Zimbabwe. The Home map uses this until a customer location arrives. */
+export const ZIMBABWE = { latitude: -19.0154, longitude: 29.1549 };
+/** Country view. Parts of Zimbabwe stay outside the screen, the same way the old city view did. */
+export const ZIMBABWE_ZOOM = 7;
 export const NEIGHBORHOOD_SPAN = 0.027;
 export const MAP_TOP_PADDING = 48;
 export const MAP_SIDE_PADDING = 24;
@@ -118,7 +120,7 @@ export function shouldAutoFrame(input: {
   return !input.gestured && !input.locked && isValidMapPoint(input.customer) && input.cardHeight > 0;
 }
 
-/** Polling updates markers only. Harare is the unlocked fallback, not a later reset. */
+/** Polling updates markers only. Zimbabwe is the unlocked fallback, not a later reset. */
 export function shouldMoveHomeCamera(
   reason: 'fallback' | 'customer' | 'poll' | 'recenter',
   gestured: boolean,
