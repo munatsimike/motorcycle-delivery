@@ -298,7 +298,7 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.message-error { color: var(--error); }
+.message-error { color: var(--error); font-weight: 400; }
 .message-success { color: var(--primary-dark); }
 .message-info { color: var(--text-secondary); }
 
