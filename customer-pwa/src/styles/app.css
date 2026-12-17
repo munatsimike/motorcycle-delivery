@@ -1889,6 +1889,7 @@ button.home-status:disabled {
 }
 
 .parcel-sheet-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1899,7 +1900,32 @@ button.home-status:disabled {
 
 .parcel-sheet-head h2 {
   margin: 0;
+  padding-inline-end: 44px;
   text-align: left;
+}
+
+/* A full touch target without changing the existing heading-to-content gap. */
+.deliveries-sheet .parcel-sheet-close {
+  position: absolute;
+  inset-inline-end: calc(var(--space-lg) - 10px);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  gap: 0;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.parcel-sheet-close svg {
+  display: block;
+  width: 24px;
+  height: 24px;
 }
 
 .parcel-sheet-head + .delivery-facts-card {

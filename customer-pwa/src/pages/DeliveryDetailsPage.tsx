@@ -1201,6 +1201,9 @@ export function DeliveryDetailsPage() {
           <div className="deliveries-sheet" role="dialog" aria-label="Parcel details" onClick={(event) => event.stopPropagation()}>
             <div className="parcel-sheet-head">
               <h2>Parcel details</h2>
+              <button type="button" className="parcel-sheet-close" aria-label="Close parcel details" onClick={() => setParcelOpen(false)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+              </button>
             </div>
             <DeliveryFacts delivery={delivery} showContacts />
           </div>

@@ -125,6 +125,7 @@ test('pickup and drop-off gaps match across detailed summaries and remain compac
       list: 3,
     });
     assert.equal(layout.parcelSheetHeadingOffset, 0, 'Parcel details heading should align with the labels');
+    assert.deepEqual(layout.parcelSheetClose, { width: 44, height: 44, centreOffset: 0, background: 'rgba(0, 0, 0, 0)', border: '0px', label: 'Close parcel details' });
   }
 });
 
@@ -244,6 +245,7 @@ type Measurement = {
   } | null;
   stopGroupGaps?: Record<string, number>;
   parcelSheetHeadingOffset?: number | null;
+  parcelSheetClose?: { width: number; height: number; centreOffset: number; background: string; border: string; label: string | null } | null;
   review?: {
     reviewGap: number;
     titleSize: string;
@@ -439,7 +441,15 @@ async function render(browser: string, width: number, height: number, body: stri
       const parcelSheetHeading = document.querySelector('.parcel-sheet-head h2');
       const parcelSheetLabels = document.querySelector('.parcel-sheet-head + .delivery-facts-card .delivery-labels');
       const parcelSheetHeadingOffset = parcelSheetHeading && parcelSheetLabels ? Math.round(parcelSheetHeading.getBoundingClientRect().left - parcelSheetLabels.getBoundingClientRect().left) : null;
+      const parcelSheetCloseButton = document.querySelector('.parcel-sheet-close');
+      const parcelSheetClose = parcelSheetCloseButton && parcelSheetHeading ? (() => {
+        const button = parcelSheetCloseButton.getBoundingClientRect();
+        const heading = parcelSheetHeading.getBoundingClientRect();
+        const style = getComputedStyle(parcelSheetCloseButton);
+        return { width: button.width, height: button.height, centreOffset: Math.round(button.top + button.height / 2 - heading.top - heading.height / 2), background: style.backgroundColor, border: style.borderTopWidth, label: parcelSheetCloseButton.getAttribute('aria-label') };
+      })() : null;
       document.documentElement.dataset.layout = JSON.stringify({
+        parcelSheetClose,
         parcelSheetHeadingOffset,
         stopGroupGaps,
         review,
@@ -529,7 +539,7 @@ function stopGroupsMarkup(): string {
   const facts = (name: string) => `<div class="delivery-facts-card" data-stop-group-case="${name}"><div class="facts-badge"><span class="delivery-labels">Parcel · Flexible</span><strong>#12345</strong></div>${stops}</div>`;
   return `<div id="root"><div class="customer-app">
     <section class="track-sheet"><div class="outcome">${facts('outcome')}</div></section>
-    <div class="deliveries-sheet"><div class="parcel-sheet-head"><h2>Parcel details</h2></div>${facts('modal')}</div>
+    <div class="deliveries-sheet"><div class="parcel-sheet-head"><h2>Parcel details</h2><button type="button" class="parcel-sheet-close" aria-label="Close parcel details"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div>${facts('modal')}</div>
     <section class="status-band">${facts('status')}</section>
     <section class="track-sheet"><div class="delivered-summary" data-stop-group-case="delivered">${stops}</div></section>
     <article class="delivery-card"><button class="delivery-card-open" data-stop-group-case="list">${listStops}</button></article>
