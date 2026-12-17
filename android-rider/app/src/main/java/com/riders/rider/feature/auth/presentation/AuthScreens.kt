@@ -310,7 +310,7 @@ private fun SignInContent(
             countryCode = if (BuildConfig.DEBUG && looksLikeDutchTestNumber(phone)) "+31" else "+263",
         )
         Text(
-            "Enter a Zimbabwe mobile number. We'll send a one-time WhatsApp code.",
+            "Enter a Zimbabwe mobile number.",
             style = RidersType.small,
             color = RidersColors.textSecondary,
         )
