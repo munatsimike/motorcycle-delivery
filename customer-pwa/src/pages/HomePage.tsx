@@ -41,32 +41,60 @@ export function HomePage() {
   const navigate = useNavigate();
   const openingBooking = useRef(false);
   const settingsReturn = useRef<(() => void) | null>(null);
-  const [noticeDismissed, setNoticeDismissed] = useState(locationNoticeWasDismissed);
+  const [noticeMode, setNoticeMode] = useState<'automatic' | 'manual' | 'closed'>(() =>
+    locationNoticeWasDismissed() ? 'closed' : 'automatic');
+  const [enablingLocation, setEnablingLocation] = useState(false);
   useEffect(() => () => settingsReturn.current?.(), []);
-  const showLocationNotice = !noticeDismissed && homeLocationNoticeVisible(home.availability.status, home.locationRequestPending);
-  async function enableLocation() {
-    const status = home.availability.status;
-    if (home.locationRequestPending || !locationIsDisabled(status)) return;
-    const permission = await readGeolocationPermission(navigator.permissions);
-    const action = locationEnableAction(permission, status, navigator.userAgent);
-    if (action.type === 'settings') {
-      settingsReturn.current?.();
-      const retryOnReturn = () => {
-        if (document.visibilityState !== 'visible') return;
-        document.removeEventListener('visibilitychange', retryOnReturn);
-        settingsReturn.current = null;
-        home.retry();
-      };
-      settingsReturn.current = () => document.removeEventListener('visibilitychange', retryOnReturn);
-      document.addEventListener('visibilitychange', retryOnReturn);
-      window.location.assign(action.url);
-      return;
+  const locationPending = home.locationRequestPending || enablingLocation;
+  const locationDisabled = locationIsDisabled(home.availability.status);
+  const showLocationNotice = noticeMode !== 'closed'
+    && homeLocationNoticeVisible(home.availability.status, locationPending, noticeMode === 'manual');
+
+  // A manual opening is a single disclosure, not a persistent override. Recenter
+  // or another location request must not bring it back after a native refusal.
+  useEffect(() => {
+    if (locationPending || !locationDisabled) {
+      setNoticeMode((mode) => mode === 'manual' ? 'closed' : mode);
     }
-    home.retry();
+  }, [locationPending, locationDisabled]);
+
+  function openLocationNotice() {
+    if (!locationPending && locationDisabled) setNoticeMode('manual');
+  }
+  function recenterMap() {
+    // Close manual disclosure even if the browser responds before React paints loading.
+    setNoticeMode((mode) => mode === 'manual' ? 'closed' : mode);
+    home.recenter();
   }
   function dismissNotice() {
     dismissLocationNotice();
-    setNoticeDismissed(true);
+    setNoticeMode('closed');
+  }
+  async function enableLocation() {
+    const status = home.availability.status;
+    if (locationPending || !locationIsDisabled(status)) return;
+    dismissNotice();
+    setEnablingLocation(true);
+    try {
+      const permission = await readGeolocationPermission(navigator.permissions);
+      const action = locationEnableAction(permission, status, navigator.userAgent);
+      if (action.type === 'settings') {
+        settingsReturn.current?.();
+        const retryOnReturn = () => {
+          if (document.visibilityState !== 'visible') return;
+          document.removeEventListener('visibilitychange', retryOnReturn);
+          settingsReturn.current = null;
+          home.retry();
+        };
+        settingsReturn.current = () => document.removeEventListener('visibilitychange', retryOnReturn);
+        document.addEventListener('visibilitychange', retryOnReturn);
+        window.location.assign(action.url);
+        return;
+      }
+      home.retry();
+    } finally {
+      setEnablingLocation(false);
+    }
   }
   function sendParcel() {
     if (openingBooking.current) return;
@@ -88,7 +116,7 @@ export function HomePage() {
     openingBooking.current = true;
     void pending.finally(() => navigate('/book'));
   }
-  const loading = home.availability.status === 'loading' || (home.locationRequestPending && home.availability.status !== 'ready');
+  const loading = home.availability.status === 'loading' || (locationPending && home.availability.status !== 'ready');
   const actionable = !loading && home.availability.status !== 'ready';
   const label = nearbyHomeCountLabel(home.availability);
   const ridersAvailable = home.availability.status === 'ready' && home.availability.count > 0;
@@ -107,7 +135,7 @@ export function HomePage() {
           className="home-recenter"
           style={{ bottom: cardHeight + 18 }}
           aria-label={home.customer ? 'Recenter map' : 'Find my location'}
-          onClick={home.recenter}
+          onClick={recenterMap}
         >
           <CrosshairIcon />
         </button>
@@ -130,10 +158,11 @@ export function HomePage() {
               <button
                 type="button"
                 className={ridersAvailable || home.availability.status !== 'ready' ? 'home-status' : 'home-status is-empty'}
-                role="status"
+                role={actionable ? undefined : 'status'}
                 disabled={!actionable}
                 aria-label={label}
-                onClick={actionable ? home.retry : undefined}
+                aria-expanded={locationDisabled ? showLocationNotice : undefined}
+                onClick={actionable ? (locationDisabled ? openLocationNotice : home.retry) : undefined}
               >
                 <span className="home-dot" style={{ backgroundColor: dot }} />
                 <span>{label}</span>

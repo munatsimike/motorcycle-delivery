@@ -118,6 +118,44 @@ test('the location notice stays dismissed for the session and hides when locatio
   resetLocationNoticeForTests();
 });
 
+test('Location needed can manually reopen a dismissed notice without resetting the automatic hold', () => {
+  resetLocationNoticeForTests();
+  try {
+    dismissLocationNotice();
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), true);
+    assert.equal(homeLocationNoticeVisible('services-off', false, true), true);
+    assert.equal(homeLocationNoticeVisible('ready', false, true), false);
+    assert.equal(homeLocationNoticeVisible('position-unavailable', false, true), false);
+    assert.equal(homeLocationNoticeVisible('permission-denied', true, true), false);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    dismissLocationNotice();
+    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), true, 'a later intentional tap can open it again');
+  } finally {
+    resetLocationNoticeForTests();
+  }
+});
+
+test('manual recovery after native refusal cannot overlap another native request', async () => {
+  resetLocationNoticeForTests();
+  try {
+    const refused = { status: 'permission-denied', canAskAgain: false } as const;
+    await requestHomeLocation('poll', async () => 'prompt', async () => refused);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), true);
+    let resolveLocation!: (location: DeviceLocation) => void;
+    const native = new Promise<DeviceLocation>((resolve) => { resolveLocation = resolve; });
+    const retry = requestHomeLocation('retry', async () => 'prompt', () => native);
+    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), false, 'shared native in-flight guard applies even to manual disclosure');
+    resolveLocation(refused);
+    await retry;
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false, 'automatic reminder remains suppressed after a refused retry');
+    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), true, 'only a fresh manual opening may show it again');
+  } finally {
+    resetLocationNoticeForTests();
+  }
+});
+
 test('the custom notice stays hidden throughout a native request and after refusal for the session', async () => {
   resetLocationNoticeForTests();
   try {

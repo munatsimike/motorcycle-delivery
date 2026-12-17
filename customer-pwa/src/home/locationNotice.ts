@@ -58,9 +58,10 @@ export function locationIsDisabled(status: string): status is LocationDisabledSt
   return status === 'services-off' || status === 'permission-denied';
 }
 
-/** The native prompt takes priority. A refusal or dismissal lasts until the next app session. */
-export function homeLocationNoticeVisible(status: string, requestPending = false): boolean {
-  return !requestPending && !locationRequest && !dismissedForSession && !refusedForSession && locationIsDisabled(status);
+/** Manual opening bypasses only the session hold; the native prompt always takes priority. */
+export function homeLocationNoticeVisible(status: string, requestPending = false, manuallyOpened = false): boolean {
+  return !requestPending && !locationRequest && locationIsDisabled(status)
+    && (manuallyOpened || (!dismissedForSession && !refusedForSession));
 }
 
 /**
