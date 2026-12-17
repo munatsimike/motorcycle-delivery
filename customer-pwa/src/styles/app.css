@@ -4904,22 +4904,23 @@ html:has(.address-book-page) #root {
 }
 .address-book-page .address-empty {
   padding: var(--space-xl) var(--space-md);
-  gap: var(--space-xs);
+  gap: 0;
 }
 .address-book-page .address-empty img {
   width: 104px;
   height: 104px;
   object-fit: contain;
-  margin-bottom: var(--space-sm);
+  margin-bottom: var(--space-md);
 }
 .address-book-page .address-empty .address-add {
   align-self: center;
   justify-self: center;
-  margin: var(--space-lg) 0 0;
+  margin: calc(var(--space-lg) + var(--space-xs)) 0 0;
   padding-inline: var(--space-xl);
 }
 .address-book-page .address-empty h2 {
   margin: 0;
+  line-height: 1.2;
 }
 
 /* Deliveries and More use one scroll container inside the fixed shell.
