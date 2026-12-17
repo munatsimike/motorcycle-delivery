@@ -24,6 +24,7 @@ import com.riders.rider.feature.availability.domain.GpsFix
 import com.riders.rider.feature.availability.domain.horizontalAccuracyMetres
 import com.riders.rider.feature.availability.domain.LocationCommand
 import com.riders.rider.feature.availability.domain.LocationFreshness
+import com.riders.rider.feature.availability.domain.LocationRestoreGate
 import com.riders.rider.feature.availability.domain.LocationNotice
 import com.riders.rider.feature.availability.domain.LocationRelay
 import com.riders.rider.feature.availability.domain.LocationUploadFailure
@@ -106,6 +107,7 @@ class AvailabilityRepository @Inject constructor(
     suspend fun online(): ApiResult<AvailabilityUpdate>? {
         val owner = sessions.identity.value
         offlineIntent.value = null
+        LocationRestoreGate.suppressed = false
         return onlineIfCurrent(owner) { true }
     }
 
@@ -169,7 +171,10 @@ class AvailabilityRepository @Inject constructor(
         startedAt: Long,
     ) = recover(userRetry = false, dashboard = DashboardSharing(onboard, listed, session, startedAt))
 
-    suspend fun retryLocationSharing() = recover(userRetry = true)
+    suspend fun retryLocationSharing() {
+        LocationRestoreGate.suppressed = false
+        recover(userRetry = true)
+    }
 
     fun noteServiceRunning() {
         synchronized(noticeLock) {
@@ -287,8 +292,12 @@ class AvailabilityRepository @Inject constructor(
             val permitted = fineLocationGranted()
             val running = LocationServiceGate.isRunning()
             val previouslyEnabled = sharing.isEnabled()
+            val suppressed = LocationRestoreGate.suppressed && !userRetry
+            if (suppressed) {
+                sharing.setEnabled(false)
+            }
             when (verdict) {
-                SharingVerdict.Required -> sharing.setEnabled(true)
+                SharingVerdict.Required -> if (!suppressed) sharing.setEnabled(true)
                 SharingVerdict.NotRequired -> sharing.setEnabled(false)
                 SharingVerdict.Unknown -> Unit
             }
@@ -297,7 +306,7 @@ class AvailabilityRepository @Inject constructor(
             val freshBefore = freshness.canAccept(System.currentTimeMillis())
             val action = sharingRecovery(
                 serverReached = serverReached,
-                shouldShare = shouldShare,
+                shouldShare = shouldShare && !suppressed,
                 permissionGranted = permitted,
                 serviceRunning = running,
                 uploadFresh = freshBefore,

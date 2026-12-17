@@ -100,6 +100,18 @@ fun shouldShareLocation(
     return receivingRequests == null && availability == "AVAILABLE"
 }
 
+/** ApplicationExitInfo.REASON_USER_REQUESTED. Force-stop and an explicit user stop use this reason. */
+const val PROCESS_EXIT_USER_REQUESTED = 1
+
+/** A system kill may restore sharing. A force-stop must wait for the rider to go online again. */
+fun automaticLocationRestoreSuppressed(exitReason: Int?): Boolean {
+    return exitReason == PROCESS_EXIT_USER_REQUESTED
+}
+
+object LocationRestoreGate {
+    @Volatile var suppressed: Boolean = false
+}
+
 enum class SharingAction {
     Start,
     Keep,

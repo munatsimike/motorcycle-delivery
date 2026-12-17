@@ -24,6 +24,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.riders.rider.R
 import com.riders.rider.core.session.SessionStore
 import com.riders.rider.feature.availability.data.AvailabilityRepository
+import com.riders.rider.feature.availability.data.LocationSharingStore
 import com.riders.rider.feature.availability.domain.evaluateDispatchFix
 import com.riders.rider.feature.availability.domain.FixVerdict
 import com.riders.rider.feature.availability.domain.gpsFix
@@ -31,6 +32,7 @@ import com.riders.rider.feature.availability.domain.isDispatchUsable
 import com.riders.rider.feature.availability.domain.isSimulatedLocation
 import com.riders.rider.feature.availability.domain.LocationFreshness
 import com.riders.rider.feature.availability.domain.LocationRelay
+import com.riders.rider.feature.availability.domain.LocationRestoreGate
 import com.riders.rider.feature.availability.domain.locationUpdatePolicy
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -39,11 +41,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class RiderLocationService : Service() {
     @Inject lateinit var availability: AvailabilityRepository
+    @Inject lateinit var sharing: LocationSharingStore
     @Inject lateinit var sessions: SessionStore
     @Inject lateinit var freshness: LocationFreshness
     @Inject lateinit var locations: RiderLocationHub
@@ -70,7 +74,8 @@ class RiderLocationService : Service() {
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
         startTicket = intent?.getIntExtra(EXTRA_START_TICKET, startTicket) ?: startTicket
         val identity = sessions.snapshot().identity
-        if (!sessions.isCurrent(identity) || !fineLocationGranted()) {
+        val sharingEnabled = runBlocking(Dispatchers.IO) { sharing.isEnabled() }
+        if (LocationRestoreGate.suppressed || !sharingEnabled || !sessions.isCurrent(identity) || !fineLocationGranted()) {
             LocationServiceGate.fail(startTicket)
             availability.noteServiceStopped(startTicket, failed = true)
             stopSelf()
@@ -94,11 +99,11 @@ class RiderLocationService : Service() {
         val listening = beginUpdates()
         requestPromptFix()
         scope.launch {
-            if (!authorized() || (!listening && !beginUpdates())) {
+            if (LocationRestoreGate.suppressed || !authorized() || (!listening && !beginUpdates())) {
                 stopSharing()
             }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onDestroy() {

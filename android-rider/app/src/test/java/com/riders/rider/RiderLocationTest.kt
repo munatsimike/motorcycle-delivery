@@ -12,6 +12,8 @@ import com.riders.rider.feature.availability.domain.LocationPower
 import com.riders.rider.feature.availability.domain.LocationRelay
 import com.riders.rider.feature.availability.domain.LOCATION_FRESH_MS
 import com.riders.rider.feature.availability.domain.SIMULATED_LOCATION_MESSAGE
+import com.riders.rider.feature.availability.domain.PROCESS_EXIT_USER_REQUESTED
+import com.riders.rider.feature.availability.domain.automaticLocationRestoreSuppressed
 import com.riders.rider.feature.availability.domain.evaluateDispatchFix
 import com.riders.rider.feature.availability.domain.reportsSimulatedLocation
 import com.riders.rider.feature.availability.domain.retainGenuineFix
@@ -366,6 +368,13 @@ class RiderLocationTest {
                 locallyEnabled = false,
             ),
         )
+    }
+
+    @Test
+    fun automaticRestoreSkipsAUserRequestedExit() {
+        assertEquals(false, automaticLocationRestoreSuppressed(null))
+        assertEquals(false, automaticLocationRestoreSuppressed(0))
+        assertEquals(true, automaticLocationRestoreSuppressed(PROCESS_EXIT_USER_REQUESTED))
     }
 
     @Test
