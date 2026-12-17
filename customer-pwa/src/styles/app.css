@@ -6131,6 +6131,7 @@ body,
 .shell-nav,
 .success-toast-host,
 .install-toast-host,
+.banner-update-host,
 .confirm-dialog-backdrop,
 .deliveries-sheet-backdrop,
 .rider-confirmed-backdrop,
@@ -6146,6 +6147,7 @@ body,
   .shell-nav,
   .success-toast-host,
   .install-toast-host,
+  .banner-update-host,
   .confirm-dialog-backdrop,
   .deliveries-sheet-backdrop,
   .rider-confirmed-backdrop,
@@ -6171,7 +6173,8 @@ body,
 /* Floating update notice: reserve no page layout space. */
 .banner-update-host {
   position: fixed;
-  inset: env(safe-area-inset-top, 0px) 0 auto;
+  top: env(safe-area-inset-top, 0px);
+  bottom: auto;
   z-index: 23;
   display: block;
   padding: var(--space-md) max(var(--space-lg), env(safe-area-inset-right, 0px)) var(--space-md) max(var(--space-lg), env(safe-area-inset-left, 0px));
