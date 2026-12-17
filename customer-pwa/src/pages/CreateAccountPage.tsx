@@ -4,7 +4,7 @@ import { completeWhatsAppRegistration } from '../auth/api';
 import { ApiError } from '../api/client';
 import { registrationDetailsIssue, registrationNameFieldError } from '../auth/name';
 import { formatPersonName } from '../text/format';
-import { clearRegistrationProof, readRegistrationProof, saveRegistrationProof, verifiedRegistrationPhone } from '../auth/proof';
+import { clearRegistrationProof, readRegistrationProof, saveRegistrationProof } from '../auth/proof';
 import { readReturnPath, safeReturnPath } from '../auth/returnPath';
 import { useSession } from '../auth/sessionContext';
 import { prefetchHomePage } from '../app/lazyRoute';
@@ -39,7 +39,6 @@ function RegistrationDetails() {
   const [fullName, setFullName] = useState(proof?.fullName ?? '');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const phone = proof ? verifiedRegistrationPhone(proof.registrationToken) : null;
 
   useEffect(() => {
     prefetchHomePage();
@@ -104,11 +103,11 @@ function RegistrationDetails() {
     <AuthScreen>
       <AuthBack to="/create-account" />
       <Page title="Your details">
-        <p className="lede">Your number is verified. Add the details for this customer account.</p>
-        {phone ? <p className="message message-info">Phone number verified.</p> : null}
+        <p className="lede auth-details-lede">Enter your full name to complete registration.</p>
         <form className="stack" onSubmit={(event) => { void submit(event); }}>
           <Input
             id="create-name"
+            className="registration-name-input"
             label="Full name"
             placeholder="e.g. John Muti"
             autoComplete="name"

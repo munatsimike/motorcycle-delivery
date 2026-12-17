@@ -449,8 +449,12 @@ body:has(.auth-screen),
 }
 
 /* Keep the phone-step introduction together and separate it from the form. */
-.auth-screen .auth-phone-lede {
+.auth-screen .auth-phone-lede,
+.auth-screen .auth-details-lede {
   margin-block: calc(-1 * var(--space-sm)) var(--space-sm);
+}
+.auth-screen .registration-name-input {
+  font-weight: 400;
 }
 
 .auth-screen .phone-field {
