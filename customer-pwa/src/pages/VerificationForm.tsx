@@ -123,6 +123,8 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
       <form className="stack" onSubmit={(event) => { void submit(event); }}>
         <ZimbabwePhoneField
           id={flow === 'whatsapp_login' ? 'sign-in-phone' : 'create-phone'}
+          label="WhatsApp number"
+          placeholder="WhatsApp number"
           value={phone}
           onChange={setPhone}
           disabled={isLoading}

@@ -5,6 +5,7 @@ import { ErrorMessage } from './ErrorMessage';
 type ZimbabwePhoneFieldProps = {
   id: string;
   label?: string;
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -17,6 +18,7 @@ type ZimbabwePhoneFieldProps = {
 export function ZimbabwePhoneField({
   id,
   label = 'Phone number',
+  placeholder = 'Phone number',
   value,
   onChange,
   disabled = false,
@@ -43,7 +45,7 @@ export function ZimbabwePhoneField({
           type="tel"
           inputMode="tel"
           autoComplete={autoComplete}
-          placeholder="Phone number"
+          placeholder={placeholder}
           maxLength={16}
           value={value}
           disabled={disabled}
