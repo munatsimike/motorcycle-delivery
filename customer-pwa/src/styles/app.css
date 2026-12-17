@@ -4866,20 +4866,29 @@ html:has(.home) .shell-main:has(> .home) {
   background: #fff;
   justify-content: center;
 }
+.address-book-page .book-scroll:has(> .book-column > .address-empty) {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-sm) max(var(--space-sm), env(safe-area-inset-bottom));
+}
+.address-book-page .book-scroll:has(> .book-column > .address-empty) > .book-column {
+  margin-block: auto;
+}
 .address-book-page .address-empty {
   padding: var(--space-xl) var(--space-md);
-  gap: var(--space-sm);
+  gap: var(--space-xs);
 }
 .address-book-page .address-empty img {
   width: 104px;
   height: 104px;
   object-fit: contain;
-  margin-bottom: var(--space-xs);
+  margin-bottom: var(--space-sm);
 }
 .address-book-page .address-empty .address-add {
   align-self: center;
   justify-self: center;
-  margin: var(--space-md) 0 0;
+  margin: var(--space-lg) 0 0;
+  padding-inline: var(--space-xl);
 }
 .address-book-page .address-empty h2 {
   margin: 0;
