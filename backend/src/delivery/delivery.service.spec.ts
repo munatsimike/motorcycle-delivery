@@ -408,6 +408,20 @@ function context(options?: { metres?: number; now?: Date }) {
         });
         return row ?? null;
       },
+      async findFirst({
+        where,
+      }: {
+        where: { customerId?: string; createPayloadHash?: string; status?: { in?: string[] } };
+      }) {
+        const row = deliveryRows.find((item) => {
+          const stored = item as { customerId?: string; createPayloadHash?: string; status?: string };
+          if (where.customerId && stored.customerId !== where.customerId) return false;
+          if (where.createPayloadHash && stored.createPayloadHash !== where.createPayloadHash) return false;
+          if (where.status?.in && !where.status.in.includes(stored.status ?? '')) return false;
+          return true;
+        });
+        return row ?? null;
+      },
       async create({ data }: { data: Record<string, unknown> }) {
         if (
           typeof data.createIdempotencyKey === 'string' &&
@@ -488,6 +502,19 @@ function context(options?: { metres?: number; now?: Date }) {
           return true;
         });
         for (const item of matched) Object.assign(item, data);
+        return { count: matched.length };
+      },
+      async deleteMany({ where }: { where: { id?: string; fenceToken?: string; state?: string } }) {
+        const matched = attempts.filter((item) => {
+          if (where.id && item.id !== where.id) return false;
+          if (where.fenceToken && item.fenceToken !== where.fenceToken) return false;
+          if (where.state && item.state !== where.state) return false;
+          return true;
+        });
+        for (const item of matched) {
+          const index = attempts.indexOf(item);
+          if (index >= 0) attempts.splice(index, 1);
+        }
         return { count: matched.length };
       },
     },
@@ -1015,9 +1042,9 @@ describe('flagged service-class quotes', () => {
     ]);
     const won = raced.filter((result) => result.status === 'fulfilled');
     expect(won.length).toBeGreaterThan(0);
-    expect(new Set(won.map((result) => result.value.id)).size).toBe(1);
-    expect(ctx.deliveryRows).toHaveLength(2);
-    expect(ctx.events).toHaveLength(2);
+    expect(won.every((result) => result.value.id === created.id)).toBe(true);
+    expect(ctx.deliveryRows).toHaveLength(1);
+    expect(ctx.events).toHaveLength(1);
     expect(JSON.stringify(replayed)).not.toContain('booking-1');
   });
 

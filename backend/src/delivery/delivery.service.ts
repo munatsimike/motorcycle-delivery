@@ -5,6 +5,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import {
   AssignmentStatus,
   BidStatus,
+  BookingAttemptState,
   Currency,
   DeliveryActorType,
   DeliveryStatus,
@@ -48,6 +49,11 @@ import {
 } from './booking-attempt.js';
 
 export const PRICING_CLOCK = Symbol('PRICING_CLOCK');
+
+const OPEN_CONFIRMATION_STATUSES: DeliveryStatus[] = [
+  DeliveryStatus.CREATED,
+  DeliveryStatus.SEARCHING,
+];
 
 @Injectable()
 export class DeliveryService {
@@ -511,6 +517,26 @@ export class DeliveryService {
           throw new BookingAttemptLost();
         }
         await tx.$executeRaw`SELECT set_config('riders.booking_fence', ${claim.fenceToken}, true)`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${customer.customerAccountId}), hashtext(${hash}))`;
+        const openBooking = await tx.delivery.findFirst({
+          where: {
+            customerId: customer.customerAccountId,
+            createPayloadHash: hash,
+            status: { in: OPEN_CONFIRMATION_STATUSES },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (openBooking) {
+          // A delivery can belong to only one booking attempt. Drop this repeated
+          // confirmation so its key can be retried, and return the open delivery.
+          const released = await tx.bookingAttempt.deleteMany({
+            where: { id: claim.attemptId, fenceToken: claim.fenceToken, state: BookingAttemptState.IN_PROGRESS },
+          });
+          if (released.count !== 1) {
+            throw new BookingAttemptLost();
+          }
+          return toCustomerDelivery(openBooking as StoredDelivery);
+        }
         assertZwgOffersOpen(draft.currency);
         const deadline = manual
           ? await manualBookingCooldown(tx, customer.customerAccountId, draft)

@@ -464,7 +464,7 @@ it('lets an offline rider finish the current delivery and refuse a new commitmen
     .rejects.toThrow('This rider is not available');
   expect((await prisma.deliveryAssignment.findUniqueOrThrow({ where: { id: opened.assignmentId } })).status).toBe('ACCEPTED');
   await availability.online(hired.rider, NOW);
-  const laterId = await openRequest('FLEXIBLE');
+  const laterId = await openRequest('FLEXIBLE', 'later parcel');
   const laterBid = await bids.submit(hired.rider, { deliveryId: laterId, amountCents: 1000 }, `bid-${laterId}`, NOW);
   await availability.offline(hired.rider, NOW);
   const paused = await prisma.riderProfile.findUniqueOrThrow({ where: { id: hired.riderProfileId } });
@@ -789,7 +789,7 @@ it('serializes contested wallet capacity and keeps the documented lock order', a
   const hired = await hire();
   await prisma.riderWallet.update({ where: { id: hired.walletId }, data: { borrowingLimitOverride: '1.00' } });
   const firstId = await openRequest('FLEXIBLE');
-  const secondId = await openRequest('FLEXIBLE');
+  const secondId = await openRequest('FLEXIBLE', 'second parcel');
   const firstBid = await bids.submit(hired.rider, { deliveryId: firstId, amountCents: 1000 }, `cap-a-${firstId}`, NOW);
   const secondBid = await bids.submit(hired.rider, { deliveryId: secondId, amountCents: 1000 }, `cap-b-${secondId}`, NOW);
   const results = await Promise.allSettled([
@@ -837,16 +837,23 @@ async function commit(hired: Hired, serviceClass: 'FLEXIBLE' | 'EXPRESS') {
   };
 }
 
-async function openRequest(serviceClass: 'FLEXIBLE' | 'EXPRESS') {
-  const created = await deliveries.create(customer, requestBody(serviceClass), `request-${serviceClass}-${randomUUID()}`);
+async function openRequest(serviceClass: 'FLEXIBLE' | 'EXPRESS', pickupInstructions?: string) {
+  const created = await deliveries.create(
+    customer,
+    requestBody(serviceClass, pickupInstructions),
+    `request-${serviceClass}-${randomUUID()}`,
+  );
   return created.id;
 }
 
-function requestBody(serviceClass: 'FLEXIBLE' | 'EXPRESS') {
+function requestBody(serviceClass: 'FLEXIBLE' | 'EXPRESS', pickupInstructions?: string) {
   return {
     serviceClass,
     deliverBy: DEADLINE.toISOString(),
-    pickup: stop('Pickup road', -17.8292, 31.0522, '+263770000001'),
+    pickup: {
+      ...stop('Pickup road', -17.8292, 31.0522, '+263770000001'),
+      instructions: pickupInstructions ?? randomUUID(),
+    },
     dropoff: stop('Dropoff road', -17.821, 31.04, '+263770000002'),
     parcel: { description: 'Documents', size: 'SMALL' },
     offeredPrice: '10.00',

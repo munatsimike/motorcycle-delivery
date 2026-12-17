@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import pg from 'pg';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { ConflictException } from '@nestjs/common';
 import { UserRole } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -89,6 +89,15 @@ beforeAll(async () => {
   });
 }, 300_000);
 
+beforeEach(async () => {
+  await prisma.delivery.updateMany({
+    where: {
+      status: { notIn: ['CANCELLED', 'DELIVERED', 'FAILED', 'NO_RIDER_FOUND'] },
+    },
+    data: { status: 'CANCELLED' },
+  });
+});
+
 afterAll(async () => {
   await prisma?.$disconnect().catch(() => undefined);
   await exec('docker', ['rm', '-f', CONTAINER], { windowsHide: true }).catch(() => undefined);
@@ -98,6 +107,35 @@ afterAll(async () => {
   else process.env.V2_MARKETPLACE_ENABLED = previousFlag;
   if (previousSsl === undefined) delete process.env.DATABASE_SSL_CA;
   else process.env.DATABASE_SSL_CA = previousSsl;
+});
+
+it('returns the open delivery when the same booking is confirmed again', async () => {
+  const service = serviceWith(async () => 1_500);
+  const created = await service.create(customer, body(), 'same-booking-a');
+  const retried = await service.create(customer, body(), 'same-booking-b');
+  expect(retried.id).toBe(created.id);
+  const stored = await prisma.delivery.findUniqueOrThrow({ where: { id: created.id } });
+  expect(await prisma.delivery.count({ where: { createPayloadHash: stored.createPayloadHash } })).toBe(1);
+  const separate = await service.create(customer, body('5.00'), 'same-booking-c');
+  expect(separate.id).not.toBe(created.id);
+  await prisma.delivery.update({ where: { id: created.id }, data: { status: 'CANCELLED' } });
+  const afterCancel = await service.create(customer, body(), 'same-booking-d');
+  expect(afterCancel.id).not.toBe(created.id);
+  await prisma.delivery.updateMany({
+    where: { id: { in: [separate.id, afterCancel.id] } },
+    data: { status: 'CANCELLED' },
+  });
+});
+
+it('creates one delivery when two confirmations of the same booking race', async () => {
+  const service = serviceWith(async () => 1_500);
+  const [first, second] = await Promise.all([
+    service.create(customer, body('6.00'), 'race-booking-a'),
+    service.create(customer, body('6.00'), 'race-booking-b'),
+  ]);
+  expect(first.id).toBe(second.id);
+  expect(await prisma.delivery.count({ where: { createIdempotencyKey: { in: ['race-booking-a', 'race-booking-b'] } } })).toBe(1);
+  await prisma.delivery.update({ where: { id: first.id }, data: { status: 'CANCELLED' } });
 });
 
 it('replays a committed booking after the response is lost', async () => {
