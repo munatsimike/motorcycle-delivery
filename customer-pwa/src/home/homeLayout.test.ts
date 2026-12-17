@@ -96,7 +96,7 @@ test('parcel details matches the sender heading gap and uses circular options', 
   assert.deepEqual(layout.review.pinLabels, ['Pickup', 'Drop-off']);
   assert.equal(layout.review.addressesFirst, true);
   assert.equal(layout.review.addressWeight, '600');
-  assert.deepEqual(layout.review.stopGaps, [2, 4, 2, 16, 2]);
+  assert.deepEqual(layout.review.stopGaps, [2, 4, 2, 14, 2]);
   assert.deepEqual(layout.review.supportingSizes, ['13px', '14px', '14px']);
   assert.equal(layout.review.supportingColors[0], 'rgb(102, 116, 109)');
   assert.deepEqual(layout.review.supportingColors.slice(1), [layout.review.addressColor, layout.review.addressColor]);
@@ -111,6 +111,20 @@ test('parcel details matches the sender heading gap and uses circular options', 
   assert.deepEqual(layout.review.sectionRadii, ['0px', '0px']);
   assert.deepEqual(layout.review.dividerColors, ['rgb(225, 232, 227)', 'rgb(225, 232, 227)']);
   assert.equal(layout.review.offerBorder, '1px');
+});
+
+test('pickup and drop-off use the same gap in every delivery summary', async () => {
+  assert.ok(browsers[0], 'Chrome or Edge is required to measure delivery stop spacing');
+  for (const width of [390, 320]) {
+    const layout = await render(browsers[0], width, 900, stopGroupsMarkup());
+    assert.deepEqual(layout.stopGroupGaps, {
+      outcome: 14,
+      modal: 14,
+      status: 14,
+      delivered: 14,
+      list: 14,
+    });
+  }
 });
 
 test('the location notice uses equal compact buttons with an eight pixel gap', async () => {
@@ -227,6 +241,7 @@ type Measurement = {
     progressMargin: string;
     senderProgressMargin: string;
   } | null;
+  stopGroupGaps?: Record<string, number>;
   review?: {
     reviewGap: number;
     titleSize: string;
@@ -415,7 +430,12 @@ async function render(browser: string, width: number, height: number, body: stri
         liveSheet.querySelector('p').textContent = 'Waiting for the rider to confirm delivery.';
         arrival = { before, after: measureLiveTracking() };
       }
+      const stopGroupGaps = Object.fromEntries([...document.querySelectorAll('[data-stop-group-case]')].map(group => {
+        const [pickup, dropoff] = group.querySelectorAll(':scope > .delivery-stop');
+        return [group.dataset.stopGroupCase, Math.round(dropoff.getBoundingClientRect().top - pickup.getBoundingClientRect().bottom)];
+      }));
       document.documentElement.dataset.layout = JSON.stringify({
+        stopGroupGaps,
         review,
         appWidth: box('.customer-app').width,
         appLeft: box('.customer-app').left,
@@ -495,6 +515,19 @@ function parcelDetailsMarkup(): string {
   const parcel = `<main class="book" id="parcel"><header class="book-header book-header--parcel"><button type="button" class="book-back" aria-label="Back"></button><h1>Parcel details</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 3 of 4</p></div><div class="book-fields book-parcel-fields"><fieldset class="book-block"><legend>What are you sending?</legend><div class="book-squares"><button type="button" class="is-selected">Parcel</button><button type="button">Document</button><button type="button">Food</button></div></fieldset><fieldset class="book-block"><legend>Delivery type</legend><div class="book-choices"><label><input type="radio" checked>Flexible</label><label><input type="radio">Urgent</label></div></fieldset><fieldset class="book-block"><legend>Currency</legend><div class="book-choices"><label><input type="radio" checked>USD</label><label><input type="radio">ZiG</label></div></fieldset><fieldset class="book-block"><legend>Payment method</legend><div class="book-choices"><label><input type="radio" checked>Cash</label><label><input type="radio">EcoCash</label></div><p class="book-payment-note"><svg class="book-payment-note-icon" viewBox="0 0 24 24"></svg><span>Payment is made directly to the rider.</span></p></fieldset></div><div class="message-with-action"><div class="book-actions"><button class="button" type="button">Continue</button></div></div></div></div></main>`;
   const review = `<main class="book" id="review"><header class="book-header book-header--review"><button type="button" class="book-back" aria-label="Back"></button><h1>Review</h1></header><div class="book-scroll"><div class="book-column"><div class="book-progress"><div class="book-progress-track"><span class="book-progress-segment is-active"></span></div><p class="book-progress-step">Step 4 of 4</p></div><div class="book-review"><div class="book-route"><div class="book-stop"><div class="book-stop-copy"><p class="stop-address"><svg class="stop-address-pin" aria-label="Pickup" viewBox="4 1 16 22"></svg>12 Samora Machel</p><p class="book-stop-hint">Use the side entrance</p><p class="book-stop-person">John Muti</p><p class="book-stop-person">+263 771234567</p></div></div><div class="book-stop"><div class="book-stop-copy"><p class="stop-address"><svg class="stop-address-pin" aria-label="Drop-off" viewBox="4 1 16 22"></svg>4 Jason Moyo</p><p class="book-stop-person">Mary Muti</p><p class="book-stop-person">+263 772345678</p></div></div></div><dl class="book-facts"><div><dt>Sending</dt><dd>Parcel</dd></div><div><dt>Delivery type</dt><dd>Flexible</dd></div><div><dt>Payment</dt><dd>Cash · USD</dd></div></dl><div class="book-price"><label class="book-offer"><span>Your offer</span><span class="book-offer-field"><input value="4.50"></span></label></div></div><div class="message-with-action"><div class="book-actions"><button class="button" type="button">Confirm booking</button></div></div></div></div></main>`;
   return `<div id="root"><div class="customer-app">${sender}${parcel}${review}</div></div><div data-theme="dark"><p class="book-payment-note"><span>Payment is made directly to the rider.</span></p><div class="book-review"><div class="book-stop-copy"><p class="stop-address">12 Samora Machel</p><p class="book-stop-hint">Use the side entrance</p></div></div></div>`;
+}
+
+function stopGroupsMarkup(): string {
+  const stops = '<p class="delivery-stop delivery-stop-with-pin"><span class="delivery-stop-copy"><strong>John Muti</strong><span class="stop-address">12 Samora Machel</span><span class="delivery-stop-hint">Use the side entrance</span></span></p><p class="delivery-stop delivery-stop-with-pin"><span class="delivery-stop-copy"><strong>Mary Muti</strong><span class="stop-address">4 Jason Moyo</span></span></p>';
+  const listStops = '<span class="delivery-stop delivery-stop-with-pin"><span class="stop-address">12 Samora Machel</span></span><span class="delivery-stop delivery-stop-with-pin"><span class="stop-address">4 Jason Moyo</span></span>';
+  const facts = (name: string) => `<div class="delivery-facts-card" data-stop-group-case="${name}">${stops}</div>`;
+  return `<div id="root"><div class="customer-app">
+    <section class="track-sheet"><div class="outcome">${facts('outcome')}</div></section>
+    <div class="deliveries-sheet"><div class="parcel-sheet-head"><h2>Parcel details</h2></div>${facts('modal')}</div>
+    <section class="status-band">${facts('status')}</section>
+    <section class="track-sheet"><div class="delivered-summary" data-stop-group-case="delivered">${stops}</div></section>
+    <article class="delivery-card"><button class="delivery-card-open" data-stop-group-case="list">${listStops}</button></article>
+  </div></div>`;
 }
 
 function bookMarkup(): string {

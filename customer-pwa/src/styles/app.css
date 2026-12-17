@@ -1589,9 +1589,10 @@ button.home-status:disabled {
 }
 
 .delivery-card-open {
+  --delivery-card-row-gap: 3px;
   position: relative;
   display: grid;
-  gap: 5px;
+  gap: var(--delivery-card-row-gap);
   width: 100%;
   padding: 0;
   border: 0;
@@ -3532,7 +3533,7 @@ button.home-status:disabled {
 }
 .book-route {
   display: grid;
-  gap: 16px;
+  gap: var(--delivery-stop-gap);
   padding: var(--space-xs) var(--space-xs) var(--space-md);
   border-bottom: 1px solid var(--border);
 }
@@ -5017,8 +5018,10 @@ html:has(.home) .shell-main:has(> .home) {
 :root:not([data-theme="dark"]) .profile-settings {
   border: 0;
 }
-/* Deliveries: keep the pickup and drop-off lines compact inside the card. */
-.delivery-card-open { gap: 3px; }
+/* Deliveries: match the spacing between stop groups on the details page. */
+.delivery-card-open > .delivery-stop-with-pin + .delivery-stop-with-pin {
+  margin-top: calc(var(--delivery-stop-gap) - var(--delivery-card-row-gap));
+}
 
 /* Address Book: consistent primary pill action. */
 .address-book .button { border-radius: 999px; }
@@ -5476,13 +5479,10 @@ html:has(.home) .shell-main:has(> .home) {
   gap: 8px;
   --stop-pin-gap: 8px;
 }
-.delivery-facts-card .delivery-stop + .delivery-stop {
-  margin-top: -4px;
-}
-/* Outcome details: keep the two stop groups distinct, including on Search again. */
-.outcome .delivery-facts-card .delivery-stop + .delivery-stop,
+/* Use the same stop-group gap on detail pages, parcel sheets and completed deliveries. */
+.delivery-facts-card .delivery-stop + .delivery-stop,
 .delivered-summary .delivery-stop + .delivery-stop {
-  margin-top: 2px;
+  margin-top: calc(var(--delivery-stop-gap) - var(--space-md));
 }
 .delivery-facts-card .delivery-stop-copy {
   display: flex;
