@@ -19,6 +19,7 @@ import {
 } from './locationNotice.ts';
 import {
   applyCustomerLocationAvatar,
+  CUSTOMER_LOCATION_AVATAR_ANCHOR,
   CUSTOMER_LOCATION_AVATAR_SIZE,
   CUSTOMER_LOCATION_DOT,
   customerLocationAvatarIcon,
@@ -553,10 +554,11 @@ test('the fallback customer location marker is a blue dot and not a motorcycle',
   assert.equal('url' in icon, false);
 });
 
-test('the customer avatar uses a high-density PNG image centered at the location', () => {
+test('the customer silhouette uses a high-density PNG image anchored at its feet', () => {
   const size = CUSTOMER_LOCATION_AVATAR_SIZE;
   const scaledSize = { width: size, height: size };
-  const anchor = { x: size / 2, y: size / 2 };
+  const anchor = CUSTOMER_LOCATION_AVATAR_ANCHOR;
+  assert.deepEqual(anchor, { x: 13, y: 25 });
   const icon = customerLocationAvatarIcon(scaledSize, anchor);
   assert.equal(size, 26);
   assert.deepEqual(icon.scaledSize, scaledSize);
