@@ -1895,6 +1895,7 @@ button.home-status:disabled {
   justify-content: space-between;
   gap: var(--space-md);
   margin-bottom: var(--space-sm);
+  padding-inline: var(--space-lg);
 }
 
 .parcel-sheet-head h2 {

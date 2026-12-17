@@ -124,6 +124,7 @@ test('pickup and drop-off use the same gap in every delivery summary', async () 
       delivered: 14,
       list: 14,
     });
+    assert.equal(layout.parcelSheetHeadingOffset, 0, 'Parcel details heading should align with the labels');
   }
 });
 
@@ -242,6 +243,7 @@ type Measurement = {
     senderProgressMargin: string;
   } | null;
   stopGroupGaps?: Record<string, number>;
+  parcelSheetHeadingOffset?: number | null;
   review?: {
     reviewGap: number;
     titleSize: string;
@@ -434,7 +436,11 @@ async function render(browser: string, width: number, height: number, body: stri
         const [pickup, dropoff] = group.querySelectorAll(':scope > .delivery-stop');
         return [group.dataset.stopGroupCase, Math.round(dropoff.getBoundingClientRect().top - pickup.getBoundingClientRect().bottom)];
       }));
+      const parcelSheetHeading = document.querySelector('.parcel-sheet-head h2');
+      const parcelSheetLabels = document.querySelector('.parcel-sheet-head + .delivery-facts-card .delivery-labels');
+      const parcelSheetHeadingOffset = parcelSheetHeading && parcelSheetLabels ? Math.round(parcelSheetHeading.getBoundingClientRect().left - parcelSheetLabels.getBoundingClientRect().left) : null;
       document.documentElement.dataset.layout = JSON.stringify({
+        parcelSheetHeadingOffset,
         stopGroupGaps,
         review,
         appWidth: box('.customer-app').width,
@@ -520,7 +526,7 @@ function parcelDetailsMarkup(): string {
 function stopGroupsMarkup(): string {
   const stops = '<p class="delivery-stop delivery-stop-with-pin"><span class="delivery-stop-copy"><strong>John Muti</strong><span class="stop-address">12 Samora Machel</span><span class="delivery-stop-hint">Use the side entrance</span></span></p><p class="delivery-stop delivery-stop-with-pin"><span class="delivery-stop-copy"><strong>Mary Muti</strong><span class="stop-address">4 Jason Moyo</span></span></p>';
   const listStops = '<span class="delivery-stop delivery-stop-with-pin"><span class="stop-address">12 Samora Machel</span></span><span class="delivery-stop delivery-stop-with-pin"><span class="stop-address">4 Jason Moyo</span></span>';
-  const facts = (name: string) => `<div class="delivery-facts-card" data-stop-group-case="${name}">${stops}</div>`;
+  const facts = (name: string) => `<div class="delivery-facts-card" data-stop-group-case="${name}"><div class="facts-badge"><span class="delivery-labels">Parcel · Flexible</span><strong>#12345</strong></div>${stops}</div>`;
   return `<div id="root"><div class="customer-app">
     <section class="track-sheet"><div class="outcome">${facts('outcome')}</div></section>
     <div class="deliveries-sheet"><div class="parcel-sheet-head"><h2>Parcel details</h2></div>${facts('modal')}</div>
