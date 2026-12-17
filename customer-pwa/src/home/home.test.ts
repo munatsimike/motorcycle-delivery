@@ -6,6 +6,11 @@ import {
   homeLocationNoticeVisible,
   locationEnableAction,
   locationEnableChoice,
+  moreLocationRecoveryGuide,
+  moreLocationRowVisible,
+  observeGeolocationPermission,
+  readLocationAccess,
+  subscribeLocationAccess,
   readGeolocationPermission,
   requestHomeLocation,
   resetLocationNoticeForTests,
@@ -186,6 +191,115 @@ test('the recovery notice still appears when location services are off', async (
   } finally {
     resetLocationNoticeForTests();
   }
+});
+
+test('More offers location recovery after a native refusal or notice dismissal and hides after recovery', async () => {
+  resetLocationNoticeForTests();
+  const snapshots: ReturnType<typeof readLocationAccess>[] = [];
+  const stop = subscribeLocationAccess(() => snapshots.push(readLocationAccess()));
+  try {
+    assert.equal(moreLocationRowVisible(null, null), false, 'no flash before checking permission');
+    assert.equal(moreLocationRowVisible('granted', null), false);
+    assert.equal(moreLocationRowVisible('prompt', null), true);
+    assert.equal(moreLocationRowVisible('denied', null), true);
+    assert.equal(moreLocationRowVisible('unknown', null), true);
+    const refused = { status: 'permission-denied', canAskAgain: false } as const;
+    await requestHomeLocation('poll', async () => 'prompt', async () => refused);
+    dismissLocationNotice();
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    assert.equal(moreLocationRowVisible('denied', readLocationAccess()), true);
+    assert.equal(moreLocationRowVisible('prompt', readLocationAccess()), true);
+    assert.equal(moreLocationRowVisible('unknown', readLocationAccess()), true);
+    assert.equal(moreLocationRowVisible('granted', readLocationAccess()), false, 'a site permission change removes the row');
+    const ready = { status: 'ready', latitude: -17.8, longitude: 31.04 } as const;
+    await requestHomeLocation('retry', async () => 'denied', async () => ready);
+    assert.deepEqual(readLocationAccess(), { status: 'ready', permission: 'denied' }, 'only the outcome is retained, no coordinates');
+    assert.equal(moreLocationRowVisible('granted', readLocationAccess()), false);
+    assert.equal(moreLocationRowVisible('unknown', readLocationAccess()), false);
+    assert.equal(moreLocationRowVisible('denied', readLocationAccess()), true, 'revocation brings the row back');
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false, 'More recovery must not reset the session hold');
+    assert.equal(snapshots.length, 2);
+    stop();
+    await requestHomeLocation('poll', async () => 'denied', async () => refused);
+    assert.equal(snapshots.length, 2, 'unmounted subscribers are removed');
+  } finally {
+    stop();
+    resetLocationNoticeForTests();
+  }
+});
+
+test('explicit recovery resumes Home location reads even when browser permission queries are unsupported', async () => {
+  resetLocationNoticeForTests();
+  try {
+    const refused = { status: 'permission-denied', canAskAgain: false } as const;
+    await requestHomeLocation('poll', async () => 'unknown', async () => refused);
+    const ready = { status: 'ready', latitude: -17.8, longitude: 31.04 } as const;
+    let reads = 0;
+    const readLocation = async () => { reads += 1; return ready; };
+    await requestHomeLocation('poll', async () => 'unknown', readLocation);
+    assert.equal(reads, 0);
+    await requestHomeLocation('retry', async () => 'unknown', readLocation);
+    assert.equal(reads, 1);
+    assert.deepEqual(await requestHomeLocation('poll', async () => 'unknown', readLocation), ready);
+    assert.equal(reads, 2);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+  } finally {
+    resetLocationNoticeForTests();
+  }
+});
+
+test('More distinguishes device location being off from site permission being granted', async () => {
+  resetLocationNoticeForTests();
+  try {
+    await requestHomeLocation('poll', async () => 'granted', async () => ({ status: 'services-off' }));
+    assert.equal(moreLocationRowVisible('granted', readLocationAccess()), true);
+    assert.equal(moreLocationRecoveryGuide('granted', 'services-off'), 'services');
+    const ready = { status: 'ready', latitude: -17.8, longitude: 31.04 } as const;
+    await requestHomeLocation('retry', async () => 'granted', async () => ready);
+    assert.equal(moreLocationRowVisible('granted', readLocationAccess()), false);
+    await requestHomeLocation('poll', async () => 'granted', async () => ({ status: 'permission-denied', canAskAgain: false }));
+    assert.equal(moreLocationRowVisible('granted', readLocationAccess()), true, 'OS-level denial can coexist with site grant');
+    assert.equal(moreLocationRecoveryGuide('granted', 'permission-denied'), 'permissions');
+    assert.equal(moreLocationRecoveryGuide('denied', 'permission-denied'), 'permissions');
+    assert.equal(moreLocationRecoveryGuide('prompt', 'permission-denied'), null, 'no follow-up sheet immediately after native refusal');
+    assert.equal(moreLocationRecoveryGuide('granted', 'ready'), null);
+    assert.equal(moreLocationRecoveryGuide('granted', 'position-unavailable'), null);
+  } finally {
+    resetLocationNoticeForTests();
+  }
+});
+
+test('More observes browser permission changes and return from settings without requesting location', async () => {
+  class FakePermission extends EventTarget {
+    state = 'denied';
+  }
+  const first = new FakePermission();
+  let current = first;
+  let returnToApp: (() => void) | null = null;
+  let queries = 0;
+  const states: string[] = [];
+  const stop = observeGeolocationPermission(
+    { query: async () => { queries += 1; return current; } },
+    (permission) => states.push(permission),
+    (refresh) => { returnToApp = refresh; return () => { returnToApp = null; }; },
+  );
+  await Promise.resolve();
+  assert.deepEqual(states, ['denied']);
+  first.state = 'granted';
+  first.dispatchEvent(new Event('change'));
+  assert.deepEqual(states, ['denied', 'granted']);
+  current = new FakePermission();
+  assert.ok(returnToApp);
+  (returnToApp as () => void)();
+  await Promise.resolve();
+  assert.equal(queries, 2);
+  assert.deepEqual(states, ['denied', 'granted', 'denied']);
+  first.dispatchEvent(new Event('change'));
+  assert.equal(states.length, 3, 'obsolete permission object is detached');
+  stop();
+  current.dispatchEvent(new Event('change'));
+  assert.equal(states.length, 3);
+  assert.equal(returnToApp, null);
 });
 
 test('map initialization cannot prevent the first location frame when no riders are nearby', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { deleteProfilePhoto, loadProfilePhoto, uploadProfilePhoto } from '../account/profileApi';
 import { loadSessionAccount } from '../account/sessionDataCache';
@@ -28,6 +28,18 @@ import { useInstallPromptAvailable, useIosInstallDevice } from '../pwa/InstallPr
 import { completeIosInstallGuide, installSelection, IOS_INSTALL_DISMISS, IOS_INSTALL_STEPS, IOS_INSTALL_TITLE, requestAppInstall } from '../pwa/installPrompt';
 import { DIALOG_CLOSE_MS, motionClass, usePresence } from '../motion/usePresence';
 import { useContainedScroll } from '../app/useContainedScroll';
+import { readBrowserLocation } from '../home/browserLocation';
+import {
+  moreLocationRecoveryGuide,
+  moreLocationRowVisible,
+  observeGeolocationPermission,
+  readGeolocationPermission,
+  readLocationAccess,
+  requestHomeLocation,
+  subscribeLocationAccess,
+  type GeolocationPermission,
+  type LocationRecoveryGuide,
+} from '../home/locationNotice';
 
 function MoreRowIcon({ kind }: { kind: string }) {
   const paths: Record<string, ReactNode> = {
@@ -37,6 +49,7 @@ function MoreRowIcon({ kind }: { kind: string }) {
     address: <><path d="M4 4h16v16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M4 17h16"/><circle cx="12" cy="9" r="2"/><path d="M8.5 14c.3-1.7 1.5-2.5 3.5-2.5s3.2.8 3.5 2.5"/></>,
     support: <><path d="M3 13v-2a9 9 0 0 1 18 0v2M3 13a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm13 0a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2ZM19 18c0 2-2 3-5 3h-2"/></>,
     logout: <><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4m4-4H8"/></>,
+    location: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
     install: <><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 6v9m-4-4 4 4 4-4M10 19h4"/></>,
   };
   return <svg className="more-row-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[kind] ?? paths.phone}</svg>;
@@ -306,11 +319,12 @@ export function ProfilePage() {
                 </div>
               ))}
               <NotificationsRow />
+              <EnableLocationRow />
               <InstallAppRow />
               <Link className="profile-row profile-addresses" to="/help-support"><MoreRowIcon kind="support" /><span><strong>Help &amp; Support</strong></span><span aria-hidden="true" className="more-address-chevron"><ChevronIcon direction="right" /></span></Link>
             </div>
           </>
-        ) : isLoading ? null : <><h1>More</h1><div className="profile-settings"><NotificationsRow /><InstallAppRow /><Link className="profile-row profile-addresses" to="/help-support"><MoreRowIcon kind="support" /><span><strong>Help &amp; Support</strong></span><span aria-hidden="true" className="more-address-chevron"><ChevronIcon direction="right" /></span></Link></div></>}
+        ) : isLoading ? null : <><h1>More</h1><div className="profile-settings"><NotificationsRow /><EnableLocationRow /><InstallAppRow /><Link className="profile-row profile-addresses" to="/help-support"><MoreRowIcon kind="support" /><span><strong>Help &amp; Support</strong></span><span aria-hidden="true" className="more-address-chevron"><ChevronIcon direction="right" /></span></Link></div></>}
         <div className="message-with-action profile-actions">
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
         {photoError ? <ErrorMessage>{photoError}</ErrorMessage> : null}
@@ -370,6 +384,128 @@ export function ProfilePage() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+function EnableLocationRow() {
+  const supported = typeof navigator !== 'undefined' && !!navigator.geolocation;
+  const access = useSyncExternalStore(subscribeLocationAccess, readLocationAccess);
+  const [permission, setPermission] = useState<GeolocationPermission | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [guide, setGuide] = useState<LocationRecoveryGuide | null>(null);
+  const [error, setError] = useState(false);
+  const active = useRef(false);
+  const inFlight = useRef(false);
+  const recoverOnReturn = useRef(false);
+  const leftForSettings = useRef(false);
+  const visible = supported && moreLocationRowVisible(permission, access);
+  const guideMotion = usePresence(visible && guide !== null, DIALOG_CLOSE_MS);
+
+  useEffect(() => {
+    if (!supported) return undefined;
+    active.current = true;
+    const stop = observeGeolocationPermission(navigator.permissions, (next) => {
+      setPermission(next);
+      if (!moreLocationRowVisible(next, readLocationAccess())) {
+        recoverOnReturn.current = false;
+        leftForSettings.current = false;
+        setGuide(null);
+        setError(false);
+        return;
+      }
+      // Only verify a known device-level block when returning from deliberate recovery.
+      // Visiting More by itself must never request location.
+      if (next !== 'granted' || !recoverOnReturn.current || !leftForSettings.current || inFlight.current) return;
+      recoverOnReturn.current = false;
+      leftForSettings.current = false;
+      inFlight.current = true;
+      setBusy(true);
+      void requestHomeLocation('retry', async () => next, () => readBrowserLocation(0)).then((result) => {
+        if (!active.current) return;
+        if (result.status === 'ready') {
+          recoverOnReturn.current = false;
+          setGuide(null);
+          setError(false);
+        }
+      }).catch(() => { /* Keep recovery available if the browser cannot check. */ }).finally(() => {
+        inFlight.current = false;
+        if (active.current) setBusy(false);
+      });
+    }, (refresh) => {
+      const onLeave = () => {
+        if (recoverOnReturn.current) leftForSettings.current = true;
+      };
+      const onVisible = () => {
+        if (document.visibilityState === 'visible') refresh();
+        else onLeave();
+      };
+      document.addEventListener('visibilitychange', onVisible);
+      window.addEventListener('focus', onVisible);
+      window.addEventListener('blur', onLeave);
+      return () => {
+        document.removeEventListener('visibilitychange', onVisible);
+        window.removeEventListener('focus', onVisible);
+        window.removeEventListener('blur', onLeave);
+      };
+    });
+    return () => {
+      active.current = false;
+      stop();
+    };
+  }, [supported]);
+
+  async function enable() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(false);
+    setGuide(null);
+    recoverOnReturn.current = false;
+    leftForSettings.current = false;
+    try {
+      const before = await readGeolocationPermission(navigator.permissions);
+      const result = await requestHomeLocation('retry', async () => before, () => readBrowserLocation(0));
+      const after = await readGeolocationPermission(navigator.permissions);
+      if (!active.current) return;
+      // A successful fix counts as enabled even on browsers that cannot query permissions.
+      setPermission(result.status === 'ready' ? 'granted' : after);
+      const recovery = moreLocationRecoveryGuide(before, result.status);
+      recoverOnReturn.current = recovery !== null;
+      setGuide(recovery);
+      setError(result.status === 'position-unavailable' && moreLocationRowVisible(after, readLocationAccess()));
+    } catch {
+      if (active.current) setError(true);
+    } finally {
+      inFlight.current = false;
+      if (active.current) setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      {visible ? (
+        <button type="button" className="profile-row profile-addresses" disabled={busy} aria-busy={busy} onClick={() => { void enable(); }}>
+          <MoreRowIcon kind="location" /><span><strong>Enable location</strong></span>
+          <span aria-hidden="true" className="more-address-chevron">{busy ? <ButtonSpinner /> : <ChevronIcon direction="right" />}</span>
+        </button>
+      ) : null}
+      {visible && error ? <p className="notification-toggle-error" role="alert">Could not get your location. Try again.</p> : null}
+      {guideMotion.mounted ? (
+        <div className={motionClass('profile-sheet-backdrop', 'sheet', guideMotion.visible)} onClick={() => setGuide(null)}>
+          <div className="profile-appearance profile-guide" role="dialog" aria-modal="true" aria-labelledby="location-guide-title" onClick={(event) => event.stopPropagation()}>
+            <h2 id="location-guide-title">Enable location</h2>
+            <ol className="profile-guide-steps">
+              {guide === 'permissions' ? (
+                <li>Allow location for Riders in your browser’s site settings, and allow your browser to use location in your phone settings.</li>
+              ) : null}
+              <li>Turn on location in your phone settings.</li>
+              <li>Return to Riders.</li>
+            </ol>
+            <Button type="button" onClick={() => setGuide(null)}>Got it</Button>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
