@@ -183,7 +183,7 @@ describe('coordinate retention job', () => {
     async function walk(directory: string): Promise<void> {
       const entries = await readdir(directory, { withFileTypes: true });
       for (const entry of entries) {
-        if (entry.name === 'node_modules' || entry.name === '.expo') {
+        if (entry.name === 'node_modules' || entry.name === '.expo' || entry.name === 'build' || entry.name === '.gradle' || entry.name === 'intermediates' || entry.name === '.cxx' || entry.name === 'dist' || entry.name === 'coverage') {
           continue;
         }
         const path = join(directory, entry.name);

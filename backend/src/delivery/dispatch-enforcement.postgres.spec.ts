@@ -166,6 +166,7 @@ it('keeps riders inside the snapshotted radius and notifies each rider once', as
   expect((await deliveriesInsideDispatchRadius(prisma, near.riderProfileId, [delivery.id], thirdRing)).has(delivery.id)).toBe(true);
 
   await prisma.delivery.update({ where: { id: delivery.id }, data: { searchStartedAt: started, dispatchRadiusMetres: 10_000 } });
+  await prisma.riderLocation.delete({ where: { riderProfileId: near.riderProfileId } });
   await locations.update(near, northOfPickup(500), new Date(NOW.getTime() - 60_000));
   expect((await deliveriesInsideDispatchRadius(prisma, near.riderProfileId, [delivery.id], NOW)).has(delivery.id)).toBe(false);
   await prisma.riderLocation.delete({ where: { riderProfileId: near.riderProfileId } });

@@ -371,7 +371,9 @@ it('rejects an invalid offer and does not let a resolved booking skip the tariff
   const service = new DeliveryService(prisma, { metres: async () => 9_999_999 }, () => NOW);
   await expect(service.create(customer, body({ offeredPrice: '0.00' }), 'zero-offer')).rejects.toThrow('Enter an offered price');
   await expect(service.create(customer, body({ offeredPrice: '1000.01' }), 'large-offer')).rejects.toThrow('1000.00 or less');
-  await expect(service.create(customer, body(), 'too-far')).rejects.toThrow();
+  await expect(service.create(customer, body({
+    dropoff: resolved('9 Borrowdale Road', 'place-far', -17.76, 31.09),
+  }), 'too-far')).rejects.toThrow();
   expect(await prisma.delivery.count({ where: { createIdempotencyKey: 'too-far' } })).toBe(0);
 });
 
@@ -533,9 +535,9 @@ it('uses the confirmed area for progressive dispatch and keeps exact pickup coor
     const collected = await dispatch.progress(centre, created.id, { status: 'COLLECTED' }, NOW, 'collect-manual');
     expect(collected.status).toBe('COLLECTED');
     expect(await prisma.riderWalletEntry.count({ where: { riderWalletId: wallet.id, entryType: 'PLATFORM_FEE' } })).toBe(0);
-    // Only the pickup was unresolved. The rider is still at the dispatch area.
+    // The stored point has no capture time, so delivery confirmation asks for a current location.
     await expect(dispatch.progress(centre, created.id, { status: 'DELIVERED' }, NOW, 'deliver-manual'))
-      .rejects.toThrow('Move closer');
+      .rejects.toThrow('A current location is required to confirm. Check your location settings and try again.');
     expect(await prisma.riderWalletEntry.count({ where: { riderWalletId: wallet.id, entryType: 'PLATFORM_FEE' } })).toBe(0);
     await prisma.riderLocation.update({
       where: { riderProfileId: centre.riderProfileId },

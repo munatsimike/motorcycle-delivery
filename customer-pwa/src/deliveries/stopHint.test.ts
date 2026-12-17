@@ -21,8 +21,9 @@ test('hints appear on review and delivery details, not on the home screen or lis
   const list = readFileSync(new URL('./DeliveryCard.tsx', import.meta.url), 'utf8');
   const home = readFileSync(new URL('../pages/HomePage.tsx', import.meta.url), 'utf8');
   assert.match(review, /book-stop-hint/);
-  assert.match(details, /hint=\{delivery\.pickupLandmark\}/);
-  assert.match(details, /hint=\{delivery\.dropoffLandmark\}/);
+  assert.match(details, /showsCustomerStopHints\(delivery\.status\)/);
+  assert.match(details, /hint=\{showHints \? delivery\.pickupLandmark : null\}/);
+  assert.match(details, /hint=\{showHints \? delivery\.dropoffLandmark : null\}/);
   assert.equal(list.includes('stop-hint') || list.includes('Landmark'), false);
   assert.equal(home.includes('stop-hint') || home.includes('Landmark'), false);
 });
