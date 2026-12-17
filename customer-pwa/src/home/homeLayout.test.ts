@@ -113,7 +113,7 @@ test('parcel details matches the sender heading gap and uses circular options', 
   assert.equal(layout.review.offerBorder, '1px');
 });
 
-test('pickup and drop-off use the same gap in every delivery summary', async () => {
+test('pickup and drop-off gaps match across detailed summaries and remain compact on list cards', async () => {
   assert.ok(browsers[0], 'Chrome or Edge is required to measure delivery stop spacing');
   for (const width of [390, 320]) {
     const layout = await render(browsers[0], width, 900, stopGroupsMarkup());
@@ -122,7 +122,7 @@ test('pickup and drop-off use the same gap in every delivery summary', async () 
       modal: 14,
       status: 14,
       delivered: 14,
-      list: 14,
+      list: 3,
     });
     assert.equal(layout.parcelSheetHeadingOffset, 0, 'Parcel details heading should align with the labels');
   }

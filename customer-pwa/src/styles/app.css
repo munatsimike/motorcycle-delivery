@@ -1589,10 +1589,9 @@ button.home-status:disabled {
 }
 
 .delivery-card-open {
-  --delivery-card-row-gap: 3px;
   position: relative;
   display: grid;
-  gap: var(--delivery-card-row-gap);
+  gap: 3px;
   width: 100%;
   padding: 0;
   border: 0;
@@ -5018,10 +5017,6 @@ html:has(.home) .shell-main:has(> .home) {
 /* More page: borderless details, restrained typography. */
 :root:not([data-theme="dark"]) .profile-settings {
   border: 0;
-}
-/* Deliveries: match the spacing between stop groups on the details page. */
-.delivery-card-open > .delivery-stop-with-pin + .delivery-stop-with-pin {
-  margin-top: calc(var(--delivery-stop-gap) - var(--delivery-card-row-gap));
 }
 
 /* Address Book: consistent primary pill action. */
