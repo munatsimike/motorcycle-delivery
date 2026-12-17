@@ -448,6 +448,11 @@ body:has(.auth-screen),
   gap: var(--space-md);
 }
 
+/* Keep the phone-step introduction together and separate it from the form. */
+.auth-screen .auth-phone-lede {
+  margin-block: calc(-1 * var(--space-sm)) var(--space-sm);
+}
+
 .auth-screen .phone-field {
   min-width: 0;
   max-width: 100%;

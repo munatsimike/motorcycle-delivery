@@ -119,7 +119,7 @@ function PhoneStep({ flow, title, notice }: { flow: AuthFlow; title: string; not
 
   return (
     <Page title={title} leading={<BrandMark />}>
-      <p className="lede">We will send a verification code on WhatsApp.</p>
+      <p className="lede auth-phone-lede">We will send a verification code on WhatsApp.</p>
       <form className="stack" onSubmit={(event) => { void submit(event); }}>
         <ZimbabwePhoneField
           id={flow === 'whatsapp_login' ? 'sign-in-phone' : 'create-phone'}
