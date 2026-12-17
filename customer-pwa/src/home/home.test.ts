@@ -5,7 +5,7 @@ import {
   dismissLocationNotice,
   homeLocationNoticeVisible,
   locationRecoveryGuide,
-  locationRecoverySteps,
+  locationRecoveryMessage,
   recoverLocation,
   moreLocationRowVisible,
   observeGeolocationPermission,
@@ -109,39 +109,37 @@ test('the location notice stays dismissed for the session and hides when locatio
   resetLocationNoticeForTests();
 });
 
-test('Location needed can manually reopen a dismissed notice without resetting the automatic hold', () => {
+test('a deliberate location retry does not reopen a dismissed automatic reminder', async () => {
   resetLocationNoticeForTests();
   try {
     dismissLocationNotice();
     assert.equal(homeLocationNoticeVisible('permission-denied'), false);
-    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), true);
-    assert.equal(homeLocationNoticeVisible('services-off', false, true), true);
-    assert.equal(homeLocationNoticeVisible('ready', false, true), false);
-    assert.equal(homeLocationNoticeVisible('position-unavailable', false, true), false);
-    assert.equal(homeLocationNoticeVisible('permission-denied', true, true), false);
-    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
-    dismissLocationNotice();
-    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), true, 'a later intentional tap can open it again');
+    assert.equal(homeLocationNoticeVisible('services-off'), false);
+    const refused = { status: 'permission-denied', canAskAgain: false } as const;
+    let reads = 0;
+    const recovery = await recoverLocation(async () => 'denied', async () => { reads += 1; return refused; });
+    assert.equal(reads, 1, 'a location action can still directly request browser access');
+    assert.equal(recovery.guide, 'permissions');
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false, 'no second custom toast');
   } finally {
     resetLocationNoticeForTests();
   }
 });
 
-test('manual recovery after native refusal cannot overlap another native request', async () => {
+test('direct recovery after native refusal cannot overlap another native request', async () => {
   resetLocationNoticeForTests();
   try {
     const refused = { status: 'permission-denied', canAskAgain: false } as const;
     await requestHomeLocation('poll', async () => 'prompt', async () => refused);
     assert.equal(homeLocationNoticeVisible('permission-denied'), false);
-    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), true);
     let resolveLocation!: (location: DeviceLocation) => void;
     const native = new Promise<DeviceLocation>((resolve) => { resolveLocation = resolve; });
     const retry = requestHomeLocation('retry', async () => 'prompt', () => native);
-    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), false, 'shared native in-flight guard applies even to manual disclosure');
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    assert.equal(requestHomeLocation('retry', async () => 'prompt', () => native), retry);
     resolveLocation(refused);
     await retry;
     assert.equal(homeLocationNoticeVisible('permission-denied'), false, 'automatic reminder remains suppressed after a refused retry');
-    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), true, 'only a fresh manual opening may show it again');
   } finally {
     resetLocationNoticeForTests();
   }
@@ -307,16 +305,21 @@ test('explicit Enable location starts the native request before an asynchronous 
     const refused = { status: 'permission-denied', canAskAgain: false } as const;
     const result = recoverLocation(readPermission, async () => { locationCalls += 1; return refused; });
     assert.equal(locationCalls, 1, 'location read starts in the click before the query resolves');
-    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), false);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
     finishPermission('prompt');
     const blocked = await result;
     assert.equal(blocked.guide, 'permissions', 'prompt state must not swallow a failed explicit request');
     assert.equal(blocked.permission, 'denied');
     assert.equal(homeLocationNoticeVisible('permission-denied'), false, 'no automatic reminder after denial');
-    const chrome = locationRecoverySteps('permissions', 'Mozilla/5.0 (Linux; Android 16) Chrome/142.0 Mobile Safari/537.36', 'app.riders.co.zw');
-    assert.match(chrome[0], /Site settings → Location.*app\.riders\.co\.zw/);
-    assert.match(chrome[1], /Apps → Chrome → Permissions/);
-    assert.equal(locationRecoverySteps('services', 'Android Chrome/142', 'app.riders.co.zw').length, 2);
+    assert.deepEqual(locationRecoveryMessage('permissions'), {
+      heading: 'Location needed',
+      message: 'Location access is blocked. Enable it in your browser or phone settings.',
+    });
+    assert.deepEqual(locationRecoveryMessage('services'), {
+      heading: 'Location is off',
+      message: 'Turn on location in your phone settings.',
+    });
+    assert.match(locationRecoveryMessage('unavailable').message, /try again/);
     const granted = await recoverLocation(async () => 'denied', async () => ({ status: 'ready', latitude: -17.8, longitude: 31.04 }));
     assert.equal(granted.guide, null);
     assert.equal(granted.permission, 'granted');

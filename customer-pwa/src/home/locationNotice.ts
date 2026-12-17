@@ -51,31 +51,29 @@ export function locationRecoveryGuide(result: DeviceLocation['status']): Locatio
   return null;
 }
 
-export function locationRecoverySteps(guide: LocationRecoveryGuide, userAgent: string, hostname: string): string[] {
-  const androidChrome = /Android/i.test(userAgent) && /Chrome\//i.test(userAgent) && !/SamsungBrowser|EdgA|OPR\//i.test(userAgent);
-  const permissions = androidChrome ? [
-    `In Chrome, go to Settings → Site settings → Location. Find ${hostname || 'Riders'} and allow location.`,
-    'In your phone settings, go to Apps → Chrome → Permissions and allow Location.',
-  ] : [
-    'Allow location for Riders in your browser’s site settings.',
-    'Allow your browser to use location in your device settings.',
-  ];
-  return [
-    ...(guide === 'permissions' ? permissions : []),
-    'Turn on location in your device settings.',
-    ...(guide === 'unavailable' ? ['Move somewhere with a clearer signal if needed.'] : []),
-    'Return to Riders and try again.',
-  ];
+export function locationRecoveryMessage(guide: LocationRecoveryGuide): { heading: string; message: string } {
+  if (guide === 'permissions') return {
+    heading: 'Location needed',
+    message: 'Location access is blocked. Enable it in your browser or phone settings.',
+  };
+  if (guide === 'services') return {
+    heading: 'Location is off',
+    message: 'Turn on location in your phone settings.',
+  };
+  return {
+    heading: 'Location unavailable',
+    message: 'Could not get your location. Check your location settings and try again.',
+  };
 }
 
 export function locationIsDisabled(status: string): status is LocationDisabledStatus {
   return status === 'services-off' || status === 'permission-denied';
 }
 
-/** Manual opening bypasses only the session hold; the native prompt always takes priority. */
-export function homeLocationNoticeVisible(status: string, requestPending = false, manuallyOpened = false): boolean {
+/** Automatic reminder only. The native prompt and the session hold take priority. */
+export function homeLocationNoticeVisible(status: string, requestPending = false): boolean {
   return !requestPending && !locationRequest && locationIsDisabled(status)
-    && (manuallyOpened || (!dismissedForSession && !refusedForSession));
+    && !dismissedForSession && !refusedForSession;
 }
 
 /**
@@ -139,7 +137,7 @@ export function resetLocationNoticeForTests(): void {
 }
 
 /**
- * Both Enable location entry points use the same explicit request and fallback.
+ * All Enable location entry points use the same explicit request and fallback.
  * A site can ask for access but cannot change a browser or OS permission itself.
  */
 export async function recoverLocation(

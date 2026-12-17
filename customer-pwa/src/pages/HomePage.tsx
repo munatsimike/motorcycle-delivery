@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { CrosshairIcon } from '../components/CrosshairIcon';
@@ -40,43 +40,29 @@ export function HomePage() {
   const home = useCustomerHome(mapNode, cardHeight);
   const navigate = useNavigate();
   const openingBooking = useRef(false);
-  const [noticeMode, setNoticeMode] = useState<'automatic' | 'manual' | 'closed'>(() =>
-    locationNoticeWasDismissed() ? 'closed' : 'automatic');
+  const [noticeDismissed, setNoticeDismissed] = useState(locationNoticeWasDismissed);
   const recovery = useLocationRecovery(home.applyRecoveredLocation);
   const locationPending = home.locationRequestPending || recovery.busy;
   const locationDisabled = locationIsDisabled(home.availability.status);
-  const showLocationNotice = noticeMode !== 'closed'
-    && homeLocationNoticeVisible(home.availability.status, locationPending, noticeMode === 'manual');
+  const showLocationNotice = !noticeDismissed && homeLocationNoticeVisible(home.availability.status, locationPending);
 
-  // A manual opening is a single disclosure, not a persistent override. Recenter
-  // or another location request must not bring it back after a native refusal.
-  useEffect(() => {
-    if (locationPending || !locationDisabled) {
-      setNoticeMode((mode) => mode === 'manual' ? 'closed' : mode);
-    }
-  }, [locationPending, locationDisabled]);
-
-  function openLocationNotice() {
-    if (!locationPending && locationDisabled) setNoticeMode('manual');
-  }
-  function recenterMap() {
-    // Close manual disclosure even if the browser responds before React paints loading.
-    setNoticeMode((mode) => mode === 'manual' ? 'closed' : mode);
-    if (locationDisabled && !locationPending) {
-      dismissNotice();
-      recovery.enable();
-      return;
-    }
-    home.recenter();
-  }
   function dismissNotice() {
     dismissLocationNotice();
-    setNoticeMode('closed');
+    setNoticeDismissed(true);
   }
   function enableLocation() {
     if (locationPending || !locationDisabled) return;
+    // The automatic notice is consumed; every explicit entry point goes straight
+    // to the browser. The shared recovery flow handles a refused request.
     dismissNotice();
     recovery.enable();
+  }
+  function recenterMap() {
+    if (locationDisabled) {
+      enableLocation();
+      return;
+    }
+    home.recenter();
   }
   function sendParcel() {
     if (openingBooking.current) return;
@@ -143,8 +129,7 @@ export function HomePage() {
                 role={actionable ? undefined : 'status'}
                 disabled={!actionable}
                 aria-label={label}
-                aria-expanded={locationDisabled ? showLocationNotice : undefined}
-                onClick={actionable ? (locationDisabled ? openLocationNotice : home.retry) : undefined}
+                onClick={actionable ? (locationDisabled ? enableLocation : home.retry) : undefined}
               >
                 <span className="home-dot" style={{ backgroundColor: dot }} />
                 <span>{label}</span>
