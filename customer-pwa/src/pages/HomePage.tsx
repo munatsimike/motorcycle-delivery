@@ -43,10 +43,10 @@ export function HomePage() {
   const settingsReturn = useRef<(() => void) | null>(null);
   const [noticeDismissed, setNoticeDismissed] = useState(locationNoticeWasDismissed);
   useEffect(() => () => settingsReturn.current?.(), []);
-  const showLocationNotice = !noticeDismissed && homeLocationNoticeVisible(home.availability.status);
+  const showLocationNotice = !noticeDismissed && homeLocationNoticeVisible(home.availability.status, home.locationRequestPending);
   async function enableLocation() {
     const status = home.availability.status;
-    if (!locationIsDisabled(status)) return;
+    if (home.locationRequestPending || !locationIsDisabled(status)) return;
     const permission = await readGeolocationPermission(navigator.permissions);
     const action = locationEnableAction(permission, status, navigator.userAgent);
     if (action.type === 'settings') {
@@ -88,7 +88,7 @@ export function HomePage() {
     openingBooking.current = true;
     void pending.finally(() => navigate('/book'));
   }
-  const loading = home.availability.status === 'loading';
+  const loading = home.availability.status === 'loading' || (home.locationRequestPending && home.availability.status !== 'ready');
   const actionable = !loading && home.availability.status !== 'ready';
   const label = nearbyHomeCountLabel(home.availability);
   const ridersAvailable = home.availability.status === 'ready' && home.availability.count > 0;

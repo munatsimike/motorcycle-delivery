@@ -5,6 +5,7 @@ import { useSession } from '../auth/sessionContext';
 import { mapsBrowserKey } from '../config/env';
 import { sameMapPoint } from './camera';
 import { readBrowserLocation } from './browserLocation';
+import { readGeolocationPermission, requestHomeLocation } from './locationNotice';
 import { preloadMapMotorcycles } from './directionalMotorcycles';
 import { createHomeMap, loadGoogleMaps, type HomeMap } from './googleMap';
 import { fetchNearbyRiders } from './nearbyApi';
@@ -24,6 +25,7 @@ const POLL_MAX_AGE_MS = 15_000;
 export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: number) {
   const { accessToken } = useSession();
   const [availability, setAvailability] = useState<NearbyAvailability>({ status: 'loading' });
+  const [locationRequestPending, setLocationRequestPending] = useState(false);
   const [customer, setCustomer] = useState<MapPoint | null>(null);
   const [points, setPoints] = useState<readonly NearbyMarker[]>([]);
   const [mapProblem, setMapProblem] = useState<string | null>(null);
@@ -98,7 +100,12 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
     const current = ++request.current;
     const retainMarkers = () => nextNearbyMarkers(pointsRef.current, { status: 'failed' }, new Date());
     try {
-      const location = await readBrowserLocation(mode === 'retry' ? 0 : POLL_MAX_AGE_MS);
+      setLocationRequestPending(true);
+      const location = await requestHomeLocation(
+        mode,
+        () => readGeolocationPermission(typeof navigator === 'undefined' ? undefined : navigator.permissions),
+        () => readBrowserLocation(mode === 'retry' ? 0 : POLL_MAX_AGE_MS),
+      );
       if (request.current !== current) return;
       if (location.status !== 'ready') {
         recenterPending.current = false;
@@ -137,6 +144,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
       }
     } finally {
       refreshing.current = false;
+      setLocationRequestPending(false);
     }
   }, [accessToken, publish]);
 
@@ -182,7 +190,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
     }
   }, [cardHeight, customer, frameLocation, retry]);
 
-  return { availability, customer, mapProblem, retry, recenter };
+  return { availability, customer, mapProblem, locationRequestPending, retry, recenter };
 }
 
 function pausesLocation(location: DeviceLocation): boolean {

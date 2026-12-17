@@ -135,7 +135,7 @@ test('pickup and drop-off gaps match across detailed summaries and remain compac
   }
 });
 
-test('the location notice uses equal compact buttons with an eight pixel gap', async () => {
+test('the location notice uses equal compact pill buttons with the primary on the right', async () => {
   assert.ok(browsers[0], 'Chrome or Edge is required to measure the location notice');
   const layout = await render(browsers[0], 390, 900, locationNoticeMarkup());
   assert.ok(layout.notice);
@@ -144,8 +144,9 @@ test('the location notice uses equal compact buttons with an eight pixel gap', a
   assert.equal(layout.notice.gap, '8px');
   assert.equal(layout.notice.padding, '12px');
   assert.equal(layout.notice.radius, '16px');
-  assert.equal(layout.notice.enableRadius, '12px');
-  assert.equal(layout.notice.dismissRadius, '12px');
+  assert.equal(layout.notice.enableRadius, '999px');
+  assert.equal(layout.notice.dismissRadius, '999px');
+  assert.equal(layout.notice.primaryOnRight, true);
   assert.equal(layout.notice.enableBackground, 'rgb(22, 155, 98)');
   assert.equal(layout.notice.enableColor, 'rgb(255, 255, 255)');
   assert.equal(layout.notice.dismissBackground, 'rgb(241, 243, 244)');
@@ -221,6 +222,7 @@ type Measurement = {
     dismissColor: string;
     enableRadius: string;
     dismissRadius: string;
+    primaryOnRight: boolean;
   } | null;
   parcel?: {
     senderGap: number;
@@ -414,6 +416,7 @@ async function render(browser: string, width: number, height: number, body: stri
           dismissColor: dismissStyle.color,
           enableRadius: enableStyle.borderRadius,
           dismissRadius: dismissStyle.borderRadius,
+          primaryOnRight: enable.getBoundingClientRect().left > dismiss.getBoundingClientRect().left,
         };
       }
       const app = document.querySelector('.customer-app');
@@ -536,7 +539,7 @@ function homeMarkup(): string {
 }
 
 function locationNoticeMarkup(): string {
-  return `<div id="root"><div class="customer-app"><div class="shell"><main class="home" id="main"><div class="home-map"><div class="location-notice" role="status"><h2>Location is off</h2><p>Enable location to see riders near you.</p><div class="location-notice-actions"><button type="button" class="location-notice-enable">Enable location</button><button type="button" class="location-notice-dismiss">Dismiss</button></div></div></div></main></div></div></div>`;
+  return `<div id="root"><div class="customer-app"><div class="shell"><main class="home" id="main"><div class="home-map"><div class="location-notice" role="status"><h2>Location is off</h2><p>Enable location to see riders near you.</p><div class="location-notice-actions"><button type="button" class="location-notice-dismiss">Dismiss</button><button type="button" class="location-notice-enable">Enable location</button></div></div></div></main></div></div></div>`;
 }
 
 function parcelDetailsMarkup(): string {

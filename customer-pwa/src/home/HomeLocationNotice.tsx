@@ -4,8 +4,8 @@ export function LocationNotice({ onEnable, onDismiss }: { onEnable: () => void; 
       <h2>Location is off</h2>
       <p>Enable location to see riders near you.</p>
       <div className="location-notice-actions">
-        <button type="button" className="location-notice-enable" onClick={onEnable}>Enable location</button>
         <button type="button" className="location-notice-dismiss" onClick={onDismiss}>Dismiss</button>
+        <button type="button" className="location-notice-enable" onClick={onEnable}>Enable location</button>
       </div>
     </div>
   );

@@ -734,7 +734,7 @@ body:has(.auth-screen),
   min-height: 40px;
   padding: 0 var(--space-md);
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: 999px;
   font: inherit;
   font-size: 13px;
   font-weight: 700;

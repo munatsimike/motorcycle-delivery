@@ -7,6 +7,7 @@ import {
   locationEnableAction,
   locationEnableChoice,
   readGeolocationPermission,
+  requestHomeLocation,
   resetLocationNoticeForTests,
   showHomeRecenter,
 } from './locationNotice.ts';
@@ -19,6 +20,7 @@ import {
   nearbyHomeCountLabel,
   nextNearbyMarkers,
   readNearbyRiderMap,
+  type DeviceLocation,
   type NearbyMarker,
 } from './nearby.ts';
 
@@ -109,6 +111,81 @@ test('the location notice stays dismissed for the session and hides when locatio
   assert.equal(await readGeolocationPermission({ query: async () => ({ state: 'prompt' }) }), 'prompt');
   assert.equal(await readGeolocationPermission({ query: async () => ({ state: 'denied' }) }), 'denied');
   resetLocationNoticeForTests();
+});
+
+test('the custom notice stays hidden throughout a native request and after refusal for the session', async () => {
+  resetLocationNoticeForTests();
+  try {
+    const refused = { status: 'permission-denied', canAskAgain: false } as const;
+    let finish!: (location: DeviceLocation) => void;
+    const browserRequest = new Promise<DeviceLocation>((resolve) => { finish = resolve; });
+    let requests = 0;
+    const readLocation = () => { requests += 1; return browserRequest; };
+    const pending = requestHomeLocation('poll', async () => 'prompt', readLocation);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    assert.equal(homeLocationNoticeVisible('services-off'), false);
+    await Promise.resolve();
+    assert.equal(requests, 1);
+    // Recenter, foreground polls and even a remounted home share the same request.
+    assert.equal(requestHomeLocation('retry', async () => 'prompt', readLocation), pending);
+    assert.equal(requestHomeLocation('poll', async () => 'prompt', readLocation), pending);
+    finish(refused);
+    assert.deepEqual(await pending, refused);
+    assert.equal(requests, 1);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    assert.equal(homeLocationNoticeVisible('services-off'), false);
+    assert.deepEqual(await requestHomeLocation('poll', async () => 'prompt', readLocation), refused);
+    assert.equal(requests, 1, 'polling must not ask again after refusal');
+
+    // Explicit recovery is still available and a grant restores the rider search.
+    const ready = { status: 'ready', latitude: -17.8, longitude: 31.04 } as const;
+    assert.deepEqual(await requestHomeLocation('retry', async () => 'prompt', async () => ready), ready);
+    assert.equal(homeLocationNoticeVisible('ready'), false);
+    assert.deepEqual(await requestHomeLocation('poll', async () => 'granted', async () => ready), ready);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false, 'grant does not clear the session hold');
+  } finally {
+    resetLocationNoticeForTests();
+  }
+});
+
+test('a previously blocked permission uses custom recovery, without overlapping the next native request', async () => {
+  resetLocationNoticeForTests();
+  try {
+    let calls = 0;
+    const refused = { status: 'permission-denied', canAskAgain: false } as const;
+    const readLocation = async () => { calls += 1; return refused; };
+    assert.deepEqual(await requestHomeLocation('poll', async () => 'denied', readLocation), refused);
+    assert.equal(calls, 0);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), true);
+    assert.equal(homeLocationNoticeVisible('permission-denied', true), false);
+    const recovery = requestHomeLocation('retry', async () => 'denied', readLocation);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    assert.deepEqual(await recovery, refused);
+    assert.equal(calls, 1);
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false);
+    resetLocationNoticeForTests();
+    assert.equal(homeLocationNoticeVisible('permission-denied'), true, 'a new session may show recovery again');
+  } finally {
+    resetLocationNoticeForTests();
+  }
+});
+
+test('the recovery notice still appears when location services are off', async () => {
+  resetLocationNoticeForTests();
+  try {
+    const disabled = { status: 'services-off' } as const;
+    const pending = requestHomeLocation('poll', async () => 'granted', async () => disabled);
+    assert.equal(homeLocationNoticeVisible('services-off'), false);
+    assert.deepEqual(await pending, disabled);
+    assert.equal(homeLocationNoticeVisible('services-off'), true);
+    const ready = { status: 'ready', latitude: -17.8, longitude: 31.04 } as const;
+    const retry = requestHomeLocation('retry', async () => 'granted', async () => ready);
+    assert.equal(homeLocationNoticeVisible('services-off'), false);
+    assert.deepEqual(await retry, ready);
+    assert.equal(homeLocationNoticeVisible('ready'), false);
+  } finally {
+    resetLocationNoticeForTests();
+  }
 });
 
 test('map initialization cannot prevent the first location frame when no riders are nearby', () => {
