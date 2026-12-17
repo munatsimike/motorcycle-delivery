@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,10 @@ import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -226,13 +231,6 @@ private fun OwnBidRow(
             ContentIcon(bid.parcelDescription, size = 15.dp, muted = true)
             ContentLabel(bid.parcelDescription, compact = true)
             ServiceClassLabel(bid.serviceClass)
-            riderMarketplaceDeadline(bid.searchExpiresAt, bid.offerResponseExpiresAt, bid.deliverBy)?.let { deadline ->
-                Text(
-                    riderExpiryDisplay(bid.searchExpiresAt, deadline, nowMillis),
-                    style = RidersType.captionStrong,
-                    color = RidersColors.textSecondary,
-                )
-            }
         }
         val pickup = offerStopDisplay(bid.pickupAddress, bid.pickupLandmark)
         val dropoff = offerStopDisplay(bid.dropoffAddress, bid.dropoffLandmark)
@@ -246,23 +244,61 @@ private fun OwnBidRow(
             pickupHint = pickup.hint,
             dropoffHint = dropoff.hint,
         )
-        if (bidCanWithdraw(bid.status)) {
-            WithdrawAction(withdrawing, onWithdraw)
+        val expiry = riderMarketplaceDeadline(bid.searchExpiresAt, bid.offerResponseExpiresAt, bid.deliverBy)
+            ?.let { deadline -> riderExpiryDisplay(bid.searchExpiresAt, deadline, nowMillis) }
+        val canWithdraw = bidCanWithdraw(bid.status)
+        if (expiry != null || canWithdraw) {
+            PendingBidFooter(expiry, canWithdraw, withdrawing, onWithdraw)
         }
     }
 }
 
+private val pendingBidCountdownPattern = Regex("""\d+:\d{2}$""")
+
+internal fun pendingBidExpiryText(display: String, countdownColor: Color): AnnotatedString =
+    buildAnnotatedString {
+        append(display)
+        pendingBidCountdownPattern.find(display)?.let { countdown ->
+            addStyle(
+                SpanStyle(color = countdownColor, fontWeight = FontWeight.SemiBold),
+                start = countdown.range.first,
+                end = countdown.range.last + 1,
+            )
+        }
+    }
+
 @Composable
-private fun WithdrawAction(withdrawing: Boolean, onWithdraw: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        RidersInlineAction(
-            label = "Withdraw",
-            loadingLabel = "Withdrawing",
-            loading = withdrawing,
-            onClick = onWithdraw,
-            color = RidersColors.error,
-            style = RidersType.captionStrong,
-            textAlign = TextAlign.End,
-        )
+private fun PendingBidFooter(
+    expiry: String?,
+    canWithdraw: Boolean,
+    withdrawing: Boolean,
+    onWithdraw: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(RidersSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (expiry != null) {
+            Text(
+                text = pendingBidExpiryText(expiry, RidersColors.error),
+                modifier = Modifier.weight(1f),
+                style = RidersType.caption,
+                color = RidersColors.textSecondary,
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        if (canWithdraw) {
+            RidersInlineAction(
+                label = "Withdraw",
+                loadingLabel = "Withdrawing",
+                loading = withdrawing,
+                onClick = onWithdraw,
+                color = RidersColors.error,
+                style = RidersType.captionStrong,
+                textAlign = TextAlign.End,
+            )
+        }
     }
 }

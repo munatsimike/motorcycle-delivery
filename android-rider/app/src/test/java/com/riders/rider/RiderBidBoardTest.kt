@@ -1,5 +1,7 @@
 package com.riders.rider
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import com.riders.rider.core.network.ApiError
 import com.riders.rider.core.network.ApiJson
 import com.riders.rider.core.network.BidSubmissionRequest
@@ -7,6 +9,7 @@ import com.riders.rider.core.network.RiderService
 import com.riders.rider.core.network.httpClient
 import com.riders.rider.core.network.retrofit
 import com.riders.rider.feature.bids.data.BidRepository
+import com.riders.rider.feature.bids.presentation.pendingBidExpiryText
 import com.riders.rider.feature.bids.domain.BID_AMOUNT_INVALID
 import com.riders.rider.feature.bids.domain.BidAttempt
 import com.riders.rider.feature.bids.domain.BidBoardPhase
@@ -85,6 +88,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RiderBidBoardTest {
+    @Test
+    fun onlyThePendingBidCountdownUsesTheErrorColor() {
+        val errorColor = Color(0xFFD92D20)
+        for ((display, time) in listOf("Expires in 1:21" to "1:21", "Extra Time 12:34" to "12:34", "Expires in 0:01" to "0:01")) {
+            val text = pendingBidExpiryText(display, errorColor)
+            val span = text.spanStyles.single()
+            assertEquals(display, text.text)
+            assertEquals(time, text.text.substring(span.start, span.end))
+            assertEquals(errorColor, span.item.color)
+            assertEquals(FontWeight.SemiBold, span.item.fontWeight)
+        }
+        val expired = pendingBidExpiryText("Expired", errorColor)
+        assertEquals("Expired", expired.text)
+        assertTrue(expired.spanStyles.isEmpty())
+    }
+
     @Test
     fun ownBidDisplaysTheHintSeparatelyFromTheAddress() {
         val stop = offerStopDisplay("12 Samora Machel Avenue", "OPPOSITE OK")
