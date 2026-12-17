@@ -7,6 +7,7 @@ import { UserRole, WalletEntryType } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BidAcceptanceService } from '../delivery/bid-acceptance.service.js';
 import { BidService } from '../delivery/bid.service.js';
+import { DispatchService } from '../delivery/dispatch.service.js';
 import { ensureRiderLocationPosition } from '../delivery/rider-position-test-db.js';
 import { centsFromDecimal } from '../delivery/money.js';
 import { issuePromotionalCredit } from './promotional-credit.js';
@@ -31,6 +32,7 @@ const DEADLINE = new Date('2026-11-16T18:00:00.000Z');
 let prisma: PrismaService;
 let bids: BidService;
 let acceptance: BidAcceptanceService;
+let dispatch: DispatchService;
 let customer: { userId: string; role: typeof UserRole.CUSTOMER; customerAccountId: string };
 let adminId = '';
 let phone = 771200000;
@@ -80,6 +82,7 @@ beforeAll(async () => {
   await prisma.$connect();
   bids = new BidService(prisma);
   acceptance = new BidAcceptanceService(prisma);
+  dispatch = new DispatchService(prisma);
   const admin = await prisma.user.create({
     data: { fullName: 'Admin', phone: nextPhone(), role: UserRole.ADMIN, accountStatus: 'ACTIVE', phoneVerifiedAt: NOW },
   });
@@ -414,6 +417,85 @@ it('charges USD for a ZiG delivery when both wallets are funded', async () => {
   expect(reservation.riderWalletId).toBe((await wallet(riderId, 'USD')).id);
 });
 
+it('releases a USD hold for a USD delivery', async () => {
+  const riderId = await createRider({ usd: '5.00', zig: '0.00', limit: '0.00' });
+  const opened = await openBid(riderId, 'USD', '10.00');
+  const accepted = await acceptance.accept(customer, opened.deliveryId, opened.bidId, `cancel-usd-${opened.deliveryId}`, NOW);
+  const before = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(before).toMatchObject({ currency: 'USD', sourceCurrency: 'USD', status: 'OPEN' });
+  await dispatch.cancel(customer, opened.deliveryId, NOW);
+  const after = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(after.status).toBe('RELEASED');
+  expect(centsFromDecimal(after.amount)).toBe(centsFromDecimal(before.amount));
+  expect((await wallet(riderId, 'USD')).balance.toFixed(2)).toBe('5.00');
+});
+
+it('releases the recorded paying wallet when a ZiG delivery paid in USD is cancelled', async () => {
+  const riderId = await createRider({ usd: '1.00', zig: '10.00', limit: '0.00' });
+  const opened = await openBid(riderId, 'ZWG', '10.00');
+  const accepted = await acceptance.accept(customer, opened.deliveryId, opened.bidId, `cancel-cross-${opened.deliveryId}`, NOW);
+  const before = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(before).toMatchObject({ currency: 'USD', sourceCurrency: 'ZWG', status: 'OPEN' });
+  expect(centsFromDecimal(before.amount)).toBe(3);
+  const cancelled = await dispatch.cancel(customer, opened.deliveryId, NOW);
+  expect(cancelled).toEqual({ deliveryId: opened.deliveryId, status: 'CANCELLED' });
+  const after = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(after).toMatchObject({ status: 'RELEASED', currency: 'USD', sourceCurrency: 'ZWG' });
+  expect(centsFromDecimal(after.amount)).toBe(3);
+  expect(centsFromDecimal(after.sourceAmount!)).toBe(100);
+  expect((await wallet(riderId, 'USD')).balance.toFixed(2)).toBe('1.00');
+  expect(await prisma.riderWalletEntry.count({ where: { entryType: WalletEntryType.PLATFORM_FEE, riderWalletId: before.riderWalletId } })).toBe(0);
+  await expect(dispatch.cancel(customer, opened.deliveryId, NOW)).rejects.toThrow('This delivery cannot be cancelled');
+  expect(await prisma.walletFeeReservation.count({ where: { assignmentId: accepted.assignmentId, status: 'RELEASED' } })).toBe(1);
+});
+
+it('releases a ZiG hold for a ZiG delivery without converting the amount', async () => {
+  const riderId = await createRider({ usd: '0.00', zig: '10.00', limit: '0.00' });
+  const opened = await openBid(riderId, 'ZWG', '10.00');
+  const accepted = await acceptance.accept(customer, opened.deliveryId, opened.bidId, `cancel-zig-${opened.deliveryId}`, NOW);
+  const before = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(before).toMatchObject({ currency: 'ZWG', sourceCurrency: 'ZWG', status: 'OPEN' });
+  await dispatch.cancel(customer, opened.deliveryId, NOW);
+  const after = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(after.status).toBe('RELEASED');
+  expect(centsFromDecimal(after.amount)).toBe(centsFromDecimal(before.amount));
+  expect((await wallet(riderId, 'ZWG')).balance.toFixed(2)).toBe('10.00');
+});
+
+it('releases a ZiG hold that paid a USD delivery', async () => {
+  const riderId = await createRider({ usd: '0.00', zig: '33.00', limit: '0.00' });
+  const opened = await openBid(riderId, 'USD', '10.00');
+  const accepted = await acceptance.accept(customer, opened.deliveryId, opened.bidId, `cancel-zig-pays-${opened.deliveryId}`, NOW);
+  const before = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(before).toMatchObject({ currency: 'ZWG', sourceCurrency: 'USD', status: 'OPEN' });
+  expect(centsFromDecimal(before.amount)).toBe(3_300);
+  await dispatch.cancelBeforePickup(await riderContext(riderId), accepted.assignmentId, `rider-cancel-${accepted.assignmentId}`, { reason: 'BREAKDOWN' }, NOW);
+  const after = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(after).toMatchObject({ status: 'RELEASED', currency: 'ZWG', sourceCurrency: 'USD' });
+  expect(centsFromDecimal(after.amount)).toBe(3_300);
+  expect((await wallet(riderId, 'ZWG')).balance.toFixed(2)).toBe('33.00');
+});
+
+it('releases one hold when the customer and rider cancel together', async () => {
+  const riderId = await createRider({ usd: '1.00', zig: '10.00', limit: '0.00' });
+  const opened = await openBid(riderId, 'ZWG', '10.00');
+  const accepted = await acceptance.accept(customer, opened.deliveryId, opened.bidId, `race-${opened.deliveryId}`, NOW);
+  const rider = await riderContext(riderId);
+  const results = await Promise.allSettled([
+    dispatch.cancel(customer, opened.deliveryId, NOW),
+    dispatch.cancelBeforePickup(rider, accepted.assignmentId, `race-rider-${accepted.assignmentId}`, { reason: 'BREAKDOWN' }, NOW),
+  ]);
+  expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+  expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+  const reservation = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: accepted.assignmentId } });
+  expect(reservation.status).toBe('RELEASED');
+  expect(reservation.currency).toBe('USD');
+  expect(centsFromDecimal(reservation.amount)).toBe(3);
+  expect(await prisma.walletFeeReservation.count({ where: { assignmentId: accepted.assignmentId } })).toBe(1);
+  expect((await prisma.deliveryAssignment.findUniqueOrThrow({ where: { id: accepted.assignmentId } })).status).toBe('RELEASED');
+  expect((await wallet(riderId, 'USD')).balance.toFixed(2)).toBe('1.00');
+});
+
 it('charges USD borrowing capacity for a ZiG commission when ZiG is empty', async () => {
   const riderId = await createRider({ usd: '0.00', zig: '0.00', limit: '50.00' });
   const opened = await openBid(riderId, 'ZWG', '10.00');
@@ -499,6 +581,11 @@ it('rejects a direct ZiG bid and acceptance while ZiG offers are disabled', asyn
     process.env.RIDER_ZWG_OFFERS_ENABLED = 'true';
   }
 });
+
+async function riderContext(riderId: string) {
+  const profile = await prisma.riderProfile.findUniqueOrThrow({ where: { id: riderId } });
+  return { userId: profile.userId, riderProfileId: riderId };
+}
 
 async function openBid(riderId: string, currency: 'USD' | 'ZWG', amount: string) {
   const delivery = await createDelivery(currency);

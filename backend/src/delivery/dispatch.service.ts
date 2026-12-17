@@ -862,10 +862,23 @@ async function releaseMatchingV2Reservation(
   }
   const commissionCents = centsFromDecimal(assignment.acceptedCommissionAmount);
   const reservation = await tx.walletFeeReservation.findFirst({
-    where: { assignmentId: assignment.id, status: 'OPEN' },
+    where: { assignmentId: assignment.id },
   });
   if (commissionCents > 0) {
-    if (!reservation || centsFromDecimal(reservation.amount) !== commissionCents) {
+    if (!reservation || reservation.status !== 'OPEN') {
+      throw new ConflictException('This commission reservation does not match the accepted bid');
+    }
+    const delivery = await tx.delivery.findUnique({
+      where: { id: assignment.deliveryId },
+      select: { currency: true },
+    });
+    if (!heldCommissionMatches({
+      commissionCents,
+      payingCents: centsFromDecimal(reservation.amount),
+      sourceCents: reservation.sourceAmount == null ? null : centsFromDecimal(reservation.sourceAmount),
+      sourceCurrency: reservation.sourceCurrency,
+      deliveryCurrency: delivery?.currency ?? null,
+    })) {
       throw new ConflictException('This commission reservation does not match the accepted bid');
     }
   } else if (reservation) {
@@ -875,6 +888,19 @@ async function releaseMatchingV2Reservation(
     await releasePlatformFeeReservation(tx, assignment.deliveryId, now);
   }
   return reservation != null;
+}
+
+/** The hold keeps the paying-wallet amount. A converted commission is checked against the stored source amount. */
+export function heldCommissionMatches(input: {
+  commissionCents: number;
+  payingCents: number;
+  sourceCents: number | null;
+  sourceCurrency: string | null;
+  deliveryCurrency: string | null;
+}): boolean {
+  if (input.commissionCents <= 0 || input.payingCents <= 0) return false;
+  if (input.sourceCents == null) return input.payingCents === input.commissionCents;
+  return input.sourceCents === input.commissionCents && input.sourceCurrency === input.deliveryCurrency;
 }
 
 async function closeAcceptedBid(
