@@ -4871,15 +4871,15 @@ html:has(.home) .shell-main:has(> .home) {
   gap: var(--space-sm);
 }
 .address-book-page .address-empty img {
-  width: 112px;
-  height: 112px;
+  width: 104px;
+  height: 104px;
   object-fit: contain;
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-xs);
 }
 .address-book-page .address-empty .address-add {
   align-self: center;
   justify-self: center;
-  margin: 0 0 var(--space-md);
+  margin: var(--space-md) 0 0;
 }
 .address-book-page .address-empty h2 {
   margin: 0;
@@ -4936,9 +4936,8 @@ html:has(.home) .shell-main:has(> .home) {
 /* Booking address-book controls match the muted icon color on More. */
 .book-address-book-button { color: var(--text-secondary); }
 
-/* Address Book empty state: no white panel, compact illustration. */
+/* Address Book empty state: no white panel. */
 .address-book-page .address-empty { background: transparent; border: 0; box-shadow: none; }
-.address-book-page .address-empty img { width: 64px; height: 64px; }
 
 /* Soft mint theme correction: keep the original green action controls and
    original home/map surfaces. Apply mint only to information panels. */

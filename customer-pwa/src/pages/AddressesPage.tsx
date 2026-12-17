@@ -166,9 +166,9 @@ export function AddressesPage() {
           {!loading && emptyAddressList(addresses) ? (
             <div className="address-empty">
               <img src={addressBookImage} alt="" />
-              <Link className="address-add" to="/addresses/new">Add address</Link>
               <h2>No address saved yet</h2>
               <p>Saved addresses will appear here.</p>
+              <Link className="address-add" to="/addresses/new">Add address</Link>
             </div>
           ) : null}
           {!loading && addresses.length > 0 && matchingAddresses.length === 0 ? <p className="address-search-empty">No matching addresses.</p> : null}
