@@ -4855,9 +4855,37 @@ html:has(.home) .shell-main:has(> .home) {
   overscroll-behavior-x: none;
 }
 
-/* Address Book header and empty state */
-.address-book-page .book-header {
+/* Address Book owns one viewport-height layout. Only its list can scroll;
+   keep the header outside that scroller, including when the list is empty. */
+html:has(.address-book-page),
+html:has(.address-book-page) body,
+html:has(.address-book-page) #root {
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.customer-app:has(> .address-book-page) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.book.address-book-page {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.address-book-page > .book-header {
+  flex: none;
   background: var(--background);
+}
+.address-book-page > .book-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overscroll-behavior-y: contain;
 }
 .address-book-page .book-back {
   width: 40px;
