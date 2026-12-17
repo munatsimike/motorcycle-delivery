@@ -9,7 +9,13 @@ import {
   shouldMoveHomeCamera,
   type MapPoint,
 } from './camera';
-import { customerLocationIcon } from './customerLocation';
+import {
+  applyCustomerLocationAvatar,
+  CUSTOMER_LOCATION_AVATAR_SIZE,
+  CUSTOMER_LOCATION_AVATAR_URL,
+  customerLocationAvatarIcon,
+  customerLocationIcon,
+} from './customerLocation';
 import { bindHomeMapGestures } from './homeMapGestures';
 import { createHomeMarkerOverlay, type OverlayConstructor } from './homeMarkerOverlay';
 import { directionalMotorcycleUrl } from './directionalMotorcycles';
@@ -142,7 +148,6 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
     const icon = customerLocationIcon(maps.SymbolPath?.CIRCLE ?? 0);
     if (customerMarker) {
       customerMarker.setPosition(position);
-      customerMarker.setIcon(icon);
       return;
     }
     customerMarker = new maps.Marker({
@@ -154,6 +159,21 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
       zIndex: 1,
       icon,
     });
+
+    // Start with the known-good dot and only switch once the avatar image loads.
+    const marker = customerMarker;
+    try {
+      const avatar = new Image();
+      avatar.onload = () => {
+        if (customerMarker !== marker) return;
+        const size = CUSTOMER_LOCATION_AVATAR_SIZE;
+        applyCustomerLocationAvatar(marker, () => customerLocationAvatarIcon(
+          new maps.Size(size, size),
+          new maps.Point(size / 2, size / 2),
+        ), icon);
+      };
+      avatar.src = CUSTOMER_LOCATION_AVATAR_URL;
+    } catch { /* The original dot remains visible. */ }
   };
 
   return {

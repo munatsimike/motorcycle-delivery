@@ -17,7 +17,13 @@ import {
   showHomeRecenter,
   shouldVerifyLocationRecovery,
 } from './locationNotice.ts';
-import { CUSTOMER_LOCATION_DOT, customerLocationIcon } from './customerLocation.ts';
+import {
+  applyCustomerLocationAvatar,
+  CUSTOMER_LOCATION_AVATAR_SIZE,
+  CUSTOMER_LOCATION_DOT,
+  customerLocationAvatarIcon,
+  customerLocationIcon,
+} from './customerLocation.ts';
 import { bindHomeMapGestures } from './homeMapGestures.ts';
 import {
   closestNearbyMarkers,
@@ -538,13 +544,40 @@ test('each available rider keeps one marker and a failed refresh keeps it', () =
   assert.deepEqual(mixed.map((point) => point.id), [RIDERS[0]]);
 });
 
-test('the customer location marker is a blue dot and not a motorcycle', () => {
+test('the fallback customer location marker is a blue dot and not a motorcycle', () => {
   const icon = customerLocationIcon(0);
   assert.equal(icon.path, 0);
   assert.equal(icon.fillColor, '#1A73E8');
   assert.equal(icon.fillColor, CUSTOMER_LOCATION_DOT.fillColor);
   assert.equal(icon.scale, 6);
   assert.equal('url' in icon, false);
+});
+
+test('the customer avatar uses a high-density PNG image centered at the location', () => {
+  const size = CUSTOMER_LOCATION_AVATAR_SIZE;
+  const scaledSize = { width: size, height: size };
+  const anchor = { x: size / 2, y: size / 2 };
+  const icon = customerLocationAvatarIcon(scaledSize, anchor);
+  assert.equal(size, 26);
+  assert.deepEqual(icon.scaledSize, scaledSize);
+  assert.deepEqual(icon.anchor, anchor);
+  assert.equal('path' in icon, false);
+  assert.match(icon.url, /^data:image\/png;base64,/);
+  const bytes = Buffer.from(icon.url.split(',')[1], 'base64');
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(bytes.readUInt32BE(16), 52);
+  assert.equal(bytes.readUInt32BE(20), 52);
+});
+
+test('the customer avatar falls back without throwing when image marker setup fails', () => {
+  const dot = customerLocationIcon(0);
+  const avatar = customerLocationAvatarIcon({}, {});
+  const icons: unknown[] = [];
+  const marker = { setIcon: (icon: unknown) => { icons.push(icon); } };
+  assert.equal(applyCustomerLocationAvatar(marker, () => avatar, dot), true);
+  assert.equal(applyCustomerLocationAvatar(marker, () => { throw new Error('marker setup failed'); }, dot), false);
+  assert.deepEqual(icons, [avatar, dot]);
+  assert.equal(applyCustomerLocationAvatar({ setIcon: () => { throw new Error('marker unavailable'); } }, () => avatar, dot), false);
 });
 
 test('location and rider status labels match the customer app', () => {
