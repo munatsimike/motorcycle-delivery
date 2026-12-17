@@ -296,13 +296,13 @@ private fun SignInContent(
             style = RidersType.title,
             color = RidersColors.text,
         )
-        Spacer(Modifier.height(RidersSpacing.md))
+        Spacer(Modifier.height(RidersSpacing.xs))
         Text(
             "We'll send a one-time WhatsApp code to this number.",
             style = RidersType.body,
             color = RidersColors.textSecondary,
         )
-        Spacer(Modifier.height(RidersSpacing.xxl))
+        Spacer(Modifier.height(RidersSpacing.xxl + RidersSpacing.sm))
         ZimbabwePhoneField(
             value = phone,
             onValueChange = onPhone,
@@ -342,13 +342,13 @@ private fun RegisterContent(
         RidersBrandMark()
         Spacer(Modifier.height(RidersSpacing.xxxl))
         Text("Create your account", style = RidersType.title, color = RidersColors.text)
-        Spacer(Modifier.height(RidersSpacing.md))
+        Spacer(Modifier.height(RidersSpacing.xs))
         Text(
             "We'll send one WhatsApp code. After it's verified, you'll add your name and address.",
             style = RidersType.body,
             color = RidersColors.textSecondary,
         )
-        Spacer(Modifier.height(RidersSpacing.xxl))
+        Spacer(Modifier.height(RidersSpacing.xxl + RidersSpacing.sm))
         ZimbabwePhoneField(
             value = phone,
             onValueChange = onPhone,
