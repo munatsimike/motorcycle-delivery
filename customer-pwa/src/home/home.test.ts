@@ -558,17 +558,17 @@ test('the customer silhouette uses a high-density PNG image anchored at its feet
   const size = CUSTOMER_LOCATION_AVATAR_SIZE;
   const scaledSize = { width: size, height: size };
   const anchor = CUSTOMER_LOCATION_AVATAR_ANCHOR;
-  assert.deepEqual(anchor, { x: 13, y: 25 });
+  assert.deepEqual(anchor, { x: 15, y: 29 });
   const icon = customerLocationAvatarIcon(scaledSize, anchor);
-  assert.equal(size, 26);
+  assert.equal(size, 30);
   assert.deepEqual(icon.scaledSize, scaledSize);
   assert.deepEqual(icon.anchor, anchor);
   assert.equal('path' in icon, false);
   assert.match(icon.url, /^data:image\/png;base64,/);
   const bytes = Buffer.from(icon.url.split(',')[1], 'base64');
   assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-  assert.equal(bytes.readUInt32BE(16), 52);
-  assert.equal(bytes.readUInt32BE(20), 52);
+  assert.equal(bytes.readUInt32BE(16), 60);
+  assert.equal(bytes.readUInt32BE(20), 60);
 });
 
 test('the customer avatar falls back without throwing when image marker setup fails', () => {
