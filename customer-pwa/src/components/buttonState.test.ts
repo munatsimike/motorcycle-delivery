@@ -86,3 +86,10 @@ test('refresh uses the shared spinner and loading label without dimming the oran
   assert.match(css, /\.banner-update-refresh:disabled \{\s*opacity: 1;\s*cursor: wait;/);
   assert.match(css, /\.banner-update-refresh:focus-visible \{[^}]*background: #e67e22;/);
 });
+
+test('refresh toast shares the warning surface and has taller padding without resizing its button', () => {
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles/app.css'), 'utf8');
+  assert.match(css, /\.outcome-icon-no-rider \{\s*background: var\(--warning-surface\);/);
+  assert.match(css, /\.banner-update-host \.banner-update \{[^}]*padding: var\(--space-lg\) var\(--space-md\);[^}]*background: var\(--warning-surface\);/);
+  assert.match(css, /\.banner-update-host \.banner-update-refresh \{[^}]*min-height: 36px;\s*padding: 0 12px;/);
+});

@@ -983,7 +983,7 @@ button.home-status:disabled {
 }
 
 .banner-update {
-  background: #fff0d9;
+  background: var(--warning-surface);
   color: #9a4d00;
 }
 
@@ -1245,7 +1245,7 @@ button.home-status:disabled {
 }
 
 [data-theme="dark"] .banner-update {
-  background: #3d2914;
+  background: var(--warning-surface);
   color: #f6c48a;
 }
 
@@ -6182,9 +6182,9 @@ body,
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-md);
+  padding: var(--space-lg) var(--space-md);
   border-radius: var(--radius-lg);
-  background: #fff0d9;
+  background: var(--warning-surface);
   color: var(--text);
   box-shadow: var(--shadow);
   pointer-events: auto;
