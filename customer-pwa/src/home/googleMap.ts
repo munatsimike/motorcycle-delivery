@@ -11,7 +11,6 @@ import {
 } from './camera';
 import {
   applyCustomerLocationAvatar,
-  CUSTOMER_LOCATION_AVATAR_ANCHOR,
   CUSTOMER_LOCATION_AVATAR_SIZE,
   CUSTOMER_LOCATION_AVATAR_URL,
   customerLocationAvatarIcon,
@@ -170,7 +169,7 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
         const size = CUSTOMER_LOCATION_AVATAR_SIZE;
         applyCustomerLocationAvatar(marker, () => customerLocationAvatarIcon(
           new maps.Size(size, size),
-          new maps.Point(CUSTOMER_LOCATION_AVATAR_ANCHOR.x, CUSTOMER_LOCATION_AVATAR_ANCHOR.y),
+          new maps.Point(size / 2, size / 2),
         ), icon);
       };
       avatar.src = CUSTOMER_LOCATION_AVATAR_URL;
