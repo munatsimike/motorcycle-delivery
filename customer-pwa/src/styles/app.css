@@ -709,14 +709,14 @@ body:has(.auth-screen),
 
 .location-notice h2 {
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.2;
 }
 
 .location-notice p {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.3;
 }

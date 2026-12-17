@@ -4,10 +4,6 @@ export type GeolocationPermission = 'granted' | 'prompt' | 'denied' | 'unknown';
 
 export type LocationDisabledStatus = 'services-off' | 'permission-denied';
 
-export type LocationEnableAction =
-  | { type: 'request' }
-  | { type: 'settings'; url: string };
-
 let dismissedForSession = false;
 let refusedForSession = false;
 let automaticRequestHeld = false;
@@ -45,13 +41,31 @@ export function moreLocationRowVisible(permission: GeolocationPermission | null,
   return access?.status === 'permission-denied' || permission === 'unknown';
 }
 
-export type LocationRecoveryGuide = 'services' | 'permissions';
+export type LocationRecoveryGuide = 'services' | 'permissions' | 'unavailable';
 
-/** Do not immediately show another prompt after a new native refusal. */
-export function moreLocationRecoveryGuide(before: GeolocationPermission, result: DeviceLocation['status']): LocationRecoveryGuide | null {
+/** Only deliberate recovery actions use a guide; automatic Home reads never do. */
+export function locationRecoveryGuide(result: DeviceLocation['status']): LocationRecoveryGuide | null {
   if (result === 'services-off') return 'services';
-  if (result === 'permission-denied' && before !== 'prompt') return 'permissions';
+  if (result === 'permission-denied') return 'permissions';
+  if (result === 'position-unavailable') return 'unavailable';
   return null;
+}
+
+export function locationRecoverySteps(guide: LocationRecoveryGuide, userAgent: string, hostname: string): string[] {
+  const androidChrome = /Android/i.test(userAgent) && /Chrome\//i.test(userAgent) && !/SamsungBrowser|EdgA|OPR\//i.test(userAgent);
+  const permissions = androidChrome ? [
+    `In Chrome, go to Settings → Site settings → Location. Find ${hostname || 'Riders'} and allow location.`,
+    'In your phone settings, go to Apps → Chrome → Permissions and allow Location.',
+  ] : [
+    'Allow location for Riders in your browser’s site settings.',
+    'Allow your browser to use location in your device settings.',
+  ];
+  return [
+    ...(guide === 'permissions' ? permissions : []),
+    'Turn on location in your device settings.',
+    ...(guide === 'unavailable' ? ['Move somewhere with a clearer signal if needed.'] : []),
+    'Return to Riders and try again.',
+  ];
 }
 
 export function locationIsDisabled(status: string): status is LocationDisabledStatus {
@@ -76,14 +90,20 @@ export function requestHomeLocation(
 ): Promise<DeviceLocation> {
   if (locationRequest) return locationRequest;
   const pending = (async (): Promise<DeviceLocation> => {
-    const permission = await readPermission();
-    // A previously blocked permission needs our recovery notice, not an automatic prompt.
-    // After a refusal, only explicit retries (or already granted permission) can read again.
-    if (mode === 'poll' && (permission === 'denied' || (automaticRequestHeld && permission !== 'granted'))) {
-      recordLocationAccess('permission-denied', permission);
-      return { status: 'permission-denied', canAskAgain: false };
+    let permission: GeolocationPermission;
+    let result: DeviceLocation;
+    if (mode === 'retry') {
+      // Start geolocation during the user's click, not after an asynchronous permission check.
+      [permission, result] = await Promise.all([readPermission(), readLocation()]);
+    } else {
+      permission = await readPermission();
+      // A previously blocked permission needs our recovery notice, not an automatic prompt.
+      if (permission === 'denied' || (automaticRequestHeld && permission !== 'granted')) {
+        recordLocationAccess('permission-denied', permission);
+        return { status: 'permission-denied', canAskAgain: false };
+      }
+      result = await readLocation();
     }
-    const result = await readLocation();
     // Permission denial is the browser's signal for both refusal and prompt dismissal.
     if (result.status === 'permission-denied') {
       refusedForSession = true;
@@ -118,29 +138,45 @@ export function resetLocationNoticeForTests(): void {
   lastLocationAccess = null;
 }
 
-/** A prompt can be requested again. A block or switched-off service goes to settings. */
-export function locationEnableChoice(permission: GeolocationPermission, status: LocationDisabledStatus): 'request' | 'settings' {
-  if (status === 'services-off' || permission === 'denied') return 'settings';
-  return 'request';
-}
-
-/** Android can open the system location screen. Other browsers have no safe settings URL. */
-export function locationSettingsUrl(userAgent: string, status: LocationDisabledStatus): string | null {
-  if (!/Android/i.test(userAgent) || status !== 'services-off') return null;
-  return 'intent://settings#Intent;scheme=android.settings;action=android.settings.LOCATION_SOURCE_SETTINGS;end';
-}
-
-/** Retry while the browser can still prompt. Open settings when location is blocked and a URL exists. */
-export function locationEnableAction(
-  permission: GeolocationPermission,
-  status: LocationDisabledStatus,
-  userAgent: string,
-): LocationEnableAction {
-  if (locationEnableChoice(permission, status) === 'settings') {
-    const url = locationSettingsUrl(userAgent, status);
-    if (url) return { type: 'settings', url };
+/**
+ * Both Enable location entry points use the same explicit request and fallback.
+ * A site can ask for access but cannot change a browser or OS permission itself.
+ */
+export async function recoverLocation(
+  readPermission: () => Promise<GeolocationPermission>,
+  readLocation: () => Promise<DeviceLocation>,
+): Promise<{ location: DeviceLocation; permission: GeolocationPermission; guide: LocationRecoveryGuide | null }> {
+  let location: DeviceLocation;
+  try {
+    location = await requestHomeLocation('retry', readPermission, readLocation);
+  } catch {
+    location = { status: 'position-unavailable' };
   }
-  return { type: 'request' };
+  const permission = await readPermission();
+  // Some browser/OS combinations report an unavailable fix instead of a permission error.
+  // If the site is actually blocked, the useful recovery is permissions, not signal troubleshooting.
+  if (location.status === 'position-unavailable' && permission === 'denied') {
+    location = { status: 'permission-denied', canAskAgain: false };
+    refusedForSession = true;
+    automaticRequestHeld = true;
+  }
+  const effective = location.status === 'ready' ? 'granted' : permission;
+  recordLocationAccess(location.status, effective);
+  const guide = location.status !== 'ready' && permission === 'denied' ? 'permissions' : locationRecoveryGuide(location.status);
+  return { location, permission: effective, guide };
+}
+
+/** Verify at most once after deliberately leaving for settings or a permission grant. */
+export function shouldVerifyLocationRecovery(input: {
+  permission: GeolocationPermission;
+  previous: GeolocationPermission | null;
+  awaitingSettings: boolean;
+  leftForSettings: boolean;
+  inFlight: boolean;
+  visible: boolean;
+}): boolean {
+  return input.permission === 'granted' && input.awaitingSettings && !input.inFlight && input.visible
+    && (input.leftForSettings || (input.previous !== null && input.previous !== 'granted'));
 }
 
 export async function readGeolocationPermission(

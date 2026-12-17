@@ -9,14 +9,14 @@ import { LocationNotice } from '../home/HomeLocationNotice';
 import {
   dismissLocationNotice,
   homeLocationNoticeVisible,
-  locationEnableAction,
   locationIsDisabled,
   locationNoticeWasDismissed,
-  readGeolocationPermission,
   showHomeRecenter,
 } from '../home/locationNotice';
 import { nearbyHomeCountLabel } from '../home/nearby';
 import { useCustomerHome } from '../home/useCustomerHome';
+import { useLocationRecovery } from '../home/useLocationRecovery';
+import { LocationRecoverySheet } from '../home/LocationRecoverySheet';
 import {
   bookingPushAlreadyAsked,
   notificationAccountIdFromAccessToken,
@@ -40,12 +40,10 @@ export function HomePage() {
   const home = useCustomerHome(mapNode, cardHeight);
   const navigate = useNavigate();
   const openingBooking = useRef(false);
-  const settingsReturn = useRef<(() => void) | null>(null);
   const [noticeMode, setNoticeMode] = useState<'automatic' | 'manual' | 'closed'>(() =>
     locationNoticeWasDismissed() ? 'closed' : 'automatic');
-  const [enablingLocation, setEnablingLocation] = useState(false);
-  useEffect(() => () => settingsReturn.current?.(), []);
-  const locationPending = home.locationRequestPending || enablingLocation;
+  const recovery = useLocationRecovery(home.applyRecoveredLocation);
+  const locationPending = home.locationRequestPending || recovery.busy;
   const locationDisabled = locationIsDisabled(home.availability.status);
   const showLocationNotice = noticeMode !== 'closed'
     && homeLocationNoticeVisible(home.availability.status, locationPending, noticeMode === 'manual');
@@ -64,37 +62,21 @@ export function HomePage() {
   function recenterMap() {
     // Close manual disclosure even if the browser responds before React paints loading.
     setNoticeMode((mode) => mode === 'manual' ? 'closed' : mode);
+    if (locationDisabled && !locationPending) {
+      dismissNotice();
+      recovery.enable();
+      return;
+    }
     home.recenter();
   }
   function dismissNotice() {
     dismissLocationNotice();
     setNoticeMode('closed');
   }
-  async function enableLocation() {
-    const status = home.availability.status;
-    if (locationPending || !locationIsDisabled(status)) return;
+  function enableLocation() {
+    if (locationPending || !locationDisabled) return;
     dismissNotice();
-    setEnablingLocation(true);
-    try {
-      const permission = await readGeolocationPermission(navigator.permissions);
-      const action = locationEnableAction(permission, status, navigator.userAgent);
-      if (action.type === 'settings') {
-        settingsReturn.current?.();
-        const retryOnReturn = () => {
-          if (document.visibilityState !== 'visible') return;
-          document.removeEventListener('visibilitychange', retryOnReturn);
-          settingsReturn.current = null;
-          home.retry();
-        };
-        settingsReturn.current = () => document.removeEventListener('visibilitychange', retryOnReturn);
-        document.addEventListener('visibilitychange', retryOnReturn);
-        window.location.assign(action.url);
-        return;
-      }
-      home.retry();
-    } finally {
-      setEnablingLocation(false);
-    }
+    recovery.enable();
   }
   function sendParcel() {
     if (openingBooking.current) return;
@@ -127,7 +109,7 @@ export function HomePage() {
       <div className={home.mapProblem ? 'home-map is-unavailable' : 'home-map'}>
         <div ref={setMapNode} className="home-map-canvas" />
         {home.mapProblem ? <p className="home-map-note">{home.mapProblem}</p> : null}
-        {showLocationNotice ? <LocationNotice onEnable={() => { void enableLocation(); }} onDismiss={dismissNotice} /> : null}
+        {showLocationNotice ? <LocationNotice onEnable={enableLocation} onDismiss={dismissNotice} /> : null}
       </div>
       {showHomeRecenter(!home.mapProblem) ? (
         <button
@@ -177,6 +159,7 @@ export function HomePage() {
           Send a Parcel
         </Button>
       </section>
+      <LocationRecoverySheet guide={recovery.guide} onDismiss={recovery.dismissGuide} />
     </main>
   );
 }

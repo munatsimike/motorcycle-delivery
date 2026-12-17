@@ -141,6 +141,8 @@ test('the location notice uses equal compact pill buttons with the primary on th
   assert.ok(layout.notice);
   assert.equal(layout.notice.enableHeight, layout.notice.dismissHeight);
   assert.equal(layout.notice.enableHeight, 40);
+  assert.equal(layout.notice.headingFontSize, '16px');
+  assert.equal(layout.notice.descriptionFontSize, '14px');
   assert.equal(layout.notice.gap, '8px');
   assert.equal(layout.notice.padding, '12px');
   assert.equal(layout.notice.radius, '16px');
@@ -213,6 +215,8 @@ type Measurement = {
   notice?: {
     enableHeight: number;
     dismissHeight: number;
+    headingFontSize: string;
+    descriptionFontSize: string;
     gap: string;
     padding: string;
     radius: string;
@@ -407,6 +411,8 @@ async function render(browser: string, width: number, height: number, body: stri
         notice = {
           enableHeight: enable.getBoundingClientRect().height,
           dismissHeight: dismiss.getBoundingClientRect().height,
+          headingFontSize: getComputedStyle(noticeNode.querySelector('h2')).fontSize,
+          descriptionFontSize: getComputedStyle(noticeNode.querySelector('p')).fontSize,
           gap: getComputedStyle(actions).columnGap,
           padding: noticeStyle.padding,
           radius: noticeStyle.borderRadius,

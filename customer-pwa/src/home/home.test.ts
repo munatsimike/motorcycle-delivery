@@ -4,9 +4,9 @@ import { NEIGHBORHOOD_SPAN, ZIMBABWE, ZIMBABWE_ZOOM, cameraFor, homeMapPadding, 
 import {
   dismissLocationNotice,
   homeLocationNoticeVisible,
-  locationEnableAction,
-  locationEnableChoice,
-  moreLocationRecoveryGuide,
+  locationRecoveryGuide,
+  locationRecoverySteps,
+  recoverLocation,
   moreLocationRowVisible,
   observeGeolocationPermission,
   readLocationAccess,
@@ -15,6 +15,7 @@ import {
   requestHomeLocation,
   resetLocationNoticeForTests,
   showHomeRecenter,
+  shouldVerifyLocationRecovery,
 } from './locationNotice.ts';
 import { CUSTOMER_LOCATION_DOT, customerLocationIcon } from './customerLocation.ts';
 import { bindHomeMapGestures } from './homeMapGestures.ts';
@@ -101,16 +102,6 @@ test('the location notice stays dismissed for the session and hides when locatio
   assert.equal(homeLocationNoticeVisible('permission-denied'), false);
   assert.equal(homeLocationNoticeVisible('services-off'), false);
   assert.equal(homeLocationNoticeVisible('ready'), false);
-  assert.equal(locationEnableChoice('prompt', 'permission-denied'), 'request');
-  assert.equal(locationEnableChoice('unknown', 'permission-denied'), 'request');
-  assert.equal(locationEnableChoice('denied', 'permission-denied'), 'settings');
-  assert.equal(locationEnableChoice('granted', 'services-off'), 'settings');
-  const android = locationEnableAction('denied', 'services-off', 'Mozilla/5.0 (Linux; Android 14)');
-  assert.equal(android.type, 'settings');
-  assert.match(android.type === 'settings' ? android.url : '', /LOCATION_SOURCE_SETTINGS/);
-  assert.deepEqual(locationEnableAction('denied', 'permission-denied', 'Mozilla/5.0 (Linux; Android 14)'), { type: 'request' });
-  assert.deepEqual(locationEnableAction('prompt', 'permission-denied', 'Mozilla/5.0'), { type: 'request' });
-  assert.deepEqual(locationEnableAction('granted', 'services-off', 'Mozilla/5.0 (Macintosh)'), { type: 'request' });
   assert.equal(await readGeolocationPermission(undefined), 'unknown');
   assert.equal(await readGeolocationPermission({ query: async () => { throw new Error('unsupported'); } }), 'unknown');
   assert.equal(await readGeolocationPermission({ query: async () => ({ state: 'prompt' }) }), 'prompt');
@@ -291,20 +282,84 @@ test('More distinguishes device location being off from site permission being gr
   try {
     await requestHomeLocation('poll', async () => 'granted', async () => ({ status: 'services-off' }));
     assert.equal(moreLocationRowVisible('granted', readLocationAccess()), true);
-    assert.equal(moreLocationRecoveryGuide('granted', 'services-off'), 'services');
+    assert.equal(locationRecoveryGuide('services-off'), 'services');
     const ready = { status: 'ready', latitude: -17.8, longitude: 31.04 } as const;
     await requestHomeLocation('retry', async () => 'granted', async () => ready);
     assert.equal(moreLocationRowVisible('granted', readLocationAccess()), false);
     await requestHomeLocation('poll', async () => 'granted', async () => ({ status: 'permission-denied', canAskAgain: false }));
     assert.equal(moreLocationRowVisible('granted', readLocationAccess()), true, 'OS-level denial can coexist with site grant');
-    assert.equal(moreLocationRecoveryGuide('granted', 'permission-denied'), 'permissions');
-    assert.equal(moreLocationRecoveryGuide('denied', 'permission-denied'), 'permissions');
-    assert.equal(moreLocationRecoveryGuide('prompt', 'permission-denied'), null, 'no follow-up sheet immediately after native refusal');
-    assert.equal(moreLocationRecoveryGuide('granted', 'ready'), null);
-    assert.equal(moreLocationRecoveryGuide('granted', 'position-unavailable'), null);
+    assert.equal(locationRecoveryGuide('permission-denied'), 'permissions');
+    assert.equal(locationRecoveryGuide('ready'), null);
+    assert.equal(locationRecoveryGuide('position-unavailable'), 'unavailable');
   } finally {
     resetLocationNoticeForTests();
   }
+});
+
+test('explicit Enable location starts the native request before an asynchronous permission check and recovers silently blocked access', async () => {
+  resetLocationNoticeForTests();
+  try {
+    let finishPermission!: (permission: 'prompt') => void;
+    const permissionPending = new Promise<'prompt'>((resolve) => { finishPermission = resolve; });
+    let calls = 0;
+    let locationCalls = 0;
+    const readPermission = () => ++calls === 1 ? permissionPending : Promise.resolve('denied' as const);
+    const refused = { status: 'permission-denied', canAskAgain: false } as const;
+    const result = recoverLocation(readPermission, async () => { locationCalls += 1; return refused; });
+    assert.equal(locationCalls, 1, 'location read starts in the click before the query resolves');
+    assert.equal(homeLocationNoticeVisible('permission-denied', false, true), false);
+    finishPermission('prompt');
+    const blocked = await result;
+    assert.equal(blocked.guide, 'permissions', 'prompt state must not swallow a failed explicit request');
+    assert.equal(blocked.permission, 'denied');
+    assert.equal(homeLocationNoticeVisible('permission-denied'), false, 'no automatic reminder after denial');
+    const chrome = locationRecoverySteps('permissions', 'Mozilla/5.0 (Linux; Android 16) Chrome/142.0 Mobile Safari/537.36', 'app.riders.co.zw');
+    assert.match(chrome[0], /Site settings → Location.*app\.riders\.co\.zw/);
+    assert.match(chrome[1], /Apps → Chrome → Permissions/);
+    assert.equal(locationRecoverySteps('services', 'Android Chrome/142', 'app.riders.co.zw').length, 2);
+    const granted = await recoverLocation(async () => 'denied', async () => ({ status: 'ready', latitude: -17.8, longitude: 31.04 }));
+    assert.equal(granted.guide, null);
+    assert.equal(granted.permission, 'granted');
+    assert.equal(moreLocationRowVisible(granted.permission, readLocationAccess()), false);
+  } finally {
+    resetLocationNoticeForTests();
+  }
+});
+
+test('both explicit recovery entry points get guidance for OS blocks, unavailable fixes, and browser failures', async () => {
+  resetLocationNoticeForTests();
+  try {
+    let state: 'prompt' | 'granted' = 'prompt';
+    const blocked = await recoverLocation(async () => state, async () => {
+      state = 'granted';
+      return { status: 'permission-denied', canAskAgain: false };
+    });
+    assert.equal(blocked.guide, 'permissions');
+    assert.equal(blocked.permission, 'granted');
+    assert.equal(moreLocationRowVisible('granted', readLocationAccess()), true, 'an OS-level denial must not hide More recovery');
+    const services = await recoverLocation(async () => 'granted', async () => ({ status: 'services-off' }));
+    assert.equal(services.guide, 'services');
+    const unavailable = await recoverLocation(async () => 'granted', async () => ({ status: 'position-unavailable' }));
+    assert.equal(unavailable.guide, 'unavailable');
+    const failed = await recoverLocation(async () => 'unknown', async () => { throw new Error('Browser blocked geolocation'); });
+    assert.equal(failed.guide, 'unavailable', 'exceptions also get useful feedback');
+    const blockedUnavailable = await recoverLocation(async () => 'denied', async () => ({ status: 'position-unavailable' }));
+    assert.equal(blockedUnavailable.guide, 'permissions');
+    assert.equal(blockedUnavailable.location.status, 'permission-denied');
+  } finally {
+    resetLocationNoticeForTests();
+  }
+});
+
+test('returning from settings verifies a newly granted permission once, not when merely visiting More', () => {
+  const state = { permission: 'granted', previous: 'granted', awaitingSettings: true, leftForSettings: true, inFlight: false, visible: true } as const;
+  assert.equal(shouldVerifyLocationRecovery(state), true);
+  assert.equal(shouldVerifyLocationRecovery({ ...state, leftForSettings: false }), false);
+  assert.equal(shouldVerifyLocationRecovery({ ...state, previous: 'denied', leftForSettings: false }), true);
+  assert.equal(shouldVerifyLocationRecovery({ ...state, awaitingSettings: false }), false);
+  assert.equal(shouldVerifyLocationRecovery({ ...state, inFlight: true }), false);
+  assert.equal(shouldVerifyLocationRecovery({ ...state, visible: false }), false);
+  assert.equal(shouldVerifyLocationRecovery({ ...state, permission: 'denied' }), false);
 });
 
 test('More observes browser permission changes and return from settings without requesting location', async () => {

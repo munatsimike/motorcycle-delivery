@@ -93,7 +93,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
     if (mapRef.current) frameLocation(mapRef.current, customer, cardHeight);
   }, [cardHeight, customer, frameLocation]);
 
-  const refresh = useCallback(async (mode: 'poll' | 'retry') => {
+  const refresh = useCallback(async (mode: 'poll' | 'retry', recovered?: DeviceLocation) => {
     if (mode === 'poll' && blockLocation.current) return;
     if (refreshing.current) return;
     refreshing.current = true;
@@ -101,7 +101,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
     const retainMarkers = () => nextNearbyMarkers(pointsRef.current, { status: 'failed' }, new Date());
     try {
       setLocationRequestPending(true);
-      const location = await requestHomeLocation(
+      const location = recovered ?? await requestHomeLocation(
         mode,
         () => readGeolocationPermission(typeof navigator === 'undefined' ? undefined : navigator.permissions),
         () => readBrowserLocation(mode === 'retry' ? 0 : POLL_MAX_AGE_MS),
@@ -181,6 +181,11 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
     void refresh('retry');
   }, [refresh]);
 
+  const applyRecoveredLocation = useCallback((location: DeviceLocation) => {
+    blockLocation.current = false;
+    void refresh('retry', location);
+  }, [refresh]);
+
   const recenter = useCallback(() => {
     recenterPending.current = true;
     if (customer && mapRef.current) {
@@ -190,7 +195,7 @@ export function useCustomerHome(mapElement: HTMLDivElement | null, cardHeight: n
     }
   }, [cardHeight, customer, frameLocation, retry]);
 
-  return { availability, customer, mapProblem, locationRequestPending, retry, recenter };
+  return { availability, customer, mapProblem, locationRequestPending, retry, recenter, applyRecoveredLocation };
 }
 
 function pausesLocation(location: DeviceLocation): boolean {
