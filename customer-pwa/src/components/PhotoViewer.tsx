@@ -119,8 +119,8 @@ export function PhotoViewer({ src, name, onClose, onError }: { src: string; name
       }}>
       <div className="rider-photo-viewer-layout">
         <header className="rider-photo-viewer-header">
-          <h2>Rider photo</h2>
-          <button ref={closeButton} type="button" className="rider-photo-viewer-control" aria-label="Close rider photo" onClick={requestClose}>
+          <h2>Rider’s photo</h2>
+          <button ref={closeButton} type="button" className="rider-photo-viewer-control" aria-label="Close rider’s photo" onClick={requestClose}>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
         </header>
