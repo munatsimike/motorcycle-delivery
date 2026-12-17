@@ -62,6 +62,7 @@ import com.riders.rider.feature.offers.domain.deliveryDistanceLabel
 
 private val markColor = RidersColors.text
 private val markSize = 18.dp
+internal val stopHintSpacing = 2.dp
 private val noFontPadding = PlatformTextStyle(includeFontPadding = false)
 
 fun deliveryContentLabel(description: String): String {
@@ -720,7 +721,7 @@ fun DeliveryStop(
             )
             Box(
                 Modifier
-                    .padding(top = if (belowHeight > 0.dp) 4.dp else 0.dp)
+                    .padding(top = if (belowHeight > 0.dp) stopHintSpacing else 0.dp)
                     .onSizeChanged { size ->
                         belowHeight = with(density) { size.height.toDp() }
                     },

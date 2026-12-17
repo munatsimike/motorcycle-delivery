@@ -1879,13 +1879,15 @@ private fun DeliveryPlaceLine(
             color = RidersColors.textSecondary,
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(
-            place,
-            style = RidersType.body.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
-            color = RidersColors.text,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        StopHint(hint)
+        Column(verticalArrangement = Arrangement.spacedBy(stopHintSpacing)) {
+            Text(
+                place,
+                style = RidersType.body.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+                color = RidersColors.text,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            StopHint(hint)
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { moneyLabel as bookingMoneyLabel } from '../booking/quote.ts';
+import { showsCustomerStopHints, visibleStopHint } from './stopHint.ts';
 import {
   ACTIVE_LIST_STATUSES,
   HISTORY_FILTERS,
@@ -51,6 +52,14 @@ test('active and history use the native status groups', () => {
   assert.equal(deliveryGroup('CANCELLED'), 'history');
   assert.ok(ACTIVE_LIST_STATUSES.includes('NO_RIDER_FOUND'));
   assert.equal(ACTIVE_LIST_STATUSES.includes('DELIVERED'), false);
+});
+
+test('customer stop hints stay visible for active and retryable deliveries, not finished deliveries', () => {
+  for (const status of ACTIVE_LIST_STATUSES) assert.equal(showsCustomerStopHints(status), true, status);
+  for (const status of HISTORY_LIST_STATUSES) assert.equal(showsCustomerStopHints(status), false, status);
+  assert.equal(showsCustomerStopHints('NO_RIDER_FOUND'), true);
+  assert.equal(visibleStopHint('  '), null);
+  assert.equal(visibleStopHint('OPPOSITE OK'), 'Opposite OK');
 });
 
 test('card status, search again, content, and address follow the native rules', () => {

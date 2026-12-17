@@ -1901,6 +1901,10 @@ button.home-status:disabled {
   text-align: left;
 }
 
+.parcel-sheet-head + .delivery-facts-card {
+  padding-top: 10px;
+}
+
 .price-sheet {
   display: grid;
   gap: var(--space-md);
@@ -5475,6 +5479,11 @@ html:has(.home) .shell-main:has(> .home) {
 .delivery-facts-card .delivery-stop + .delivery-stop {
   margin-top: -4px;
 }
+/* Outcome details: keep the two stop groups distinct, including on Search again. */
+.outcome .delivery-facts-card .delivery-stop + .delivery-stop,
+.delivered-summary .delivery-stop + .delivery-stop {
+  margin-top: 2px;
+}
 .delivery-facts-card .delivery-stop-copy {
   display: flex;
   flex-direction: column;
@@ -5504,10 +5513,9 @@ html:has(.home) .shell-main:has(> .home) {
   line-height: 1.4;
 }
 
-.delivery-facts-card .delivery-stop-hint,
-.delivered-summary .delivery-stop-hint {
+.delivery-facts-card .delivery-stop-hint {
   display: block;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   padding: 0;
   border: 0;
   background: none;

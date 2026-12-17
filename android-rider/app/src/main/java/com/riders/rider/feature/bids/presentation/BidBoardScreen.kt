@@ -68,7 +68,7 @@ import com.riders.rider.feature.delivery.presentation.DeliveryListCardShadowColo
 import com.riders.rider.feature.offers.domain.OFFER_REFRESH_INTERVAL_MS
 import com.riders.rider.feature.offers.domain.shouldPollMarketplace
 import com.riders.rider.feature.delivery.presentation.deliveryContentMatches
-import com.riders.rider.feature.offers.domain.offerStopLine
+import com.riders.rider.feature.offers.domain.offerStopDisplay
 import com.riders.rider.feature.offers.domain.riderExpiryDisplay
 import com.riders.rider.feature.offers.presentation.MapOfferDialogButtons
 
@@ -234,13 +234,17 @@ private fun OwnBidRow(
                 )
             }
         }
+        val pickup = offerStopDisplay(bid.pickupAddress, bid.pickupLandmark)
+        val dropoff = offerStopDisplay(bid.dropoffAddress, bid.dropoffLandmark)
         DeliveryRoute(
-            offerStopLine(bid.pickupAddress, bid.pickupLandmark),
-            offerStopLine(bid.dropoffAddress, bid.dropoffLandmark),
+            pickup.address,
+            dropoff.address,
             modifier = Modifier.offset(x = -((cardLocationPinWidth - 15.dp) / 2)),
             constantSpacing = true,
             addressFontSize = 16.sp,
             addressLineHeight = 21.sp,
+            pickupHint = pickup.hint,
+            dropoffHint = dropoff.hint,
         )
         if (bidCanWithdraw(bid.status)) {
             WithdrawAction(withdrawing, onWithdraw)

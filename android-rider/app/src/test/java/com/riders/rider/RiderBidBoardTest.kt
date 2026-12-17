@@ -53,6 +53,8 @@ import com.riders.rider.feature.bids.domain.requestStillNeedsOffer
 import com.riders.rider.feature.bids.domain.resolvedSubmittedAmount
 import com.riders.rider.feature.bids.domain.viewDetailsOpensActiveDeliveries
 import com.riders.rider.feature.bids.domain.visibleBids
+import com.riders.rider.feature.offers.domain.offerStopDisplay
+import com.riders.rider.feature.offers.domain.offerStopLine
 import com.riders.rider.feature.offers.domain.bidSubmissionAfterResult
 import com.riders.rider.feature.offers.domain.canAcceptOffer
 import com.riders.rider.feature.offers.domain.canStartBidSubmit
@@ -83,6 +85,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RiderBidBoardTest {
+    @Test
+    fun ownBidDisplaysTheHintSeparatelyFromTheAddress() {
+        val stop = offerStopDisplay("12 Samora Machel Avenue", "OPPOSITE OK")
+        assertEquals("12 Samora Machel Avenue", stop.address)
+        assertEquals("Opposite OK", stop.hint)
+        assertNull(offerStopDisplay("12 Samora Machel Avenue", "Samora Machel Avenue").hint)
+        assertNull(offerStopDisplay("12 Samora Machel Avenue", "  ").hint)
+        assertEquals("12 Samora Machel Avenue, Opposite OK", offerStopLine("12 Samora Machel Avenue", "OPPOSITE OK"))
+    }
+
     @Test
     fun pendingRefreshFindsOpenOffersBehindHistoricalPages() = runTest {
         val server = MockWebServer()

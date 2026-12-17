@@ -23,7 +23,7 @@ import { PaymentBadge } from '../deliveries/PaymentBadge';
 import { RiderPhoto } from '../deliveries/RiderPhoto';
 import { TrackingMap } from '../deliveries/TrackingMap';
 import { DeliveryStopContent } from '../deliveries/DeliveryStopContent';
-import { visibleStopHint } from '../deliveries/stopHint';
+import { showsCustomerStopHints } from '../deliveries/stopHint';
 import { formatMotorcycleText } from '../text/format';
 import { offerRiderMarkers } from '../deliveries/offerMarkers';
 import { fetchNearbyRiders } from '../home/nearbyApi';
@@ -1437,7 +1437,6 @@ function OutcomeSummary({
 
 function DeliveredSummary({ delivery, recipientOnMap }: { delivery: CustomerDeliveryDetail; recipientOnMap: boolean }) {
   const kind = deliveryContentKind(delivery.parcelDescription);
-  const pickupHint = visibleStopHint(delivery.pickupLandmark);
   const when = delivery.createdAt ? deliveryWhenLabel(delivery.createdAt) : '';
   const amount = delivery.offeredPrice?.trim() || delivery.suggestedPrice?.trim() || '';
   return (
@@ -1454,10 +1453,9 @@ function DeliveredSummary({ delivery, recipientOnMap }: { delivery: CustomerDeli
           <span style={{ color: 'var(--text-secondary)' }}>Sender</span>
           {delivery.senderName?.trim() ? <strong>{delivery.senderName}</strong> : null}
           <span>{deliveryCardAddress(delivery.pickupAddress)}</span>
-          {pickupHint ? <span className="delivery-stop-hint">{pickupHint}</span> : null}
         </span>
       </p>
-      {!recipientOnMap ? <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.dropoffAddress} name={delivery.recipientName} dropoff hint={delivery.dropoffLandmark} /></p> : null}
+      {!recipientOnMap ? <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.dropoffAddress} name={delivery.recipientName} dropoff /></p> : null}
       <div className="delivery-facts delivery-price">
         {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
         {delivery.estimate ? <><p><span>Estimated distance</span><strong>{deliveryDistanceLabel(delivery.estimate.distanceMeters)}</strong></p><p><span>Estimated price</span><strong>{moneyLabel(delivery.currency, delivery.estimate.suggestedPrice)}</strong></p></> : null}
@@ -1493,6 +1491,7 @@ function DeliveryFacts({
     ? (delivery.customerOffer?.trim() || delivery.suggestedPrice)
     : (delivery.offeredPrice?.trim() || delivery.suggestedPrice))?.trim() || '';
   const kind = deliveryContentKind(delivery.parcelDescription);
+  const showHints = showsCustomerStopHints(delivery.status);
   return (
     <div className="delivery-facts-card">
       <div className="facts-badge">
@@ -1500,8 +1499,8 @@ function DeliveryFacts({
         <strong>{shortDeliveryReference(delivery.id)}</strong>
       </div>
       {when ? <p className="facts-date"><CalendarMark />{when}</p> : null}
-      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.pickupAddress} name={showContacts ? delivery.senderName : null} dropoff={false} hint={delivery.pickupLandmark} /></p>
-      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.dropoffAddress} name={showContacts ? delivery.recipientName : null} dropoff hint={delivery.dropoffLandmark} /></p>
+      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.pickupAddress} name={showContacts ? delivery.senderName : null} dropoff={false} hint={showHints ? delivery.pickupLandmark : null} /></p>
+      <p className="delivery-stop delivery-stop-with-pin"><DeliveryStopContent address={delivery.dropoffAddress} name={showContacts ? delivery.recipientName : null} dropoff hint={showHints ? delivery.dropoffLandmark : null} /></p>
       <div className={`delivery-facts${onAdjust ? ' delivery-facts-editable' : ''}`}>
         {delivery.distanceMeters != null ? <p><span>Distance</span><strong>{deliveryDistanceLabel(delivery.distanceMeters)}</strong></p> : null}
         {delivery.estimate ? <><p><span>Estimated distance</span><strong>{deliveryDistanceLabel(delivery.estimate.distanceMeters)}</strong></p><p><span>Estimated price</span><strong>{moneyLabel(delivery.currency, delivery.estimate.suggestedPrice)}</strong></p></> : null}

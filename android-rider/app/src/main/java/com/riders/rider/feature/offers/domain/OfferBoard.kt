@@ -239,19 +239,27 @@ fun offerDistanceLabel(meters: Int): String {
     return "$text km"
 }
 
-fun offerStopLine(address: String, landmark: String?): String {
+data class OfferStopDisplay(val address: String, val hint: String? = null)
+
+/** Separate the address and its optional hint, keeping the existing duplicate-address rule. */
+fun offerStopDisplay(address: String, landmark: String?): OfferStopDisplay {
     val place = address.trim()
     val mark = landmark?.trim().orEmpty()
     if (mark.isEmpty()) {
-        return place
+        return OfferStopDisplay(place)
     }
     val placeKey = normalizePlace(place)
     val markKey = normalizePlace(mark)
     if (markKey.isEmpty() || placeKey == markKey || placeKey.contains(markKey) || markKey.contains(placeKey)) {
-        return place.ifBlank { mark }
+        return OfferStopDisplay(place.ifBlank { mark })
     }
     val hint = formatStopHint(mark)
-    return if (place.isEmpty()) hint else "$place, $hint"
+    return if (place.isEmpty()) OfferStopDisplay(hint) else OfferStopDisplay(place, hint)
+}
+
+fun offerStopLine(address: String, landmark: String?): String {
+    val stop = offerStopDisplay(address, landmark)
+    return stop.hint?.let { "${stop.address}, $it" } ?: stop.address
 }
 
 private fun normalizePlace(value: String): String {
