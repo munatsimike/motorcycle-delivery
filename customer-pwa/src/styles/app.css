@@ -4911,8 +4911,8 @@ html:has(.address-book-page) #root {
   gap: 0;
 }
 .address-book-page .address-empty img {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   object-fit: contain;
   margin-bottom: var(--space-md);
 }
