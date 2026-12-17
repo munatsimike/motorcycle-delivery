@@ -4904,20 +4904,15 @@ html:has(.address-book-page) #root {
   justify-content: center;
 }
 .address-book-page .book-scroll:has(> .book-column > .address-empty) {
-  display: flex;
-  flex-direction: column;
-  padding-block: var(--space-sm) max(var(--space-sm), env(safe-area-inset-bottom));
-}
-.address-book-page .book-scroll:has(> .book-column > .address-empty) > .book-column {
-  margin-block: auto;
+  padding-block: 64px max(var(--space-sm), env(safe-area-inset-bottom));
 }
 .address-book-page .address-empty {
   padding: var(--space-xl) var(--space-md);
   gap: 0;
 }
 .address-book-page .address-empty img {
-  width: 104px;
-  height: 104px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
   margin-bottom: var(--space-md);
 }
@@ -4928,8 +4923,8 @@ html:has(.address-book-page) #root {
   padding-inline: var(--space-xl);
 }
 .address-book-page .address-empty h2 {
-  margin: 0;
-  line-height: 1.2;
+  margin: 0 0 var(--space-sm);
+  line-height: 1.45;
 }
 
 /* Deliveries and More use one scroll container inside the fixed shell.
