@@ -17,7 +17,7 @@ import {
   showHomeRecenter,
   shouldVerifyLocationRecovery,
 } from './locationNotice.ts';
-import { CUSTOMER_LOCATION_DOT, customerLocationIcon } from './customerLocation.ts';
+import { CUSTOMER_LOCATION_ANCHOR, CUSTOMER_LOCATION_SILHOUETTE, customerLocationIcon } from './customerLocation.ts';
 import { bindHomeMapGestures } from './homeMapGestures.ts';
 import {
   closestNearbyMarkers,
@@ -538,12 +538,14 @@ test('each available rider keeps one marker and a failed refresh keeps it', () =
   assert.deepEqual(mixed.map((point) => point.id), [RIDERS[0]]);
 });
 
-test('the customer location marker is a blue dot and not a motorcycle', () => {
-  const icon = customerLocationIcon(0);
-  assert.equal(icon.path, 0);
+test('the customer location marker is a blue person silhouette anchored at its feet, not a motorcycle', () => {
+  const icon = customerLocationIcon(CUSTOMER_LOCATION_ANCHOR);
+  assert.equal(icon.path, CUSTOMER_LOCATION_SILHOUETTE.path);
+  assert.match(icon.path, /^M16 1\.2 A4\.8/);
   assert.equal(icon.fillColor, '#1A73E8');
-  assert.equal(icon.fillColor, CUSTOMER_LOCATION_DOT.fillColor);
-  assert.equal(icon.scale, 6);
+  assert.equal(icon.strokeColor, '#FFFFFF');
+  assert.equal(icon.scale, 0.7);
+  assert.deepEqual(icon.anchor, { x: 16, y: 38 });
   assert.equal('url' in icon, false);
 });
 

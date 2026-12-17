@@ -9,7 +9,7 @@ import {
   shouldMoveHomeCamera,
   type MapPoint,
 } from './camera';
-import { customerLocationIcon } from './customerLocation';
+import { CUSTOMER_LOCATION_ANCHOR, customerLocationIcon } from './customerLocation';
 import { bindHomeMapGestures } from './homeMapGestures';
 import { createHomeMarkerOverlay, type OverlayConstructor } from './homeMarkerOverlay';
 import { directionalMotorcycleUrl } from './directionalMotorcycles';
@@ -37,7 +37,6 @@ type GoogleMaps = {
   OverlayView: OverlayConstructor;
   Size: new (width: number, height: number) => unknown;
   Point: new (x: number, y: number) => unknown;
-  SymbolPath?: { CIRCLE: number };
   event: {
     addListener: (instance: object, name: string, handler: () => void) => MapListener;
     clearInstanceListeners: (instance: object) => void;
@@ -139,7 +138,7 @@ export function createHomeMap(element: HTMLElement, onAuthFailure: () => void): 
       return;
     }
     const position = { lat: customer.latitude, lng: customer.longitude };
-    const icon = customerLocationIcon(maps.SymbolPath?.CIRCLE ?? 0);
+    const icon = customerLocationIcon(new maps.Point(CUSTOMER_LOCATION_ANCHOR.x, CUSTOMER_LOCATION_ANCHOR.y));
     if (customerMarker) {
       customerMarker.setPosition(position);
       customerMarker.setIcon(icon);
