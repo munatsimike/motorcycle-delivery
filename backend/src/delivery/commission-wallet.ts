@@ -18,17 +18,19 @@ export type CommissionChoice =
   | { ok: true; payment: CommissionPayment }
   | { ok: false; reason: 'capacity' | 'rate' };
 
-// A fully funded commission may use existing promotional credit. Only positive
-// unreserved CASH capacity can authorize a shortfall; promotional credit alone
-// must not open another overdraft. The full fee is still reserved.
-function canPay(cost: number, cover: number, cashRoom: number): boolean {
+// A fully funded commission may use existing promotional credit. USD may
+// authorize a final-trip shortfall from positive unreserved cash. ZiG is
+// prepaid: the cover must already contain the whole fee. Promotional credit
+// alone must not open an overdraft.
+function canPay(cost: number, cover: number, cashRoom: number, allowShortfall: boolean): boolean {
   return Number.isSafeInteger(cost) && cost > 0 && (
-    cover >= cost || cashRoom > 0
+    cover >= cost || (allowShortfall && cashRoom > 0)
   );
 }
 
-// USD remains preferred, including its final trip. ZiG is the fallback for
-// the whole commission. The two wallets are never combined.
+// USD remains preferred, including its final trip. ZiG is the prepaid fallback
+// for the whole commission and cannot authorize a negative balance. The two
+// wallets are never combined.
 export function chooseCommissionPayment(input: {
   sourceCurrency: Currency;
   sourceCents: number;
@@ -46,13 +48,13 @@ export function chooseCommissionPayment(input: {
     return { ok: true, payment: blank(input.sourceCurrency) };
   }
   const usdCost = costIn(Currency.USD, input.sourceCurrency, input.sourceCents, input.rate);
-  if (usdCost !== null && canPay(usdCost, input.usdCoverCents, input.usdCashRoomCents)) {
+  if (usdCost !== null && canPay(usdCost, input.usdCoverCents, input.usdCashRoomCents, true)) {
     return { ok: true, payment: payment(input, Currency.USD, usdCost) };
   }
   const zigCost = input.zigOffersEnabled
     ? costIn(Currency.ZWG, input.sourceCurrency, input.sourceCents, input.rate)
     : null;
-  if (zigCost !== null && canPay(zigCost, input.zigCoverCents, input.zigCashRoomCents)) {
+  if (zigCost !== null && canPay(zigCost, input.zigCoverCents, input.zigCashRoomCents, false)) {
     return { ok: true, payment: payment(input, Currency.ZWG, zigCost) };
   }
   const usdNeedsRate = input.sourceCurrency !== Currency.USD && input.rate === null && input.usdCoverCents > 0;

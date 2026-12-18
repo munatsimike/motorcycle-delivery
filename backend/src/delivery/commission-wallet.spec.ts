@@ -95,11 +95,13 @@ describe('final trip capacity', () => {
     expect(choose(Currency.USD, 200, 10, 100_000)).toMatchObject({ ok: true, payment: { payingCurrency: 'USD' } });
   });
 
-  it('allows the last ZiG fee without an extra shortfall ceiling', () => {
-    expect(choose(Currency.ZWG, 60, 0, 10)).toMatchObject({ ok: true, payment: { payingCurrency: 'ZWG', payingCents: 60 } });
-    expect(choose(Currency.ZWG, 61, 0, 10)).toMatchObject({ ok: true, payment: { payingCurrency: 'ZWG', payingCents: 61 } });
-    expect(choose(Currency.ZWG, 100_000, 0, 1)).toMatchObject({ ok: true, payment: { payingCurrency: 'ZWG', payingCents: 100_000 } });
-    expect(choose(Currency.USD, 100, 0, 1)).toMatchObject({ ok: true, payment: { payingCurrency: 'ZWG', payingCents: 3_300 } });
+  it('rejects a ZiG fee that would make the prepaid wallet negative', () => {
+    expect(choose(Currency.ZWG, 60, 0, 10)).toEqual({ ok: false, reason: 'capacity' });
+    expect(choose(Currency.ZWG, 61, 0, 10)).toEqual({ ok: false, reason: 'capacity' });
+    expect(choose(Currency.ZWG, 100_000, 0, 1)).toEqual({ ok: false, reason: 'capacity' });
+    expect(choose(Currency.USD, 100, 0, 1)).toEqual({ ok: false, reason: 'capacity' });
+    expect(choose(Currency.ZWG, 10, 0, 10)).toMatchObject({ ok: true, payment: { payingCurrency: 'ZWG', payingCents: 10 } });
+    expect(choose(Currency.USD, 100, 0, 3_300)).toMatchObject({ ok: true, payment: { payingCurrency: 'ZWG', payingCents: 3_300 } });
     expect(choose(Currency.ZWG, 1, 0, 0, RATE, true, 0, -1)).toEqual({ ok: false, reason: 'capacity' });
     expect(choose(Currency.ZWG, 1, 0, 0)).toEqual({ ok: false, reason: 'capacity' });
   });

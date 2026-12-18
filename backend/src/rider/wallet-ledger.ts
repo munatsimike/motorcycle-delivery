@@ -44,9 +44,9 @@ export function usdBorrowingRoomCents(balanceCents: number, limitCents: number, 
   return balanceCents + limitCents - openCashHoldCents;
 }
 
-// USD may use its borrowing limit. ZiG has no ordinary borrowing limit.
-// Capacity excludes open reservations; final-trip shortfalls are authorized
-// only by the commission quote, not counted as ordinary capacity.
+// USD may use its borrowing limit, including a final-trip shortfall. ZiG is
+// prepaid and cannot authorize a fee that the posted balance does not cover.
+// Capacity excludes open reservations.
 export function usableFeeCapacityCents(input: {
   balanceCents: number;
   borrowingLimitCents: number;
@@ -966,9 +966,10 @@ export async function captureV2CommissionReservation(
   } else if (portions.wallet > 0) {
     const next = cached + amountCents;
     const currency = walletCurrency(wallet);
-    // The fee was authorized and fully reserved at acceptance. Do not
-    // reapply an eligibility limit when settling an existing delivery.
-    assertNextBalance(next);
+    // The fee was reserved at acceptance. Settlement still uses the same
+    // posted-balance rule as every other wallet posting, so a ZiG capture
+    // cannot continue a delivery into a negative balance.
+    assertPostedBalance(currency, next);
     await tx.riderWalletEntry.create({
       data: {
         riderWalletId: wallet.id,
