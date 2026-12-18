@@ -149,6 +149,7 @@ async function ridersInsideActiveRadius(tx: ScanClient, search: OpenSearch, now:
     INNER JOIN "users" u ON u."id" = p."user_id"
     INNER JOIN "deliveries" d ON d."id" = CAST(${search.id} AS uuid)
     WHERE l."updated_at" > ${freshAfter}
+      AND (l."captured_at" IS NULL OR l."captured_at" > ${freshAfter})
       AND p."approval_status" = 'APPROVED'::"rider_approval_status"
       AND p."verification_status" = 'VERIFIED'::"rider_verification_status"
       AND p."availability" <> 'OFFLINE'::"rider_availability"

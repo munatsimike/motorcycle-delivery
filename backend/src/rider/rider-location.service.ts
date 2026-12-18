@@ -34,6 +34,7 @@ export class RiderLocationService {
     capturedAt: Date,
     now: Date,
   ) {
+    // A retry can repeat a fix, but cannot move it or change its accuracy.
     return this.prisma.$executeRaw`
       INSERT INTO "rider_locations" (
         "rider_profile_id", "latitude", "longitude", "position", "accuracy_metres", "captured_at", "updated_at"
@@ -54,7 +55,13 @@ export class RiderLocationService {
         "captured_at" = EXCLUDED."captured_at",
         "updated_at" = EXCLUDED."updated_at"
       WHERE "rider_locations"."captured_at" IS NULL
-         OR "rider_locations"."captured_at" <= EXCLUDED."captured_at"
+         OR "rider_locations"."captured_at" < EXCLUDED."captured_at"
+         OR (
+           "rider_locations"."captured_at" = EXCLUDED."captured_at"
+           AND "rider_locations"."latitude" = EXCLUDED."latitude"
+           AND "rider_locations"."longitude" = EXCLUDED."longitude"
+           AND "rider_locations"."accuracy_metres" IS NOT DISTINCT FROM EXCLUDED."accuracy_metres"
+         )
     `;
   }
 

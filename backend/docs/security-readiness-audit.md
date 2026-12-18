@@ -65,3 +65,27 @@ The Nest API uses generated Prisma Client and @prisma/adapter-pg 7.1.0 with Post
 - Tap rider offers and accepted bids, then verify automatic opening with the board idle and with another request selected. Expired, closed, duplicate and wrong-account alerts must not open a request. Verify notification permission changes and reconnect behavior with zero-TTL rider messages.
 
 These checks remain open. Local tests used simulated provider responses and did not verify live WhatsApp delivery, Firebase transport, OS notification handling or hosted cookie forwarding.
+
+## Task 4A — rider GPS security
+
+Reviewed development at `ee8eb21` on 18 December 2026. No Android code, production configuration, EcoCash setting or phone support changed. Hosted cookie and physical-device verification remain pending.
+
+### Validation and dispatch
+
+- The backend validates coordinate ranges and service coverage. A supplied capture must be at most 45 seconds old. Up to five seconds of positive clock skew is clamped to receipt time. Larger future offsets and malformed timestamps are rejected. Stop confirmation still requires a recent captured fix for resolved stops.
+- The database already rejected older capture times. Previously, a request with the same timestamp could move the point or change its reported accuracy. The atomic write now permits a matching retry and rejects conflicting values using the existing location conflict response. Android already handles this response without restarting location sharing.
+- Dispatch used receipt time alone. A fix first uploaded 20 seconds late could remain eligible for nearly 80 seconds after capture. A later untimestamped upload could also renew eligibility for a retained point. Both the opportunity scan and the per-rider radius check now require receipt time and any known capture time to be strictly younger than 60 seconds. Legacy rows with no capture time still use receipt time. Radius expansion, bid rules and the separate two-minute customer nearby count are unchanged.
+
+### Remaining risks and administrative review
+
+Android filters simulated, stale and poor-quality readings. A modified client can still submit fabricated coordinates with plausible increasing timestamps and accuracy. An upload without capture time cannot establish the true age of a legacy point. Receipt-only updates can still make tracking appear recent. Unresolved customer-entered stops may bypass proximity checks. GPS alone cannot prove handoff.
+
+The backend keeps one current point per rider. It does not evaluate travel speed between distinct captures. A jump with a newer valid timestamp can pass. A single jump can also result from poor reception, clock correction or foreground recovery. **No automatic suspension or jump-based rejection was introduced.**
+
+Review-only recording is feasible. Compare the incoming and previous fixes in the same serialized update before overwriting the point. Use elapsed capture and receipt times, subtract both accuracy radii from distance, and skip speed estimates when timing or accuracy is unreliable. Calibrate thresholds on local routes and flag repeated anomalies for human review. Keep only a rider reference, server time, reason, coarse distance, elapsed time and accuracy bands. Limit access and retention, deduplicate bursts and keep review logging failures from preventing a legitimate update. This is a recommendation. No location history or review queue was added.
+
+### Targeted verification
+
+The backend build and 104 unit tests passed. One isolated PostGIS regression verified that a delayed fix remains eligible at 59,999 ms, expires at 60,000 ms, cannot be moved by replay or revived by an untimestamped upload, and becomes eligible again on a fresh capture. It also checked the opportunity outbox. The other three tests in that file were outside the filter. All 60 selected Android debug tests passed across five location, recovery and dispatch compatibility classes. No full regression suite ran.
+
+On physical devices, still verify screen-off recovery after network loss, GPS reacquisition after a tunnel, mock-provider warnings, permission restoration and delivery confirmation near the accuracy boundary. Check that the first genuine fresh fix restores eligibility without a manual restart.

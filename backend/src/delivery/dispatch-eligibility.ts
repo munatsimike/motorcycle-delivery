@@ -72,6 +72,7 @@ export async function deliveriesInsideDispatchRadius(
         )
       )
       AND l."updated_at" > ${freshAfter}
+      AND (l."captured_at" IS NULL OR l."captured_at" > ${freshAfter})
       AND ST_DWithin(
         l."position",
         ST_SetSRID(

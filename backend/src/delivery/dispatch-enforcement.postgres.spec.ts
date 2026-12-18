@@ -428,6 +428,36 @@ it('rotates scan batches, keeps retries bounded, and uses the geography index', 
   expect(exhausted.status).toBe('FAILED');
 }, 120_000);
 
+it('expires captured GPS at 60 seconds despite late uploads, retries and missing timestamps', async () => {
+  const rider = await hire();
+  const id = rider.riderProfileId;
+  const start = new Date(NOW.getTime() + 86_400_000);
+  const at = (ms: number) => new Date(start.getTime() + ms);
+  const delivery = await openDelivery(start, 10_000);
+  const eligible = async (ms: number) =>
+    (await deliveriesInsideDispatchRadius(prisma, id, [delivery.id], at(ms))).has(delivery.id);
+  const notices = () => prisma.v2OutboxEvent.count({ where: {
+    deliveryId: delivery.id, riderProfileId: id, eventType: 'RIDER_OPPORTUNITY',
+  } });
+  const point = { ...northOfPickup(400), capturedAt: start.getTime(), accuracyMetres: 12 };
+  await locations.update(rider, point, at(20_000));
+  await locations.update(rider, point, at(30_000));
+  for (const change of [{ latitude: -17.7 }, { accuracyMetres: 1 }, { capturedAt: start.getTime() - 1 }]) {
+    await expect(locations.update(rider, { ...point, ...change }, at(31_000)))
+      .rejects.toThrow('newer rider location');
+  }
+  expect(await eligible(59_999)).toBe(true);
+  expect(await eligible(60_000)).toBe(false);
+  await locations.update(rider, northOfPickup(100), at(61_000));
+  expect(await eligible(61_000)).toBe(false);
+  await prisma.$transaction((tx) => scanDispatchOpportunities(tx, at(61_000)));
+  expect(await notices()).toBe(0);
+  await locations.update(rider, { ...point, capturedAt: at(62_000).getTime() }, at(62_000));
+  expect(await eligible(62_000)).toBe(true);
+  await prisma.$transaction((tx) => scanDispatchOpportunities(tx, at(62_000)));
+  expect(await notices()).toBe(1);
+});
+
 class TemporarySender extends V2PushSender {
   send(): Promise<V2PushOutcome> {
     return Promise.resolve('temporary');

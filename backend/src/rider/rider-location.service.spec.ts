@@ -9,6 +9,14 @@ const RIDER = { userId: 'user-1', riderProfileId: 'profile-1' };
 const NOW = new Date('2026-10-14T12:00:00.000Z');
 
 describe('rider location updates', () => {
+  it('accepts a 45-second capture and clamps up to five seconds of clock skew', () => {
+    const capture = (offset: number) => readLocationCapture({ capturedAt: NOW.getTime() + offset }, NOW);
+    expect(capture(-45_000)).toEqual(new Date(NOW.getTime() - 45_000));
+    expect(capture(5_000)).toEqual(NOW);
+    expect(() => capture(-45_001)).toThrow('current location');
+    expect(() => capture(5_001)).toThrow('current location');
+  });
+
   it('accepts the latitude and longitude limits', () => {
     expect(readGps({ latitude: -90, longitude: -180 })).toEqual({
       latitude: '-90.0000000',
