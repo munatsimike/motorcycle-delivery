@@ -7,6 +7,7 @@ import { rejectClosedSession } from './rider-session-policy.js';
 
 export type CustomerSession = {
   userId: string;
+  sessionFamilyId?: string;
   role: typeof UserRole.RIDER | typeof UserRole.CUSTOMER;
 };
 
@@ -31,7 +32,7 @@ export class CustomerAccessService {
     if (!user.customerAccount) {
       throw new ForbiddenException('Customer access is required');
     }
-    return { userId: user.id, role: this.customerRole(user.role), customerAccountId: user.customerAccount.id };
+    return { userId: user.id, role: this.customerRole(user.role), customerAccountId: user.customerAccount.id, sessionFamilyId: user.sessionFamilyId };
   }
 
   private customerRole(role: UserRole): CustomerSession['role'] {
@@ -73,6 +74,6 @@ export class CustomerAccessService {
     ) {
       throw new ForbiddenException('Customer access is required');
     }
-    return user;
+    return { ...user, sessionFamilyId: session.familyId };
   }
 }

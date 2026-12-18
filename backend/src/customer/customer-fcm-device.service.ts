@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '../generated/prisma/client.js';
 import type { CustomerContext } from '../auth/customer-access.service.js';
 import { v2MarketplaceEnabled } from '../auth/v2-flags.js';
@@ -25,19 +25,23 @@ export class CustomerFcmDeviceService {
   async register(customer: CustomerContext, fcmToken: unknown): Promise<{ registered: true }> {
     this.assertCustomer(customer);
     const token = readCustomerPushToken(fcmToken);
-    await this.prisma.$executeRawUnsafe(
-      `INSERT INTO "customer_fcm_devices" (
-         "id", "customer_account_id", "fcm_token", "created_at", "updated_at"
-       )
-       VALUES ($1::uuid, $2::uuid, $3, now(), now())
-       ON CONFLICT ("fcm_token") DO UPDATE
-       SET "customer_account_id" = EXCLUDED."customer_account_id",
-           "invalidated_at" = NULL,
-           "updated_at" = now()`,
-      randomUUID(),
-      customer.customerAccountId,
-      token,
+    if (!customer.sessionFamilyId) throw new UnauthorizedException('Authentication failed');
+    const written = await this.prisma.$executeRawUnsafe(
+      `INSERT INTO customer_fcm_devices
+         (id, customer_account_id, fcm_token, session_family_id, created_at, updated_at)
+       SELECT $1::uuid, $2::uuid, $3, s.family_id, now(), now()
+       FROM refresh_sessions s JOIN customer_accounts p ON p.user_id = s.user_id
+       WHERE p.id = $2::uuid AND s.user_id = $4::uuid AND s.family_id = $5::uuid
+         AND s.app_role = 'CUSTOMER' AND s.revoked_at IS NULL AND s.replaced_by_session_id IS NULL
+         AND s.expires_at > now() AND s.family_expires_at > now()
+       FOR SHARE OF s
+       ON CONFLICT (fcm_token) DO UPDATE
+       SET customer_account_id = EXCLUDED.customer_account_id,
+           session_family_id = EXCLUDED.session_family_id,
+           invalidated_at = NULL, updated_at = now()`,
+      randomUUID(), customer.customerAccountId, token, customer.userId, customer.sessionFamilyId,
     );
+    if (!written) throw new UnauthorizedException('Authentication failed');
     await this.wakeCustomerNotices(customer.customerAccountId);
     return { registered: true };
   }
@@ -48,9 +52,10 @@ export class CustomerFcmDeviceService {
     await this.prisma.$executeRawUnsafe(
       `DELETE FROM "customer_fcm_devices"
        WHERE "fcm_token" = $1
-         AND "customer_account_id" = $2::uuid`,
+         AND "customer_account_id" = $2::uuid AND session_family_id = $3::uuid`,
       token,
       customer.customerAccountId,
+      customer.sessionFamilyId ?? null,
     );
   }
 

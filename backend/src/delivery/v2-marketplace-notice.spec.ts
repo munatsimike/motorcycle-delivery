@@ -112,15 +112,8 @@ describe('marketplace notice policy', () => {
       ttlSeconds: v2PushTtlSeconds('v2_bid_received'),
       collapseKey: v2PushCollapseKey('v2_bid_received', DELIVERY),
     });
-    expect(offer.message.data).toEqual({
-      type: 'v2_bid_received',
-      title: 'New offer',
-      body: 'A rider sent an offer on your delivery.',
-      deliveryId: DELIVERY,
-    });
-    expect(offer.message).not.toHaveProperty('notification');
-    expect(offer.message.android.ttl).toBe('3600s');
-    expect(offer.message.android.collapse_key).toBe(`v2_bid_received:${DELIVERY}`);
+    expect(offer.message.data.type).toBe('customer_update');
+    expect(JSON.stringify(offer)).not.toContain(DELIVERY);
     const encoded = JSON.stringify(offer);
     expect(encoded).not.toContain('+263');
     expect(encoded).not.toContain('Samora');
@@ -162,36 +155,8 @@ describe('marketplace notice policy', () => {
       ttlSeconds: v2PushTtlSeconds('v2_delivered'),
     });
     expect(delivered.message).not.toHaveProperty('notification');
-    expect(delivered.message.data).toMatchObject({
-      title: 'Delivered',
-      body: 'Your parcel has been delivered.',
-      deliveryId: DELIVERY,
-    });
-    const collected = v2FcmBody({
-      token: 'device-token',
-      type: 'v2_collected',
-      deliveryId: DELIVERY,
-      assignmentId: 'assignment-1',
-      audience: 'customer',
-      accountId: 'customer-1',
-    });
-    expect(collected.message.data.body).toBe('Your parcel has been collected.');
-    expect(collected.message.data.accountId).toBe('customer-1');
-    const riderCancelled = v2FcmBody({
-      token: 'device-token',
-      type: 'v2_rider_cancelled',
-      deliveryId: DELIVERY,
-      assignmentId: 'assignment-1',
-      audience: 'customer',
-      accountId: 'customer-1',
-    });
-    expect(riderCancelled.message).not.toHaveProperty('notification');
-    expect(riderCancelled.message.data).toMatchObject({
-      title: 'Rider cancelled',
-      body: 'Your rider cancelled the delivery.',
-      accountId: 'customer-1',
-      deliveryId: DELIVERY,
-    });
+    expect(delivered.message.data.type).toBe('customer_update');
+    expect(JSON.stringify(delivered)).not.toContain(DELIVERY);
     const customerCancelled = v2FcmBody({
       token: 'device-token',
       type: 'v2_customer_cancelled',

@@ -544,15 +544,8 @@ it('shows the rider point on each assigned or collecting delivery for that custo
 
   const tokens = new AccessTokenService();
   const clock = new Date();
-  const session = await prisma.refreshSession.create({
-    data: {
-      userId: hired.rider.userId,
-      appRole: UserRole.RIDER,
-      familyId: randomUUID(),
-      tokenHash: randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', ''),
-      expiresAt: new Date(clock.getTime() + 3_600_000),
-      familyExpiresAt: new Date(clock.getTime() + 86_400_000),
-    },
+  const session = await prisma.refreshSession.findFirstOrThrow({
+    where: { userId: hired.rider.userId, appRole: UserRole.RIDER, revokedAt: null },
   });
   const header = `Bearer ${tokens.sign({ sub: hired.rider.userId, role: UserRole.RIDER, sid: session.id }, clock).token}`;
   const access = new CustomerAccessService(prisma, tokens);
@@ -1060,7 +1053,7 @@ async function setRate(basisPoints: number) {
 }
 
 type Hired = {
-  rider: { userId: string; riderProfileId: string };
+  rider: { userId: string; riderProfileId: string; sessionFamilyId: string };
   riderProfileId: string;
   walletId: string;
 };
@@ -1107,7 +1100,7 @@ async function hire(): Promise<Hired> {
       capturedAt: NOW,
     },
   });
-  return { rider: { userId: user.id, riderProfileId: profile.id }, riderProfileId: profile.id, walletId: wallet.id };
+  return { rider: { userId: user.id, riderProfileId: profile.id, sessionFamilyId: await pushSession(user.id, UserRole.RIDER) }, riderProfileId: profile.id, walletId: wallet.id };
 }
 
 async function customerAccount(name: string) {
@@ -1117,7 +1110,18 @@ async function customerAccount(name: string) {
   const account = await prisma.customerAccount.create({
     data: { userId: user.id, kind: 'INDIVIDUAL', name, address: 'Address road' },
   });
-  return { userId: user.id, role: UserRole.CUSTOMER, customerAccountId: account.id };
+  return { userId: user.id, role: UserRole.CUSTOMER, customerAccountId: account.id,
+    sessionFamilyId: await pushSession(user.id, UserRole.CUSTOMER) };
+}
+
+async function pushSession(userId: string, appRole: UserRole) {
+  const familyId = randomUUID();
+  const expiresAt = new Date(Date.now() + 3600000);
+  await prisma.refreshSession.create({ data: {
+    userId, appRole, familyId, expiresAt, familyExpiresAt: expiresAt,
+    tokenHash: randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', ''),
+  } });
+  return familyId;
 }
 
 function nextPhone(): string {
@@ -1161,7 +1165,7 @@ function sqlStatements(sql: string): string[] {
 
 async function waitForPostgres() {
   let lastError: unknown;
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  for (let attempt = 0; attempt < 180; attempt += 1) {
     const client = new pg.Client({ connectionString: DISPOSABLE_URL, connectionTimeoutMillis: 1000 });
     try {
       await client.connect();

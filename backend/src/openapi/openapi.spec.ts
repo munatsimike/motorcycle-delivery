@@ -152,7 +152,7 @@ describe('OpenAPI document', () => {
         { provide: DispatchService, useValue: unused },
         { provide: PlacesService, useValue: unused },
         AccountPlacesLimiter,
-        RegistrationPlaceLimiter,
+        { provide: RegistrationPlaceLimiter, useValue: unused },
         { provide: NearbyRidersService, useValue: unused },
         { provide: RiderAvailabilityAlertService, useValue: unused },
         { provide: AdminDeliveryListService, useValue: unused },

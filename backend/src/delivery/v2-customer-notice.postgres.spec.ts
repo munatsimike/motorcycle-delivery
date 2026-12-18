@@ -1,3 +1,5 @@
+import { RegistrationPlaceLimiter } from './registration-address-limit.js';
+import { activePushOwner } from './fcm-v2-sender.js';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -857,7 +859,7 @@ function deliveryData() {
 }
 
 type Hired = {
-  rider: { userId: string; riderProfileId: string };
+  rider: { userId: string; riderProfileId: string; sessionFamilyId: string };
   riderProfileId: string;
   walletId: string;
 };
@@ -895,7 +897,7 @@ async function hire(): Promise<Hired> {
   const wallet = await prisma.riderWallet.create({
     data: { riderProfileId: profile.id, currency: 'USD', balance: '0.00', borrowingLimitOverride: '50.00' },
   });
-  return { rider: { userId: user.id, riderProfileId: profile.id }, riderProfileId: profile.id, walletId: wallet.id };
+  return { rider: { userId: user.id, riderProfileId: profile.id, sessionFamilyId: await pushSession(user.id, UserRole.RIDER) }, riderProfileId: profile.id, walletId: wallet.id };
 }
 
 async function customerAccount(name: string) {
@@ -905,7 +907,18 @@ async function customerAccount(name: string) {
   const account = await prisma.customerAccount.create({
     data: { userId: user.id, kind: 'INDIVIDUAL', name, address: 'Address road' },
   });
-  return { userId: user.id, role: UserRole.CUSTOMER, customerAccountId: account.id };
+  return { userId: user.id, role: UserRole.CUSTOMER, customerAccountId: account.id,
+    sessionFamilyId: await pushSession(user.id, UserRole.CUSTOMER) };
+}
+
+async function pushSession(userId: string, appRole: UserRole) {
+  const familyId = randomUUID();
+  const expiresAt = new Date(Date.now() + 3600000);
+  await prisma.refreshSession.create({ data: {
+    userId, appRole, familyId, expiresAt, familyExpiresAt: expiresAt,
+    tokenHash: randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', ''),
+  } });
+  return familyId;
 }
 
 function nextPhone(): string {
@@ -967,3 +980,59 @@ async function waitForPostgres() {
 function delay(milliseconds: number) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
+
+it('shares rolling anonymous Places budgets across connections and restarts', async () => {
+  const sql = readFileSync('prisma/migrations/20261218100000_public_places_budget/migration.sql', 'utf8');
+  const db = await waitForPostgres();
+  try {
+    await db.query(sql);
+    const a = new RegistrationPlaceLimiter(prisma);
+    const b = new RegistrationPlaceLimiter(prisma);
+    const attempts = await Promise.all(Array.from({ length: 65 }, (_, i) => (i % 2 ? a : b).allow('network')));
+    expect(attempts.filter(Boolean)).toHaveLength(60);
+    expect(await new RegistrationPlaceLimiter(prisma).allow('network')).toBe(false);
+    await db.query("INSERT INTO public_place_lookups SELECT 'other', now() FROM generate_series(1,60)");
+    expect(await b.allow('another')).toBe(false);
+    await db.query("UPDATE public_place_lookups SET requested_at = now() - interval '11 minutes'");
+    expect(await b.allow('network')).toBe(true);
+    await db.query("INSERT INTO public_place_lookups SELECT 'other', now() - interval '2 hours' FROM generate_series(1,1879)");
+    expect(await a.allow('fresh')).toBe(false);
+    await db.query("UPDATE public_place_lookups SET requested_at = now() - interval '25 hours'");
+    expect(await a.allow('fresh')).toBe(true);
+  } finally { await db.end(); }
+});
+
+it('rejects stale FCM sends and writes across rotation, switching, logout and replacement', async () => {
+  const first = await customerAccount('First');
+  const next = await customerAccount('Next');
+  const token = 'switching';
+  const notice: V2PushMessage = { token, accountId: first.customerAccountId, audience: 'customer',
+    type: 'v2_delivered', deliveryId: 'private', assignmentId: '' };
+  const { rider } = await hire();
+  const offer: V2PushMessage = { ...notice, audience: 'rider', riderProfileId: rider.riderProfileId, token: 'rider-switch' };
+  await riderDevices.register(rider, offer.token);
+  expect(await activePushOwner(prisma, offer)).toBe(rider.userId);
+  await prisma.refreshSession.updateMany({ where: { userId: rider.userId }, data: { revokedAt: new Date() } });
+  expect(await activePushOwner(prisma, offer)).toBeNull();
+  await devices.register(first, token);
+  expect(await activePushOwner(prisma, notice)).toBe(first.userId);
+  const old = await prisma.refreshSession.findFirstOrThrow({ where: { userId: first.userId } });
+  await prisma.refreshSession.update({ where: { id: old.id }, data: { revokedAt: new Date() } });
+  expect(await activePushOwner(prisma, notice)).toBeNull();
+  await expect(devices.register(first, token)).rejects.toThrow('Authentication failed');
+  const { id, ...session } = old;
+  const rotated = await prisma.refreshSession.create({ data: { ...session, tokenHash: randomUUID().replaceAll('-', '').repeat(2) } });
+  await prisma.refreshSession.update({ where: { id }, data: { replacedBySessionId: rotated.id } });
+  expect(await activePushOwner(prisma, notice)).toBe(first.userId);
+  await devices.register(next, token);
+  await devices.remove(first, token);
+  expect(await activePushOwner(prisma, notice)).toBeNull();
+  notice.accountId = next.customerAccountId;
+  expect(await activePushOwner(prisma, notice)).toBe(next.userId);
+  await prisma.refreshSession.updateMany({ where: { userId: next.userId }, data: { revokedAt: new Date() } });
+  const replacement = { ...next, sessionFamilyId: await pushSession(next.userId, UserRole.CUSTOMER) };
+  expect(await activePushOwner(prisma, notice)).toBeNull();
+  await devices.register(replacement, token);
+  await devices.remove(next, token);
+  expect(await activePushOwner(prisma, notice)).toBe(next.userId);
+});

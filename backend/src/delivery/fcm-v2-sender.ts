@@ -1,3 +1,4 @@
+import { PrismaService } from '../prisma/prisma.service.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { permanentTokenFailure, signServiceAccount } from './fcm-offer-sender.js';
 import { V2PushSender, type V2PushMessage, type V2PushOutcome } from './v2-push-sender.js';
@@ -22,51 +23,31 @@ export function firebaseAccountReady(raw: string | undefined): raw is string {
   }
 }
 
-const CUSTOMER_DELIVERY_NOTIFICATION: Record<string, { title: string; body: string }> = {
-  v2_request_reopened: {
-    title: 'Delivery request',
-    body: 'Your delivery request is open again.',
-  },
-  v2_deadline_reminder: {
-    title: 'Delivery deadline',
-    body: 'Your delivery deadline needs attention.',
-  },
-  v2_collecting: {
-    title: 'Rider collecting',
-    body: 'Your rider is collecting your parcel.',
-  },
-  v2_collected: {
-    title: 'Parcel collected',
-    body: 'Your parcel has been collected.',
-  },
-  v2_out_for_delivery: {
-    title: 'On the way',
-    body: 'Your parcel is on its way.',
-  },
-  v2_delivered: {
-    title: 'Delivered',
-    body: 'Your parcel has been delivered.',
-  },
-  v2_bid_received: {
-    title: 'New offer',
-    body: 'A rider sent an offer on your delivery.',
-  },
-  v2_counteroffer: {
-    title: 'Counteroffer',
-    body: 'A rider sent a different offer on your delivery.',
-  },
-  v2_rider_cancelled: {
-    title: 'Rider cancelled',
-    body: 'Your rider cancelled the delivery.',
-  },
-};
-
-export function customerDeliveryNotification(type: string): { title: string; body: string } | null {
-  return CUSTOMER_DELIVERY_NOTIFICATION[type] ?? null;
+// Recheck after OAuth. A token selected by the outbox may have moved or been
+// detached while the worker was waiting. Never authorize by token alone.
+export async function activePushOwner(prisma: PrismaService, message: V2PushMessage) {
+  const customer = message.audience === 'customer';
+  const owner = customer ? message.accountId : message.riderProfileId;
+  if (!owner) return null;
+  const source = customer
+    ? 'customer_fcm_devices d JOIN customer_accounts p ON p.id = d.customer_account_id'
+    : 'rider_push_devices d JOIN rider_profiles p ON p.id = d.rider_profile_id';
+  const [row] = await prisma.$queryRawUnsafe<{ userId: string }[]>(
+    `SELECT p.user_id AS "userId" FROM ${source}
+     JOIN users u ON u.id = p.user_id AND u.account_status = 'ACTIVE'
+     JOIN refresh_sessions s ON s.user_id = p.user_id AND s.family_id = d.session_family_id
+     WHERE d.fcm_token = $1 AND p.id = $2::uuid AND d.invalidated_at IS NULL
+       AND s.app_role = $3::user_role AND s.revoked_at IS NULL AND s.replaced_by_session_id IS NULL
+       AND s.expires_at > now() AND s.family_expires_at > now()`,
+    message.token, owner, customer ? 'CUSTOMER' : 'RIDER',
+  );
+  return row?.userId ?? null;
 }
 
 @Injectable()
 export class FcmV2PushSender extends V2PushSender {
+  constructor(private readonly prisma: PrismaService) { super(); }
+
   private readonly logger = new Logger(FcmV2PushSender.name);
   private cached: { token: string; expiresAtMs: number } | null = null;
   private tokenRequest: Promise<string> | null = null;
@@ -82,6 +63,8 @@ export class FcmV2PushSender extends V2PushSender {
     }
     try {
       const accessToken = await this.accessToken(account, timeoutMs);
+      const userId = await activePushOwner(this.prisma, message);
+      if (!userId) return 'temporary';
       const response = await fetch(
         `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
         {
@@ -90,7 +73,7 @@ export class FcmV2PushSender extends V2PushSender {
             authorization: `Bearer ${accessToken}`,
             'content-type': 'application/json',
           },
-          body: JSON.stringify(v2FcmBody(message)),
+          body: JSON.stringify(v2FcmBody(message, userId)),
           signal: AbortSignal.timeout(timeoutMs),
         },
       );
@@ -187,8 +170,17 @@ export function v2ProviderFailure(error: unknown): 'timeout' | 'temporary' {
   return 'temporary';
 }
 
-export function v2FcmBody(message: V2PushMessage) {
-  const copy = message.type === 'v2_bid_expired' ? { title: 'Offer expired', body: 'The customer did not accept an offer in time.' } : message.audience === 'customer' ? customerDeliveryNotification(message.type) : null;
+export function v2FcmBody(message: V2PushMessage, userId?: string) {
+  if (message.audience === 'customer') {
+    // Even queued messages must be safe after a switch. Fetch details in-app.
+    const data: Record<string, string> = {
+      type: 'customer_update', title: 'Riders', body: 'Open Riders to check for updates.',
+    };
+    if (message.accountId) data.accountId = message.accountId;
+    return { message: { token: message.token, data,
+      android: { priority: 'HIGH', ttl: '60s', collapse_key: 'customer_update' } } };
+  }
+  const copy = message.type === 'v2_bid_expired' ? { title: 'Offer expired', body: 'The customer did not accept an offer in time.' } : null;
   const data: Record<string, string> = { type: message.type };
   if (message.deliveryId) {
     data.deliveryId = message.deliveryId;
@@ -206,16 +198,14 @@ export function v2FcmBody(message: V2PushMessage) {
     data.title = copy.title;
     data.body = copy.body;
   }
-  if (message.audience === 'customer' && message.accountId) {
-    data.accountId = message.accountId;
-  }
+  if (userId) data.riderUserId = userId;
   return {
     message: {
       token: message.token,
       data,
       android: {
         priority: 'HIGH',
-        ttl: `${message.ttlSeconds ?? 60}s`,
+        ttl: '0s', // Never queue a delivery identifier for an offline installation.
         collapse_key: message.collapseKey ?? (message.assignmentId || message.type),
       },
     },

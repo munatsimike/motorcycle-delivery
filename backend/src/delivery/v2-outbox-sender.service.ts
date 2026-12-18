@@ -192,6 +192,7 @@ export class V2OutboxSender {
       try {
         const outcome = await this.sender.send({
           token: device.fcmToken,
+          riderProfileId: row.riderProfileId ?? undefined,
           type,
           deliveryId: row.deliveryId ?? '',
           assignmentId: row.assignmentId ?? '',

@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiBadRequestResponse, ApiBody, ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AuthSubjectRole } from '../generated/prisma/client.js';
 import { rateLimitAddress } from '../http/client-address.js';
@@ -13,12 +13,9 @@ export class CustomerAuthController {
 
   @Post('login/whatsapp')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Send a customer sign-in code on WhatsApp when the number can sign in' })
+  @ApiOperation({ summary: 'Send a customer WhatsApp verification code' })
+  @ApiOkResponse({ type: PendingResponse })
   @ApiBody({ type: WhatsAppRecoveryBody })
-  @ApiOkResponse({
-    description: 'Pending when a WhatsApp code is sent. Unavailable when this number has no customer account. Unavailable contains no profile details.',
-    schema: { oneOf: [{ $ref: '#/components/schemas/PendingResponse' }, { $ref: '#/components/schemas/LoginUnavailableResponse' }] },
-  })
   @ApiServiceUnavailableResponse({ description: 'WhatsApp verification is unavailable.' })
   startWhatsAppLogin(@Body() body: unknown, @Req() request: Request) {
     return this.whatsapp.startLogin(AuthSubjectRole.CUSTOMER, body, clientAddress(request));
@@ -38,7 +35,7 @@ export class CustomerAuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Verify the customer WhatsApp sign-in code. A complete account receives a session. A number that still needs a customer profile receives a registration proof.' })
   @ApiBody({ type: OtpVerifyBody })
-  @ApiOkResponse({ type: SessionResponse })
+  @ApiOkResponse({ description: 'A session for a complete customer account, or a short-lived registration proof.', schema: { oneOf: [{ $ref: '#/components/schemas/SessionResponse' }, { $ref: '#/components/schemas/RegistrationProofResponse' }] } })
   @ApiUnauthorizedResponse({ description: 'Verification code is invalid' })
   @ApiServiceUnavailableResponse({ description: 'WhatsApp verification is unavailable.' })
   verifyWhatsAppLogin(@Body() body: unknown) {
@@ -51,7 +48,6 @@ export class CustomerAuthController {
   @ApiBody({ type: CustomerWhatsAppRegistrationBody })
   @ApiOkResponse({ type: PendingResponse })
   @ApiBadRequestResponse({ description: 'The phone, password, profile, or WhatsApp consent is invalid.' })
-  @ApiConflictResponse({ description: 'Phone number is already registered' })
   @ApiTooManyRequestsResponse({ description: 'Too many verification attempts. Try again later.' })
   @ApiServiceUnavailableResponse({ description: 'WhatsApp verification is unavailable.' })
   startWhatsAppRegistration(@Body() body: unknown, @Req() request: Request) {

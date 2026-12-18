@@ -7,6 +7,7 @@ import { rejectClosedSession } from './rider-session-policy.js';
 
 export type RiderContext = {
   userId: string;
+  sessionFamilyId?: string;
   riderProfileId: string;
 };
 
@@ -52,6 +53,6 @@ export class RiderAccessService {
       throw new ForbiddenException('Rider access is required');
     }
 
-    return { userId: user.id, riderProfileId: user.riderProfile.id };
+    return { userId: user.id, riderProfileId: user.riderProfile.id, sessionFamilyId: session.familyId };
   }
 }

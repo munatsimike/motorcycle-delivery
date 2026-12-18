@@ -854,6 +854,7 @@ model CustomerPushDevice {
 // moves the token onto the signed-in customer. A delete must also match
 // customer_account_id so another customer cannot remove it.
 model CustomerFcmDevice {
+  sessionFamilyId String? @map("session_family_id") @db.Uuid
   id                String    @id @default(uuid(7)) @db.Uuid
   customerAccountId String    @map("customer_account_id") @db.Uuid
   fcmToken          String    @unique @map("fcm_token") @db.VarChar(512)
@@ -895,6 +896,7 @@ model RiderAvailabilityAlert {
 // signed-in rider. A delete must also match rider_profile_id so an old
 // session cannot remove another rider's token.
 model RiderPushDevice {
+  sessionFamilyId String? @map("session_family_id") @db.Uuid
   id             String    @id @default(uuid(7)) @db.Uuid
   riderProfileId String    @map("rider_profile_id") @db.Uuid
   fcmToken       String    @unique @map("fcm_token") @db.VarChar(512)

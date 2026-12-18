@@ -153,8 +153,19 @@ export class SessionService {
   }
 
   async revokeCurrent(sessionId: string, userId: string, now = new Date()): Promise<void> {
-    await this.assertCurrent(sessionId, userId, now);
-    await this.revoke(sessionId, userId);
+    const familyId = await this.assertCurrent(sessionId, userId, now);
+    const result = await this.prisma.refreshSession.updateMany({
+      where: { id: sessionId, userId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    if (result.count === 0) {
+      // A concurrent refresh may have rotated the checked row. A new statement
+      // sees its committed successor, without touching a later independent login.
+      await this.prisma.refreshSession.updateMany({
+        where: { familyId, userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    }
   }
 
   async revokeAllCurrent(sessionId: string, userId: string, now = new Date()): Promise<void> {
@@ -183,7 +194,7 @@ export class SessionService {
     });
   }
 
-  private async assertCurrent(sessionId: string, userId: string, now: Date): Promise<void> {
+  private async assertCurrent(sessionId: string, userId: string, now: Date): Promise<string> {
     const session = await this.prisma.refreshSession.findUnique({ where: { id: sessionId } });
     if (
       !session
@@ -195,6 +206,7 @@ export class SessionService {
     ) {
       return rejectClosedSession(this.prisma, session?.userId === userId ? session : null);
     }
+    return session.familyId;
   }
 
   private async createSession(

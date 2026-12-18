@@ -214,7 +214,7 @@ class OfferPushCoordinator @Inject constructor(
         tokenPrefs.edit().putString(disabledAccountsKey, accountIds.joinToString("\n")).commit()
     }
 
-    private fun currentAccountId(): String? {
+    fun currentAccountId(): String? {
         val accessToken = sessions.read()?.accessToken ?: return null
         val payload = accessToken.split('.').getOrNull(1) ?: return null
         val json = runCatching {

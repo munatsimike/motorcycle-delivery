@@ -476,6 +476,22 @@ describe('SessionService', () => {
     expect(tokens.verify(continued.accessToken).sub).toBe(second.id);
   });
 
+  it('revokes the rotated successor if refresh wins the race with logout', async () => {
+    const user = account(UserRole.CUSTOMER);
+    const store = memoryStore(user);
+    const service = new SessionService(store.db as unknown as PrismaService, tokens);
+    const issued = await service.issue(store.db as unknown as Prisma.TransactionClient, user.id, UserRole.CUSTOMER);
+    const update = store.db.refreshSession.updateMany;
+    store.db.refreshSession.updateMany = async (input) => {
+      store.db.refreshSession.updateMany = update;
+      await service.refresh(issued.refreshToken);
+      return update(input);
+    };
+    await service.revokeCurrent(tokens.verify(issued.accessToken).sid, user.id);
+    expect(store.sessions).toHaveLength(2);
+    expect(store.sessions.every((session) => session.revokedAt instanceof Date)).toBe(true);
+  });
+
   it('logout revokes one app session and logout-all revokes every session for the user', async () => {
     const user = account(UserRole.CUSTOMER);
     const store = memoryStore(user);

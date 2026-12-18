@@ -22,14 +22,14 @@ export class RegistrationAddressController {
   @ApiQuery({ name: 'sessionToken', required: false, schema: { type: 'string' } })
   @ApiOkResponse({ description: 'Place predictions. No account or session is required.' })
   @ApiTooManyRequestsResponse({ description: 'Too many address searches from this network.' })
-  search(
+  async search(
     @Req() request: Request,
     @Query('text') text: unknown,
     @Query('latitude') latitude: unknown,
     @Query('longitude') longitude: unknown,
     @Query('sessionToken') sessionToken: unknown,
   ) {
-    this.consume(request);
+    await this.consume(request);
     return this.places.search(
       typeof text === 'string' ? text : '',
       readSearchBias(latitude, longitude),
@@ -43,25 +43,25 @@ export class RegistrationAddressController {
   @ApiQuery({ name: 'sessionToken', required: false, schema: { type: 'string' } })
   @ApiOkResponse({ description: 'The selected address and coordinates.' })
   @ApiTooManyRequestsResponse({ description: 'Too many address searches from this network.' })
-  detail(
+  async detail(
     @Req() request: Request,
     @Query('placeId') placeId: unknown,
     @Query('sessionToken') sessionToken: unknown,
   ) {
-    this.consume(request);
+    await this.consume(request);
     return this.places.place(
       typeof placeId === 'string' ? placeId : '',
       typeof sessionToken === 'string' ? sessionToken : '',
     );
   }
 
-  private consume(request: Request): void {
+  private async consume(request: Request): Promise<void> {
     const address = rateLimitAddress(
       request,
       process.env.TRUSTED_PROXY_CIDRS,
       process.env.TRUST_RAILWAY_EDGE_CLIENT_IP,
     );
-    if (!this.limiter.allow(address)) {
+    if (!await this.limiter.allow(address)) {
       throw new TooManyRequestsException('Address search is temporarily unavailable. You can type the address.');
     }
   }

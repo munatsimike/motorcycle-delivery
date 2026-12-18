@@ -23,6 +23,8 @@ class RiderOfferMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         synchronized(sessions) {
             if (!coordinator.canReceive(sessions.snapshot().identity)) return@synchronized
+            val recipient = message.data["riderUserId"] ?: return@synchronized
+            if (recipient != coordinator.currentAccountId()) return@synchronized
             val action = riderNoticeAction(parseRiderNotice(message.data))
             val fresh = when (action) {
                 is RiderNoticeAction.ShowOffer -> shown.markIfNew(offerAttemptKey(action.deliveryId, action.expiresAt))

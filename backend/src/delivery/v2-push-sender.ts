@@ -7,6 +7,7 @@ export type V2PushMessage = {
   assignmentId: string;
   audience: V2PushAudience;
   accountId?: string;
+  riderProfileId?: string;
   ttlSeconds?: number;
   collapseKey?: string;
   expiresAt?: string;

@@ -1,68 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { customerDeliveryNotification, firebaseAccountReady, v2FcmBody, v2ProviderFailure } from './fcm-v2-sender.js';
+import { firebaseAccountReady, v2FcmBody, v2ProviderFailure } from './fcm-v2-sender.js';
 import { V2_NOTICE_MAX_RETRY_MS, v2NoticeConfig, v2RetryAt } from './v2-notice.js';
 
-const CUSTOMER_COPY = {
-  v2_request_reopened: 'Your delivery request is open again.',
-  v2_deadline_reminder: 'Your delivery deadline needs attention.',
-  v2_collecting: 'Your rider is collecting your parcel.',
-  v2_collected: 'Your parcel has been collected.',
-  v2_out_for_delivery: 'Your parcel is on its way.',
-  v2_delivered: 'Your parcel has been delivered.',
-} as const;
-
 describe('V2 push payload', () => {
-  it('shows a customer notification and keeps the navigation data', () => {
-    for (const [type, body] of Object.entries(CUSTOMER_COPY)) {
-      const message = v2FcmBody({
-        token: 'device-token',
-        type,
-        deliveryId: 'delivery-1',
-        assignmentId: 'assignment-1',
-        audience: 'customer',
-      });
-      expect(message.message.data).toEqual({
-        type,
-        title: customerDeliveryNotification(type)?.title,
-        body,
-        deliveryId: 'delivery-1',
-        assignmentId: 'assignment-1',
-      });
-      expect(message.message).not.toHaveProperty('notification');
-      expect(message.message.android).not.toHaveProperty('notification');
-      const encoded = JSON.stringify(message);
-      expect(encoded).not.toContain('Pickup');
-      expect(encoded).not.toContain('+263');
-      expect(encoded).not.toContain('rider_offer');
-    }
-  });
-
-  it('addresses customer notices with the customer account id', () => {
-    const userId = '11111111-1111-4111-8111-111111111111';
+  it('keeps customer account filtering but never exposes delivery details or event type', () => {
     const customerAccountId = '33333333-3333-4333-8333-333333333333';
-    const types = [
-      'v2_bid_received',
-      'v2_counteroffer',
-      'v2_collecting',
-      'v2_collected',
-      'v2_out_for_delivery',
-      'v2_delivered',
-      'v2_rider_cancelled',
-    ];
-    for (const type of types) {
-      const message = v2FcmBody({
-        token: 'device-token',
-        type,
-        deliveryId: 'delivery-1',
-        assignmentId: 'assignment-1',
-        audience: 'customer',
-        accountId: customerAccountId,
+    for (const type of ['v2_bid_received', 'v2_collected', 'v2_delivered', 'v2_rider_cancelled']) {
+      const { message } = v2FcmBody({
+        token: 'device-token', type, deliveryId: 'delivery-1', assignmentId: 'assignment-1',
+        collapseKey: type + ':delivery-1', audience: 'customer', accountId: customerAccountId,
       });
-      expect(message.message.data.accountId).toBe(customerAccountId);
-      expect(message.message.data.accountId).not.toBe(userId);
-      expect(message.message.data.type).toBe(type);
-      expect(message.message.data.title).toBeTruthy();
-      expect(message.message).not.toHaveProperty('notification');
+      expect(message.data).toEqual({ type: 'customer_update', title: 'Riders',
+        body: 'Open Riders to check for updates.', accountId: customerAccountId });
+      expect(message.android.collapse_key).toBe('customer_update');
+      expect(message).not.toHaveProperty('notification');
     }
     const rider = v2FcmBody({
       token: 'device-token',
@@ -71,7 +22,9 @@ describe('V2 push payload', () => {
       assignmentId: 'assignment-1',
       audience: 'rider',
       accountId: customerAccountId,
-    });
+    }, 'rider-owner');
+    expect(rider.message.data.riderUserId).toBe('rider-owner');
+    expect(rider.message.android.ttl).toBe('0s');
     expect(rider.message.data).not.toHaveProperty('accountId');
   });
 
@@ -90,7 +43,7 @@ describe('V2 push payload', () => {
     });
     expect(body.message).not.toHaveProperty('notification');
     expect(body.message.android).not.toHaveProperty('notification');
-    expect(customerDeliveryNotification('v2_bid_accepted')).toBeNull();
+
   });
 
   it('treats a missing or incomplete Firebase account as unconfigured', () => {

@@ -55,7 +55,6 @@ import { hashSecret } from './token-hash.js';
 import { readInfobipWhatsAppConfig, readWhatsAppVerificationConfig } from './whatsapp-verification.js';
 
 const HOUR_MS = 60 * 60 * 1000;
-const ALREADY_REGISTERED = 'Phone number is already registered';
 const GENERIC_FAILURE = 'Authentication failed';
 
 const accountInclude = {
@@ -97,12 +96,8 @@ export class WhatsAppAuthService {
     const profile = readCustomerProfile(body);
     await this.assertProviderReady(phone, AuthPurpose.WHATSAPP_REGISTRATION);
     const now = this.clock.now();
-    const existing = await this.prisma.user.findUnique({ where: { phone }, include: accountInclude });
-    if (existing && !isPendingRegistration(existing, role)) {
-      throw new ConflictException(ALREADY_REGISTERED);
-    }
     await this.assertRegistrationSendAllowed(phone, role, hashSecret(remoteAddress), now);
-    const user = await this.savePendingAccount(role, phone, profile, null, now);
+    await this.savePendingAccount(role, phone, profile, null, now);
     await this.sendChallenge({
       phone,
       role,
@@ -111,9 +106,6 @@ export class WhatsAppAuthService {
       now,
       concealFailure: false,
     });
-    if (!user.whatsappConsentAt) {
-      throw new UnauthorizedException(GENERIC_FAILURE);
-    }
     return { status: 'pending' };
   }
 
@@ -123,22 +115,7 @@ export class WhatsAppAuthService {
       await this.resendRiderCode(phone, AuthPurpose.WHATSAPP_REGISTRATION, remoteAddress);
       return { status: 'pending' };
     }
-    const now = this.clock.now();
-    const user = await this.prisma.user.findUnique({ where: { phone }, include: accountInclude });
-    if (!user || !isPendingRegistration(user, role)) {
-      await this.resendCustomerCode(phone, AuthPurpose.WHATSAPP_REGISTRATION, remoteAddress);
-      return { status: 'pending' };
-    }
-    await this.assertProviderReady(phone, AuthPurpose.WHATSAPP_REGISTRATION);
-    await this.assertRegistrationSendAllowed(phone, role, hashSecret(remoteAddress), now);
-    await this.sendChallenge({
-      phone,
-      role,
-      purpose: AuthPurpose.WHATSAPP_REGISTRATION,
-      remoteAddress,
-      now,
-      concealFailure: false,
-    });
+    await this.resendCustomerCode(phone, AuthPurpose.WHATSAPP_REGISTRATION, remoteAddress);
     return { status: 'pending' };
   }
 
@@ -175,26 +152,7 @@ export class WhatsAppAuthService {
       await this.sendRiderCode(phone, AuthPurpose.LOGIN, remoteAddress);
       return { status: 'pending' };
     }
-    await this.assertProviderReady(phone, AuthPurpose.LOGIN);
-    const now = this.clock.now();
-    if (await this.loginSendBlocked(phone, role, hashSecret(remoteAddress), now)) {
-      throw new TooManyRequestsException();
-    }
-    const user = await this.prisma.user.findUnique({ where: { phone }, include: accountInclude });
-    if (!user || customerAccessClosed(user)) {
-      return { status: 'unavailable' };
-    }
-    if (!user.whatsappConsentAt) {
-      await this.prisma.user.update({ where: { id: user.id }, data: { whatsappConsentAt: now } });
-    }
-    await this.sendChallenge({
-      phone,
-      role,
-      purpose: AuthPurpose.LOGIN,
-      remoteAddress,
-      now,
-      concealFailure: false,
-    });
+    await this.sendCustomerCode(phone, AuthPurpose.LOGIN, remoteAddress);
     return { status: 'pending' };
   }
 
@@ -204,23 +162,7 @@ export class WhatsAppAuthService {
       await this.resendRiderCode(phone, AuthPurpose.LOGIN, remoteAddress);
       return { status: 'pending' };
     }
-    await this.assertProviderReady(phone, AuthPurpose.LOGIN);
-    const now = this.clock.now();
-    if (await this.loginSendBlocked(phone, role, hashSecret(remoteAddress), now)) {
-      throw new TooManyRequestsException();
-    }
-    const user = await this.prisma.user.findUnique({ where: { phone }, include: accountInclude });
-    if (!user || customerAccessClosed(user)) {
-      return { status: 'unavailable' };
-    }
-    await this.sendChallenge({
-      phone,
-      role,
-      purpose: AuthPurpose.LOGIN,
-      remoteAddress,
-      now,
-      concealFailure: false,
-    });
+    await this.resendCustomerCode(phone, AuthPurpose.LOGIN, remoteAddress);
     return { status: 'pending' };
   }
 
@@ -772,7 +714,7 @@ export class WhatsAppAuthService {
     const existing = await this.prisma.user.findUnique({ where: { phone }, include: accountInclude });
     if (existing) {
       if (!isPendingRegistration(existing, role)) {
-        throw new ConflictException(ALREADY_REGISTERED);
+        return;
       }
       return this.prisma.user.update({
         where: { id: existing.id },
@@ -836,11 +778,7 @@ export class WhatsAppAuthService {
       if (!isUniquePhone(error)) {
         throw error;
       }
-      const raced = await this.prisma.user.findUnique({ where: { phone }, include: accountInclude });
-      if (!raced || !isPendingRegistration(raced, role)) {
-        throw new ConflictException(ALREADY_REGISTERED);
-      }
-      return raced;
+      // A concurrent registration must produce the same OTP response.
     }
   }
 
@@ -1276,7 +1214,7 @@ export class WhatsAppAuthService {
 
 type ChallengeDb = Pick<PrismaService, 'authChallenge'>;
 
-type LoginStart = { status: 'pending' } | { status: 'unavailable' };
+type LoginStart = { status: 'pending' };
 
 const TWILIO_VERIFICATION_SID = /^VE[0-9a-f]{32}$/i;
 // Lookup horizon only. Protection itself ends at acceptance plus ten minutes,

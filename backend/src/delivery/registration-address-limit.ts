@@ -1,34 +1,20 @@
-export const REGISTRATION_PLACE_LIMIT = 60;
-export const REGISTRATION_PLACE_WINDOW_MS = 10 * 60_000;
+import { createHash } from 'node:crypto';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service.js';
 
+@Injectable()
 export class RegistrationPlaceLimiter {
-  private readonly hits = new Map<string, number[]>();
+  constructor(private readonly prisma: PrismaService) {}
 
-  allow(ip: string, now = Date.now()): boolean {
-    const key = ip.trim() || 'unknown';
-    const recent = (this.hits.get(key) ?? []).filter((at) => now - at < REGISTRATION_PLACE_WINDOW_MS);
-    if (recent.length >= REGISTRATION_PLACE_LIMIT) {
-      this.hits.set(key, recent);
-      this.prune(now);
-      return false;
-    }
-    recent.push(now);
-    this.hits.set(key, recent);
-    this.prune(now);
-    return true;
-  }
-
-  private prune(now: number): void {
-    if (this.hits.size <= 500) {
-      return;
-    }
-    for (const [key, times] of this.hits) {
-      const recent = times.filter((at) => now - at < REGISTRATION_PLACE_WINDOW_MS);
-      if (recent.length === 0) {
-        this.hits.delete(key);
-      } else {
-        this.hits.set(key, recent);
-      }
+  async allow(ip: string): Promise<boolean> {
+    const key = createHash('sha256').update(ip.trim() || 'unknown').digest('hex');
+    try {
+      const [result] = await this.prisma.$queryRaw<{ allowed: boolean }[]>`
+        SELECT reserve_public_place_lookup(${key}) AS allowed
+      `;
+      return result?.allowed === true;
+    } catch {
+      throw new ServiceUnavailableException('Address search is temporarily unavailable. You can type the address.');
     }
   }
 }

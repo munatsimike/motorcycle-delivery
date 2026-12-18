@@ -762,7 +762,7 @@ describe('WhatsApp verification', () => {
       accountStatus: AccountStatus.ACTIVE,
     });
     await expect(ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.84'))
-      .rejects.toThrow('Phone number is already registered');
+      .rejects.toBeInstanceOf(TooManyRequestsException);
     expect(ctx.users[0]?.privateTestAccount).toBe(false);
   });
 
@@ -888,7 +888,7 @@ describe('WhatsApp verification', () => {
     });
     ctx.users.push(customer);
     await expect(ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.91'))
-      .resolves.toEqual({ status: 'unavailable' });
+      .resolves.toEqual({ status: 'pending' });
     expect(ctx.sent).toEqual([]);
     expect(ctx.issued).toEqual([]);
 
@@ -1116,11 +1116,44 @@ describe('WhatsApp verification', () => {
     expect(ctx.users).toHaveLength(0);
   });
 
-  it('does not send a customer sign-in code for an unknown number', async () => {
+  it('keeps Dutch customer login, resend, cooldown and invalid codes independent of membership', async () => {
+    const phone = '+31612345678';
+    for (const registered of [false, true]) {
+      const ctx = harness();
+      if (registered) ctx.users.push(user({ phone, role: UserRole.CUSTOMER, phoneVerifiedAt: NOW,
+        accountStatus: AccountStatus.ACTIVE, customerAccount: { id: 'existing' }, riderProfile: null }));
+      const role = AuthSubjectRole.CUSTOMER;
+      const ip = '203.0.113.85';
+      await expect(ctx.service.startLogin(role, { phone, whatsappConsent: true }, ip))
+        .resolves.toEqual({ status: 'pending' });
+      await expect(ctx.service.resendLogin(role, { phone }, ip)).rejects.toBeInstanceOf(TooManyRequestsException);
+      ctx.now.setTime(NOW.getTime() + 61_000);
+      await expect(ctx.service.resendLogin(role, { phone }, ip)).resolves.toEqual({ status: 'pending' });
+      expect(ctx.sent).toEqual([phone, phone]);
+      await expect(ctx.service.verifyLogin(role, { phone, code: '000000' })).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(ctx.issued).toEqual([]);
+    }
+  });
+
+  it('accepts legacy registration for a verified number without replacing its profile', async () => {
+    const ctx = harness();
+    const existing = user({ role: UserRole.CUSTOMER, phoneVerifiedAt: NOW, accountStatus: AccountStatus.ACTIVE,
+      customerAccount: { id: 'existing' }, riderProfile: null });
+    ctx.users.push(existing);
+    const before = structuredClone(existing);
+    await expect(ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.84'))
+      .resolves.toEqual({ status: 'pending' });
+    expect(ctx.sent).toEqual([PHONE]);
+    expect(ctx.users).toEqual([before]);
+  });
+
+  it('sends the same challenge for an unknown number and grants only registration proof', async () => {
     const ctx = harness();
     await expect(ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.99'))
-      .resolves.toEqual({ status: 'unavailable' });
-    expect(ctx.sent).toEqual([]);
+      .resolves.toEqual({ status: 'pending' });
+    expect(ctx.sent).toEqual([PHONE]);
+    await expect(ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '123456' }))
+      .resolves.toMatchObject({ status: 'verified', registrationToken: expect.any(String) });
     expect(ctx.issued).toEqual([]);
   });
 
@@ -1634,6 +1667,8 @@ describe('WhatsApp verification', () => {
       lockedUntil: null,
       expiresAt: new Date(NOW.getTime() + OTP_CHALLENGE_TTL_MS),
       ipHash: 'abandoned',
+      providerAcceptedAt: null,
+      providerAcceptanceUnresolved: false,
       twilioSid: null,
       codeHash: null,
       createdAt: new Date(NOW),

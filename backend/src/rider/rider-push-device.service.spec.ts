@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { readPushToken, RiderPushDeviceService } from './rider-push-device.service.js';
 
-const rider = { userId: 'user-1', riderProfileId: '11111111-1111-4111-8111-111111111111' };
+const rider = { sessionFamilyId: 'family-1', userId: 'user-1', riderProfileId: '11111111-1111-4111-8111-111111111111' };
 
 describe('rider push devices', () => {
   it('rejects a missing or oversized token', () => {
@@ -32,11 +32,11 @@ describe('rider push devices', () => {
     expect(insert).not.toContain(rider.riderProfileId);
     expect(calls[0]?.[2]).toBe(rider.riderProfileId);
     expect(calls[0]?.[3]).toBe('device-token');
-    expect(calls[0]?.[4]).toBe(false);
+    expect(calls[0]?.slice(4)).toEqual([rider.userId, rider.sessionFamilyId, false]);
     expect(insert).toContain('manual_price = EXCLUDED.manual_price');
 
     await service.register(rider, 'device-token', true);
-    const capable = calls.find((call) => call[4] === true);
+    const capable = calls.find((call) => call[6] === true);
     expect(String(capable?.[0])).toContain('manual_price');
     expect(capable?.[3]).toBe('device-token');
 
@@ -49,5 +49,6 @@ describe('rider push devices', () => {
     expect(remove).not.toContain('device-token');
     expect(removeCall?.[1]).toBe('device-token');
     expect(removeCall?.[2]).toBe(rider.riderProfileId);
+    expect(removeCall?.[3]).toBe(rider.sessionFamilyId);
   });
 });

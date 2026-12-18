@@ -34,7 +34,7 @@ self.addEventListener('notificationclick', (event) => {
   event.stopImmediatePropagation();
   event.notification.close();
   const path = deliveryPathFromPushData(event.notification.data);
-  event.waitUntil(openDelivery(path));
+  event.waitUntil(openDelivery(path ?? '/'));
 });
 
 self.addEventListener('pushsubscriptionchange', () => {
