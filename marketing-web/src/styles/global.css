@@ -183,6 +183,8 @@ h3 + p { margin-top: .55rem; }
   transform: rotate(7deg);
 }
 .portrait img { position: absolute; width: 78%; bottom: 5%; }
+.hero .portrait { background: none; }
+.hero .portrait::before { content: none; }
 .portrait-rear img { width: 68%; }
 .portrait-rear::before { width: 30%; bottom: 7%; transform: none; }
 .mint { background: #f0faf5; }
