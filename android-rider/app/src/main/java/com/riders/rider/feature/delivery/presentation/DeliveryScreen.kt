@@ -1472,10 +1472,10 @@ private fun CollectedPage(
                             )
                             Box(Modifier.padding(bottom = RidersSpacing.md)) {
                                 PartyContact(
-                                    role = "Sender",
-                                    name = ui.contacts?.pickupName.orEmpty(),
-                                    phone = ui.contacts?.pickupPhone.orEmpty(),
-                                    address = ui.pickupAddress,
+                                    role = "Recipient",
+                                    name = ui.contacts?.dropoffName.orEmpty(),
+                                    phone = ui.contacts?.dropoffPhone.orEmpty(),
+                                    address = ui.dropoffAddress,
                                     compact = true,
                                     plain = true,
                                 )
