@@ -140,9 +140,10 @@ a:hover { color: var(--primary-dark); }
   cursor: pointer;
 }
 .site-nav .button { min-height: 2.95rem; padding: .7rem 1.25rem; }
-.button:hover, .site-nav .button:hover { background: #00633d; }
+body:has(main > .hero) .button { border-radius: 9999px; }
+.button:hover, .site-nav .button:hover { background: #00633d; color: white; }
 .button-secondary { background: white; border-color: #bfcec6; color: var(--text); }
-.button-secondary:hover { background: var(--primary-light); }
+.button-secondary:hover { background: var(--primary-light); color: var(--text); }
 .button svg, .more svg { width: 20px; }
 .actions { display: flex; flex-wrap: wrap; gap: .875rem; margin-top: 2rem; }
 .more { min-height: 44px; margin-top: 1.4rem; width: fit-content; font-weight: 650; text-decoration: none; }
@@ -200,7 +201,14 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
   padding: 1.8rem;
   border: 1px solid var(--border);
   border-radius: 1rem;
-  box-shadow: 0 4px 14px #18422c08;
+  box-shadow: 0 3px 12px #18422c14;
+}
+@media (hover: hover) and (pointer: fine) {
+  .service-list li:hover { box-shadow: 0 9px 22px #18422c1f; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .service-list li { transition: transform 180ms ease, box-shadow 180ms ease; }
+  .service-list li:hover { transform: translateY(-4px); }
 }
 .service-list svg { margin-bottom: 1rem; }
 .steps { grid-template-columns: repeat(5, 1fr); gap: 2rem; }
