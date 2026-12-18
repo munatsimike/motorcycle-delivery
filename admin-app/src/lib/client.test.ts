@@ -73,6 +73,31 @@ describe('admin session client', () => {
     expect(sessionStorage.getItem('riders-admin-access')).toBeNull();
   });
 
+  it('refreshes a cookie session when a licence image is unauthorized', async () => {
+    sessionStorage.setItem('riders-admin-refresh-cookie', '1');
+    const calls: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith('/auth/session/refresh')) {
+        return json({
+          accessToken: 'access-2',
+          accessTokenExpiresAt: 'soon',
+          refreshTokenExpiresAt: 'later',
+          refreshTransport: 'cookie',
+        });
+      }
+      if (calls.filter((item) => item.endsWith('/licence')).length === 1) {
+        return json({ message: 'Authentication failed' }, 401);
+      }
+      return new Response(new Uint8Array([1, 2]), { status: 200 });
+    };
+    const client = createAdminClient(fetchImpl, 'http://api.test');
+    await expect(client.requestBlob('/admin/riders/rider-1/licence')).resolves.toBeInstanceOf(Blob);
+    expect(calls.some((url) => url.endsWith('/auth/session/refresh'))).toBe(true);
+    expect(sessionStorage.getItem('riders-admin-refresh')).toBeNull();
+  });
+
   it('removes the stored refresh token after a cookie session is issued', async () => {
     sessionStorage.setItem('riders-admin-refresh', 'refresh-1');
     const client = createAdminClient(async () => json({

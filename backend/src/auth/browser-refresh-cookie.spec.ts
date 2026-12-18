@@ -57,9 +57,15 @@ describe('browser refresh cookies', () => {
     expect(sealed.cookies[0]).toContain(`${REFRESH_COOKIE}=`);
     expect(sealed.cookies[0]).toContain('HttpOnly');
     expect(sealed.cookies[0]).toContain('Secure');
+    expect(sealed.cookies[0]).toContain('SameSite=Lax');
     expect(sealed.cookies[0]).toContain('Path=/auth');
+    expect(sealed.cookies[0]).not.toContain('Domain=');
     expect(sealed.cookies[1]).toContain(`${CSRF_COOKIE}=`);
+    expect(sealed.cookies[1]).toContain('Secure');
+    expect(sealed.cookies[1]).toContain('SameSite=Lax');
+    expect(sealed.cookies[1]).toContain('Path=/');
     expect(sealed.cookies[1]).not.toContain('HttpOnly');
+    expect(sealed.cookies[1]).not.toContain('Domain=');
     const csrf = readCookie(sealed.cookies[1]?.split(';')[0], CSRF_COOKIE);
     expect(csrfMatches(`${CSRF_COOKIE}=${csrf}`, csrf)).toBe(true);
     expect(csrfMatches(`${CSRF_COOKIE}=${csrf}`, 'other-csrf-token')).toBe(false);
@@ -67,7 +73,12 @@ describe('browser refresh cookies', () => {
   });
 
   it('clears both cookies and treats forwarded https as secure', () => {
-    expect(clearBrowserSessionCookies(true).every((cookie) => cookie.includes('Max-Age=0'))).toBe(true);
+    const cleared = clearBrowserSessionCookies(true);
+    expect(cleared.every((cookie) => cookie.includes('Max-Age=0') && cookie.includes('Secure') && cookie.includes('SameSite=Lax'))).toBe(true);
+    expect(cleared[0]).toContain('HttpOnly');
+    expect(cleared[0]).toContain('Path=/auth');
+    expect(cleared[1]).not.toContain('HttpOnly');
+    expect(cleared[1]).toContain('Path=/');
     expect(requestIsSecure({
       header: (name) => name === 'x-forwarded-proto' ? 'https' : undefined,
     })).toBe(true);
@@ -109,5 +120,32 @@ describe('browser refresh cookies', () => {
       csrfHeader: 'csrf-value',
       bodyToken: null,
     })).toEqual({ token: 'cookie-refresh-token-0123456789' });
+    expect(presentedBrowserRefresh({
+      enabled: true,
+      clientHeader: 'web',
+      secure: true,
+      cookieHeader: 'riders_refresh=cookie-refresh-token-0123456789; riders_csrf=csrf-value',
+      csrfHeader: undefined,
+      bodyToken: 'stored-refresh-token-0123456789',
+    })).toEqual({ error: 'csrf' });
+    expect(presentedBrowserRefresh({
+      enabled: true,
+      clientHeader: 'web',
+      secure: true,
+      cookieHeader: 'riders_refresh=cookie-refresh-token-0123456789; riders_csrf=csrf-value',
+      csrfHeader: 'wrong-value',
+      bodyToken: 'stored-refresh-token-0123456789',
+    })).toEqual({ error: 'csrf' });
+    expect(presentedBrowserRefresh({
+      enabled: true,
+      clientHeader: undefined,
+      secure: true,
+      cookieHeader: 'riders_refresh=cookie-refresh-token-0123456789; riders_csrf=csrf-value',
+      csrfHeader: undefined,
+      bodyToken: 'native-refresh-token-0123456789',
+    })).toEqual({ token: 'native-refresh-token-0123456789' });
+    expect(readCookie('riders_refresh=%; riders_refresh=cookie-refresh-token-0123456789', REFRESH_COOKIE))
+      .toBe('cookie-refresh-token-0123456789');
+    expect(readCookie('riders_refresh=%', REFRESH_COOKIE)).toBeNull();
   });
 });

@@ -187,7 +187,7 @@ export function createAdminClient(fetchImpl: typeof fetch, base = ''): AdminClie
     } catch {
       throw new ApiError('Network request failed. Check your connection and try again.', 0);
     }
-    if (response.status === 401 && !retry && sessionStorage.getItem(REFRESH_KEY)) {
+    if (response.status === 401 && !retry && (sessionStorage.getItem(REFRESH_KEY) || sessionStorage.getItem(COOKIE_KEY) === '1')) {
       const refreshed = await refresh();
       if (refreshed) {
         return requestBlob(path, true);

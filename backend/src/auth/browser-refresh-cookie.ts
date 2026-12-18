@@ -83,8 +83,13 @@ export function readCookie(header: string | string[] | undefined, name: string):
     const separator = part.indexOf('=');
     if (separator === -1) continue;
     if (part.slice(0, separator).trim() !== name) continue;
-    const value = decodeURIComponent(part.slice(separator + 1).trim());
-    return value.length > 0 ? value : null;
+    let value: string;
+    try {
+      value = decodeURIComponent(part.slice(separator + 1).trim());
+    } catch {
+      continue;
+    }
+    if (value.length > 0) return value;
   }
   return null;
 }
