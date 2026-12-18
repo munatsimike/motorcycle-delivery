@@ -1,12 +1,14 @@
-import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, UseInterceptors } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBody, ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { rateLimitAddress } from '../http/client-address.js';
 import { AdminLoginBody, AdminPendingResponse, AdminVerifyBody, SessionResponse } from '../openapi/schemas.js';
+import { BrowserRefreshCookieInterceptor } from './browser-refresh-cookie.interceptor.js';
 import { AdminLoginService } from './admin-login.service.js';
 
 @ApiTags('Admin authentication')
 @Controller('auth/admin')
+@UseInterceptors(BrowserRefreshCookieInterceptor)
 export class AdminAuthController {
   constructor(private readonly adminLogin: AdminLoginService) {}
 

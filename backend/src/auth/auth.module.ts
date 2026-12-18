@@ -17,6 +17,8 @@ import { InfobipWhatsAppClient, InfobipWhatsAppVerificationProvider } from './in
 import { PhoneVerificationProvider, TwilioWhatsAppVerificationProvider } from './phone-verification.provider.js';
 import { HttpTwilioVerifyClient, TwilioVerifyClient } from './twilio-verify.client.js';
 import { WhatsAppAuthService } from './whatsapp-auth.service.js';
+import { assertBrowserRefreshCookie } from './browser-refresh-cookie.js';
+import { BrowserRefreshCookieInterceptor } from './browser-refresh-cookie.interceptor.js';
 import { assertPrivateTestAuth } from './private-test-auth.js';
 import { assertSelectedWhatsAppProvider } from './whatsapp-verification.js';
 
@@ -37,6 +39,7 @@ import { AdminDeveloperToolsController } from './admin-developer-tools.controlle
     Clock,
     AccessTokenService,
     SessionService,
+    BrowserRefreshCookieInterceptor,
     RiderAccessService,
     RiderAccessGuard,
     CustomerAccessService,
@@ -64,6 +67,7 @@ import { AdminDeveloperToolsController } from './admin-developer-tools.controlle
       ) => {
         assertSelectedWhatsAppProvider(process.env);
         assertPrivateTestAuth(process.env);
+        assertBrowserRefreshCookie(process.env);
         return selectPhoneVerificationProvider(process.env, twilio, devOtp, infobip);
       },
       inject: [TwilioWhatsAppVerificationProvider, DevOtpVerificationProvider, InfobipWhatsAppVerificationProvider],

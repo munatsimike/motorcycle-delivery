@@ -1,6 +1,7 @@
 import { topUpBody, type TopUpDraft } from './money';
 
 const REFRESH_KEY = 'riders-admin-refresh';
+const COOKIE_KEY = 'riders-admin-refresh-cookie';
 const signedOutListeners = new Set<() => void>();
 
 export function onSignedOut(listener: () => void): () => void {
@@ -20,9 +21,10 @@ export class ApiError extends Error {
 
 export type SessionTokens = {
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
   accessTokenExpiresAt: string;
   refreshTokenExpiresAt: string;
+  refreshTransport?: 'cookie';
 };
 
 export type LogoutResult = {
@@ -64,13 +66,28 @@ export function createAdminClient(fetchImpl: typeof fetch, base = ''): AdminClie
 
   function writeSession(tokens: SessionTokens) {
     accessToken = tokens.accessToken;
-    sessionStorage.setItem(REFRESH_KEY, tokens.refreshToken);
+    if (tokens.refreshTransport === 'cookie') {
+      sessionStorage.removeItem(REFRESH_KEY);
+      sessionStorage.setItem(COOKIE_KEY, '1');
+      return;
+    }
+    if (tokens.refreshToken) sessionStorage.setItem(REFRESH_KEY, tokens.refreshToken);
+    sessionStorage.removeItem(COOKIE_KEY);
   }
 
   function clearSession() {
     accessToken = null;
     sessionStorage.removeItem(REFRESH_KEY);
+    sessionStorage.removeItem(COOKIE_KEY);
     signedOutListeners.forEach((listener) => listener());
+  }
+
+  function browserHeaders(extra?: HeadersInit): Headers {
+    const headers = new Headers(extra);
+    headers.set('X-Riders-Client', 'web');
+    const csrf = readCsrfCookie();
+    if (csrf) headers.set('X-CSRF-Token', csrf);
+    return headers;
   }
 
   async function refresh(): Promise<boolean> {
@@ -83,17 +100,20 @@ export function createAdminClient(fetchImpl: typeof fetch, base = ''): AdminClie
   }
 
   async function performRefresh(): Promise<boolean> {
+    const cookie = sessionStorage.getItem(COOKIE_KEY) === '1';
     const refreshToken = sessionStorage.getItem(REFRESH_KEY);
-    if (!refreshToken) {
+    if (!cookie && !refreshToken) {
       clearSession();
       return false;
     }
     refreshCalls += 1;
     try {
+      const headers = browserHeaders({ 'Content-Type': 'application/json' });
       const response = await fetchImpl(`${base}/auth/session/refresh`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify(cookie ? {} : { refreshToken }),
       });
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
@@ -102,7 +122,7 @@ export function createAdminClient(fetchImpl: typeof fetch, base = ''): AdminClie
         return false;
       }
       const tokens = (await response.json()) as SessionTokens;
-      if (!tokens.accessToken || !tokens.refreshToken) {
+      if (!tokens.accessToken || (tokens.refreshTransport !== 'cookie' && !tokens.refreshToken)) {
         clearSession();
         return false;
       }
@@ -136,7 +156,7 @@ export function createAdminClient(fetchImpl: typeof fetch, base = ''): AdminClie
       throw new ApiError('Network request failed. Check your connection and try again.', 0);
     }
     if (response.status === 401 && !options.retry && !path.startsWith('/auth/admin/')) {
-      if (sessionStorage.getItem(REFRESH_KEY)) {
+      if (sessionStorage.getItem(REFRESH_KEY) || sessionStorage.getItem(COOKIE_KEY) === '1') {
         const refreshed = await refresh();
         if (refreshed) {
           return request<T>(path, { ...options, retry: true });
@@ -188,7 +208,8 @@ export function createAdminClient(fetchImpl: typeof fetch, base = ''): AdminClie
       try {
         const response = await fetchImpl(`${base}/auth/session/logout`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
+          headers: browserHeaders({ Authorization: `Bearer ${token}` }),
+          credentials: 'same-origin',
         });
         serverRevoked = response.status === 204 || response.ok;
       } catch {
@@ -206,7 +227,7 @@ export function createAdminClient(fetchImpl: typeof fetch, base = ''): AdminClie
     adopt,
     logout,
     restore: refresh,
-    hasRefreshToken: () => sessionStorage.getItem(REFRESH_KEY) !== null,
+    hasRefreshToken: () => sessionStorage.getItem(REFRESH_KEY) !== null || sessionStorage.getItem(COOKIE_KEY) === '1',
     accessToken: () => accessToken,
     refreshCalls: () => refreshCalls,
   };
@@ -246,6 +267,16 @@ async function readBody(response: Response): Promise<unknown> {
   } catch {
     return null;
   }
+}
+
+function readCsrfCookie(source = typeof document === 'undefined' ? '' : document.cookie): string | null {
+  for (const part of source.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed.startsWith('riders_csrf=')) continue;
+    const value = decodeURIComponent(trimmed.slice('riders_csrf='.length));
+    return value.length > 0 ? value : null;
+  }
+  return null;
 }
 
 function messageFrom(payload: unknown, fallback: string): string {

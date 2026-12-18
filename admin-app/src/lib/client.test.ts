@@ -73,6 +73,19 @@ describe('admin session client', () => {
     expect(sessionStorage.getItem('riders-admin-access')).toBeNull();
   });
 
+  it('removes the stored refresh token after a cookie session is issued', async () => {
+    sessionStorage.setItem('riders-admin-refresh', 'refresh-1');
+    const client = createAdminClient(async () => json({
+      accessToken: 'access-2',
+      accessTokenExpiresAt: 'soon',
+      refreshTokenExpiresAt: 'later',
+      refreshTransport: 'cookie',
+    }), 'http://api.test');
+    await expect(client.refresh()).resolves.toBe(true);
+    expect(sessionStorage.getItem('riders-admin-refresh')).toBeNull();
+    expect(client.hasRefreshToken()).toBe(true);
+  });
+
   it('keeps the refresh token when the refresh request cannot reach the API', async () => {
     sessionStorage.setItem('riders-admin-refresh', 'refresh-1');
     const client = createAdminClient(async () => {

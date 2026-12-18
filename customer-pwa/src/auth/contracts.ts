@@ -5,7 +5,10 @@ export type AuthSession = {
   refreshToken: string;
   accessTokenExpiresAt: string;
   refreshTokenExpiresAt: string;
+  refreshTransport?: 'cookie';
 };
+
+export const COOKIE_REFRESH_TOKEN = 'cookie';
 
 export type LoginStart =
   | { status: 'pending' }
@@ -77,9 +80,18 @@ export function readSession(value: unknown): AuthSession {
     throw new Error('Authentication failed.');
   }
   const accessToken = textField(value.accessToken);
-  const refreshToken = textField(value.refreshToken);
   const accessTokenExpiresAt = textField(value.accessTokenExpiresAt);
   const refreshTokenExpiresAt = textField(value.refreshTokenExpiresAt);
+  if (value.refreshTransport === 'cookie' && accessToken && accessTokenExpiresAt && refreshTokenExpiresAt) {
+    return {
+      accessToken,
+      refreshToken: COOKIE_REFRESH_TOKEN,
+      accessTokenExpiresAt,
+      refreshTokenExpiresAt,
+      refreshTransport: 'cookie',
+    };
+  }
+  const refreshToken = textField(value.refreshToken);
   if (!accessToken || !refreshToken || !accessTokenExpiresAt || !refreshTokenExpiresAt) {
     throw new Error('Authentication failed.');
   }
@@ -195,12 +207,20 @@ export function readPersistedSession(persistent: KeyValueStore, legacy: KeyValue
 }
 
 export function writePersistedSession(session: AuthSession, storage: KeyValueStore): void {
-  storage.setItem(CUSTOMER_SESSION_STORAGE_KEY, JSON.stringify({
-    accessToken: session.accessToken,
-    refreshToken: session.refreshToken,
-    accessTokenExpiresAt: session.accessTokenExpiresAt,
-    refreshTokenExpiresAt: session.refreshTokenExpiresAt,
-  }));
+  const stored = session.refreshTransport === 'cookie'
+    ? {
+      accessToken: session.accessToken,
+      accessTokenExpiresAt: session.accessTokenExpiresAt,
+      refreshTokenExpiresAt: session.refreshTokenExpiresAt,
+      refreshTransport: 'cookie',
+    }
+    : {
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+      accessTokenExpiresAt: session.accessTokenExpiresAt,
+      refreshTokenExpiresAt: session.refreshTokenExpiresAt,
+    };
+  storage.setItem(CUSTOMER_SESSION_STORAGE_KEY, JSON.stringify(stored));
 }
 
 export function clearPersistedSession(persistent: KeyValueStore, legacy: KeyValueStore | null = null): void {

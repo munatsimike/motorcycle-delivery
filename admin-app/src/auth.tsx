@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ApiError, adminApi, onSignedOut, type LogoutResult } from './lib/client';
+import { ApiError, adminApi, onSignedOut, type LogoutResult, type SessionTokens } from './lib/client';
 
 type AuthValue = {
   ready: boolean;
@@ -49,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return pending.challengeId;
     },
     async verify(challengeId, code) {
-      const tokens = await adminApi.request<{ accessToken: string; refreshToken: string; accessTokenExpiresAt: string; refreshTokenExpiresAt: string }>(
+      const tokens = await adminApi.request<SessionTokens>(
         '/auth/admin/login/verify',
         { method: 'POST', body: { challengeId, code } },
       );

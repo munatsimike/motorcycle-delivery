@@ -1,5 +1,6 @@
 import { apiRequest } from '../api/client';
 import {
+  COOKIE_REFRESH_TOKEN,
   readLoginStart,
   readPending,
   readSession,
@@ -62,7 +63,7 @@ export function completeWhatsAppRegistration(request: {
 
 export function refreshSession(refreshToken: string): Promise<AuthSession> {
   return apiRequest<unknown>('/auth/session/refresh', {
-    body: { refreshToken },
+    body: refreshToken === COOKIE_REFRESH_TOKEN ? {} : { refreshToken },
   }).then(readSession);
 }
 

@@ -1,13 +1,15 @@
-import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, UseInterceptors } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBody, ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AuthSubjectRole } from '../generated/prisma/client.js';
 import { rateLimitAddress } from '../http/client-address.js';
 import { CustomerRegistrationCompleteBody, CustomerWhatsAppRegistrationBody, OtpVerifyBody, PendingResponse, PhoneBody, SessionResponse, WhatsAppRecoveryBody } from '../openapi/schemas.js';
+import { BrowserRefreshCookieInterceptor } from './browser-refresh-cookie.interceptor.js';
 import { WhatsAppAuthService } from './whatsapp-auth.service.js';
 
 @ApiTags('Customer authentication')
 @Controller('auth/customer')
+@UseInterceptors(BrowserRefreshCookieInterceptor)
 export class CustomerAuthController {
   constructor(private readonly whatsapp: WhatsAppAuthService) {}
 

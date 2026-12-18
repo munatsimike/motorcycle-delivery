@@ -1,6 +1,16 @@
 import { canRefreshAfterUnauthorized } from '../auth/contracts.ts';
 import { apiBaseUrl } from '../config/env.ts';
 
+export function readCsrfCookie(source = typeof document === 'undefined' ? '' : document.cookie): string | null {
+  for (const part of source.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed.startsWith('riders_csrf=')) continue;
+    const value = decodeURIComponent(trimmed.slice('riders_csrf='.length));
+    return value.length > 0 ? value : null;
+  }
+  return null;
+}
+
 const REQUEST_TIMEOUT_MS = 15_000;
 const ROUTE_MISS = /^Cannot (GET|POST|PUT|PATCH|DELETE) \//;
 const SERVICE_UNAVAILABLE = 'This service is not available right now.';
@@ -127,6 +137,9 @@ async function requestOnce<T>(path: string, options: RequestOptions, retried: bo
   }, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
   const headers = new Headers(options.headers);
   headers.set('Accept', headers.get('Accept') ?? 'application/json');
+  headers.set('X-Riders-Client', 'web');
+  const csrf = readCsrfCookie();
+  if (csrf) headers.set('X-CSRF-Token', csrf);
   if (options.accessToken) {
     headers.set('Authorization', `Bearer ${options.accessToken}`);
   }

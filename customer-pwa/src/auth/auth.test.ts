@@ -144,6 +144,21 @@ test('a customer session survives in persistent storage and logout removes it', 
   assert.equal(persistent.getItem('riders.customer.session'), null);
 });
 
+test('a cookie session is stored without the refresh token', () => {
+  const storage = memoryStore();
+  const session = readSession({
+    accessToken: 'access',
+    accessTokenExpiresAt: '2026-11-12T12:20:00.000Z',
+    refreshTokenExpiresAt: '2026-12-12T12:00:00.000Z',
+    refreshTransport: 'cookie',
+  });
+  writePersistedSession(session, storage);
+  const stored = storage.getItem('riders.customer.session') ?? '';
+  assert.equal(stored.includes('"refreshToken"'), false);
+  assert.equal(readPersistedSession(storage)?.refreshTransport, 'cookie');
+  assert.equal(readPersistedSession(storage)?.refreshToken, 'cookie');
+});
+
 test('an unexpected 401 can refresh once, and a lost refresh is not sent again after access expiry', () => {
   const now = Date.parse('2026-11-12T12:00:00.000Z');
   const session: AuthSession = {
