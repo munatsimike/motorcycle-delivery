@@ -18,14 +18,43 @@ const steps = [
 </ol>
 
 <style>
-  .step-top { justify-content: flex-start; }
+  .steps {
+    --step-gap: 2rem;
+    gap: var(--step-gap);
+  }
+  .step-top {
+    justify-content: flex-start;
+    gap: .25rem;
+    border-bottom: 0;
+    padding-bottom: 0;
+    margin-bottom: .9rem;
+  }
   .step-number {
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: .5rem;
-    background: #d9f0e2;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: #d0ecdb;
+  }
+  .steps li:not(:last-child) .step-top::after {
+    content: "";
+    flex: 1;
+    height: 2px;
+    background: #a4d5ba;
+    margin-right: calc(.75rem - var(--step-gap));
+  }
+  @media (max-width: 1100px) {
+    .steps { --step-gap: 1.25rem; }
+  }
+  @media (max-width: 950px) {
+    .steps li:nth-child(2n) .step-top::after { display: none; }
+  }
+  @media (max-width: 540px) {
+    .steps { --step-gap: 1rem; }
+    .steps li:not(:last-child) .step-top::after { display: none; }
+    .step-top { margin-bottom: .8rem; }
   }
 </style>
