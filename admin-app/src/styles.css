@@ -159,7 +159,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 }
 /* Flat menu: only the current page has a persistent fill. */
 .sidebar nav a { display: flex; align-items: center; gap: 12px; color: #fff; background: transparent; font-weight: 600; border-radius: 6px; }
-.sidebar nav a[aria-current="page"] { background: #E8F8EF; color: #087D50; font-weight: 750; border-radius: 9999px; }
+.sidebar nav a[aria-current="page"] { background: #E7F5ED; color: #087A4A; font-weight: 750; border-radius: 9999px; }
 .admin-icon { width: 20px; height: 20px; display: block; flex: 0 0 auto; }
 .sidebar footer .button-secondary, .menu-button { align-items: center; gap: 8px; }
 .sidebar footer .button-secondary { display: inline-flex; }
