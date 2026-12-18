@@ -410,7 +410,16 @@ private fun AccountContent(
     onSubmit: () -> Unit,
 ) {
     var nameFocused by remember { mutableStateOf(false) }
-    AuthScaffold(keepStatusBarClear = true) { viewportHeight ->
+    val addressSearch: AddressSearchViewModel = hiltViewModel()
+    val addressTaps = remember { AddressSuggestionTapScope() }
+    AuthScaffold(
+        keepStatusBarClear = true,
+        modifier = Modifier.addressSuggestionTaps(
+            addressTaps,
+            onDismiss = { addressSearch.dismiss(address) },
+            onReopen = { addressSearch.reopen(address) },
+        ),
+    ) { viewportHeight ->
         RidersBrandMark()
         Spacer(Modifier.height(RidersSpacing.xxxl))
         Text(
@@ -458,6 +467,8 @@ private fun AccountContent(
             placeholder = "12 Samora Machel Avenue",
             imeAction = ImeAction.Done,
             registrationViewportHeight = viewportHeight,
+            model = addressSearch,
+            tapScope = addressTaps,
         )
         Spacer(Modifier.height(RidersSpacing.sm))
         AuthFeedback(error = error, onRetry = onSubmit)
@@ -711,10 +722,11 @@ private fun AuthScaffold(
     incoming: NotificationMessage? = null,
     onConsumed: (NotificationMessage) -> Unit = {},
     keepStatusBarClear: Boolean = false,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.(Dp) -> Unit,
 ) {
     val link by RiderNetwork.link.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(RidersColors.background).imePadding()) {
+    Box(modifier.fillMaxSize().background(RidersColors.background).imePadding()) {
         NotificationSnackbarHost(
             incoming = incoming,
             onConsumed = onConsumed,

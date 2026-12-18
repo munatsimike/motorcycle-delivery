@@ -110,7 +110,9 @@ import com.riders.rider.core.design.RidersTextField
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersType
 import com.riders.rider.feature.auth.presentation.AddressSearchViewModel
+import com.riders.rider.feature.auth.presentation.AddressSuggestionTapScope
 import com.riders.rider.feature.auth.presentation.RegistrationAddressField
+import com.riders.rider.feature.auth.presentation.addressSuggestionTaps
 import com.riders.rider.feature.offers.domain.RiderNotificationAccess
 import com.riders.rider.feature.offers.domain.riderNotificationAccess
 import com.riders.rider.feature.offers.domain.riderNotificationStatus
@@ -610,11 +612,14 @@ private fun AddressEditor(
 ) {
     var address by rememberSaveable { mutableStateOf(initial) }
     val search: AddressSearchViewModel = hiltViewModel()
-    DisposableEffect(search) {
-        onDispose { search.abandon() }
-    }
+    val addressTaps = remember { AddressSuggestionTapScope() }
     BoxWithConstraints(
         Modifier
+            .addressSuggestionTaps(
+                addressTaps,
+                onDismiss = { search.dismiss(address) },
+                onReopen = { search.reopen(address) },
+            )
             .fillMaxSize()
             .background(RidersColors.canvas)
             .statusBarsPadding()
@@ -637,6 +642,7 @@ private fun AddressEditor(
                 model = search,
                 registrationViewportHeight = viewportHeight,
                 fieldSpacing = RidersSpacing.md,
+                tapScope = addressTaps,
             )
             if (error != null) {
                 if (error == "Address is required") {

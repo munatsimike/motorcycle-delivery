@@ -1,6 +1,13 @@
 package com.riders.rider
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import com.riders.rider.feature.auth.data.AddressMatch
+import com.riders.rider.feature.auth.presentation.AddressSearchState
+import com.riders.rider.feature.auth.presentation.AddressSuggestionTapTarget
 import com.riders.rider.feature.auth.presentation.addressSearchResumes
+import com.riders.rider.feature.auth.presentation.addressSuggestionTapTarget
+import com.riders.rider.feature.auth.presentation.reopenAddressSuggestions
 import com.riders.rider.feature.auth.presentation.registrationRelocationKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,12 +17,38 @@ import org.junit.Test
 
 class AddressSearchTest {
     @Test
-    fun suggestionsStayClosedUntilTheAddressTextChanges() {
+    fun ordinaryTextUpdatesDoNotReopenDismissedSuggestions() {
         assertTrue(addressSearchResumes(null, "12 Samora"))
         assertFalse(addressSearchResumes("12 Samora", "12 Samora"))
         assertFalse(addressSearchResumes("12 Samora", "  12 Samora  "))
         assertTrue(addressSearchResumes("12 Samora", "12 Samora Machel"))
         assertTrue(addressSearchResumes("12 Samora", ""))
+    }
+
+    @Test
+    fun tappingOutsideTheAddressGroupDismissesButTappingASuggestionDoesNot() {
+        val group = Rect(10f, 20f, 310f, 260f)
+        val input = Rect(10f, 20f, 310f, 90f)
+        assertEquals(AddressSuggestionTapTarget.Outside, addressSuggestionTapTarget(group, input, Offset(50f, 280f)))
+        assertEquals(AddressSuggestionTapTarget.Outside, addressSuggestionTapTarget(group, input, Offset(5f, 80f)))
+        assertEquals(AddressSuggestionTapTarget.Input, addressSuggestionTapTarget(group, input, Offset(50f, 50f)))
+        assertEquals(AddressSuggestionTapTarget.Inside, addressSuggestionTapTarget(group, input, Offset(50f, 150f)))
+        assertEquals(AddressSuggestionTapTarget.Inside, addressSuggestionTapTarget(null, null, Offset.Zero))
+    }
+
+    @Test
+    fun explicitlyReopeningTheSameAddressRestoresCachedSuggestionsOnly() {
+        val cached = AddressSearchState(
+            query = "12 Samora",
+            searched = true,
+            suggestions = listOf(AddressMatch("12 Samora Machel Avenue", "place-id")),
+        )
+        assertEquals(cached, reopenAddressSuggestions("12 Samora", " 12 Samora ", cached))
+        assertNull(reopenAddressSuggestions("12 Samora", "13 Samora", cached))
+        assertNull(reopenAddressSuggestions(null, "12 Samora", cached))
+        assertNull(reopenAddressSuggestions("12 Samora", "12 Samora", null))
+        assertNull(reopenAddressSuggestions("12 Samora", "12 Samora", cached.copy(suggestions = emptyList())))
+        assertNull(reopenAddressSuggestions("12", "12", cached.copy(query = "12")))
     }
 
     @Test

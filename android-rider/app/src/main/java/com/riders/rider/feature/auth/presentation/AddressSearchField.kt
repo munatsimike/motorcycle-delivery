@@ -2,6 +2,9 @@ package com.riders.rider.feature.auth.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,14 +24,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -38,10 +50,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.riders.rider.R
 import com.riders.rider.core.design.RidersColors
 import com.riders.rider.core.design.RidersRadius
-import com.riders.rider.core.design.RidersSecondaryButton
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersTextField
 import com.riders.rider.core.design.RidersType
@@ -67,12 +77,93 @@ data class AddressSearchState(
     val query: String = "",
 )
 
-/** A dismissed list stays closed until the rider changes the address text. */
+/** Ordinary text updates must not reopen a dismissed list for the same query. */
 internal fun addressSearchResumes(heldQuery: String?, typed: String): Boolean {
     if (heldQuery == null) {
         return true
     }
     return typed.trim() != heldQuery
+}
+
+/** Only a deliberate tap/focus on the same address may restore cached suggestions. */
+internal fun reopenAddressSuggestions(
+    heldQuery: String?,
+    typed: String,
+    cached: AddressSearchState?,
+): AddressSearchState? {
+    val query = typed.trim()
+    return cached?.takeIf {
+        query.length >= 3 && heldQuery == query && it.query == query && it.suggestions.isNotEmpty()
+    }
+}
+
+internal enum class AddressSuggestionTapTarget { Outside, Input, Inside }
+
+internal fun addressSuggestionTapTarget(group: Rect?, input: Rect?, point: Offset): AddressSuggestionTapTarget =
+    when {
+        group == null -> AddressSuggestionTapTarget.Inside
+        !group.contains(point) -> AddressSuggestionTapTarget.Outside
+        input?.contains(point) == true -> AddressSuggestionTapTarget.Input
+        else -> AddressSuggestionTapTarget.Inside
+    }
+
+/** Coordinates are read at the time of each tap, including after scrolling or IME resize. */
+internal class AddressSuggestionTapScope {
+    var host: LayoutCoordinates? = null
+    var group: LayoutCoordinates? = null
+    var input: LayoutCoordinates? = null
+
+    fun target(position: Offset): AddressSuggestionTapTarget {
+        val point = host?.takeIf { it.isAttached }?.localToRoot(position)
+            ?: return AddressSuggestionTapTarget.Inside
+        return addressSuggestionTapTarget(
+            group?.takeIf { it.isAttached }?.boundsInRoot(),
+            input?.takeIf { it.isAttached }?.boundsInRoot(),
+            point,
+        )
+    }
+}
+
+/** Observe, never consume, taps on the form. Dismiss on release so buttons can receive the tap. */
+@Composable
+internal fun Modifier.addressSuggestionTaps(
+    scope: AddressSuggestionTapScope,
+    onDismiss: () -> Unit,
+    onReopen: () -> Unit,
+): Modifier {
+    val dismiss by rememberUpdatedState(onDismiss)
+    val reopen by rememberUpdatedState(onReopen)
+    return onGloballyPositioned { scope.host = it }
+        .pointerInput(scope) {
+            val touchSlop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val target = scope.target(down.position)
+                if (target == AddressSuggestionTapTarget.Inside) return@awaitEachGesture
+
+                var isTap = true
+                var pressed: Boolean
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null ||
+                        (change.position - down.position).getDistance() > touchSlop ||
+                        event.changes.any { it.id != down.id && it.pressed }
+                    ) {
+                        isTap = false
+                    }
+                    pressed = event.changes.any { it.pressed }
+                } while (pressed)
+
+                if (isTap) {
+                    when (target) {
+                        AddressSuggestionTapTarget.Outside -> dismiss()
+                        AddressSuggestionTapTarget.Input -> reopen()
+                        AddressSuggestionTapTarget.Inside -> Unit
+                    }
+                }
+            }
+        }
 }
 
 @HiltViewModel
@@ -85,6 +176,8 @@ class AddressSearchViewModel @Inject constructor(
     private var generation = 0
     private var searchJob: Job? = null
     private var heldQuery: String? = null
+    private var cachedSuggestions: AddressSearchState? = null
+    private var selecting = false
 
     fun onTyped(text: String) {
         val query = text.trim()
@@ -92,6 +185,8 @@ class AddressSearchViewModel @Inject constructor(
             return
         }
         heldQuery = null
+        cachedSuggestions = null
+        selecting = false
         val current = ++generation
         searchJob?.cancel()
         if (query.length < 3) {
@@ -117,15 +212,32 @@ class AddressSearchViewModel @Inject constructor(
 
     /** Hides the list and drops a response that is still on the way. The typed address stays. */
     fun dismiss(currentText: String) {
-        heldQuery = currentText.trim()
+        // A tap on another control must not interrupt a suggestion already being resolved.
+        if (selecting) return
+        val query = currentText.trim()
+        val current = state.value
+        if (current.query == query && current.suggestions.isNotEmpty()) {
+            cachedSuggestions = current
+        } else if (cachedSuggestions?.query != query) {
+            cachedSuggestions = null
+        }
+        heldQuery = query
         generation += 1
         searchJob?.cancel()
         state.value = AddressSearchState()
     }
 
+    fun reopen(currentText: String) {
+        val restored = reopenAddressSuggestions(heldQuery, currentText, cachedSuggestions) ?: return
+        heldQuery = null
+        state.value = restored
+    }
+
     /** Leaves the editor. A late response must not open suggestions on the next visit. */
     fun abandon() {
         heldQuery = null
+        cachedSuggestions = null
+        selecting = false
         generation += 1
         searchJob?.cancel()
         state.value = AddressSearchState()
@@ -134,8 +246,11 @@ class AddressSearchViewModel @Inject constructor(
     fun select(match: AddressMatch, onChosen: (String) -> Unit) {
         val current = ++generation
         searchJob?.cancel()
-        viewModelScope.launch {
-            state.value = AddressSearchState(searching = true)
+        cachedSuggestions = null
+        heldQuery = null
+        selecting = true
+        state.value = AddressSearchState(searching = true)
+        searchJob = viewModelScope.launch {
             val resolved = when (val result = auth.resolveAddress(match.placeId, sessionToken)) {
                 is ApiResult.Ok -> result.value.ifBlank { match.label }
                 is ApiResult.Err -> match.label
@@ -144,6 +259,7 @@ class AddressSearchViewModel @Inject constructor(
                 return@launch
             }
             sessionToken = UUID.randomUUID().toString()
+            selecting = false
             heldQuery = resolved.trim()
             state.value = AddressSearchState()
             onChosen(resolved)
@@ -152,7 +268,7 @@ class AddressSearchViewModel @Inject constructor(
 }
 
 @Composable
-fun RegistrationAddressField(
+internal fun RegistrationAddressField(
     value: String,
     onValueChange: (String) -> Unit,
     enabled: Boolean,
@@ -161,43 +277,55 @@ fun RegistrationAddressField(
     model: AddressSearchViewModel = hiltViewModel(),
     registrationViewportHeight: Dp? = null,
     fieldSpacing: Dp = 0.dp,
+    tapScope: AddressSuggestionTapScope? = null,
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
+    val currentValue by rememberUpdatedState(value)
+    DisposableEffect(model, tapScope) {
+        onDispose {
+            model.abandon()
+            tapScope?.group = null
+            tapScope?.input = null
+        }
+    }
     val visibleSuggestions = if (enabled && ui.query == value.trim()) ui.suggestions else emptyList()
     val onTyped: (String) -> Unit = { next ->
         onValueChange(next)
         if (enabled) model.onTyped(next)
     }
     val onSelect: (AddressMatch) -> Unit = { model.select(it, onValueChange) }
-    val onDismiss = { model.dismiss(value) }
-
-    if (registrationViewportHeight == null) {
-        AddressSearchInput(value, onTyped, enabled, placeholder, imeAction)
-        if (!enabled) return
-        AddressSearchFeedback(ui, value)
-        AddressSuggestions(visibleSuggestions, onSelect)
-        if (visibleSuggestions.isNotEmpty()) {
-            CloseAddressSuggestions(onDismiss)
-            AddressAttribution()
-        }
-        return
-    }
-
     var focused by remember { mutableStateOf(false) }
     val ime = WindowInsets.ime
     val density = LocalDensity.current
     val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
     val hasSuggestions = visibleSuggestions.isNotEmpty()
-    val boundSuggestions = enabled && focused && keyboardOpen && hasSuggestions
-    Column(
+    val boundSuggestions = registrationViewportHeight != null && enabled && focused && keyboardOpen && hasSuggestions
+    val reveal = if (registrationViewportHeight != null) {
         Modifier.revealFocusedContent(focused && enabled)
-            .then(if (boundSuggestions) Modifier.heightIn(max = registrationViewportHeight) else Modifier),
+    } else {
+        Modifier
+    }
+    Column(
+        Modifier
+            .onGloballyPositioned { tapScope?.group = it }
+            .onFocusChanged { state ->
+                val wasFocused = focused
+                focused = state.hasFocus
+                if (wasFocused && !focused) {
+                    model.dismiss(currentValue)
+                } else if (!wasFocused && focused && enabled) {
+                    model.reopen(currentValue)
+                }
+            }
+            .focusGroup()
+            .then(reveal)
+            .then(if (boundSuggestions && registrationViewportHeight != null) Modifier.heightIn(max = registrationViewportHeight) else Modifier),
         verticalArrangement = Arrangement.spacedBy(if (boundSuggestions) 0.dp else fieldSpacing),
     ) {
         AddressSearchInput(
             value, onTyped, enabled, placeholder, imeAction,
-            modifier = Modifier.onFocusChanged { focused = it.hasFocus },
-            bringIntoViewOnFocus = false,
+            modifier = Modifier.onGloballyPositioned { tapScope?.input = it },
+            bringIntoViewOnFocus = registrationViewportHeight == null,
         )
         if (enabled) AddressSearchFeedback(ui, value)
         if (enabled) {
@@ -211,12 +339,8 @@ fun RegistrationAddressField(
                 },
             )
         }
-        if (hasSuggestions) {
-            if (!boundSuggestions) CloseAddressSuggestions(onDismiss)
-            AddressAttribution()
-        }
+        if (hasSuggestions) AddressAttribution()
     }
-    if (boundSuggestions) CloseAddressSuggestions(onDismiss)
 }
 
 @Composable
@@ -293,22 +417,6 @@ private fun AddressSuggestions(
             )
         }
     }
-}
-
-@Composable
-private fun CloseAddressSuggestions(onDismiss: () -> Unit) {
-    Spacer(Modifier.height(RidersSpacing.xs))
-    RidersSecondaryButton(
-        label = "Close suggestions",
-        onClick = onDismiss,
-        compact = true,
-        bordered = false,
-        containerColor = RidersColors.dangerSurface,
-        contentColor = RidersColors.destructive,
-        regular = true,
-        icon = R.drawable.ic_close,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable
