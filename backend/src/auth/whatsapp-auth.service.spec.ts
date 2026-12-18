@@ -17,6 +17,15 @@ import type { AuthTokens } from './session.service.js';
 
 const PHONE = '+263771234567';
 const CODE = '123456';
+const PRIVATE_TEST_CODE = '473289';
+
+function authorizePrivateTest(phone = PHONE) {
+  process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+  process.env.RIDERS_DEPLOY_ENV = 'development';
+  process.env.RAILWAY_ENVIRONMENT_NAME = 'development';
+  process.env.PRIVATE_TEST_AUTH_PHONE = phone;
+  process.env.PRIVATE_TEST_AUTH_CODE = PRIVATE_TEST_CODE;
+}
 const NOW = new Date('2026-10-23T12:00:00.000Z');
 
 describe('WhatsApp verification', () => {
@@ -26,6 +35,10 @@ describe('WhatsApp verification', () => {
     delete process.env.WHATSAPP_VERIFICATION_SERVICE_SID;
     delete process.env.WHATSAPP_VERIFICATION_SENDER;
     delete process.env.PRIVATE_TEST_AUTH_ENABLED;
+    delete process.env.PRIVATE_TEST_AUTH_PHONE;
+    delete process.env.PRIVATE_TEST_AUTH_CODE;
+    delete process.env.RIDERS_DEPLOY_ENV;
+    delete process.env.RAILWAY_ENVIRONMENT_NAME;
     delete process.env.DEV_OTP_ENABLED;
   });
 
@@ -621,9 +634,28 @@ describe('WhatsApp verification', () => {
     expect(ctx.users[0]?.riderProfile?.approvalStatus).toBe(RiderApprovalStatus.PENDING);
   });
 
-  it('registers a new customer with the shared test code and does not call the provider', async () => {
+  it('does not issue a fixed code when the switch is enabled in production', async () => {
     const ctx = harness();
     process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    process.env.RIDERS_DEPLOY_ENV = 'production';
+    process.env.RAILWAY_ENVIRONMENT_NAME = 'production';
+    process.env.PRIVATE_TEST_AUTH_PHONE = PHONE;
+    process.env.PRIVATE_TEST_AUTH_CODE = PRIVATE_TEST_CODE;
+    await expect(ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.79'))
+      .resolves.toEqual({ status: 'pending' });
+    expect(ctx.sent).toEqual([PHONE]);
+    expect(ctx.users[0]?.privateTestAccount).toBe(false);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(ctx.users[0]?.phoneVerifiedAt).toBeNull();
+    expect(ctx.issued).toEqual([]);
+  });
+
+  it('registers a new customer with the development code and does not call the provider', async () => {
+    const ctx = harness();
+    authorizePrivateTest();
     await expect(ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.80'))
       .resolves.toEqual({ status: 'pending' });
     expect(ctx.sent).toEqual([]);
@@ -637,7 +669,7 @@ describe('WhatsApp verification', () => {
     expect(ctx.challenges[0]?.twilioSid?.startsWith('private-test-auth:')).toBe(true);
     expect(JSON.stringify(ctx.challenges[0])).not.toContain('000000');
 
-    const tokens = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const tokens = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     expect(tokens).toMatchObject({ accessToken: 'access', refreshToken: 'refresh' });
     expect(ctx.checks).toEqual([]);
     expect(ctx.sent).toEqual([]);
@@ -651,12 +683,12 @@ describe('WhatsApp verification', () => {
 
   it('registers a new rider with the shared test code and keeps approval pending', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     await expect(ctx.service.startRegistration(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.81'))
       .resolves.toEqual({ status: 'pending' });
     expect(ctx.users).toHaveLength(0);
     expect(ctx.sent).toEqual([]);
-    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' });
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     expect(proof).toMatchObject({ status: 'verified' });
     expect(proof).not.toHaveProperty('accessToken');
     expect(ctx.checks).toEqual([]);
@@ -680,7 +712,7 @@ describe('WhatsApp verification', () => {
 
   it('signs the same test customer in again without calling the provider', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     const account = user({
       role: UserRole.CUSTOMER,
       accountStatus: AccountStatus.ACTIVE,
@@ -693,7 +725,7 @@ describe('WhatsApp verification', () => {
     ctx.users.push(account);
     await expect(ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.82'))
       .resolves.toEqual({ status: 'pending' });
-    const tokens = await ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const tokens = await ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     expect(tokens).toMatchObject({ accessToken: 'access', refreshToken: 'refresh' });
     expect(ctx.sent).toEqual([]);
     expect(ctx.checks).toEqual([]);
@@ -704,7 +736,7 @@ describe('WhatsApp verification', () => {
 
   it('rejects the shared test code for an existing verified account', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     const verifiedAt = new Date('2026-10-01T00:00:00.000Z');
     const account = user({
       role: UserRole.CUSTOMER,
@@ -736,7 +768,7 @@ describe('WhatsApp verification', () => {
 
   it('does not let the shared test code finish a real pending registration', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     ctx.users.push(user({
       role: UserRole.CUSTOMER,
       accountStatus: AccountStatus.PENDING,
@@ -761,7 +793,7 @@ describe('WhatsApp verification', () => {
 
   it('rejects a wrong test code and keeps the original challenge', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.86');
     const sid = ctx.challenges[0]?.twilioSid;
     await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '111111' }))
@@ -799,11 +831,11 @@ describe('WhatsApp verification', () => {
 
   it('rejects a test challenge after the switch is turned off', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     await ctx.service.startRegistration(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.88');
     expect(ctx.sent).toEqual([]);
     delete process.env.PRIVATE_TEST_AUTH_ENABLED;
-    await expect(ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' }))
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: PRIVATE_TEST_CODE }))
       .rejects.toBeInstanceOf(UnauthorizedException);
     expect(ctx.checks).toEqual([]);
     expect(ctx.users).toHaveLength(0);
@@ -812,7 +844,7 @@ describe('WhatsApp verification', () => {
 
   it('keeps the phone and address rate limits for test codes', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.89');
     await expect(ctx.service.resendRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE }, '203.0.113.89'))
       .rejects.toBeInstanceOf(TooManyRequestsException);
@@ -829,13 +861,13 @@ describe('WhatsApp verification', () => {
 
   it('locks a test challenge after repeated wrong codes', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.90');
     for (let attempt = 0; attempt < OTP_MAX_CHECK_ATTEMPTS; attempt += 1) {
       await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '111111' }))
         .rejects.toBeInstanceOf(UnauthorizedException);
     }
-    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' }))
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE }))
       .rejects.toBeInstanceOf(TooManyRequestsException);
     expect(ctx.users[0]?.phoneVerifiedAt).toBeNull();
     expect(ctx.issued).toEqual([]);
@@ -844,7 +876,7 @@ describe('WhatsApp verification', () => {
 
   it('refuses a suspended test account', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     const customer = user({
       role: UserRole.CUSTOMER,
       accountStatus: AccountStatus.SUSPENDED,
@@ -869,30 +901,31 @@ describe('WhatsApp verification', () => {
       privateTestAccount: true,
     });
     ctx.users.push(rider);
+    authorizePrivateTest('+263773333333');
     await ctx.service.startLogin(AuthSubjectRole.RIDER, { phone: '+263773333333', whatsappConsent: true }, '203.0.113.92');
     expect(ctx.sent).toEqual([]);
-    await expect(ctx.service.verifyLogin(AuthSubjectRole.RIDER, { phone: '+263773333333', code: '000000' }))
+    await expect(ctx.service.verifyLogin(AuthSubjectRole.RIDER, { phone: '+263773333333', code: PRIVATE_TEST_CODE }))
       .rejects.toBeInstanceOf(UnauthorizedException);
     expect(ctx.issued).toEqual([]);
     expect(rider.privateTestAccount).toBe(true);
     expect(rider.accountStatus).toBe(AccountStatus.SUSPENDED);
   });
 
-  it('keeps two test customers on separate accounts', async () => {
+  it('does not authorize a different phone with the development code', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     const other = '+263772222222';
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, customerBody(), '203.0.113.93');
-    await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     ctx.now.setTime(ctx.now.getTime() + 61_000);
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, { ...customerBody(), phone: other }, '203.0.113.94');
-    await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: other, code: '000000' });
-    expect(ctx.users).toHaveLength(2);
-    expect(ctx.users[0]?.id).not.toBe(ctx.users[1]?.id);
-    expect(ctx.users[0]?.customerAccount?.id).not.toBe(ctx.users[1]?.customerAccount?.id);
-    expect(ctx.users.every((row) => row.privateTestAccount)).toBe(true);
-    expect(ctx.issued).toEqual([ctx.users[0]?.id, ctx.users[1]?.id]);
-    expect(ctx.sent).toEqual([]);
+    expect(ctx.sent).toEqual([other]);
+    expect(ctx.users.find((row) => row.phone === other)?.privateTestAccount).toBe(false);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: other, code: PRIVATE_TEST_CODE }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: other, code: '000000' }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(ctx.issued).toEqual([ctx.users.find((row) => row.phone === PHONE)?.id]);
   });
 
   it('adds the test-account column without changing existing rows', () => {
@@ -909,14 +942,14 @@ describe('WhatsApp verification', () => {
 
   it('verifies a new customer phone before collecting personal details', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     delete process.env.WHATSAPP_VERIFICATION_ENABLED;
     delete process.env.WHATSAPP_VERIFICATION_PROVIDER;
     await expect(ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.95'))
       .resolves.toEqual({ status: 'pending' });
     expect(ctx.users).toHaveLength(0);
     expect(ctx.sent).toEqual([]);
-    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     expect(proof).toMatchObject({ status: 'verified' });
     expect(proof).not.toHaveProperty('accessToken');
     const tokens = await ctx.service.completeCustomerRegistration({
@@ -934,11 +967,11 @@ describe('WhatsApp verification', () => {
 
   it('ignores a registration address and keeps an address already stored on the account', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     delete process.env.WHATSAPP_VERIFICATION_ENABLED;
     delete process.env.WHATSAPP_VERIFICATION_PROVIDER;
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.95');
-    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     await ctx.service.completeCustomerRegistration({
       registrationToken: registrationToken(proof),
       accountKind: 'INDIVIDUAL',
@@ -948,7 +981,7 @@ describe('WhatsApp verification', () => {
     expect(ctx.users[0]?.customerAccount).toMatchObject({ address: null });
 
     const kept = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     await kept.service.startRegistration(AuthSubjectRole.CUSTOMER, {
       phone: PHONE,
       accountKind: 'INDIVIDUAL',
@@ -971,11 +1004,11 @@ describe('WhatsApp verification', () => {
 
   it('returns the session again when completion already saved the account and the response was lost', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     delete process.env.WHATSAPP_VERIFICATION_ENABLED;
     delete process.env.WHATSAPP_VERIFICATION_PROVIDER;
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.95');
-    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     const body = {
       registrationToken: registrationToken(proof),
       accountKind: 'INDIVIDUAL' as const,
@@ -993,11 +1026,11 @@ describe('WhatsApp verification', () => {
 
   it('does not renew an expired registration proof after the account was saved', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     delete process.env.WHATSAPP_VERIFICATION_ENABLED;
     delete process.env.WHATSAPP_VERIFICATION_PROVIDER;
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.95');
-    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     const body = {
       registrationToken: registrationToken(proof),
       accountKind: 'INDIVIDUAL' as const,
@@ -1013,11 +1046,11 @@ describe('WhatsApp verification', () => {
 
   it('does not create a customer profile for a consumed proof that never finished registration', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     delete process.env.WHATSAPP_VERIFICATION_ENABLED;
     delete process.env.WHATSAPP_VERIFICATION_PROVIDER;
     await ctx.service.startRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.95');
-    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     ctx.challenges[0]!.status = AuthChallengeStatus.SUPERSEDED;
     await expect(ctx.service.completeCustomerRegistration({
       registrationToken: registrationToken(proof),
@@ -1093,7 +1126,7 @@ describe('WhatsApp verification', () => {
 
   it('registers a new private-test customer when WhatsApp is not configured', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     process.env.DEV_OTP_ENABLED = 'false';
     disableWhatsAppProvider();
 
@@ -1105,7 +1138,7 @@ describe('WhatsApp verification', () => {
     expect(ctx.challenges[0]?.expiresAt.getTime()).toBe(NOW.getTime() + OTP_CHALLENGE_TTL_MS);
     expect(JSON.stringify(ctx.challenges[0])).not.toContain('000000');
 
-    const tokens = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const tokens = await ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     expect(tokens).toMatchObject({ accessToken: 'access', refreshToken: 'refresh' });
     expect(ctx.users).toHaveLength(1);
     expect(ctx.users[0]).toMatchObject({ privateTestAccount: true, phoneVerifiedAt: NOW, accountStatus: AccountStatus.ACTIVE });
@@ -1114,7 +1147,7 @@ describe('WhatsApp verification', () => {
 
   it('registers a new private-test rider when WhatsApp is not configured and leaves approval pending', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     process.env.DEV_OTP_ENABLED = 'false';
     disableWhatsAppProvider();
 
@@ -1122,7 +1155,7 @@ describe('WhatsApp verification', () => {
       .resolves.toEqual({ status: 'pending' });
     expect(ctx.users).toHaveLength(0);
     expect(ctx.sent).toEqual([]);
-    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' });
+    const proof = await ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     expect(proof).toMatchObject({ status: 'verified' });
     expect(proof).not.toHaveProperty('accessToken');
 
@@ -1141,7 +1174,7 @@ describe('WhatsApp verification', () => {
 
   it('signs in an existing private-test account when WhatsApp is not configured', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     process.env.DEV_OTP_ENABLED = 'false';
     disableWhatsAppProvider();
     const account = user({
@@ -1158,7 +1191,7 @@ describe('WhatsApp verification', () => {
     await expect(ctx.service.startLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, whatsappConsent: true }, '203.0.113.102'))
       .resolves.toEqual({ status: 'pending' });
     expect(ctx.sent).toEqual([]);
-    const tokens = await ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' });
+    const tokens = await ctx.service.verifyLogin(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE });
     expect(tokens).toMatchObject({ accessToken: 'access' });
     expect(ctx.users).toHaveLength(1);
     expect(ctx.users[0]?.privateTestAccount).toBe(true);
@@ -1167,7 +1200,7 @@ describe('WhatsApp verification', () => {
 
   it('returns WhatsApp unavailable for a normal account when WhatsApp is not configured', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     process.env.DEV_OTP_ENABLED = 'false';
     disableWhatsAppProvider();
     ctx.users.push(user({
@@ -1191,7 +1224,7 @@ describe('WhatsApp verification', () => {
 
   it('rejects the shared code for an existing normal account', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     process.env.DEV_OTP_ENABLED = 'false';
     ctx.users.push(user({
       role: UserRole.CUSTOMER,
@@ -1245,14 +1278,14 @@ describe('WhatsApp verification', () => {
 
   it('expires a private-test challenge when WhatsApp is not configured', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     process.env.DEV_OTP_ENABLED = 'false';
     disableWhatsAppProvider();
 
     await ctx.service.startRegistration(AuthSubjectRole.RIDER, { phone: PHONE, whatsappConsent: true }, '203.0.113.108');
     expect(ctx.challenges[0]?.expiresAt.getTime()).toBe(NOW.getTime() + OTP_CHALLENGE_TTL_MS);
     ctx.now.setTime(ctx.challenges[0]!.expiresAt.getTime());
-    await expect(ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: '000000' }))
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.RIDER, { phone: PHONE, code: PRIVATE_TEST_CODE }))
       .rejects.toBeInstanceOf(UnauthorizedException);
     expect(ctx.users).toHaveLength(0);
     expect(ctx.issued).toEqual([]);
@@ -1261,7 +1294,7 @@ describe('WhatsApp verification', () => {
 
   it('locks a private-test challenge after repeated wrong codes when WhatsApp is not configured', async () => {
     const ctx = harness();
-    process.env.PRIVATE_TEST_AUTH_ENABLED = 'true';
+    authorizePrivateTest();
     process.env.DEV_OTP_ENABLED = 'false';
     disableWhatsAppProvider();
 
@@ -1270,7 +1303,7 @@ describe('WhatsApp verification', () => {
       await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '111111' }))
         .rejects.toBeInstanceOf(UnauthorizedException);
     }
-    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: '000000' }))
+    await expect(ctx.service.verifyRegistration(AuthSubjectRole.CUSTOMER, { phone: PHONE, code: PRIVATE_TEST_CODE }))
       .rejects.toBeInstanceOf(TooManyRequestsException);
     expect(ctx.users).toHaveLength(0);
     expect(ctx.issued).toEqual([]);

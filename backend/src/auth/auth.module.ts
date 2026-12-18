@@ -17,6 +17,7 @@ import { InfobipWhatsAppClient, InfobipWhatsAppVerificationProvider } from './in
 import { PhoneVerificationProvider, TwilioWhatsAppVerificationProvider } from './phone-verification.provider.js';
 import { HttpTwilioVerifyClient, TwilioVerifyClient } from './twilio-verify.client.js';
 import { WhatsAppAuthService } from './whatsapp-auth.service.js';
+import { assertPrivateTestAuth } from './private-test-auth.js';
 import { assertSelectedWhatsAppProvider } from './whatsapp-verification.js';
 
 import { AdminOtpEmailService } from './admin-otp-email.service.js';
@@ -62,6 +63,7 @@ import { AdminDeveloperToolsController } from './admin-developer-tools.controlle
         infobip: InfobipWhatsAppVerificationProvider,
       ) => {
         assertSelectedWhatsAppProvider(process.env);
+        assertPrivateTestAuth(process.env);
         return selectPhoneVerificationProvider(process.env, twilio, devOtp, infobip);
       },
       inject: [TwilioWhatsAppVerificationProvider, DevOtpVerificationProvider, InfobipWhatsAppVerificationProvider],

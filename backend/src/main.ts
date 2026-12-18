@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { firebaseAccountReady } from './delivery/fcm-v2-sender.js';
+import { assertPrivateTestAuth } from './auth/private-test-auth.js';
 import { assertSelectedWhatsAppProvider } from './auth/whatsapp-verification.js';
 import { assertEcocashConfiguration } from './rider/ecocash-config.js';
 import { loadBackendEnv } from './load-env.js';
@@ -12,6 +13,7 @@ loadBackendEnv();
 const startup = new Logger('Bootstrap');
 try {
   assertSelectedWhatsAppProvider(process.env);
+  assertPrivateTestAuth(process.env);
   assertEcocashConfiguration(process.env);
 } catch (error) {
   startup.error(error instanceof Error ? error.message : 'Invalid backend configuration');

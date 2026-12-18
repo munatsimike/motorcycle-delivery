@@ -3,23 +3,54 @@ import { AuthPurpose } from '../generated/prisma/client.js';
 
 export const PRIVATE_TEST_CODE = '000000';
 const SID_PREFIX = 'private-test-auth:';
+const PHONE_PATTERN = /^\+[1-9][0-9]{7,14}$/;
+const CODE_PATTERN = /^\d{6}$/;
+
+export class PrivateTestAuthConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PrivateTestAuthConfigurationError';
+  }
+}
 
 export function privateTestAuthEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.PRIVATE_TEST_AUTH_ENABLED === 'true';
 }
 
-export function privateTestCodeForPhone(phone: string, env: NodeJS.ProcessEnv = process.env): string | null {
+// A private-test code exists only for one explicitly configured phone on the
+// Railway development service. Every other configuration, including a fixed
+// code and any production flag combination, authorizes nothing.
+export function privateTestMisconfiguration(env: NodeJS.ProcessEnv = process.env): string | null {
   if (!privateTestAuthEnabled(env)) return null;
-  if (env.RIDERS_DEPLOY_ENV !== 'development' && !env.PRIVATE_TEST_AUTH_PHONE && !env.PRIVATE_TEST_AUTH_CODE) {
-    return PRIVATE_TEST_CODE;
+  if (
+    env.RIDERS_DEPLOY_ENV === 'production'
+    || env.RAILWAY_ENVIRONMENT_NAME === 'production'
+    || env.RAILWAY_ENVIRONMENT === 'production'
+  ) {
+    return 'Private test authentication is refused in production';
   }
+  if (env.RIDERS_DEPLOY_ENV !== 'development' || env.RAILWAY_ENVIRONMENT_NAME !== 'development') {
+    return 'Private test authentication requires the development environment';
+  }
+  const phone = env.PRIVATE_TEST_AUTH_PHONE?.trim() ?? '';
+  const code = env.PRIVATE_TEST_AUTH_CODE?.trim() ?? '';
+  if (!PHONE_PATTERN.test(phone) || !CODE_PATTERN.test(code) || code === PRIVATE_TEST_CODE) {
+    return 'Private test authentication requires one development phone and a code other than 000000';
+  }
+  return null;
+}
+
+export function assertPrivateTestAuth(env: NodeJS.ProcessEnv = process.env): void {
+  const problem = privateTestMisconfiguration(env);
+  if (problem) {
+    throw new PrivateTestAuthConfigurationError(problem);
+  }
+}
+
+export function privateTestCodeForPhone(phone: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!privateTestAuthEnabled(env) || privateTestMisconfiguration(env)) return null;
   const code = env.PRIVATE_TEST_AUTH_CODE?.trim();
-  return env.RIDERS_DEPLOY_ENV === 'development'
-    && env.RAILWAY_ENVIRONMENT_NAME === 'development'
-    && env.PRIVATE_TEST_AUTH_PHONE === phone
-    && code && /^\d{6}$/.test(code) && code !== PRIVATE_TEST_CODE
-    ? code
-    : null;
+  return env.PRIVATE_TEST_AUTH_PHONE === phone && code ? code : null;
 }
 
 export function privateTestChallengeCode(
