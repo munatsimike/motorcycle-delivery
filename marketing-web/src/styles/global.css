@@ -140,10 +140,23 @@ a:hover { color: var(--primary-dark); }
   cursor: pointer;
 }
 .site-nav .button { min-height: 2.95rem; padding: .7rem 1.25rem; }
-body:has(main > .hero) .button { border-radius: 9999px; }
-.button:hover, .site-nav .button:hover { background: #00633d; color: white; }
+body:has(main > .hero) .button {
+  border-radius: 9999px;
+  background-image: linear-gradient(to right, #00633d 50%, #008451 50%);
+  background-repeat: no-repeat;
+  background-size: 200% 100%;
+  background-position: right center;
+  transition: background-position 260ms ease;
+}
+body:has(main > .hero) .button-secondary {
+  background-image: linear-gradient(to right, var(--primary-light) 50%, #fff 50%);
+}
+@media (hover: hover) and (pointer: fine) {
+  body:has(main > .hero) .button:hover { background-position: left center; }
+}
+.button:hover, .site-nav .button:hover { background-color: #00633d; color: white; }
 .button-secondary { background: white; border-color: #bfcec6; color: var(--text); }
-.button-secondary:hover { background: var(--primary-light); color: var(--text); }
+.button-secondary:hover { background-color: var(--primary-light); color: var(--text); }
 .button svg, .more svg { width: 20px; }
 .actions { display: flex; flex-wrap: wrap; gap: .875rem; margin-top: 2rem; }
 .more { min-height: 44px; margin-top: 1.4rem; width: fit-content; font-weight: 650; text-decoration: none; }
@@ -308,7 +321,7 @@ main { min-height: 60vh; }
   .benefits li { font-size: .8rem; padding-inline: .2rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .button, .site-nav .button { transition: none; }
+  .button, .site-nav .button, body:has(main > .hero) .button { transition: none; }
 }
 
 .reg-progress {
