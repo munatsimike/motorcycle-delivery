@@ -1,6 +1,9 @@
+import type { Request, Response } from 'express';
+import { sealIfBrowserSession } from './browser-refresh-cookie.interceptor.js';
+import { SessionController } from './session.controller.js';
 import { randomUUID } from 'node:crypto';
 import { UnauthorizedException } from '@nestjs/common';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountStatus, Prisma, UserRole } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AccessTokenService } from './access-token.service.js';
@@ -71,6 +74,50 @@ describe('SessionService', () => {
       const refreshed = await service.refresh(issued.refreshToken);
       expect(tokenPayload(refreshed.accessToken).sub).toBe(user.id);
       expect(tokenPayload(refreshed.accessToken)).not.toHaveProperty('cid');
+    }
+  });
+
+  it('isolates Android body rotation and logout from a secure browser cookie for the same user', async () => {
+    vi.stubEnv('BROWSER_REFRESH_COOKIE_ENABLED', 'true');
+    vi.stubEnv('RIDERS_DEPLOY_ENV', 'development');
+    vi.stubEnv('RAILWAY_ENVIRONMENT_NAME', 'development');
+    try {
+      const user = account(UserRole.CUSTOMER);
+      const store = memoryStore(user);
+      const service = new SessionService(store.db as unknown as PrismaService, tokens);
+      const controller = new SessionController(service, tokens);
+      const issue = (app: UserRole) => service.issue(
+        store.db as unknown as Prisma.TransactionClient, user.id, user.role, new Date(), { app },
+      );
+      const cookies: string[] = [];
+      const response = { append: (_name: string, value: string) => cookies.push(value) } as unknown as Response;
+      const headers: Record<string, string> = { 'x-forwarded-proto': 'https', 'x-riders-client': 'web' };
+      const request = { header: (key: string) => headers[key], res: response } as unknown as Request;
+      const browser = await issue(UserRole.CUSTOMER);
+      const native = await issue(UserRole.RIDER);
+      expect(sealIfBrowserSession(request, response, browser)).not.toHaveProperty('refreshToken');
+      expect(cookies).toHaveLength(2);
+      headers.cookie = cookies.map((value) => value.split(';')[0]).join('; ');
+      const csrf = cookies[1].split(';')[0].split('=')[1];
+      cookies.length = 0;
+      expect(() => controller.refresh(request, { refreshToken: native.refreshToken })).toThrow(UnauthorizedException);
+      delete headers['x-riders-client'];
+      const android = await controller.refresh(request, { refreshToken: native.refreshToken });
+      expect(sealIfBrowserSession(request, response, android)).toEqual(android);
+      await controller.logout(request, 'Bearer ' + android.accessToken);
+      expect(cookies).toHaveLength(0);
+      await expect(service.refresh(android.refreshToken)).rejects.toThrow(UnauthorizedException);
+      headers['x-riders-client'] = 'web';
+      headers['x-csrf-token'] = csrf;
+      const rotated = await controller.refresh(request, {});
+      expect(sealIfBrowserSession(request, response, rotated)).toMatchObject({ refreshTransport: 'cookie' });
+      expect(cookies[0]).not.toContain(browser.refreshToken);
+      cookies.length = 0;
+      await controller.logout(request, 'Bearer ' + rotated.accessToken);
+      expect(cookies).toHaveLength(2);
+      expect(cookies.every(value => value.includes('Max-Age=0'))).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

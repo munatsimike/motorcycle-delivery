@@ -135,12 +135,18 @@ export async function refreshTokenIsBlocked(
   return (await blockedRefreshFingerprints(storage)).includes(fingerprint);
 }
 
+// The cookie transport marker is constant across rotations and accounts.
+// The access token identifies this generation without reading the HttpOnly cookie.
+export function refreshKey(session: AuthSession): string {
+  return session.refreshTransport === 'cookie' ? 'cookie:' + session.accessToken : session.refreshToken;
+}
+
 export function createSessionRevoker(
   revoke: (session: AuthSession) => Promise<void>,
 ): (session: AuthSession) => Promise<void> {
   const sent = new Set<string>();
   return async (session) => {
-    const fingerprint = await fingerprintRefreshToken(session.refreshToken);
+    const fingerprint = await fingerprintRefreshToken(refreshKey(session));
     if (sent.has(fingerprint)) return;
     sent.add(fingerprint);
     await revoke(session);
@@ -157,17 +163,18 @@ export function createCustomerRefresher(shared: CustomerRefreshShared): {
   const flights = new Map<string, Promise<AuthSession>>();
   return {
     refresh(expected) {
-      const existing = flights.get(expected.refreshToken);
+      const key = refreshKey(expected);
+      const existing = flights.get(key);
       if (existing) return existing;
       const flight = refreshCustomerSession({
         ...shared,
         lock: shared.getLock(),
-        expectedRefreshToken: expected.refreshToken,
+        expected,
         now: shared.now(),
       }).finally(() => {
-        flights.delete(expected.refreshToken);
+        flights.delete(key);
       });
-      flights.set(expected.refreshToken, flight);
+      flights.set(key, flight);
       return flight;
     },
   };
@@ -175,7 +182,7 @@ export function createCustomerRefresher(shared: CustomerRefreshShared): {
 
 type HeldRefresh = Omit<CustomerRefreshShared, 'now' | 'getLock'> & {
   lock: RefreshLock | null;
-  expectedRefreshToken: string;
+  expected: AuthSession;
   now: number;
 };
 
@@ -195,14 +202,14 @@ export async function refreshCustomerSession(deps: HeldRefresh): Promise<AuthSes
 
 export async function clearCustomerSessionIfCurrent(deps: {
   lock: RefreshLock | null;
-  refreshToken: string;
+  expected: AuthSession;
   read: () => AuthSession | null;
   remove: () => void;
 }): Promise<AuthSession | null> {
   const run = (): AuthSession | null => {
     const stored = deps.read();
-    if (stored && stored.refreshToken !== deps.refreshToken) return stored;
-    if (!stored || stored.refreshToken === deps.refreshToken) deps.remove();
+    if (stored && !sameSession(stored, deps.expected)) return stored;
+    deps.remove();
     return null;
   };
   if (!deps.lock) return run();
@@ -261,12 +268,12 @@ export async function logoutUnderRefreshLock(deps: {
 async function refreshWhileHeld(deps: HeldRefresh, allowNetwork: boolean): Promise<AuthSession> {
   const stored = deps.read();
   if (!stored) throw new SessionRejected();
-  if (stored.refreshToken !== deps.expectedRefreshToken) return stored;
-  if (await deps.isBlocked(stored.refreshToken) || !allowNetwork) return keepOrReject(deps, stored);
+  if (!sameSession(stored, deps.expected)) return stored;
+  if (await deps.isBlocked(refreshKey(stored)) || !allowNetwork) return keepOrReject(deps, stored);
   try {
     const next = await deps.refresh(stored.refreshToken);
     const after = deps.read();
-    if (!after || after.refreshToken !== stored.refreshToken) {
+    if (!after || !sameSession(after, stored)) {
       if (after) return after;
       throw new SessionRejected();
     }
@@ -275,17 +282,17 @@ async function refreshWhileHeld(deps: HeldRefresh, allowNetwork: boolean): Promi
   } catch (error) {
     if (error instanceof SessionRejected) throw error;
     if (isRefreshTransportFailure(error)) {
-      await deps.block(stored.refreshToken);
+      await deps.block(refreshKey(stored));
       const after = deps.read();
-      if (after && after.refreshToken !== stored.refreshToken) return after;
+      if (after && !sameSession(after, stored)) return after;
       const usable = after ?? stored;
       if (nextAccessAfterBlockedRefresh(usable, deps.now) === 'use') return usable;
       throw error;
     }
     if (isSessionRejection(error)) {
       const after = deps.read();
-      if (after && after.refreshToken !== stored.refreshToken) return after;
-      if (!after || after.refreshToken === stored.refreshToken) deps.remove();
+      if (after && !sameSession(after, stored)) return after;
+      deps.remove();
     }
     throw error;
   }
@@ -293,7 +300,7 @@ async function refreshWhileHeld(deps: HeldRefresh, allowNetwork: boolean): Promi
 
 function keepOrReject(deps: Pick<HeldRefresh, 'read' | 'now'>, stored: AuthSession): AuthSession {
   const after = deps.read();
-  if (after && after.refreshToken !== stored.refreshToken) return after;
+  if (after && !sameSession(after, stored)) return after;
   const usable = after ?? stored;
   if (nextAccessAfterBlockedRefresh(usable, deps.now) === 'use') return usable;
   throw new RefreshNeedsRevoke();

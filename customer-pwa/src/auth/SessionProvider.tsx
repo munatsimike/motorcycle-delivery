@@ -31,6 +31,7 @@ import {
   createSessionRevoker,
   fingerprintRefreshToken,
   logoutUnderRefreshLock,
+  refreshKey,
   refreshTokenIsBlocked,
   RefreshNeedsRevoke,
   revokeCustomerSessionIfCurrent,
@@ -148,7 +149,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUnauthorizedRecovery(async () => {
       const current = loadStoredSession();
       if (!current) return null;
-      if (await refreshTokenIsBlocked(localStorage, current.refreshToken, blockedInThisTab)) {
+      if (await refreshTokenIsBlocked(localStorage, refreshKey(current), blockedInThisTab)) {
         if (nextAccessAfterBlockedRefresh(current, Date.now()) === 'use') return null;
         const kept = await revokeStoredSessionIfCurrent(current);
         if (logoutInProgress) return null;
@@ -245,7 +246,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return kept?.accessToken ?? null;
     }
     if (plan.action === 'use') return current.accessToken;
-    if (await refreshTokenIsBlocked(localStorage, current.refreshToken, blockedInThisTab)) {
+    if (await refreshTokenIsBlocked(localStorage, refreshKey(current), blockedInThisTab)) {
       if (nextAccessAfterBlockedRefresh(current, Date.now()) === 'use') return current.accessToken;
       const kept = await revokeStoredSessionIfCurrent(current);
       if (logoutInProgress) return null;
@@ -278,10 +279,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
-function settleRejectedRefresh(refreshToken: string): Promise<AuthSession | null> {
+function settleRejectedRefresh(expected: AuthSession): Promise<AuthSession | null> {
   return clearCustomerSessionIfCurrent({
     lock: browserRefreshLock(),
-    refreshToken,
+    expected,
     read: loadStoredSession,
     remove: removeStoredSession,
   });
@@ -291,7 +292,7 @@ async function settleFailedRefresh(snapshot: AuthSession, error: unknown): Promi
   if (isDiscardedRequest(error)) return undefined;
   if (isSessionRejection(error)) {
     rememberReplacementSignOut(error);
-    return settleRejectedRefresh(snapshot.refreshToken);
+    return settleRejectedRefresh(snapshot);
   }
   if (isRefreshTransportFailure(error) || error instanceof RefreshNeedsRevoke) {
     rememberReplacementSignOut(error);

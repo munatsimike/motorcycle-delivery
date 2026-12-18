@@ -449,3 +449,68 @@ function memoryStore(): KeyValueStore & { values: Map<string, string> } {
     },
   };
 }
+
+function cookieSession(access: string): AuthSession {
+  return { ...session('cookie', access), refreshTransport: 'cookie' };
+}
+
+test('two cookie tabs adopt one rotation without refreshing the successor', async () => {
+  let calls = 0;
+  const { storage, openTab } = sharedTabs(async (token) => {
+    assert.equal(token, 'cookie');
+    return cookieSession('rotated-' + ++calls);
+  });
+  const first = cookieSession('original');
+  writePersistedSession(first, storage);
+  const results = await Promise.all([openTab().refresh(first), openTab().refresh(first)]);
+  assert.equal(calls, 1);
+  assert.deepEqual(results.map((value) => value.accessToken), ['rotated-1', 'rotated-1']);
+});
+
+test('a late cookie rejection cannot clear another account sign-in', async () => {
+  const { storage, openTab } = sharedTabs(async () => {
+    writePersistedSession(cookieSession('other-account'), storage);
+    throw Object.assign(new Error('Authentication failed.'), { status: 401 });
+  });
+  const first = cookieSession('original');
+  writePersistedSession(first, storage);
+  assert.equal((await openTab().refresh(first)).accessToken, 'other-account');
+  assert.equal(readPersistedSession(storage)?.accessToken, 'other-account');
+});
+
+test('cookie revocation deduplicates per session and still revokes a later sign-in', async () => {
+  const calls: string[] = [];
+  const revoke = createSessionRevoker(async (value) => { calls.push(value.accessToken); });
+  await revoke(cookieSession('first'));
+  await revoke(cookieSession('first'));
+  await revoke(cookieSession('second'));
+  assert.deepEqual(calls, ['first', 'second']);
+});
+
+test('a late successful cookie refresh cannot overwrite another account sign-in', async () => {
+  const { storage, openTab } = sharedTabs(async () => {
+    writePersistedSession(cookieSession('other-account'), storage);
+    return cookieSession('late-first-account');
+  });
+  const first = cookieSession('original');
+  writePersistedSession(first, storage);
+  assert.equal((await openTab().refresh(first)).accessToken, 'other-account');
+  assert.equal(readPersistedSession(storage)?.accessToken, 'other-account');
+});
+
+test('a timeout blocks only the affected cookie session', async () => {
+  let calls = 0;
+  const { storage, openTab } = sharedTabs(async () => {
+    if (++calls === 1) throw new Error('The request timed out.');
+    return cookieSession('rotated');
+  });
+  const first = cookieSession('first');
+  writePersistedSession(first, storage);
+  await openTab().refresh(first);
+  await openTab().refresh(first);
+  assert.equal(calls, 1);
+  const next = cookieSession('next');
+  writePersistedSession(next, storage);
+  assert.equal((await openTab().refresh(next)).accessToken, 'rotated');
+  assert.equal(calls, 2);
+});

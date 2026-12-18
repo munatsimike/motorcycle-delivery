@@ -1,6 +1,6 @@
 # Riders Security Readiness Audit
 
-Development review, 18 December 2026, starting at `6959c68`. Production release remains on hold. Keep production EcoCash processing disabled. This review covers repository code and local dependencies. It does not certify the live Railway image, provider account settings or deployed clients.
+Development review, 18 December 2026, starting at `6959c68`, with Task 3 based on `eed52f1`. Production release remains on hold. Keep production EcoCash processing disabled. This review covers repository code and local dependencies. It does not certify the live Railway image, provider account settings or deployed clients.
 
 ## Changes for development
 
@@ -14,7 +14,7 @@ An attacker could exhaust the shared allowance and force manual entry. Check Rai
 
 Customer pushes retain the account identifier for filtering and use generic copy. Delivery details require opening the authenticated app. Rider messages carry the intended user ID and use zero Android TTL. Updated Android clients reject missing or mismatched recipients. Test old and new builds on shared devices before rollout. Offline riders may miss alerts. Refresh the board on reconnect. A send already handed to Firebase cannot be recalled. Rider payloads still contain event metadata and opaque IDs, which older clients or a compromised endpoint could read. Move to authenticated retrieval or [encrypted data messages](https://firebase.google.com/docs/cloud-messaging/customize-messages/set-message-type) for stronger confidentiality. Never log tokens.
 
-## Proposed browser refresh architecture — pending approval
+## Original browser refresh proposal (superseded by the development trial below)
 
 1. Keep the PWA on its own HTTPS origin. Use the existing [Vercel rewrites](https://vercel.com/docs/rewrites) in `customer-pwa/vercel.mjs` to route browser auth to the matching Railway environment. Require explicit environment mapping, including previews. Reject unknown origins. Do not send browser credentials directly to a cross-site Railway URL. Authenticate proxy traffic separately if relying on proxy-only headers. Keep native token endpoints separate and prevent browser-mode refresh tokens from being redeemed there.
 2. Issue an opaque random refresh token only in a host-only [cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) named `__Host-riders-refresh` with `HttpOnly; Secure; SameSite=Lax; Path=/`, no Domain and Max-Age bounded by server expiry. Lax supports external launch links. Test Strict on installed launches before tightening. Avoid None and third-party cookie dependence. Strip cookies from unrelated upstream routes and redact headers from logs. Use a separate admin host and session audience. Keep access JWTs only in memory. HttpOnly limits extraction but active XSS can still issue requests.
@@ -34,10 +34,34 @@ The Nest API uses generated Prisma Client and @prisma/adapter-pg 7.1.0 with Post
 
 **Manual wallet credit — high.** `wallet-top-up.ts` requires paymentReceived, an idempotency key and a positive USD amount. EcoCash references are unique, cash receipt numbers optional. A dishonest or compromised administrator could attest to nonexistent funds or duplicate a cash credit under a new key. Require unique receipt evidence, step-up authentication, amount and velocity limits, independent approval above a threshold, tamper-evident actor and ledger records, and daily independent reconciliation against deposits. Reverse by compensating entry. A typed reference alone cannot prove settlement. Keep automated production EcoCash off.
 
-## Verification record
+## Earlier verification at bb99439
 
 - Backend production TypeScript build passed. A Node module-resolution trace while importing the compiled Nest AppModule saw @prisma/client and @prisma/adapter-pg among the packages checked. No CLI, Hono, mysql2, deepmerge-ts, effect, Chevrotain, lodash or valibot was observed. This checks startup imports only.
 - All 168 backend unit files passed (1,128 tests), plus targeted reruns covering the additional Dutch customer and logout-versus-refresh race cases. If rotation wins after logout validation, logout now also revokes the successor in the checked family. Browser refresh storage remains unchanged.
 - The two disposable PostgreSQL delivery suites passed separately (28 tests), including concurrent Places reservations, shared budgets, account switching, revoked writes, rider logout and customer family rotation and replacement. Fixtures use Prisma schema push and the Places function migration. Rehearse the full migration sequence against a staging copy before rollout.
 - Customer PWA typecheck and all 349 tests passed. Android rider debug unit tests passed offline. No live WhatsApp, Firebase, Google billing or payment calls were used to validate these changes.
 - The broader backend typecheck including test files still reports fixture errors, including nullable suggested prices and unrelated wallet and geometry mocks. Changed-file lint reports four existing warnings. The production compiler excludes test files.
+
+
+## Task 3 — authentication and notification regression
+
+18 December 2026. Development cookies remain enabled for the trial. The browser requests web transport over HTTPS. The backend sets a host-only HttpOnly, Secure, SameSite=Lax `riders_refresh` cookie scoped to `/auth` and a readable Secure `riders_csrf` cookie scoped to `/`. Cookie refresh requires a matching CSRF header. The PWA still persists the access token and expiry metadata. Android sends the refresh token in JSON without the web header. Production cookie and EcoCash settings were unchanged.
+
+**Confirmed defect and correction.** The customer PWA treated the fixed cookie marker as a unique refresh token. Before the fix, two tabs rotated twice, a late rejection cleared a replacement sign-in, and revocation of a second login was suppressed. Coordination now compares session snapshots and keys pending requests, timeout blocks and revocation by the current access token for cookie sessions. Persistent blocks retain only fingerprints. The refresh credential remains HttpOnly. A late success also leaves newer local sign-in state intact.
+
+| Targeted check | Result |
+| --- | --- |
+| Backend auth and push | 197 tests passed across 12 files. Customer and rider registration, login, WhatsApp verification and resend, Dutch numbers, expiry, rotation, logout and notification payloads. The same-user controller test exercised web and Android sessions together, including missing CSRF, native body rotation with a browser cookie present, separate logout and cookie clearing. |
+| Disposable PostgreSQL | 25 passed across three files. Seven OTP reservation and concurrency tests passed on isolated retry after a startup disconnect. Four app-session and 14 notice-suite tests passed, including FCM ownership, same-family rotation, removal, replacement and account switching. |
+| Customer PWA | 70 tests passed across eight files. Covered cookie and legacy sessions, concurrent refresh, timeout, logout, replacement, private cache cleanup, push filtering and detachment. A separate two-tab headless Chrome check used the real coordination code and Web Locks with a local synthetic cookie endpoint. Both tabs adopted the rotated session after one network refresh. |
+| Android rider | 134 tests passed across nine selected debug classes. Covered WhatsApp auth, session restoration and reauthentication, offer routing, automatic opening, expired or unlisted requests, notification preferences and preserving a selected request. |
+| Compilation | Backend TypeScript build, PWA Vite and service-worker build, and Android debug compilation passed. No full regression run or production deployment. |
+
+### Outstanding physical-device and hosted development checks
+
+- On installed Android and iOS PWAs and a normal browser tab, use a development account to verify registration, resend, cold launch, expiry, concurrent refresh, offline recovery and logout. Check both cookie paths, CSRF, rotation and deletion through the development Vercel and Railway proxy chain. Test switching accounts while a refresh response is in flight.
+- On a physical Android rider phone, keep a customer browser session open for the same user. Verify native refresh and encrypted session restoration across process death. Rotate both sessions and sign out of each independently. Confirm the Netherlands and Zimbabwe WhatsApp flows with authorized test numbers.
+- With real FCM on two devices, check foreground, background, cold start and offline reconnect. Confirm delivery after rotation and token renewal. Verify silence on the old phone after logout, account switch or replacement, including delayed messages. Check that the customer alert opens the authenticated app and exposes no prior delivery details.
+- Tap rider offers and accepted bids, then verify automatic opening with the board idle and with another request selected. Expired, closed, duplicate and wrong-account alerts must not open a request. Verify notification permission changes and reconnect behavior with zero-TTL rider messages.
+
+These checks remain open. Local tests used simulated provider responses and did not verify live WhatsApp delivery, Firebase transport, OS notification handling or hosted cookie forwarding.
