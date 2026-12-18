@@ -1,21 +1,39 @@
 ---
-import Icon from './Icon.astro';
 const { business = false } = Astro.props;
 const items = [
-  ['box', 'Parcels', 'Everyday personal and business deliveries.', 'Retail shops', 'Send a purchase straight from your shop to a customer’s door.'],
-  ['file', 'Documents', 'Important paperwork and office documents.', 'Offices and small businesses', 'Move signed forms and paperwork between offices and clients.'],
+  ['parcel', 'Parcels', 'Everyday personal and business deliveries.', 'Retail shops', 'Send a purchase straight from your shop to a customer’s door.'],
+  ['documents', 'Documents', 'Important paperwork and office documents.', 'Offices and small businesses', 'Move signed forms and paperwork between offices and clients.'],
   ['food', 'Food', 'Restaurant and takeaway orders.', 'Restaurants', 'Arrange pickup at the kitchen for a takeaway order.'],
-  ['flower', 'Flowers', 'Fresh bouquets for special occasions.', 'Florists', 'Send a bouquet from your studio to the recipient.'],
+  ['flowers', 'Flowers', 'Fresh bouquets for special occasions.', 'Florists', 'Send a bouquet from your studio to the recipient.'],
   ['gift', 'Gifts', 'Birthdays, celebrations and surprises.', 'Gift shops', 'Deliver a wrapped present directly to the person celebrating.'],
-  ['bag', 'Online orders', 'Purchases delivered directly to customers.', 'Online sellers', 'Book a rider when an order is packed and ready to go.'],
+  ['online-order', 'Online orders', 'Purchases delivered directly to customers.', 'Online sellers', 'Book a rider when an order is packed and ready to go.'],
 ];
 ---
 <ul class="service-list">
-  {items.map(([icon, title, copy, audience, use]) => (
+  {items.map(([image, title, copy, audience, use]) => (
     <li>
-      <Icon name={icon} />
+      <img class="service-image" src={`/images/services/${image}.webp`} alt="" width="256" height="256" loading="lazy" decoding="async" />
       <h3>{business ? audience : title}</h3>
       <p>{business ? use : copy}</p>
     </li>
   ))}
 </ul>
+
+<style>
+  .service-image {
+    display: block;
+    width: 5rem;
+    height: 5rem;
+    object-fit: contain;
+    margin-bottom: .85rem;
+  }
+  @media (max-width: 540px) {
+    .service-image {
+      width: 4rem;
+      height: 4rem;
+      grid-row: span 2;
+      align-self: center;
+      margin-bottom: 0;
+    }
+  }
+</style>
