@@ -5,6 +5,7 @@ import { RefreshBody, SessionResponse } from '../openapi/schemas.js';
 import { AccessTokenService, readBearerToken } from './access-token.service.js';
 import {
   CSRF_HEADER,
+  browserClientRequested,
   browserRefreshCookieEnabled,
   clearBrowserSessionCookies,
   presentedBrowserRefresh,
