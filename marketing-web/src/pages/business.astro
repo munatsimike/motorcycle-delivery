@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Services from '../components/Services.astro';
+import BusinessPortrait from '../components/BusinessPortrait.astro';
 
 const booking = 'https://app.riders.co.zw';
 ---
@@ -17,9 +18,7 @@ const booking = 'https://app.riders.co.zw';
         <a class="button" href={booking}>Book a delivery</a>
       </div>
     </div>
-    <figure class="portrait portrait-rear">
-      <img src="/images/motorcycle-rear-realistic.webp" width="911" height="960" alt="Rear view of a Riders motorcycle courier wearing green and carrying a yellow delivery box." />
-    </figure>
+    <BusinessPortrait />
   </section>
   <section class="wrap section" aria-labelledby="who-title">
     <h2 id="who-title">What businesses send</h2>

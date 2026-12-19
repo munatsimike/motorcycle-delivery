@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import Steps from '../components/Steps.astro';
 import Services from '../components/Services.astro';
+import BusinessPortrait from '../components/BusinessPortrait.astro';
 
 const booking = 'https://app.riders.co.zw';
 const benefits = [['phone', 'Easy booking'], ['pin', 'Live tracking'], ['wallet', 'Cash / EcoCash'], ['banknote', 'USD / ZiG']];
@@ -65,9 +66,7 @@ const questions = [
   </section>
   <section class="mint" id="business">
     <div class="wrap section split">
-      <figure class="portrait portrait-rear">
-        <img src="/images/motorcycle-rear-realistic.webp" loading="lazy" decoding="async" width="911" height="960" alt="Rear view of a Riders motorcycle courier wearing green and carrying a yellow delivery box." />
-      </figure>
+      <BusinessPortrait lazy />
       <div>
         <p class="eyebrow">Riders for business</p>
         <h2>You run your business. We handle the delivery.</h2>
