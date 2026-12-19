@@ -49,29 +49,34 @@ const preview = registrationPreviewEnabled(import.meta.env.PROD);
   </section>
 
   <section class="wrap section" aria-labelledby="requirements-title">
-    <h2 id="requirements-title">What an application asks for</h2>
-    <div class="group">
-      <h3>Personal details</h3>
-      <ul class="requirement-list">
-        <li>Your mobile number, verified with a WhatsApp code.</li>
-        <li>Your name and surname.</li>
-        <li>Your address.</li>
-      </ul>
-    </div>
-    <div class="group">
-      <h3>Driving licence</h3>
-      <ul class="requirement-list">
-        <li>A clear photo of your driving licence.</li>
-        <li>A JPEG, PNG, or WebP image, up to 5 MB.</li>
-      </ul>
-    </div>
-    <div class="group">
-      <h3>Motorbike</h3>
-      <ul class="requirement-list">
-        <li>The registration number.</li>
-        <li>The make, model, and colour.</li>
-        <li>The motorbike is reviewed before it can be used for deliveries.</li>
-      </ul>
+    <h2 id="requirements-title">What you need to apply</h2>
+    <p>Have the following information ready before you get started.</p>
+    <div class="application-requirements">
+      <div>
+        <span class="requirement-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></span>
+        <h3>Personal details</h3>
+        <ul class="requirement-list">
+          <li>WhatsApp number</li>
+          <li>Full name</li>
+          <li>Residential address</li>
+        </ul>
+      </div>
+      <div>
+        <span class="requirement-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M5 16v-1a3 3 0 0 1 6 0v1M14 9h5m-5 4h5"/></svg></span>
+        <h3>Driving licence</h3>
+        <ul class="requirement-list">
+          <li>Valid driving licence</li>
+          <li>Clear photo of your licence</li>
+        </ul>
+      </div>
+      <div>
+        <span class="requirement-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><path d="M5 17l5-8h5l4 8M9 17h5l3-5M15 9l-2-5h-3M5 9h5"/></svg></span>
+        <h3>Motorbike details</h3>
+        <ul class="requirement-list">
+          <li>Registration number</li>
+          <li>Make, model and colour</li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -225,3 +230,10 @@ const preview = registrationPreviewEnabled(import.meta.env.PROD);
     }
   }
 </script>
+
+<style>
+  .application-requirements { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 2.5rem; }
+  .requirement-icon { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: .85rem; background: #E4F4EB; color: var(--primary); margin-bottom: 1rem; }
+  .requirement-icon svg { width: 1.75rem; height: 1.75rem; }
+  @media (max-width: 768px) { .application-requirements { grid-template-columns: 1fr; gap: 2rem; } }
+</style>
