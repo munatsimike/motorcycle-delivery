@@ -3,6 +3,8 @@ import Base from '../layouts/Base.astro';
 import { registrationPreviewEnabled } from '../registration/preview.ts';
 
 const preview = registrationPreviewEnabled(import.meta.env.PROD);
+const phoneAssets = import.meta.glob("../../public/images/rider-app-*.webp");
+const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
 ---
 
 <Base
@@ -85,6 +87,7 @@ const preview = registrationPreviewEnabled(import.meta.env.PROD);
     {preview ? (
     <>
     <p class="section-intro">This is a preview of the rider application. It does not send a WhatsApp code, upload a document, or create an account.</p>
+    <div class:list={["registration-layout", { "with-phones": hasPhoneAssets }]}>
     <div id="registration-app">
       <ol class="reg-progress" aria-label="Application progress">
         <li><button type="button" data-reg-step="phone" aria-current="step">Phone</button></li>
@@ -214,6 +217,11 @@ const preview = registrationPreviewEnabled(import.meta.env.PROD);
         </ul>
       </details>
     </div>
+      {hasPhoneAssets && <figure class="registration-phones" aria-label="Actual Riders Android app screens">
+        <img class="registration-phone welcome-phone" src="/images/rider-app-welcome.webp" alt="Riders app welcome screen" loading="lazy" width="709" height="1400" />
+        <img class="registration-phone account-phone" src="/images/rider-app-account.webp" alt="Riders app create account screen" loading="lazy" width="709" height="1400" />
+      </figure>}
+    </div>
     </>
     ) : (
     <p class="section-intro">Online registration is not open yet. This page does not collect personal information.</p>
@@ -240,4 +248,11 @@ const preview = registrationPreviewEnabled(import.meta.env.PROD);
   .application-requirements > div:nth-child(3) .requirement-icon { background: #FFF0DC; color: #C9791C; }
   .requirement-icon svg { width: 1.75rem; height: 1.75rem; }
   @media (max-width: 768px) { .application-requirements { grid-template-columns: 1fr; gap: 2rem; } }
+  .registration-layout.with-phones { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 2rem; }
+  .registration-phones { position: relative; margin: 0; min-height: 31rem; display: flex; align-items: center; justify-content: center; isolation: isolate; }
+  .registration-phones::before { content: ""; position: absolute; z-index: -1; width: 90%; aspect-ratio: 1; border-radius: 50%; background: #E4F4EB; }
+  .registration-phone { width: 43%; height: auto; border: 5px solid #18241f; border-radius: 1.4rem; box-shadow: 0 12px 28px #18241f26; background: white; }
+  .welcome-phone { transform: rotate(-7deg); }
+  .account-phone { transform: translate(-8%, 2rem) rotate(7deg); width: 40%; }
+  @media (max-width: 900px) { .registration-layout.with-phones { display: block; } .registration-phones { display: none; } }
 </style>
