@@ -351,8 +351,25 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
 summary { cursor: pointer; }
 .faq summary { list-style: none; padding-block: 1.2rem; font-size: 1.1rem; font-weight: 650; display: flex; justify-content: space-between; gap: 1rem; }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: '+'; color: var(--primary-dark); font-size: 1.5rem; line-height: 1.1; }
-.faq details[open] summary::after { content: '−'; }
+.faq-icon { position: relative; width: 0.9rem; height: 0.9rem; margin-top: 0.35rem; flex: none; }
+.faq-icon::before,
+.faq-icon::after {
+  content: "";
+  position: absolute;
+  background: var(--primary-dark);
+  border-radius: 1px;
+  transition: transform 280ms ease-in-out;
+}
+.faq-icon::before { left: 0; right: 0; top: 50%; height: 2px; transform: translateY(-50%); }
+.faq-icon::after { top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); }
+.faq details[open] .faq-icon::after,
+.faq.faq-ready details.is-open .faq-icon::after { transform: translateX(-50%) rotate(90deg); }
+.faq.faq-ready details[open]:not(.is-open) .faq-icon::after { transform: translateX(-50%); }
+.faq-answer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 280ms ease-in-out; }
+.faq details[open] .faq-answer,
+.faq.faq-ready details.is-open .faq-answer { grid-template-rows: 1fr; }
+.faq.faq-ready details[open]:not(.is-open) .faq-answer { grid-template-rows: 0fr; }
+.faq-answer > div { overflow: hidden; min-height: 0; }
 .faq p { padding-bottom: 1.5rem; }
 main { min-height: 60vh; }
 .prose { max-width: 45rem; }
@@ -447,6 +464,7 @@ main { min-height: 60vh; }
 
 @media (prefers-reduced-motion: reduce) {
   .button, .site-nav .button, body:has(main > .hero) .button { transition: none; }
+  .faq-answer, .faq-icon::before, .faq-icon::after { transition: none; }
 }
 
 .reg-progress {

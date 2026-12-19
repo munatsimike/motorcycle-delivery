@@ -4,6 +4,7 @@ import Icon from '../components/Icon.astro';
 import Steps from '../components/Steps.astro';
 import Services from '../components/Services.astro';
 import BusinessPortrait from '../components/BusinessPortrait.astro';
+import FaqItem from '../components/FaqItem.astro';
 
 const booking = 'https://app.riders.co.zw';
 const benefits = [['phone', 'Easy booking'], ['pin', 'Live tracking'], ['wallet', 'Cash / EcoCash'], ['banknote', 'USD / ZiG']];
@@ -85,7 +86,7 @@ const questions = [
     <div>
       <h2>Common questions</h2>
       <div class="faq">
-        {questions.map(([question, answer]) => <details><summary>{question}</summary><p>{answer}</p></details>)}
+        {questions.map(([question, answer]) => <FaqItem question={question}><p>{answer}</p></FaqItem>)}
       </div>
       <a class="more" href="/help">More questions <Icon name="arrow" /></a>
     </div>
