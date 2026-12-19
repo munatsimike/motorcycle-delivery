@@ -198,10 +198,25 @@ h3 + p { margin-top: .55rem; }
   transform: rotate(7deg);
 }
 .portrait img { position: absolute; width: 78%; bottom: 5%; }
-.hero .portrait { background: none; }
-.hero .portrait::before { content: none; }
-.portrait-rear { background: #e8f8ef url('/images/business-map-zimbabwe.webp') center/cover no-repeat; }
-.portrait-rear img { width: auto; height: 70%; max-width: 90%; object-fit: contain; right: 1.5%; bottom: 3.5%; }
+.hero .portrait { background: none; isolation: isolate; }
+.hero .portrait::before {
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background:
+    linear-gradient(to right, #fff, #fff0 15%, #fff0 85%, #fff),
+    linear-gradient(to bottom, #fff, #fff0 15%, #fff0 85%, #fff),
+    url('/images/hero-map-zimbabwe.webp') center/cover no-repeat;
+  opacity: .78;
+  filter: none;
+  transform: none;
+  pointer-events: none;
+}
+.hero .portrait > img { z-index: 1; }
+.hero .map-attribution { z-index: 2; }
+.portrait-rear { background: none; }
+.portrait-rear img { width: auto; height: 85%; max-width: 90%; object-fit: contain; bottom: 5%; }
 .map-attribution {
   position: absolute;
   right: .45rem;
@@ -216,10 +231,9 @@ h3 + p { margin-top: .55rem; }
 .map-attribution a { color: #435349; text-decoration: none; }
 .map-attribution a:hover { text-decoration: underline; }
 .portrait-rear::before {
-  right: 13%;
   width: 35%;
   height: 6%;
-  bottom: 3.5%;
+  bottom: 4.5%;
   background: #16482d24;
   filter: blur(9px);
   transform: rotate(-4deg);
