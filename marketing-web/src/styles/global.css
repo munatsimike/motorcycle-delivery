@@ -200,8 +200,8 @@ h3 + p { margin-top: .55rem; }
 .portrait img { position: absolute; width: 78%; bottom: 5%; }
 .hero .portrait { background: none; }
 .hero .portrait::before { content: none; }
-.portrait-rear { background: #e8f8ef url('/images/business-map-harare.webp') center/cover no-repeat; }
-.portrait-rear img { width: auto; height: 93%; max-width: 90%; object-fit: contain; bottom: 3.5%; }
+.portrait-rear { background: #e8f8ef url('/images/business-map-zimbabwe.webp') center/cover no-repeat; }
+.portrait-rear img { width: auto; height: 70%; max-width: 90%; object-fit: contain; right: 1.5%; bottom: 3.5%; }
 .map-attribution {
   position: absolute;
   right: .45rem;
@@ -216,7 +216,8 @@ h3 + p { margin-top: .55rem; }
 .map-attribution a { color: #435349; text-decoration: none; }
 .map-attribution a:hover { text-decoration: underline; }
 .portrait-rear::before {
-  width: 51%;
+  right: 13%;
+  width: 35%;
   height: 6%;
   bottom: 3.5%;
   background: #16482d24;
