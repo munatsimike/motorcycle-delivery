@@ -208,6 +208,7 @@ ul, ol { list-style: none; padding: 0; margin: 0; }
 .benefits li + li { border-left: 1px solid #cde5d8; }
 .benefits svg, .service-list svg, .features svg, .step-top svg { flex: none; color: #008451; width: 2rem; height: 2rem; }
 .section, .page-hero { padding-block: clamp(3.5rem, 6vw, 6rem); }
+#how-it-works > .section { padding-block: clamp(2.75rem, 4.7vw, 4.75rem); }
 section.wrap + section.wrap { border-top: 1px solid var(--border); }
 .service-list, .steps, .process { margin-top: 2.5rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
 .service-list li {
