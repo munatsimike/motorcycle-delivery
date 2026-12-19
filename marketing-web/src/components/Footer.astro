@@ -10,13 +10,7 @@ const groups = [
 ---
 <footer class="site-footer" id="support">
   <div class="wrap footer-grid">
-    <div>
-      <Logo />
-      <div class="proudly-zimbabwean">
-        <img src="/images/zimbabwe-flag.webp" alt="" width="26" height="26" />
-        <span>Proudly Zimbabwean</span>
-      </div>
-    </div>
+    <div><Logo /></div>
     {groups.map(({ title, links }) => (
       <nav aria-label={title}>
         <h2>{title}</h2>
@@ -26,7 +20,3 @@ const groups = [
   </div>
 </footer>
 
-<style>
-  .proudly-zimbabwean { display: flex; align-items: center; gap: .55rem; margin-top: 1.5rem; color: var(--text-secondary); font-size: .94rem; font-weight: 400; }
-  .proudly-zimbabwean img { object-fit: contain; flex: none; }
-</style>
