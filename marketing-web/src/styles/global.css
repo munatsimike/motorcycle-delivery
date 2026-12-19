@@ -200,8 +200,16 @@ h3 + p { margin-top: .55rem; }
 .portrait img { position: absolute; width: 78%; bottom: 5%; }
 .hero .portrait { background: none; }
 .hero .portrait::before { content: none; }
-.portrait-rear img { width: 68%; }
-.portrait-rear::before { width: 30%; bottom: 7%; transform: none; }
+.portrait-rear { background: #e8f8ef url('/images/business-map.webp') center/cover no-repeat; }
+.portrait-rear img { width: auto; height: 93%; max-width: 90%; object-fit: contain; bottom: 3.5%; }
+.portrait-rear::before {
+  width: 51%;
+  height: 6%;
+  bottom: 3.5%;
+  background: #16482d24;
+  filter: blur(9px);
+  transform: rotate(-4deg);
+}
 .mint { background: #f0faf5; }
 ul, ol { list-style: none; padding: 0; margin: 0; }
 .benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 2rem; }
