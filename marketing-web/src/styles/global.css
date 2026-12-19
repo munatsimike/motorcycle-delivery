@@ -176,6 +176,22 @@ h3 + p { margin-top: .55rem; }
 .eyebrow, .status { font-weight: 700; color: var(--primary-dark); }
 .eyebrow { text-transform: uppercase; letter-spacing: .13em; font-size: .8rem; margin-bottom: 1rem; gap: .4rem; }
 .eyebrow svg { width: 18px; height: 20px; stroke-width: 2.2; }
+.rider-app-download {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.65rem;
+}
+.rider-app-download img {
+  flex: none;
+  width: 7rem;
+  height: 7rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+}
+.rider-app-download strong { display: block; font-size: 1.05rem; }
+.rider-app-download p { margin-top: .2rem; font-size: .875rem; line-height: 1.4; }
 .hero-flag { width: 1.4rem; height: 1.4rem; object-fit: contain; flex: none; }
 .portrait {
   margin: 0;
