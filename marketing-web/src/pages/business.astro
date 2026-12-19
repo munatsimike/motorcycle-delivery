@@ -5,17 +5,17 @@ import BusinessPortrait from '../components/BusinessPortrait.astro';
 
 const booking = 'https://app.riders.co.zw';
 const benefits = [
-  ['clock', '#E4F4EB', '#169B62', 'On-demand delivery', 'Book a rider whenever an order is ready to go.'],
-  ['wallet', '#E4F4EB', '#169B62', 'Lower operating costs', 'Deliver without maintaining your own fleet.'],
-  ['pin', '#E4F4EB', '#169B62', 'Real-time tracking', 'Follow your deliveries from pickup to destination.'],
-  ['growth', '#E4F4EB', '#169B62', 'Grow at your own pace', 'Arrange deliveries as your order volumes grow.'],
-  ['offers', '#E4F4EB', '#169B62', 'Flexible pricing', 'Compare rider offers and choose what works for you.'],
-  ['user', '#E4F4EB', '#169B62', 'Focus on your customers', 'Run your business while riders handle deliveries.'],
+  ['clock', 'On-demand delivery', 'Book a rider whenever an order is ready to go.'],
+  ['wallet', 'Lower operating costs', 'Deliver without maintaining your own fleet.'],
+  ['pin', 'Real-time tracking', 'Follow your deliveries from pickup to destination.'],
+  ['growth', 'Grow at your own pace', 'Arrange deliveries as your order volumes grow.'],
+  ['offers', 'Flexible pricing', 'Compare rider offers and choose what works for you.'],
+  ['user', 'Focus on your customers', 'Run your business while riders handle deliveries.'],
 ];
 const sectors = [
-  ['flower', 'Florists', '#C65F8A'], ['spares', 'Motor spares', '#4876C2'], ['gift', 'Gift shops', '#8B63C4'],
-  ['bag', 'Online sellers', '#169B62'], ['basket', 'Grocery stores', '#258D94'], ['food', 'Restaurants', '#C9791C'],
-  ['shirt', 'Fashion retailers', '#A66B29'], ['office', 'Offices', '#4876C2'],
+  ['flower', 'Florists'], ['spares', 'Motor spares'], ['gift', 'Gift shops'],
+  ['bag', 'Online sellers'], ['basket', 'Grocery stores'], ['food', 'Restaurants'],
+  ['shirt', 'Fashion retailers'], ['office', 'Offices'],
 ];
 const extraPaths: Record<string, string> = {
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 6v6l4 2',
@@ -46,9 +46,9 @@ const extraPaths: Record<string, string> = {
     <h2 id="benefits-title">Why businesses choose Riders</h2>
     <p class="section-intro">Simplify your deliveries, reduce operating costs and focus on growing your business.</p>
     <ul class="business-benefits">
-      {benefits.map(([icon, background, foreground, title, copy]) => (
+      {benefits.map(([icon, title, copy]) => (
         <li>
-          <span class="benefit-icon" style={`--icon-bg: ${background}; --icon-fg: ${foreground}`} aria-hidden="true">
+          <span class="benefit-icon" aria-hidden="true">
             {extraPaths[icon] ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d={extraPaths[icon]} /></svg> : <Icon name={icon} />}
           </span>
           <div><h3>{title}</h3><p>{copy}</p></div>
@@ -62,8 +62,8 @@ const extraPaths: Record<string, string> = {
       <h2 id="who-title">Supporting businesses of all kinds</h2>
       <p class="section-intro">From local shops to online sellers, we help you reach your customers.</p>
       <ul class="sector-list">
-        {sectors.map(([icon, label, color]) => (
-          <li style={`--sector-color: ${color}`}>
+        {sectors.map(([icon, label]) => (
+          <li class={`sector--${icon}`}>
             {extraPaths[icon] ? <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d={extraPaths[icon]} /></svg> : <Icon name={icon} />}
             <span>{label}</span>
           </li>
@@ -81,9 +81,17 @@ const extraPaths: Record<string, string> = {
 </Base>
 
 <style>
+  .sector--flower { --sector-color: #C65F8A; }
+  .sector--spares { --sector-color: #4876C2; }
+  .sector--gift { --sector-color: #8B63C4; }
+  .sector--bag { --sector-color: #169B62; }
+  .sector--basket { --sector-color: #258D94; }
+  .sector--food { --sector-color: #C9791C; }
+  .sector--shirt { --sector-color: #A66B29; }
+  .sector--office { --sector-color: #4876C2; }
   .business-benefits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 3rem; margin-top: 2.5rem; }
   .business-benefits li { display: flex; align-items: flex-start; gap: 1rem; }
-  .benefit-icon { display: grid; place-items: center; flex: none; width: 3.5rem; height: 3.5rem; border-radius: .85rem; background: var(--icon-bg); color: var(--icon-fg); }
+  .benefit-icon { display: grid; place-items: center; flex: none; width: 3.5rem; height: 3.5rem; border-radius: .85rem; background: #E4F4EB; color: #169B62; }
   .benefit-icon :global(svg) { width: 1.75rem; height: 1.75rem; }
   .business-benefits h3 + p { margin-top: .35rem; }
   .business-sectors { text-align: center; }
