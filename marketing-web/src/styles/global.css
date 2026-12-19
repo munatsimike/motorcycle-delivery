@@ -226,7 +226,7 @@ h3 + p { margin-top: .55rem; }
   inset: 10% -4% 0;
   background:
     linear-gradient(to right, var(--portrait-surface), transparent 19%, transparent 81%, var(--portrait-surface)),
-    linear-gradient(to bottom, var(--portrait-surface), transparent 24%, transparent 75%, var(--portrait-surface)),
+    linear-gradient(to bottom, var(--portrait-surface), transparent 24%, transparent 57%, var(--portrait-surface) 91%),
     url('/images/business-harare-eastgate.webp') center/cover no-repeat;
   opacity: .78;
   pointer-events: none;
