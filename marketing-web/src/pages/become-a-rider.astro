@@ -91,138 +91,52 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
     <h2 id="registration-title">Registration</h2>
     {preview ? (
     <>
-    <p class="section-intro">This is a preview of the rider application. It does not send a WhatsApp code, upload a document, or create an account.</p>
-    <div class="registration-layout">
-    <div id="registration-app">
-      <ol class="reg-progress" aria-label="Application progress">
-        <li><button type="button" data-reg-step="phone" aria-current="step">Phone</button></li>
-        <li><button type="button" data-reg-step="details" disabled>Details</button></li>
-        <li><button type="button" data-reg-step="licence" disabled>Licence</button></li>
-        <li><button type="button" data-reg-step="motorbike" disabled>Motorbike</button></li>
-        <li><button type="button" data-reg-step="status" disabled>Status</button></li>
+    <p class="section-intro">Explore the rider registration process using sample information. No messages are sent, documents uploaded or accounts created.</p>
+    <div id="registration-demo">
+      <ol class="reg-progress" aria-label="Demo steps">
+        {['Phone','Details','Licence','Motorbike','Status'].map((name,i) => <li><button type="button" data-demo-step={i} aria-current={i === 0 ? 'step' : undefined}>{name}</button></li>)}
       </ol>
-
-      <div id="reg-step-phone">
-        <h3>Verify your mobile number</h3>
-        <p class="reg-copy">New and returning applicants use the same number. A returning applicant continues from the details already saved.</p>
-        <label class="reg-field" for="reg-phone">
-          Mobile number
-          <input id="reg-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="077 123 4567" />
+      <div data-demo-panel="0">
+        <h3>Verify your WhatsApp number</h3>
+        <p>Example number and verification consent.</p>
+        <label class="reg-field">WhatsApp number
+          <span class="demo-phone"><img src="/images/zimbabwe-flag.webp" alt="Zimbabwe" width="26" height="26" /><strong>+263</strong><input type="tel" value="771 000 001" readonly /></span>
         </label>
-        <label class="reg-check" for="reg-consent">
-          <input id="reg-consent" type="checkbox" />
-          <span>Send my verification code on WhatsApp. I agree to receive that authentication message.</span>
-        </label>
-        <p id="reg-phone-message" class="reg-message" role="alert"></p>
-        <div class="actions">
-          <button id="reg-send" class="button" type="button">Continue</button>
-        </div>
-        <div id="reg-otp" hidden>
-          <label class="reg-field" for="reg-code">
-            Verification code
-            <input id="reg-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" aria-describedby="reg-code-message" />
-          </label>
-          <p id="reg-code-message" class="reg-message" role="alert"></p>
-          <p id="reg-resend-wait" class="reg-message"></p>
-          <div class="actions">
-            <button id="reg-verify" class="button" type="button">Verify code</button>
-            <button id="reg-resend" class="button button-secondary" type="button">Resend code</button>
-          </div>
-        </div>
+        <label class="reg-check"><input type="checkbox" checked disabled /><span>I agree to receive WhatsApp authentication messages.</span></label>
+        <button class="button" type="button" data-demo-step="1">Continue</button>
       </div>
-
-      <div id="reg-step-details" hidden>
+      <div data-demo-panel="1" hidden>
         <h3>Personal information</h3>
-        <p class="reg-copy">Your name cannot be changed after the account is created. The address can still be updated.</p>
-        <label class="reg-field" for="reg-name">
-          Full name
-          <input id="reg-name" name="fullName" type="text" autocomplete="name" maxlength="200" />
-        </label>
-        <p id="reg-name-note" class="reg-message" hidden>Your name is already saved and cannot be edited.</p>
-        <label class="reg-field" for="reg-address">
-          Residential address
-          <input id="reg-address" name="address" type="text" autocomplete="off" maxlength="500" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="reg-address-list" />
-        </label>
-        <ul id="reg-address-list" class="reg-suggestions" role="listbox" hidden></ul>
-        <p class="reg-message">Sample suggestions only. Live address search is not connected.</p>
-        <p id="reg-details-message" class="reg-message" role="alert"></p>
-        <div class="actions">
-          <button id="reg-details-save" class="button" type="button">Save details</button>
-        </div>
+        <label class="reg-field">Full name<input value="Sample Rider" readonly /></label>
+        <label class="reg-field">Residential address<input value="Sample address, Harare" readonly /></label>
+        <button class="button" type="button" data-demo-step="2">Continue</button>
       </div>
-
-      <div id="reg-step-licence" hidden>
+      <div data-demo-panel="2" hidden>
         <h3>Driving licence</h3>
-        <p class="reg-copy">Upload a clear photograph. JPEG, PNG, or WebP, up to 5 MB, and no edge longer than 8,000 pixels. The photo stays on this screen only.</p>
-        <p id="reg-licence-state" class="reg-state" hidden></p>
-        <p id="reg-licence-rejected" class="reg-message reg-message-error" hidden>The licence was not accepted. Upload a clearer photo.</p>
-        <p id="reg-licence-locked" class="reg-message" hidden>This licence is verified and cannot be replaced.</p>
-        <div id="reg-licence-picker">
-          <label class="reg-field" for="reg-licence">
-            Licence photograph
-            <input id="reg-licence" type="file" accept="image/jpeg,image/png,image/webp" />
-          </label>
-          <img id="reg-licence-preview" class="reg-preview" alt="Preview of the selected licence photograph" hidden />
-          <p id="reg-licence-message" class="reg-message" role="alert"></p>
-          <div class="actions">
-            <button id="reg-licence-save" class="button" type="button">Save licence</button>
-          </div>
-        </div>
+        <p>A clear photograph of your driving licence is required when applying.</p>
+        <label class="reg-field">Licence photograph<input value="Sample licence photograph — attached" readonly /></label>
+        <button class="button" type="button" data-demo-step="3">Continue</button>
       </div>
-
-      <div id="reg-step-motorbike" hidden>
-        <h3>Motorbike</h3>
-        <p class="reg-copy">A pending or rejected motorbike can be corrected. A verified motorbike cannot be edited here.</p>
-        <p id="reg-motorbike-state" class="reg-state" hidden></p>
-        <label class="reg-field" for="reg-registration">
-          Registration number
-          <input id="reg-registration" name="registrationNumber" type="text" maxlength="20" autocapitalize="characters" />
-        </label>
-        <label class="reg-field" for="reg-make">
-          Make
-          <input id="reg-make" name="make" type="text" maxlength="80" />
-        </label>
-        <label class="reg-field" for="reg-model">
-          Model
-          <input id="reg-model" name="model" type="text" maxlength="80" />
-        </label>
-        <label class="reg-field" for="reg-colour">
-          Colour
-          <input id="reg-colour" name="colour" type="text" maxlength="40" />
-        </label>
-        <p id="reg-motorbike-message" class="reg-message" role="alert"></p>
-        <div class="actions">
-          <button id="reg-motorbike-save" class="button" type="button">Save motorbike</button>
+      <div data-demo-panel="3" hidden>
+        <h3>Motorbike details</h3>
+        <div class="demo-fields">
+          <label class="reg-field">Registration number<input value="DEMO 123" readonly /></label>
+          <label class="reg-field">Make<input value="Honda" readonly /></label>
+          <label class="reg-field">Model<input value="CB125" readonly /></label>
+          <label class="reg-field">Colour<input value="Black" readonly /></label>
         </div>
+        <button class="button" type="button" data-demo-step="4">Continue</button>
       </div>
-
-      <div id="reg-step-status" hidden>
-        <h3 id="reg-status-title">Incomplete application</h3>
-        <p class="reg-copy">Saving these details does not approve the account, and it does not make you eligible to accept deliveries. Riders still reviews the licence and motorbike. After approval, the Android app may require other checks.</p>
+      <div data-demo-panel="4" hidden>
+        <h3>Application submitted</h3>
+        <p>Example status: your application is awaiting review.</p>
         <dl class="reg-summary">
-          <div><dt>Driving licence</dt><dd id="reg-status-licence">Not submitted</dd></div>
-          <div><dt>Motorbike</dt><dd id="reg-status-motorbike">Not submitted</dd></div>
-          <div><dt>Account</dt><dd id="reg-status-account">Incomplete</dd></div>
+          <div><dt>Driving licence</dt><dd>Pending review</dd></div>
+          <div><dt>Motorbike</dt><dd>Pending review</dd></div>
+          <div><dt>Account</dt><dd>Pending approval</dd></div>
         </dl>
+        <button class="button" type="button" data-demo-step="0">Start again</button>
       </div>
-
-      <details class="reg-preview-note">
-        <summary>Preview numbers</summary>
-        <p>Use code 123456. Code 000000 is invalid, 111111 is expired, and 222222 is rate limited. Enter TAKEN 1 as a registration number to see a duplicate.</p>
-        <ul>
-          <li>0771 000 001 — new applicant</li>
-          <li>0771 000 002 — details saved, documents missing</li>
-          <li>0771 000 003 — licence already uploaded</li>
-          <li>0771 000 004 — motorbike already registered</li>
-          <li>0771 000 005 — waiting for account approval</li>
-          <li>0771 000 006 — approved account</li>
-          <li>0771 000 007 — licence rejected</li>
-          <li>0771 000 008 — motorbike rejected</li>
-          <li>0771 000 009 — account suspended</li>
-        </ul>
-      </details>
-    </div>
-      
     </div>
     </>
     ) : (
@@ -232,12 +146,20 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
 </Base>
 
 <script>
-  if (import.meta.env.DEV) {
-    const root = document.querySelector('#registration-app');
-    if (root instanceof HTMLElement) {
-      const { mountRegistration } = await import('../registration/register.ts');
-      mountRegistration(root, false);
-    }
+  const demo = document.querySelector('#registration-demo');
+  if (demo) {
+    demo.addEventListener('click', (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const button = target.closest<HTMLButtonElement>('button[data-demo-step]');
+      if (!button) return;
+      const step = button.dataset.demoStep;
+      demo.querySelectorAll<HTMLElement>('[data-demo-panel]').forEach(panel => { panel.hidden = panel.dataset.demoPanel !== step; });
+      demo.querySelectorAll<HTMLButtonElement>('.reg-progress button').forEach(tab => {
+        if (tab.dataset.demoStep === step) tab.setAttribute('aria-current', 'step');
+        else tab.removeAttribute('aria-current');
+      });
+    });
   }
 </script>
 
@@ -256,4 +178,16 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
   .welcome-phone { transform: rotate(-7deg); }
   .account-phone { transform: translate(-8%, 2rem) rotate(7deg); width: 40%; }
   @media (max-width: 900px) { .registration-phones { min-height: 0; padding: 1.5rem 0 2.5rem; } .registration-phone { max-width: 230px; } }
+  #registration-demo { max-width: 860px; margin: 2rem auto 0; padding: clamp(1.25rem, 4vw, 2.5rem); border: 1px solid var(--border); border-radius: 1rem; }
+  #registration-demo .reg-progress { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-bottom: 2rem; }
+  #registration-demo .reg-field { max-width: none; width: 100%; margin: 1.25rem 0; }
+  #registration-demo .reg-field input { width: 100%; border-radius: .65rem; }
+  #registration-demo .button { margin-top: 1.5rem; }
+  #registration-demo [hidden] { display: none !important; }
+  .demo-phone { display: flex; align-items: center; gap: .75rem; border: 1px solid var(--border); border-radius: .65rem; padding: 0 .85rem; }
+  .demo-phone img { object-fit: contain; flex: none; }
+  .demo-phone strong { white-space: nowrap; }
+  #registration-demo .demo-phone input { border: 0; border-left: 1px solid var(--border); border-radius: 0; min-width: 0; }
+  .demo-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 1.5rem; }
+  @media (max-width: 540px) { .demo-fields { grid-template-columns: 1fr; } }
 </style>
