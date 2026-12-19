@@ -1,0 +1,93 @@
+---
+interface Props {
+  question: string;
+}
+
+const { question } = Astro.props;
+---
+
+<details>
+  <summary>
+    <span>{question}</span>
+    <span class="faq-icon" aria-hidden="true"></span>
+  </summary>
+  <div class="faq-answer">
+    <div>
+      <slot />
+    </div>
+  </div>
+</details>
+
+<script>
+  const durationMs = 280;
+
+  function reducedMotion() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function setOpen(details: HTMLDetailsElement, open: boolean) {
+    const answer = details.querySelector('.faq-answer');
+    if (!(answer instanceof HTMLElement)) return;
+
+    if (open) {
+      details.open = true;
+      if (reducedMotion()) {
+        details.classList.add('is-open');
+        return;
+      }
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => details.classList.add('is-open'));
+      });
+      return;
+    }
+
+    details.classList.remove('is-open');
+    if (reducedMotion()) {
+      details.open = false;
+      return;
+    }
+
+    const finish = () => {
+      if (!details.classList.contains('is-open')) details.open = false;
+    };
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target !== answer || event.propertyName !== 'grid-template-rows') return;
+      answer.removeEventListener('transitionend', onEnd);
+      finish();
+    };
+    answer.addEventListener('transitionend', onEnd);
+    window.setTimeout(finish, durationMs + 40);
+  }
+
+  for (const list of document.querySelectorAll('.faq')) {
+    list.classList.add('faq-ready');
+    for (const details of list.querySelectorAll('details')) {
+      const summary = details.querySelector('summary');
+      if (!(details instanceof HTMLDetailsElement) || !summary) continue;
+      const toggle = () => {
+        const willOpen = !details.classList.contains('is-open');
+        if (willOpen) {
+          for (const other of list.querySelectorAll('details.is-open')) {
+            if (other instanceof HTMLDetailsElement && other !== details) setOpen(other, false);
+          }
+        }
+        setOpen(details, willOpen);
+      };
+      summary.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        summary.dataset.keyed = '1';
+        toggle();
+        window.setTimeout(() => { delete summary.dataset.keyed; }, 0);
+      });
+      summary.addEventListener('click', (event) => {
+        event.preventDefault();
+        if (summary.dataset.keyed === '1') {
+          delete summary.dataset.keyed;
+          return;
+        }
+        toggle();
+      });
+    }
+  }
+</script>

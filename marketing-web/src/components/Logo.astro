@@ -1,0 +1,15 @@
+---
+interface Props {
+  href?: string;
+}
+
+const { href = '/' } = Astro.props;
+---
+
+<a class="logo" href={href} aria-label="Riders Delivery, home">
+  <img src="/brand/riders-brand-r.webp" width="60" height="48" alt="" />
+  <span>
+    <span class="name">iders</span>
+    <span class="caption">DELIVERY</span>
+  </span>
+</a>

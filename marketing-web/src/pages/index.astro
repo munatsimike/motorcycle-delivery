@@ -1,0 +1,117 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import Steps from '../components/Steps.astro';
+import Services from '../components/Services.astro';
+import BusinessPortrait from '../components/BusinessPortrait.astro';
+import FaqItem from '../components/FaqItem.astro';
+
+const booking = 'https://app.riders.co.zw';
+const benefits = [['phone', 'Easy booking'], ['pin', 'Live tracking'], ['wallet', 'Cash / EcoCash'], ['banknote', 'USD / ZiG']];
+const features = [
+  ['box', 'Book a parcel', 'Add two addresses and tell us what you’re sending.'],
+  ['user', 'Compare rider offers', 'Review prices and choose who collects your delivery.'],
+  ['pin', 'Follow the trip', 'See where your rider is in real time.'],
+  ['bell', 'Check the delivery status', 'See when your delivery is complete.'],
+];
+const questions = [
+  ['How much does a delivery cost?', 'The app suggests a price for your trip. You can change your offer and review prices from available riders before choosing one.'],
+  ['What can I send?', 'Choose Parcel, Document or Food when you book. Gifts, flowers and shop orders are examples of parcels.'],
+  ['How do I pay?', 'Choose cash or EcoCash when you book, then pay the rider directly.'],
+  ['Can I track my delivery?', 'Yes. Once you choose a rider, you can follow the delivery live in the app.'],
+];
+---
+<Base title="Riders | Local motorcycle delivery in Zimbabwe"
+  description="Book a rider for parcels, documents, food and shop orders in Zimbabwe. Compare rider offers, track your delivery live and pay with cash or EcoCash.">
+  <section class="wrap hero">
+    <div>
+      <p class="eyebrow"><img class="hero-flag" src="/images/zimbabwe-flag.webp" width="84" height="84" alt="" /> Local delivery in Zimbabwe</p>
+      <h1>Your city.<br /><span>Delivered.</span></h1>
+      <p class="lede">Connect with independent motorcycle riders to send parcels, documents, gifts and everyday essentials across your city. Book in minutes and track your delivery in real time.</p>
+      <div class="actions">
+        <a class="button" href={booking}>Book a delivery <Icon name="arrow" /></a>
+        <a class="button button-secondary" href="#how-it-works">How it works</a>
+      </div>
+    </div>
+    <figure class="portrait">
+      <img src="/images/rider.webp" fetchpriority="high" width="743" height="718" alt="Rider wearing a green helmet and jacket on a motorcycle with a yellow delivery box." />
+      <figcaption class="map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></figcaption>
+    </figure>
+  </section>
+  <div class="mint">
+    <ul class="wrap benefits">
+      {benefits.map(([icon, text]) => <li><Icon name={icon} />{text}</li>)}
+    </ul>
+  </div>
+  <section class="wrap section" id="services">
+    <p class="eyebrow">Delivery services</p>
+    <h2>What can you send?</h2>
+    <Services />
+  </section>
+  <section class="mint" id="how-it-works">
+    <div class="wrap section">
+      <h2>How it works</h2>
+      <Steps />
+      <a class="more" href="/how-it-works">See the full booking guide <Icon name="arrow" /></a>
+    </div>
+  </section>
+  <section class="wrap section split showcase">
+    <div>
+      <p class="eyebrow">The Riders app</p>
+      <h2>Your delivery.<br />In your hands.</h2>
+      <div class="actions"><a class="button" href={booking}>Book a delivery <Icon name="arrow" /></a></div>
+    </div>
+    <ul class="features">
+      {features.map(([icon, title, copy]) => <li><Icon name={icon} /><div><h3>{title}</h3><p>{copy}</p></div></li>)}
+    </ul>
+  </section>
+  <section class="mint" id="business">
+    <div class="wrap section split">
+      <BusinessPortrait lazy />
+      <div>
+        <p class="eyebrow">Riders for business</p>
+        <h2>You run your business. Find a rider for your deliveries.</h2>
+        <p>Connect with independent riders to send online orders, flowers, gifts and important documents to customers without managing your own delivery fleet.</p>
+        <a class="more" href="/business">Explore business deliveries <Icon name="arrow" /></a>
+      </div>
+    </div>
+  </section>
+  <section class="wrap section split" id="company">
+    <div>
+      <p class="eyebrow"><Icon name="pin" /> Service coverage</p>
+      <h2>Can we deliver on your route?</h2>
+      <p>We’re preparing service in Zimbabwe’s major cities. Enter your pickup and delivery addresses in the app to check availability.</p>
+      <a class="more" href={booking}>Check your route <Icon name="arrow" /></a>
+    </div>
+    <div>
+      <h2>Common questions</h2>
+      <div class="faq">
+        {questions.map(([question, answer]) => <FaqItem question={question}><p>{answer}</p></FaqItem>)}
+      </div>
+      <a class="more" href="/help">More questions <Icon name="arrow" /></a>
+    </div>
+  </section>
+  <section class="mint">
+    <div class="wrap recruit">
+      <div><h2>Ride with us</h2><p>Earn money delivering with Riders. Discover what you need to get started.</p></div>
+      <a class="button" href="/become-a-rider">Become a rider</a>
+    </div>
+  </section>
+</Base>
+
+<style>
+  #services :global(.service-list li),
+  #how-it-works :global(.steps li),
+  #how-it-works :global(.step-number) {
+    transition: none;
+  }
+  #services :global(.service-list li:hover),
+  #how-it-works :global(.steps li:hover) {
+    transform: none;
+    box-shadow: none;
+  }
+  #how-it-works :global(.steps li:hover .step-number) {
+    background: #d0ecdb;
+    color: var(--primary-dark);
+  }
+</style>

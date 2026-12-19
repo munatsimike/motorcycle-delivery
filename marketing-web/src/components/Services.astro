@@ -1,0 +1,56 @@
+---
+import Icon from './Icon.astro';
+
+const { business = false } = Astro.props;
+const items = [
+  ['box', '#F5EBDD', '#A66B29', 'Parcels', 'Everyday personal and business deliveries.', 'Retail shops', 'Send a purchase straight from your shop to a customer’s door.'],
+  ['file', '#E5EEFC', '#4876C2', 'Documents', 'Important paperwork and office documents.', 'Offices and small businesses', 'Move signed forms and paperwork between offices and clients.'],
+  ['food', '#FFF0DC', '#C9791C', 'Food', 'Restaurant and takeaway orders.', 'Restaurants', 'Arrange pickup at the kitchen for a takeaway order.'],
+  ['flower', '#FCE8EF', '#C65F8A', 'Flowers', 'Fresh bouquets for special occasions.', 'Florists', 'Send a bouquet from your studio to the recipient.'],
+  ['gift', '#EEE7FA', '#8B63C4', 'Gifts', 'Birthdays, celebrations and surprises.', 'Gift shops', 'Deliver a wrapped present directly to the person celebrating.'],
+  ['bag', '#E4F4EB', '#169B62', 'Online orders', 'Purchases delivered directly to customers.', 'Online sellers', 'Book a rider when an order is packed and ready to go.'],
+];
+---
+<ul class="service-list">
+  {items.map(([icon, background, foreground, title, copy, audience, use]) => (
+    <li>
+      <span class="service-icon" style={`--icon-bg: ${background}; --icon-fg: ${foreground}`} aria-hidden="true">
+        <Icon name={icon} />
+      </span>
+      <h3>{business ? audience : title}</h3>
+      <p>{business ? use : copy}</p>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .service-list > li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .service-icon {
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    flex: none;
+    border-radius: 1rem;
+    background: var(--icon-bg);
+    color: var(--icon-fg);
+    margin-bottom: .85rem;
+  }
+  .service-icon :global(svg) {
+    width: 2rem;
+    height: 2rem;
+    color: inherit;
+    margin: 0;
+  }
+  @media (max-width: 540px) {
+    .service-icon {
+      width: 3.5rem;
+      height: 3.5rem;
+    }
+  }
+</style>

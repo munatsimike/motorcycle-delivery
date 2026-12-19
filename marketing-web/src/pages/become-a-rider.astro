@@ -1,0 +1,195 @@
+---
+import Base from '../layouts/Base.astro';
+import { registrationPreviewEnabled } from '../registration/preview.ts';
+
+const preview = registrationPreviewEnabled(import.meta.env.PROD);
+const phoneAssets = import.meta.glob("../../public/images/rider-app-*.webp");
+const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
+---
+
+<Base
+  title="Become a rider — Riders"
+  description={preview
+    ? 'Deliver with your own motorcycle. Preview the rider application. This page does not send a WhatsApp code or create an account.'
+    : 'Deliver with your own motorcycle. Online registration is not open yet, and this page does not collect personal information.'}
+>
+  <section class="wrap page-hero split">
+    <div class="prose">
+      <h1>Your bike. Your opportunity.</h1>
+      <p class="lede">Deliver with your own motorcycle. Riders connects you with customers who need a parcel, document, or food delivery.</p>
+      <p>You accept deliveries in the Android rider app after your application is approved. Approval is not automatic, and earnings are not guaranteed.</p>
+      <div class="rider-app-download">
+        <!-- Replace the placeholder QR asset and copy when the Play Store listing is published. -->
+        <img src="/images/rider-play-store-qr-placeholder.svg" width="112" height="112" alt="QR code for the coming-soon message, not a download link" />
+        <div>
+          <strong class="rider-play-label"><img src="/brand/google-play.svg" width="22" height="24" alt="" /> Google Play Store</strong>
+          <p>Rider app QR code placeholder.</p>
+        </div>
+      </div>
+    </div>
+    {hasPhoneAssets ? (<figure class="registration-phones" aria-label="Actual Riders Android app screens">
+        <img class="registration-phone welcome-phone" src="/images/rider-app-welcome.webp" alt="Riders app welcome screen" loading="lazy" width="765" height="1588" />
+        <img class="registration-phone account-phone" src="/images/rider-app-account.webp" alt="Riders app create account screen" loading="lazy" width="765" height="1588" />
+      </figure>) : (<figure class="portrait">
+      <img src="/images/rider.webp" width="743" height="718" alt="Courier in a green helmet and jacket on a black motorcycle, carrying a yellow delivery box." />
+    </figure>)}
+  </section>
+
+  <section class="mint" aria-labelledby="work-title">
+    <div class="wrap section">
+    <h2 id="work-title">How it works for riders</h2>
+    <ol class="process rider-process">
+      <li>
+        <h3><span class="step-index">01</span> Apply</h3>
+        <p>Submit your personal details, driving licence and motorbike information.</p>
+      </li>
+      <li>
+        <h3><span class="step-index">02</span> Get approved</h3>
+        <p>Our team reviews your application and documents.</p>
+      </li>
+      <li>
+        <h3><span class="step-index">03</span> Start delivering</h3>
+        <p>Once you and your motorbike are approved, start accepting deliveries in the Riders app.</p>
+      </li>
+    </ol>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="requirements-title">
+    <h2 id="requirements-title">What you need to apply</h2>
+    <p>Have the following information ready before you get started.</p>
+    <div class="application-requirements">
+      <div>
+        <span class="requirement-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></span>
+        <h3>Personal details</h3>
+        <ul class="requirement-list">
+          <li>WhatsApp number</li>
+          <li>Full name</li>
+          <li>Residential address</li>
+        </ul>
+      </div>
+      <div>
+        <span class="requirement-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M5 16v-1a3 3 0 0 1 6 0v1M14 9h5m-5 4h5"/></svg></span>
+        <h3>Driving licence</h3>
+        <ul class="requirement-list">
+          <li>Valid driving licence</li>
+          <li>Clear photo of your licence</li>
+        </ul>
+      </div>
+      <div>
+        <span class="requirement-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><path d="M5 17l5-8h5l4 8M9 17h5l3-5M15 9l-2-5h-3M5 9h5"/></svg></span>
+        <h3>Motorbike details</h3>
+        <ul class="requirement-list">
+          <li>Registration number</li>
+          <li>Make, model and colour</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section coverage" id="registration" aria-labelledby="registration-title">
+    <h2 id="registration-title">{preview ? "Registration demo" : "Registration"}</h2>
+    {preview ? (
+    <>
+    <p class="section-intro">Explore how to become a Riders delivery partner using sample information.</p>
+    <div id="registration-demo">
+      <ol class="reg-progress" aria-label="Demo steps">
+        {['Phone','Details','Licence','Motorbike','Status'].map((name,i) => <li><button type="button" data-demo-step={i} aria-current={i === 0 ? 'step' : undefined}>{name}</button></li>)}
+      </ol>
+      <div data-demo-panel="0">
+        <h3>Verify your WhatsApp number</h3>
+        <p>Example number and verification consent.</p>
+        <label class="reg-field">WhatsApp number
+          <span class="demo-phone"><img src="/images/zimbabwe-flag.webp" alt="Zimbabwe" width="26" height="26" /><strong>+263</strong><input type="tel" value="771 000 001" readonly /></span>
+        </label>
+        <label class="reg-check"><input type="checkbox" checked disabled /><span>I agree to receive WhatsApp authentication messages.</span></label>
+        <button class="button" type="button" data-demo-step="1">Continue</button>
+      </div>
+      <div data-demo-panel="1" hidden>
+        <h3>Personal information</h3>
+        <label class="reg-field">Full name<input value="Sample Rider" readonly /></label>
+        <label class="reg-field">Residential address<input value="Sample address, Harare" readonly /></label>
+        <button class="button" type="button" data-demo-step="2">Continue</button>
+      </div>
+      <div data-demo-panel="2" hidden>
+        <h3>Driving licence</h3>
+        <p>A clear photograph of your driving licence is required when applying.</p>
+        <label class="reg-field">Licence photograph<input value="Sample licence photograph — attached" readonly /></label>
+        <button class="button" type="button" data-demo-step="3">Continue</button>
+      </div>
+      <div data-demo-panel="3" hidden>
+        <h3>Motorbike details</h3>
+        <div class="demo-fields">
+          <label class="reg-field">Registration number<input value="DEMO 123" readonly /></label>
+          <label class="reg-field">Make<input value="Honda" readonly /></label>
+          <label class="reg-field">Model<input value="CB125" readonly /></label>
+          <label class="reg-field">Colour<input value="Black" readonly /></label>
+        </div>
+        <button class="button" type="button" data-demo-step="4">Continue</button>
+      </div>
+      <div data-demo-panel="4" hidden>
+        <h3>Application submitted</h3>
+        <p>Example status: your application is awaiting review.</p>
+        <dl class="reg-summary">
+          <div><dt>Driving licence</dt><dd>Pending review</dd></div>
+          <div><dt>Motorbike</dt><dd>Pending review</dd></div>
+          <div><dt>Account</dt><dd>Pending approval</dd></div>
+        </dl>
+        <button class="button" type="button" data-demo-step="0">Start again</button>
+      </div>
+    </div>
+    </>
+    ) : (
+    <p class="section-intro">Online registration is not open yet. This page does not collect personal information.</p>
+    )}
+  </section>
+</Base>
+
+<script>
+  const demo = document.querySelector('#registration-demo');
+  if (demo) {
+    demo.addEventListener('click', (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const button = target.closest<HTMLButtonElement>('button[data-demo-step]');
+      if (!button) return;
+      const step = button.dataset.demoStep;
+      demo.querySelectorAll<HTMLElement>('[data-demo-panel]').forEach(panel => { panel.hidden = panel.dataset.demoPanel !== step; });
+      demo.querySelectorAll<HTMLButtonElement>('.reg-progress button').forEach(tab => {
+        if (tab.dataset.demoStep === step) tab.setAttribute('aria-current', 'step');
+        else tab.removeAttribute('aria-current');
+      });
+    });
+  }
+</script>
+
+<style>
+  .application-requirements { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 2.5rem; }
+  .requirement-icon { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: .85rem; background: #E4F4EB; color: var(--primary); margin-bottom: 1rem; }
+  .rider-process h3 { display: flex; align-items: center; gap: .75rem; }
+  .rider-process .step-index { display: inline-grid; place-items: center; flex: none; width: 2.625rem; height: 2.625rem; border-radius: .75rem; margin: 0; background: #E4F4EB; color: #087a4a; }
+  .application-requirements > div:nth-child(2) .requirement-icon { background: #E5EEFC; color: #4876C2; }
+  .application-requirements > div:nth-child(3) .requirement-icon { background: #FFF0DC; color: #C9791C; }
+  .requirement-icon svg { width: 1.75rem; height: 1.75rem; }
+  @media (max-width: 768px) { .application-requirements { grid-template-columns: 1fr; gap: 2rem; } }
+  .registration-phones { position: relative; margin: 0; min-height: 31rem; display: flex; align-items: center; justify-content: center; isolation: isolate; }
+  .registration-phones::before { content: ""; position: absolute; z-index: -1; width: 90%; aspect-ratio: 1; border-radius: 50%; background: #E4F4EB; }
+  .registration-phone { width: 43%; height: auto; border: 0; border-radius: 0; filter: drop-shadow(0 12px 14px #18241f26); background: transparent; }
+  .welcome-phone { transform: rotate(-7deg); }
+  .account-phone { transform: translate(-8%, 2rem) rotate(7deg); width: 40%; }
+  @media (max-width: 900px) { .registration-phones { min-height: 0; padding: 1.5rem 0 2.5rem; } .registration-phone { max-width: 230px; } }
+  #registration-demo { max-width: 860px; margin: 2rem 0 0; padding: 0; border: 0; }
+  #registration-demo .reg-progress { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1.5rem; margin: 0 0 2rem; padding: 0; }
+  #registration-demo .reg-field { max-width: none; width: 100%; margin: 1.25rem 0; }
+  #registration-demo .reg-field input { width: 100%; border-radius: .65rem; }
+  #registration-demo .button { margin-top: 1.5rem; }
+  #registration-demo [hidden] { display: none !important; }
+  .demo-phone { display: flex; align-items: center; gap: .75rem; border: 1px solid var(--border); border-radius: .65rem; padding: 0 .85rem; }
+  .demo-phone img { object-fit: contain; flex: none; }
+  .demo-phone strong { white-space: nowrap; }
+  #registration-demo .demo-phone input { border: 0; border-left: 1px solid var(--border); border-radius: 0; min-width: 0; }
+  .demo-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 1.5rem; }
+  @media (max-width: 540px) { .demo-fields { grid-template-columns: 1fr; } }
+  #registration-demo .reg-check input:checked { appearance: none; width: 18px; height: 18px; flex: none; border: 1px solid #169b62; border-radius: 3px; background: #169b62 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m4 9 3 3 7-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; opacity: 1; }
+  #registration-demo .reg-summary dd { display: inline-block; background: #FFF0DC; color: #A66318; border-radius: 999px; padding: .3rem .75rem; font-size: .875rem; font-weight: 500; }
+</style>
