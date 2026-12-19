@@ -26,7 +26,7 @@ const questions = [
   <section class="wrap hero">
     <div>
       <p class="eyebrow"><img class="hero-flag" src="/images/zimbabwe-flag.webp" width="84" height="84" alt="" /> Local delivery in Zimbabwe</p>
-      <h1>Your parcel<br /><span>deliveries</span></h1>
+      <h1>Parcel delivery<br /><span>made simple</span></h1>
       <p class="lede">Connect with independent motorcycle riders to send parcels, documents, gifts and everyday essentials across your city. Book in minutes and track your delivery in real time.</p>
       <div class="actions">
         <a class="button" href={booking}>Book a delivery <Icon name="arrow" /></a>
@@ -100,6 +100,14 @@ const questions = [
 </Base>
 
 <style>
+  .hero > div { min-width: 0; container-type: inline-size; }
+  .hero h1 {
+    font-size: min(5.5rem, 13cqi);
+    line-height: 1.06;
+    text-wrap: initial;
+    overflow-wrap: break-word;
+  }
+
   #services :global(.service-list li),
   #how-it-works :global(.steps li),
   #how-it-works :global(.step-number) {
