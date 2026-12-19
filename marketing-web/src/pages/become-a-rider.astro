@@ -88,10 +88,10 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
   </section>
 
   <section class="wrap section coverage" id="registration" aria-labelledby="registration-title">
-    <h2 id="registration-title">Registration</h2>
+    <h2 id="registration-title">{preview ? "Registration demo" : "Registration"}</h2>
     {preview ? (
     <>
-    <p class="section-intro">Explore the rider registration process using sample information. No messages are sent, documents uploaded or accounts created.</p>
+    <p class="section-intro">Explore how to become a Riders delivery partner using sample information.</p>
     <div id="registration-demo">
       <ol class="reg-progress" aria-label="Demo steps">
         {['Phone','Details','Licence','Motorbike','Status'].map((name,i) => <li><button type="button" data-demo-step={i} aria-current={i === 0 ? 'step' : undefined}>{name}</button></li>)}
