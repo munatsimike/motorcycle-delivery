@@ -125,10 +125,16 @@ a:hover { color: var(--primary-dark); }
   gap: .75rem;
 }
 .button, .site-nav .button {
-  background: #008451;
+  --button-base: #008451;
+  --button-hover: #00633d;
+  background-color: var(--button-base);
+  background-image: linear-gradient(to right, var(--button-hover) 50%, var(--button-base) 50%);
+  background-repeat: no-repeat;
+  background-size: 200% 100%;
+  background-position: right center;
   color: white;
   border: 1px solid transparent;
-  border-radius: .65rem;
+  border-radius: 9999px;
   padding: .8rem 1.4rem;
   font: inherit;
   font-weight: 650;
@@ -136,27 +142,39 @@ a:hover { color: var(--primary-dark); }
   min-height: 3.4rem;
   justify-content: center;
   text-decoration: none;
-  transition: background-color .18s;
   cursor: pointer;
-}
-.site-nav .button { min-height: 2.95rem; padding: .7rem 1.25rem; }
-body:has(main > .hero) .button {
-  border-radius: 9999px;
-  background-image: linear-gradient(to right, #00633d 50%, #008451 50%);
-  background-repeat: no-repeat;
-  background-size: 200% 100%;
-  background-position: right center;
+  position: relative;
+  isolation: isolate;
   transition: background-position 260ms ease;
 }
-body:has(main > .hero) .button-secondary {
-  background-image: linear-gradient(to right, var(--primary-light) 50%, #fff 50%);
+.site-nav .button { min-height: 2.95rem; padding: .7rem 1.25rem; }
+.button-secondary, .site-nav .button-secondary {
+  --button-base: #fff;
+  --button-hover: var(--primary-light);
+  border-color: #bfcec6;
+  color: var(--text);
 }
+.button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 5px 16px #169b6240;
+  clip-path: inset(-20px 100% -20px -20px);
+  opacity: 0;
+  pointer-events: none;
+  transition: clip-path 260ms ease, opacity 260ms ease;
+}
+.button:hover, .site-nav .button:hover { color: white; }
+.button-secondary:hover, .site-nav .button-secondary:hover { color: var(--text); }
 @media (hover: hover) and (pointer: fine) {
-  body:has(main > .hero) .button:hover { background-position: left center; }
+  .button:not(:disabled):not([aria-disabled="true"]):hover { background-position: left center; }
+  .button:not(:disabled):not([aria-disabled="true"]):hover::before {
+    clip-path: inset(-20px -20px -20px -20px);
+    opacity: 1;
+  }
 }
-.button:hover, .site-nav .button:hover { background-color: #00633d; color: white; }
-.button-secondary { background: white; border-color: #bfcec6; color: var(--text); }
-.button-secondary:hover { background-color: var(--primary-light); color: var(--text); }
+.button:disabled, .button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .button svg, .more svg { width: 20px; }
 .actions { display: flex; flex-wrap: wrap; gap: .875rem; margin-top: 2rem; }
 .more { min-height: 44px; margin-top: 1.4rem; width: fit-content; font-weight: 650; text-decoration: none; }
@@ -463,7 +481,7 @@ main { min-height: 60vh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .button, .site-nav .button, body:has(main > .hero) .button { transition: none; }
+  .button, .site-nav .button, .button::before { transition: none; }
   .faq-answer, .faq-icon::before, .faq-icon::after { transition: none; }
 }
 
