@@ -95,10 +95,4 @@ const extraPaths: Record<string, string> = {
   @media (max-width: 1000px) { .sector-list { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 2rem; } }
   @media (max-width: 768px) { .business-benefits { grid-template-columns: 1fr; gap: 1.5rem; } }
   @media (max-width: 480px) { .sector-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .business-benefits li { transition: transform 200ms ease; }
-    .benefit-icon { transition: transform 200ms ease, background-color 200ms ease; }
-    .business-benefits li:hover { transform: translateY(-3px); }
-    .business-benefits li:hover .benefit-icon { transform: scale(1.08); background-color: #D5EFDF; }
-  }
 </style>
