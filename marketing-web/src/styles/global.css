@@ -225,7 +225,7 @@ h3 + p { margin-top: .55rem; }
   margin: 0;
   position: relative;
   aspect-ratio: 640/540;
-  background: #ebfaf1 url('/images/city.svg') center/cover;
+  background: #FAF8F2 url('/images/city.svg') center/cover;
   border-radius: 1.5rem;
   display: grid;
   place-items: center;
@@ -264,7 +264,7 @@ h3 + p { margin-top: .55rem; }
   background: none;
   isolation: isolate;
 }
-.mint .portrait-rear { --portrait-surface: #F8F5EC; }
+.mint .portrait-rear { --portrait-surface: #FAF8F2; }
 .business-city {
   position: absolute;
   inset: 10% -4% 0;
@@ -333,7 +333,7 @@ h3 + p { margin-top: .55rem; }
   pointer-events: none;
   z-index: 2;
 }
-.mint { background: #F8F5EC; }
+.mint { background: #FAF8F2; }
 ul, ol { list-style: none; padding: 0; margin: 0; }
 .benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 2rem; }
 .benefits li { justify-content: center; font-weight: 650; font-size: clamp(1rem, 1.3vw, 1.18rem); gap: .75rem; padding-inline: .65rem; letter-spacing: -.015em; text-wrap: balance; }
