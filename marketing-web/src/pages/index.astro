@@ -98,3 +98,20 @@ const questions = [
     </div>
   </section>
 </Base>
+
+<style>
+  #services :global(.service-list li),
+  #how-it-works :global(.steps li),
+  #how-it-works :global(.step-number) {
+    transition: none;
+  }
+  #services :global(.service-list li:hover),
+  #how-it-works :global(.steps li:hover) {
+    transform: none;
+    box-shadow: none;
+  }
+  #how-it-works :global(.steps li:hover .step-number) {
+    background: #d0ecdb;
+    color: var(--primary-dark);
+  }
+</style>
