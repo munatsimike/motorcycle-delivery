@@ -182,7 +182,7 @@ h3 + p { margin-top: .55rem; }
   gap: 1rem;
   margin-top: 1.65rem;
 }
-.rider-app-download img {
+.rider-app-download > img {
   flex: none;
   width: 7rem;
   height: 7rem;
@@ -190,7 +190,13 @@ h3 + p { margin-top: .55rem; }
   border: 1px solid var(--border);
   border-radius: .65rem;
 }
-.rider-app-download strong { display: block; font-size: 1.05rem; }
+.rider-play-label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: 1.05rem;
+}
+.rider-play-label img { width: 1.35rem; height: auto; flex: none; }
 .rider-app-download p { margin-top: .2rem; font-size: .875rem; line-height: 1.4; }
 .hero-flag { width: 1.4rem; height: 1.4rem; object-fit: contain; flex: none; }
 .portrait {
