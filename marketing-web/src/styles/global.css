@@ -200,8 +200,21 @@ h3 + p { margin-top: .55rem; }
 .portrait img { position: absolute; width: 78%; bottom: 5%; }
 .hero .portrait { background: none; }
 .hero .portrait::before { content: none; }
-.portrait-rear { background: #e8f8ef url('/images/business-map.webp') center/cover no-repeat; }
+.portrait-rear { background: #e8f8ef url('/images/business-map-harare.webp') center/cover no-repeat; }
 .portrait-rear img { width: auto; height: 93%; max-width: 90%; object-fit: contain; bottom: 3.5%; }
+.map-attribution {
+  position: absolute;
+  right: .45rem;
+  bottom: .35rem;
+  z-index: 1;
+  background: #fffffff0;
+  border-radius: .25rem;
+  padding: .15rem .35rem;
+  font-size: .65rem;
+  line-height: 1.3;
+}
+.map-attribution a { color: #435349; text-decoration: none; }
+.map-attribution a:hover { text-decoration: underline; }
 .portrait-rear::before {
   width: 51%;
   height: 6%;
