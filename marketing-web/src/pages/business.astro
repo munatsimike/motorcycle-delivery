@@ -33,7 +33,7 @@ const extraPaths: Record<string, string> = {
 >
   <section class="wrap page-hero split">
     <div>
-      <h1>You run your business. We handle the delivery.</h1>
+      <h1 class="business-headline">Business deliveries<br />made easy</h1>
       <p class="lede">From online orders to flowers, gifts and important documents, get products to customers without managing a delivery fleet.</p>
       <div class="actions">
         <a class="button" href={booking}>Book a delivery</a>
@@ -81,6 +81,9 @@ const extraPaths: Record<string, string> = {
 </Base>
 
 <style>
+  .page-hero > div { min-width: 0; container-type: inline-size; }
+  .business-headline { font-size: min(4.25rem, 10.5cqi); line-height: 1.12; text-wrap: initial; }
+
   .sector--flower { --sector-color: #C65F8A; }
   .sector--spares { --sector-color: #4876C2; }
   .sector--gift { --sector-color: #8B63C4; }
