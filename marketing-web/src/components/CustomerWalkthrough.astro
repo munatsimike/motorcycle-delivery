@@ -73,7 +73,7 @@ const stages = [
     /* The same photographic handset as the rider registration hero.
        Match its screen opening to the customer screenshots without stretching them. */
     width: min(100%, 17.5rem);
-    aspect-ratio: 765 / 1447;
+    aspect-ratio: 765 / 1488;
     position: relative;
     background: url('/images/customer-demo/phone-frame.webp') center / 100% 100% no-repeat;
     filter: drop-shadow(0 12px 14px #18241f26);
@@ -82,11 +82,14 @@ const stages = [
     position: absolute;
     inset: 1.55% 3.65% 1.55% 3.4%;
     overflow: hidden;
+    /* Status-bar clearance prevents the camera from obscuring app headings. */
+    box-sizing: border-box;
+    padding-top: 5%;
     border-radius: 7.5% / 3.5%;
     background: #fff;
     isolation: isolate;
   }
-  .demo-full { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .demo-full { display: block; width: 100%; height: 100%; object-fit: contain; }
   .demo-device::after {
     /* Retain the handset's actual front-facing camera from the original mockup. */
     content: '';
