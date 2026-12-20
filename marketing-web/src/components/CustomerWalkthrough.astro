@@ -1,0 +1,98 @@
+---
+const stages = [
+  { id: 'home', title: 'Send a parcel', description: 'Open the customer app and start a delivery.', alt: 'Nearby riders with the Send a Parcel button' },
+  { id: 'sender', title: 'Sender details', description: 'Add the pickup address and sender’s contact details.', alt: 'Sender details with a pickup address field and masked phone number' },
+  { id: 'recipient', title: 'Recipient details', description: 'Add the drop-off address and recipient’s details.', alt: 'Recipient details form with a Zimbabwean phone number field' },
+  { id: 'parcel', title: 'Parcel details', description: 'Choose what you are sending, urgency and payment.', alt: 'Parcel type, delivery type, currency and payment options' },
+  { id: 'review', title: 'Review and confirm', description: 'Check the details and confirm your offer.', alt: 'Review of the sample booking with a suggested price and offer' },
+  { id: 'offers', title: 'Choose a rider', description: 'Compare available offers and select your rider.', alt: 'A sample rider offer with price and Choose Rider button' },
+  { id: 'tracking', title: 'Track your parcel', description: 'Follow your rider after your parcel is collected.', alt: 'Parcel collected, with sample rider and contact options' },
+  { id: 'delivered', title: 'Delivery complete', description: 'See confirmation once your parcel has been delivered.', alt: 'A sample completed delivery with the delivery price and details' },
+];
+---
+
+<section class="customer-walkthrough" aria-labelledby="customer-walkthrough-heading">
+  <div class="wrap section">
+    <div class="walkthrough-heading">
+      <div>
+        <h2 id="customer-walkthrough-heading">From booking to delivery</h2>
+        <p>See how the Riders customer app works, one step at a time.</p>
+      </div>
+      <div class="walkthrough-controls" data-walkthrough-controls hidden>
+        <button type="button" data-walkthrough-prev aria-label="Previous app screen" aria-controls="customer-walkthrough-track" disabled>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button type="button" data-walkthrough-next aria-label="Next app screen" aria-controls="customer-walkthrough-track">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+    </div>
+    <ol id="customer-walkthrough-track" class="walkthrough-track" aria-label="Eight customer app screens, scroll horizontally to explore" tabindex="0">
+      {stages.map((stage, index) => (
+        <li class="walkthrough-stage">
+          <figure>
+            <div class="demo-device">
+              <div class="demo-screen">
+                <img class="demo-full" src={`/images/customer-demo/${stage.id}.webp`} alt={stage.alt} width="600" height="1184" loading="lazy" decoding="async" />
+              </div>
+            </div>
+            <figcaption>
+              <h3>{index + 1}. {stage.title}</h3>
+              <p>{stage.description}</p>
+            </figcaption>
+          </figure>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+<script is:inline src="/customer-walkthrough.js" defer></script>
+
+<style>
+  .customer-walkthrough { background: #fff; }
+  .walkthrough-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; }
+  .walkthrough-heading p { max-width: 39rem; }
+  .walkthrough-controls:not([hidden]) { display: flex; gap: .65rem; flex: none; }
+  .walkthrough-controls button {
+    display: grid; place-items: center; width: 44px; height: 44px;
+    color: #087a4a; background: #fff; border: 1px solid #d6e0d9;
+    border-radius: 50%; cursor: pointer;
+  }
+  .walkthrough-controls button:disabled { color: #8e9992; cursor: default; opacity: .6; }
+  .walkthrough-track {
+    --walk-gap: 1.25rem;
+    display: grid; grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 2 * var(--walk-gap)) / 3);
+    gap: var(--walk-gap); overflow-x: auto; overscroll-behavior-inline: contain;
+    scroll-snap-type: x mandatory; margin: 1.75rem 0 0; padding: 1rem 0 1.4rem;
+    list-style: none; scrollbar-width: thin; scrollbar-color: #b7c8bf #faf8f2;
+  }
+  .walkthrough-stage { scroll-snap-align: start; min-width: 0; padding-inline: .5rem; }
+  .walkthrough-stage figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }
+  .demo-device {
+    width: min(100%, 17.5rem); padding: 7px; background: #1d2723;
+    border: 2px solid #48514d; border-radius: 2rem;
+    box-shadow: 0 12px 24px #172c2022, inset 0 0 0 1px #111814;
+  }
+  .demo-screen {
+    width: 100%; aspect-ratio: 600 / 1184; position: relative; overflow: hidden;
+    border-radius: 1.45rem; background: #fff; isolation: isolate;
+  }
+  .demo-full { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .walkthrough-stage figcaption { text-align: center; max-width: 19rem; }
+  .walkthrough-stage h3 { font-size: 1.12rem; margin-bottom: .35rem; }
+  .walkthrough-stage p { margin: 0; font-size: .96rem; }
+  @media (max-width: 900px) {
+    .walkthrough-track { grid-auto-columns: calc((100% - var(--walk-gap)) / 2); }
+  }
+  @media (max-width: 600px) {
+    .walkthrough-heading { align-items: flex-start; gap: .8rem; }
+    .walkthrough-heading h2 { font-size: clamp(1.7rem, 6.5vw, 2.25rem); }
+    .walkthrough-controls:not([hidden]) { gap: .3rem; }
+    .walkthrough-controls button { width: 42px; height: 42px; }
+    .walkthrough-track { --walk-gap: 1rem; grid-auto-columns: 100%; margin-top: 1rem; }
+  }
+  @media (max-width: 350px) {
+    .walkthrough-heading { flex-wrap: wrap; }
+  }
+</style>
