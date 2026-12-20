@@ -70,15 +70,33 @@ const stages = [
   .walkthrough-stage { scroll-snap-align: start; min-width: 0; padding-inline: .5rem; }
   .walkthrough-stage figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }
   .demo-device {
-    width: min(100%, 17.5rem); padding: 7px; background: #1d2723;
-    border: 2px solid #48514d; border-radius: 2rem;
-    box-shadow: 0 12px 24px #172c2022, inset 0 0 0 1px #111814;
+    /* The same photographic handset as the rider registration hero.
+       Match its screen opening to the customer screenshots without stretching them. */
+    width: min(100%, 17.5rem);
+    aspect-ratio: 765 / 1447;
+    position: relative;
+    background: url('/images/customer-demo/phone-frame.webp') center / 100% 100% no-repeat;
+    filter: drop-shadow(0 12px 14px #18241f26);
   }
   .demo-screen {
-    width: 100%; aspect-ratio: 600 / 1184; position: relative; overflow: hidden;
-    border-radius: 1.45rem; background: #fff; isolation: isolate;
+    position: absolute;
+    inset: 1.55% 3.65% 1.55% 3.4%;
+    overflow: hidden;
+    border-radius: 7.5% / 3.5%;
+    background: #fff;
+    isolation: isolate;
   }
-  .demo-full { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .demo-full { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .demo-device::after {
+    /* Retain the handset's actual front-facing camera from the original mockup. */
+    content: '';
+    position: absolute;
+    left: 47.71%; top: 2.39%;
+    width: 3.53%; height: 1.7%;
+    border-radius: 50%;
+    background: url('/images/customer-demo/phone-frame.webp') 49.46% 2.43% / 2833.33% 5881.48% no-repeat;
+    pointer-events: none;
+  }
   .walkthrough-stage figcaption { text-align: center; max-width: 19rem; }
   .walkthrough-stage h3 { font-size: 1.12rem; margin-bottom: .35rem; }
   .walkthrough-stage p { margin: 0; font-size: .96rem; }
