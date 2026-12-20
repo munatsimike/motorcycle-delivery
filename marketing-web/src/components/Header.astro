@@ -15,7 +15,6 @@ const booking = 'https://app.riders.co.zw';
     </button>
     <nav id="site-nav" class="site-nav" aria-label="Primary">
       <a href="/" aria-current={currentPath === '/' ? 'page' : undefined}>Home</a>
-      <a href="/#services">Services</a>
       <a href="/how-it-works" aria-current={currentPath === '/how-it-works' ? 'page' : undefined}>How it works</a>
       <a href="/business" aria-current={currentPath === '/business' ? 'page' : undefined}>Business</a>
       <a href="/help" aria-current={currentPath === '/help' ? 'page' : undefined}>Q&amp;A</a>
@@ -27,24 +26,5 @@ const booking = 'https://app.riders.co.zw';
 <script is:inline src="/menu.js"></script>
 
 <style>
-  .site-nav a[aria-current="page"], .site-nav a.is-section-active { color: #169b62; }
-  .site-nav a.is-section-inactive { color: var(--text); }
+  .site-nav a[aria-current="page"] { color: #169b62; }
 </style>
-<script>
-  const home = document.querySelector('.site-nav a[href="/"]');
-  const services = document.querySelector('.site-nav a[href="/#services"]');
-  function syncSection() {
-    const active = location.pathname === '/' && location.hash === '#services';
-    services?.classList.toggle('is-section-active', active);
-    home?.classList.toggle('is-section-inactive', active);
-    if (active) {
-      home?.removeAttribute('aria-current');
-      services?.setAttribute('aria-current', 'location');
-    } else {
-      services?.removeAttribute('aria-current');
-      if (location.pathname === '/') home?.setAttribute('aria-current', 'page');
-    }
-  }
-  syncSection();
-  window.addEventListener('hashchange', syncSection);
-</script>
