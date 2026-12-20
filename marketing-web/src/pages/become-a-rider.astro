@@ -178,7 +178,9 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
   .welcome-phone { transform: rotate(-7deg); }
   .account-phone { transform: translate(-8%, 2rem) rotate(7deg); width: 40%; }
   @media (max-width: 900px) { .registration-phones { min-height: 0; padding: 1.5rem 0 2.5rem; } .registration-phone { max-width: 230px; } }
-  #registration-demo { max-width: 860px; margin: 2rem 0 0; padding: 0; border: 0; }
+  #registration { border-top: 0; }
+  #registration-demo { box-sizing: border-box; max-width: 924px; margin: 2rem 0 0; padding: 32px; border: 0; border-radius: 16px; background: #fff; box-shadow: 0 4px 24px rgba(24, 36, 31, .09), 0 1px 5px rgba(24, 36, 31, .04); }
+  @media (max-width: 768px) { #registration-demo { padding: 20px; } }
   #registration-demo .reg-progress { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1.5rem; margin: 0 0 2rem; padding: 0; }
   #registration-demo .reg-field { max-width: none; width: 100%; margin: 1.25rem 0; }
   #registration-demo .reg-field input { width: 100%; border-radius: .65rem; }
