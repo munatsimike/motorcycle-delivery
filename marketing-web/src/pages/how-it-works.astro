@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Steps from '../components/Steps.astro';
+import CustomerWalkthrough from '../components/CustomerWalkthrough.astro';
 
 const booking = 'https://app.riders.co.zw';
 ---
@@ -13,7 +14,8 @@ const booking = 'https://app.riders.co.zw';
       <div class="actions"><a class="button" href={booking}>Book a delivery</a></div>
     </div>
   </section>
-  <section>
+  <CustomerWalkthrough />
+  <section class="mint">
     <div class="wrap section prose">
       <h2>Before you request a rider</h2>
       <p>Add a contact name and phone number for each address. Include a nearby landmark if it helps the rider find the entrance.</p>
