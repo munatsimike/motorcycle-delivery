@@ -81,6 +81,10 @@ const extraPaths: Record<string, string> = {
 </Base>
 
 <style>
+  @media (min-width: 769px) {
+    .page-hero { padding-top: clamp(1.5rem, calc(6vw - 3rem), 3rem); padding-bottom: clamp(2.25rem, calc(6vw - 1.25rem), 4.75rem); }
+  }
+
   .page-hero > div { min-width: 0; container-type: inline-size; }
   .business-headline { font-size: min(4.25rem, 10.5cqi); line-height: 1.12; text-wrap: initial; }
 
