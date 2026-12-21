@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useSession } from '../auth/sessionContext';
 import { firebasePushConfigured, firebaseVapidKey, firebaseWebConfig } from '../config/firebaseWeb';
 import {
-  PUSH_PROMPT_KEY,
   pushDetachPending,
   readPushBinding,
   registerCustomerPushDevice,
@@ -27,21 +26,35 @@ export function CustomerPush() {
   const { status, accessToken } = useSession();
   const navigate = useNavigate();
   const [permission, setPermission] = useState(() => currentPermission());
-  const [dismissed, setDismissed] = useState(promptDismissed);
+  const [dismissed, setDismissed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  // Recheck local permission whenever the app is opened or returns to the foreground.
+  // Dismissing the reminder only applies until the next app opening.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return;
+      setPermission(currentPermission());
+      setDismissed(false);
+    }
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   useEffect(() => {
     if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
     let stopped = false;
+    let refreshing = false;
     const refresh = () => {
-      void registerCurrentToken(accessToken, () => stopped);
+      if (refreshing || currentPermission() !== 'granted') return;
+      refreshing = true;
+      void registerCurrentToken(accessToken, () => stopped)
+        .catch(() => undefined)
+        .finally(() => { refreshing = false; });
     };
     refresh();
     function onMessage(event: MessageEvent) {
       if (event.data?.type === 'riders-push-token-refresh') refresh();
-      if (event.data?.type !== 'riders-open-delivery') return;
-      const path = deliveryPathFromPushData({ deliveryId: pathId(event.data.path) });
-      if (path) navigate(path);
     }
     navigator.serviceWorker?.addEventListener('message', onMessage);
     function onVisible() {
@@ -53,7 +66,19 @@ export function CustomerPush() {
       navigator.serviceWorker?.removeEventListener('message', onMessage);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [accessToken, navigate, permission, status]);
+  }, [accessToken, permission, status]);
+
+  // Route changes must not restart Firebase token registration.
+  useEffect(() => {
+    if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
+    function onMessage(event: MessageEvent) {
+      if (event.data?.type !== 'riders-open-delivery') return;
+      const path = deliveryPathFromPushData({ deliveryId: pathId(event.data.path) });
+      if (path) navigate(path);
+    }
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [navigate, permission, status]);
 
   useEffect(() => {
     if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
@@ -82,14 +107,18 @@ export function CustomerPush() {
 
   return (
     <>
-      {permission === 'default' && !dismissed && firebasePushConfigured() ? (
+      {(permission === 'default' || permission === 'denied') && !dismissed && firebasePushConfigured() ? (
         <div className="banner banner-push" role="status">
-          <span>Get a message when a rider offers, collects, or delivers.</span>
+          <span>{permission === 'denied'
+            ? 'Notifications are blocked. Allow them in your browser or device settings to receive delivery updates.'
+            : 'Get a message when a rider offers, collects, or delivers.'}</span>
           <span className="banner-push-actions">
-            <button type="button" className="button" onClick={() => void enableNotifications(setPermission)}>
-              Enable notifications
-            </button>
-            <button type="button" className="button button-secondary" onClick={() => dismissPrompt(setDismissed)}>
+            {permission === 'default' ? (
+              <button type="button" className="button" onClick={() => void enableNotifications(setPermission)}>
+                Enable notifications
+              </button>
+            ) : null}
+            <button type="button" className="button button-secondary" onClick={() => setDismissed(true)}>
               Not now
             </button>
           </span>
@@ -116,19 +145,6 @@ async function enableNotifications(setPermission: (permission: ReturnType<typeof
   } catch {
     setPermission('denied');
   }
-}
-
-function promptDismissed(): boolean {
-  try {
-    return localStorage.getItem(PUSH_PROMPT_KEY) === 'dismissed';
-  } catch {
-    return false;
-  }
-}
-
-function dismissPrompt(setDismissed: (dismissed: boolean) => void): void {
-  localStorage.setItem(PUSH_PROMPT_KEY, 'dismissed');
-  setDismissed(true);
 }
 
 async function registerCurrentToken(
