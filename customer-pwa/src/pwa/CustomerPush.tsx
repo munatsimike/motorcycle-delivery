@@ -147,10 +147,6 @@ export function CustomerPush() {
   return (
     <div className="notification-reminder-host">
       <div className="install-toast notification-reminder" role="status" aria-live="polite">
-        <svg className="notification-reminder-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
-          <path d="M10 21a2 2 0 0 0 4 0" />
-        </svg>
         <p>
           <strong>{reminder === 'blocked' ? 'Notifications are blocked' : 'Enable notifications'}</strong>
           <span>{reminder === 'blocked'
@@ -164,7 +160,7 @@ export function CustomerPush() {
           }}>Enable</button>
         ) : null}
         <button type="button" className="install-toast-close" aria-label="Dismiss notification reminder" onClick={() => setDismissedAccount(accountId)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          Dismiss
         </button>
       </div>
     </div>
