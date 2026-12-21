@@ -1,10 +1,7 @@
-import { useCallback, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useState } from 'react';
 import { Button } from '../components/Button';
 import { CrosshairIcon } from '../components/CrosshairIcon';
 import riderCutout from '../assets/rider-cutout.webp';
-import { readPersistedSession } from '../auth/contracts';
-import { firebasePushConfigured } from '../config/firebaseWeb';
 import { LocationNotice } from '../home/HomeLocationNotice';
 import {
   dismissLocationNotice,
@@ -17,14 +14,6 @@ import { nearbyHomeCountLabel } from '../home/nearby';
 import { useCustomerHome } from '../home/useCustomerHome';
 import { useLocationRecovery } from '../home/useLocationRecovery';
 import { LocationRecoverySheet } from '../home/LocationRecoverySheet';
-import {
-  bookingPushAlreadyAsked,
-  notificationAccountIdFromAccessToken,
-  pushNotificationsDisabled,
-  rememberBookingPushAsked,
-  requestBookingPushPermission,
-} from '../pwa/pushPolicy';
-import { readCustomerPushPermission, requestCustomerPushPermission } from '../pwa/pushPermission';
 
 export function HomePage() {
   const [mapNode, setMapNode] = useState<HTMLDivElement | null>(null);
@@ -38,8 +27,6 @@ export function HomePage() {
     return () => observer.disconnect();
   }, []);
   const home = useCustomerHome(mapNode, cardHeight);
-  const navigate = useNavigate();
-  const openingBooking = useRef(false);
   const [noticeDismissed, setNoticeDismissed] = useState(locationNoticeWasDismissed);
   const recovery = useLocationRecovery(home.applyRecoveredLocation);
   const locationPending = home.locationRequestPending || recovery.busy;
@@ -63,26 +50,6 @@ export function HomePage() {
       return;
     }
     home.recenter();
-  }
-  function sendParcel() {
-    if (openingBooking.current) return;
-    const accountId = notificationAccountIdFromAccessToken(
-      readPersistedSession(localStorage)?.accessToken ?? null,
-    );
-    const pending = requestBookingPushPermission({
-      configured: firebasePushConfigured(),
-      permission: readCustomerPushPermission(),
-      alreadyAsked: bookingPushAlreadyAsked(localStorage),
-      explicitlyDisabled: pushNotificationsDisabled(localStorage, accountId),
-      remember: () => rememberBookingPushAsked(localStorage),
-      request: requestCustomerPushPermission,
-    });
-    if (!pending) {
-      navigate('/book');
-      return;
-    }
-    openingBooking.current = true;
-    void pending.finally(() => navigate('/book'));
   }
   const loading = home.availability.status === 'loading' || (locationPending && home.availability.status !== 'ready');
   const actionable = !loading && home.availability.status !== 'ready';
@@ -139,7 +106,7 @@ export function HomePage() {
           </div>
           <img className="home-rider" src={riderCutout} alt="" />
         </div>
-        <Button onClick={sendParcel}>
+        <Button to="/book">
           <SendIcon />
           Send a Parcel
         </Button>

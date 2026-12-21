@@ -30,48 +30,17 @@ export function notificationSettingsAction(input: {
   return 'enable';
 }
 
-/** The first booking tap may ask. A later tap, a decision already made, or an explicit off must not. */
-export function bookingNotificationRequest(input: {
+/** Show a non-blocking reminder on app opening, unless the customer opted out. */
+export function appNotificationReminder(input: {
   configured: boolean;
   permission: PushPermission;
-  alreadyAsked: boolean;
+  dismissed: boolean;
   explicitlyDisabled?: boolean;
-}): 'request' | 'skip' {
-  if (input.explicitlyDisabled) return 'skip';
-  if (!input.configured || input.permission !== 'default' || input.alreadyAsked) return 'skip';
-  return 'request';
-}
-
-export const BOOKING_PUSH_ASKED_KEY = 'riders.customer.push.bookingAsked';
-
-/** Starts the native prompt in the click turn. Null means this tap must not ask. */
-export function requestBookingPushPermission(input: {
-  configured: boolean;
-  permission: PushPermission;
-  alreadyAsked: boolean;
-  explicitlyDisabled?: boolean;
-  remember: () => void;
-  request: () => Promise<PushPermission>;
-}): Promise<void> | null {
-  if (bookingNotificationRequest(input) !== 'request') return null;
-  input.remember();
-  return input.request().then(() => undefined, () => undefined);
-}
-
-export function bookingPushAlreadyAsked(storage: Pick<Storage, 'getItem'>): boolean {
-  try {
-    return storage.getItem(BOOKING_PUSH_ASKED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function rememberBookingPushAsked(storage: Pick<Storage, 'setItem'>): void {
-  try {
-    storage.setItem(BOOKING_PUSH_ASKED_KEY, '1');
-  } catch {
-    // Private browsing can reject storage. Booking still continues.
-  }
+}): 'enable' | 'blocked' | 'none' {
+  if (!input.configured || input.dismissed || input.explicitlyDisabled) return 'none';
+  if (input.permission === 'default') return 'enable';
+  if (input.permission === 'denied') return 'blocked';
+  return 'none';
 }
 
 export function accountIdFromAccessToken(accessToken: string): string | null {

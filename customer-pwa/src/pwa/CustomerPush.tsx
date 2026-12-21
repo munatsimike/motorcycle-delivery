@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSession } from '../auth/sessionContext';
 import { firebasePushConfigured, firebaseWebConfig } from '../config/firebaseWeb';
 import {
+  appNotificationReminder,
   customerPushVisible,
   customerBackgroundNotificationOptions,
   deliveryPathFromPushData,
@@ -14,17 +15,30 @@ import {
   shouldShowForegroundNotice,
   subscribePushPreference,
 } from './pushPolicy';
-import { readCustomerPushPermission, subscribeCustomerPushPermission } from './pushPermission';
+import { readCustomerPushPermission, requestCustomerPushPermission, subscribeCustomerPushPermission } from './pushPermission';
 import { requestCustomerPushSync } from './pushSync';
 
 export function CustomerPush() {
-  const { status, accessToken } = useSession();
+  const { status, session, accessToken } = useSession();
   const navigate = useNavigate();
   const [permission, setPermission] = useState(readCustomerPushPermission);
   const [preferenceTick, setPreferenceTick] = useState(0);
+  const [dismissedAccount, setDismissedAccount] = useState<string | null>(null);
+  const accountId = notificationAccountIdFromAccessToken(session?.accessToken ?? null);
 
   useEffect(() => subscribeCustomerPushPermission(setPermission), []);
   useEffect(() => subscribePushPreference(() => setPreferenceTick((value) => value + 1)), []);
+
+  // App opening/resume is independent of route changes and booking.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return;
+      setPermission(readCustomerPushPermission());
+      setDismissedAccount(null);
+    }
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   useEffect(() => {
     if (!navigator.permissions?.query) return undefined;
@@ -57,14 +71,13 @@ export function CustomerPush() {
     if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
     let stopped = false;
     const refresh = () => {
-      void requestCustomerPushSync(accessToken, () => stopped);
+      if (readCustomerPushPermission() === 'granted') {
+        void requestCustomerPushSync(accessToken, () => stopped).catch(() => undefined);
+      }
     };
     refresh();
     function onMessage(event: MessageEvent) {
       if (event.data?.type === 'riders-push-token-refresh') refresh();
-      if (event.data?.type !== 'riders-open-delivery') return;
-      const path = deliveryPathFromPushData({ deliveryId: pathId(event.data.path) });
-      if (path) navigate(path);
     }
     navigator.serviceWorker?.addEventListener('message', onMessage);
     function onVisible() {
@@ -76,7 +89,19 @@ export function CustomerPush() {
       navigator.serviceWorker?.removeEventListener('message', onMessage);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [accessToken, navigate, permission, preferenceTick, status]);
+  }, [accessToken, permission, preferenceTick, status]);
+
+  // Keep notification deep links separate from device registration.
+  useEffect(() => {
+    if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
+    function onMessage(event: MessageEvent) {
+      if (event.data?.type !== 'riders-open-delivery') return;
+      const path = deliveryPathFromPushData({ deliveryId: pathId(event.data.path) });
+      if (path) navigate(path);
+    }
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [navigate, permission, status]);
 
   useEffect(() => {
     if (status !== 'signed-in' || permission !== 'granted' || !firebasePushConfigured()) return;
@@ -110,7 +135,29 @@ export function CustomerPush() {
     };
   }, [accessToken, permission, status]);
 
-  return null;
+  if (status !== 'signed-in' || !accountId) return null;
+  const reminder = appNotificationReminder({
+    configured: firebasePushConfigured(),
+    permission,
+    dismissed: dismissedAccount === accountId,
+    explicitlyDisabled: pushNotificationsDisabled(localStorage, accountId),
+  });
+  if (reminder === 'none') return null;
+
+  return (
+    <div className="banner banner-push" role="status">
+      <span>{reminder === 'blocked'
+        ? 'Notifications are blocked. Allow them in your browser or device settings to receive delivery updates.'
+        : 'Enable notifications to receive parcel delivery updates.'}</span>
+      <button type="button" className="button button-secondary button-compact" onClick={() => setDismissedAccount(accountId)}>Not now</button>
+      {reminder === 'enable' ? (
+        <button type="button" className="button button-compact" onClick={() => {
+          setDismissedAccount(accountId);
+          void requestCustomerPushPermission();
+        }}>Enable notifications</button>
+      ) : null}
+    </div>
+  );
 }
 
 async function showForegroundNotice(

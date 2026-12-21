@@ -11,8 +11,7 @@ import {
   foregroundNoticeKey,
   notificationAccountIdFromAccessToken,
   applyNotificationToggle,
-  bookingNotificationRequest,
-  bookingPushAlreadyAsked,
+  appNotificationReminder,
   customerBackgroundNotificationOptions,
   DEVELOPMENT_NOTIFICATION_HOST,
   TRANSPARENT_NOTIFICATION_ICON,
@@ -25,8 +24,6 @@ import {
   pushCopy,
   pushDeviceSyncNeeded,
   pushRegistrationAction,
-  rememberBookingPushAsked,
-  requestBookingPushPermission,
   shouldShowForegroundNotice,
 } from './pushPolicy.ts';
 
@@ -69,49 +66,22 @@ test('More asks for notification permission only while the customer has not deci
   assert.equal(notificationSettingsAction({ configured: false, permission: 'default' }), 'unavailable');
 });
 
-test('the first Send a Parcel tap asks once and booking continues after every answer', async () => {
-  assert.equal(bookingNotificationRequest({ configured: true, permission: 'default', alreadyAsked: false }), 'request');
-  assert.equal(bookingNotificationRequest({ configured: true, permission: 'default', alreadyAsked: true }), 'skip');
-  assert.equal(bookingNotificationRequest({ configured: true, permission: 'granted', alreadyAsked: false }), 'skip');
-  assert.equal(bookingNotificationRequest({ configured: true, permission: 'denied', alreadyAsked: false }), 'skip');
-  assert.equal(bookingNotificationRequest({ configured: false, permission: 'default', alreadyAsked: false }), 'skip');
+test('app opening reminds customers only when notifications need attention', () => {
+  const opening = { configured: true, dismissed: false };
+  assert.equal(appNotificationReminder({ ...opening, permission: 'default' }), 'enable');
+  assert.equal(appNotificationReminder({ ...opening, permission: 'denied' }), 'blocked');
+  assert.equal(appNotificationReminder({ ...opening, permission: 'granted' }), 'none');
+  assert.equal(appNotificationReminder({ ...opening, permission: 'unsupported' }), 'none');
+  assert.equal(appNotificationReminder({ ...opening, permission: 'default', configured: false }), 'none');
+  assert.equal(appNotificationReminder({ ...opening, permission: 'default', dismissed: true }), 'none');
+  assert.equal(appNotificationReminder({ ...opening, permission: 'default', explicitlyDisabled: true }), 'none');
+  assert.equal(appNotificationReminder({ ...opening, permission: 'denied', explicitlyDisabled: true }), 'none');
+});
 
-  const storage = memoryStorage();
-  assert.equal(bookingPushAlreadyAsked(storage), false);
-  for (const answer of ['granted', 'denied', 'default'] as const) {
-    const calls: string[] = [];
-    const pending = requestBookingPushPermission({
-      configured: true,
-      permission: 'default',
-      alreadyAsked: false,
-      remember: () => {
-        calls.push('remember');
-        rememberBookingPushAsked(storage);
-      },
-      request: () => {
-        calls.push('request');
-        return Promise.resolve(answer);
-      },
-    });
-    assert.deepEqual(calls, ['remember', 'request']);
-    await pending;
-  }
-  assert.equal(bookingPushAlreadyAsked(storage), true);
-  assert.equal(requestBookingPushPermission({
-    configured: true,
-    permission: 'default',
-    alreadyAsked: bookingPushAlreadyAsked(storage),
-    remember: () => assert.fail('a later tap must not ask again'),
-    request: () => Promise.reject(new Error('permission failed')),
-  }), null);
-  const failed = requestBookingPushPermission({
-    configured: true,
-    permission: 'default',
-    alreadyAsked: false,
-    remember: () => undefined,
-    request: () => Promise.reject(new Error('permission failed')),
-  });
-  await failed;
+test('Send a Parcel is a direct booking link, with no notification gate', () => {
+  const home = readFileSync(new URL('../pages/HomePage.tsx', import.meta.url), 'utf8');
+  assert.match(home, /<Button to="\/book">/);
+  assert.doesNotMatch(home, /requestCustomerPushPermission|requestBookingPushPermission/);
 });
 
 test('a restored session registers a granted token and a new account replaces the old binding', () => {
@@ -311,7 +281,7 @@ test('background notifications keep the message and leave the second logo unset'
   }), 'close');
 });
 
-test('notification preference is per account and an explicit off blocks registration and the booking prompt', () => {
+test('notification preference is per account and an explicit off blocks registration and the app-opening reminder', () => {
   const storage = memoryStorage();
   const other = '33333333-3333-4333-8333-333333333333';
   assert.equal(pushNotificationsDisabled(storage, ACCOUNT), false);
@@ -322,20 +292,7 @@ test('notification preference is per account and an explicit off blocks registra
   assert.equal(storage.getItem(PUSH_PREFERENCE_KEY)?.includes(other), false);
   setPushNotificationsDisabled(storage, ACCOUNT, false);
   assert.equal(pushNotificationsDisabled(storage, ACCOUNT), false);
-  assert.equal(bookingNotificationRequest({
-    configured: true,
-    permission: 'default',
-    alreadyAsked: false,
-    explicitlyDisabled: true,
-  }), 'skip');
-  assert.equal(requestBookingPushPermission({
-    configured: true,
-    permission: 'default',
-    alreadyAsked: false,
-    explicitlyDisabled: true,
-    remember: () => assert.fail('a disabled preference must not ask'),
-    request: () => Promise.reject(new Error('permission failed')),
-  }), null);
+  assert.equal(appNotificationReminder({ configured: true, permission: 'default', dismissed: false, explicitlyDisabled: true }), 'none');
 });
 
 test('turning notifications off or on reports failure without saving the opposite preference', async () => {
