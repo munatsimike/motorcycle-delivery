@@ -1001,6 +1001,50 @@ button.home-status:disabled {
   color: var(--text);
 }
 
+/* A floating permission reminder uses the same notice card as the install prompt. */
+.notification-reminder-host {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 24;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--space-md)) max(var(--space-lg), env(safe-area-inset-right, 0px)) var(--space-md) max(var(--space-lg), env(safe-area-inset-left, 0px));
+  pointer-events: none;
+  animation: install-toast-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.notification-reminder-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.notification-reminder .install-toast-action,
+.notification-reminder .install-toast-close {
+  min-height: 40px;
+}
+
+.notification-reminder .install-toast-close {
+  flex-basis: 40px;
+  width: 40px;
+  height: 40px;
+}
+
+/* Existing notices take precedence instead of covering one another. */
+.customer-app:has(.banner-update-host, .success-toast-host, .location-notice) .notification-reminder-host,
+.customer-app:has(.notification-reminder-host) .install-toast-host {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-reminder-host { animation: none; }
+}
+
 .success-toast-host {
   position: fixed;
   top: 0;
@@ -6176,6 +6220,7 @@ body,
 .shell-nav,
 .success-toast-host,
 .install-toast-host,
+.notification-reminder-host,
 .banner-update-host,
 .confirm-dialog-backdrop,
 .deliveries-sheet-backdrop,
@@ -6192,6 +6237,7 @@ body,
   .shell-nav,
   .success-toast-host,
   .install-toast-host,
+  .notification-reminder-host,
   .banner-update-host,
   .confirm-dialog-backdrop,
   .deliveries-sheet-backdrop,

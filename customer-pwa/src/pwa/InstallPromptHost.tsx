@@ -24,6 +24,7 @@ const OVERLAY = [
   '.book-address-selection',
   '.success-toast-host',
   '.banner-update-host',
+  '.notification-reminder-host',
   '.rider-confirmed-backdrop',
 ].join(', ');
 

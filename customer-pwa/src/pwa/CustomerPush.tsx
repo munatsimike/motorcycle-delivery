@@ -145,17 +145,28 @@ export function CustomerPush() {
   if (reminder === 'none') return null;
 
   return (
-    <div className="banner banner-push" role="status">
-      <span>{reminder === 'blocked'
-        ? 'Notifications are blocked. Allow them in your browser or device settings to receive delivery updates.'
-        : 'Enable notifications to receive parcel delivery updates.'}</span>
-      <button type="button" className="button button-secondary button-compact" onClick={() => setDismissedAccount(accountId)}>Not now</button>
-      {reminder === 'enable' ? (
-        <button type="button" className="button button-compact" onClick={() => {
-          setDismissedAccount(accountId);
-          void requestCustomerPushPermission();
-        }}>Enable notifications</button>
-      ) : null}
+    <div className="notification-reminder-host">
+      <div className="install-toast notification-reminder" role="status" aria-live="polite">
+        <svg className="notification-reminder-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
+          <path d="M10 21a2 2 0 0 0 4 0" />
+        </svg>
+        <p>
+          <strong>{reminder === 'blocked' ? 'Notifications are blocked' : 'Enable notifications'}</strong>
+          <span>{reminder === 'blocked'
+            ? 'Allow notifications in your browser or device settings.'
+            : 'Get updates on your parcel delivery.'}</span>
+        </p>
+        {reminder === 'enable' ? (
+          <button type="button" className="install-toast-action" aria-label="Enable notifications" onClick={() => {
+            setDismissedAccount(accountId);
+            void requestCustomerPushPermission();
+          }}>Enable</button>
+        ) : null}
+        <button type="button" className="install-toast-close" aria-label="Dismiss notification reminder" onClick={() => setDismissedAccount(accountId)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </div>
     </div>
   );
 }
