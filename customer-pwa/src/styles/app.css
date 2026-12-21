@@ -1014,7 +1014,7 @@ button.home-status:disabled {
 }
 
 .install-toast.notification-reminder {
-  background: var(--primary-dark);
+  background: var(--primary);
   color: var(--text-inverse);
   padding: 12px;
 }
@@ -1042,10 +1042,10 @@ button.home-status:disabled {
 }
 
 .notification-reminder .install-toast-close {
-  flex: 0 0 auto;
-  width: auto;
+  flex: 0 0 40px;
+  width: 40px;
   height: 40px;
-  padding: 0 6px;
+  padding: 0;
 }
 
 .notification-reminder button:focus-visible {
