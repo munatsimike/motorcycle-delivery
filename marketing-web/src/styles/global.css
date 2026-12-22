@@ -423,8 +423,8 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
   z-index: 2;
   pointer-events: none;
 }
-.help-question-bubble path { stroke: var(--text); }
-.help-question-bubble text { fill: var(--text); }
+.help-question-bubble path { stroke: var(--text-secondary); }
+.help-question-bubble text { fill: var(--text-secondary); }
 .help-questions { padding-block: 1.75rem 3.5rem; }
 .help-questions .faq { margin-top: 0; }
 .faq { margin-top: 2rem; max-width: 52rem; }
