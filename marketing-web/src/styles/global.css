@@ -411,11 +411,12 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
   max-width: none;
   object-fit: contain;
   object-position: center bottom;
+  scale: -1 1;
 }
 .help-question-bubble {
   position: absolute;
   left: -0.15rem;
-  top: -0.7rem;
+  top: 0.9rem;
   width: 2.7rem;
   height: auto;
   z-index: 2;
@@ -515,7 +516,7 @@ main { min-height: 60vh; }
   }
   .help-question-bubble {
     left: 0.1rem;
-    top: -0.45rem;
+    top: 0.65rem;
     width: 2.2rem;
   }
   .help-questions { padding-block: 1.35rem 3rem; }
@@ -754,6 +755,10 @@ main { min-height: 60vh; }
   from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes help-question-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 html.motion .hero .hero-rider {
   animation: hero-rider-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -784,6 +789,9 @@ html.motion .demo-device.is-shown {
 html.motion .help-customer img {
   animation: help-customer-in 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+html.motion .help-question-bubble {
+  animation: help-question-in 650ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
 .walkthrough-stage:nth-child(3n + 2) .demo-device { --reveal-delay: 120ms; }
 .walkthrough-stage:nth-child(3n + 3) .demo-device { --reveal-delay: 240ms; }
 
@@ -794,7 +802,8 @@ html.motion .help-customer img {
   html.motion .registration-phones .phone-enter,
   html.motion .portrait[data-reveal="rider-fallback"] > img,
   html.motion .demo-device[data-reveal],
-  html.motion .help-customer img {
+  html.motion .help-customer img,
+  html.motion .help-question-bubble {
     animation: none;
     opacity: 1;
   }
