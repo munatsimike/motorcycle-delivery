@@ -9,9 +9,22 @@ const booking = 'https://app.riders.co.zw';
   title="Frequently asked questions — Riders"
   description="Answers about booking a Riders delivery, pricing, tracking, cancellation, coverage and becoming a rider."
 >
-  <section class="wrap page-hero" aria-labelledby="help-title">
-    <h1 id="help-title">Frequently asked questions</h1>
-    <p class="lede">Answers about booking, payment, tracking and becoming a rider.</p>
+  <section class="help-hero" aria-labelledby="help-title">
+    <div class="wrap help-hero-grid">
+      <div class="help-hero-copy">
+        <h1 id="help-title">Frequently asked questions</h1>
+        <p class="lede">Answers about booking, payment, tracking and becoming a rider.</p>
+      </div>
+      <figure class="help-customer">
+        <svg class="help-question-bubble" viewBox="0 0 72 64" aria-hidden="true" focusable="false">
+          <path d="M16 6h38c7 0 12 5 12 12v18c0 7-5 12-12 12H36L22 60V48h-6C9 48 4 43 4 36V18C4 11 9 6 16 6z" fill="#FAF8F2" stroke="#169b62" stroke-width="3.2" stroke-linejoin="round"/>
+          <text x="35" y="36" text-anchor="middle" fill="#087a4a" font-family="Segoe UI, system-ui, sans-serif" font-size="26" font-weight="700">?</text>
+        </svg>
+        <img src="/images/faq-customer.webp" width="709" height="978" alt="Customer holding a phone and looking toward the frequently asked questions." />
+      </figure>
+    </div>
+  </section>
+  <section class="wrap help-questions">
     <div class="faq">
       <FaqItem question="How do I book a delivery?">
         <p>Open the <a href={booking}>Riders app</a>. Enter the pickup and drop-off, with a contact name and phone for each. Choose Parcel, Document, or Food, then Urgent or Flexible. Review the suggested price, send your request and choose from available rider offers.</p>

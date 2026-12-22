@@ -288,12 +288,14 @@ h3 + p { margin-top: .55rem; }
   position: absolute;
   left: 55%;
   bottom: 4.5%;
+  width: max-content;
   height: 84%;
   max-width: 90%;
   transform: translateX(-50%);
   z-index: 3;
 }
 .business-rider img {
+  display: block;
   position: static;
   width: auto;
   height: 100%;
@@ -373,6 +375,58 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
 .recruit { justify-content: space-between; padding-block: 3rem; }
 .recruit h2 { font-size: 2rem; }
 .recruit a { flex: none; }
+.help-hero {
+  background: #FAF8F2;
+  min-height: 350px;
+  display: flex;
+  align-items: center;
+  overflow: visible;
+}
+.help-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.5rem 2rem;
+  padding-block: 0.85rem 0.7rem;
+}
+.help-hero .lede { margin-top: 0.85rem; }
+.help-customer {
+  position: relative;
+  margin: 0;
+  justify-self: end;
+  height: 19.6rem;
+  width: auto;
+  overflow: visible;
+}
+.help-customer::before {
+  content: "";
+  position: absolute;
+  inset: 10% 4% 0 8%;
+  background: #d7f0e2;
+  border-radius: 46% 54% 48% 52%;
+  z-index: 0;
+}
+.help-customer img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  object-fit: contain;
+  object-position: center top;
+}
+.help-question-bubble {
+  position: absolute;
+  left: -1.15rem;
+  top: 1.7rem;
+  width: 2.7rem;
+  height: auto;
+  z-index: 2;
+  pointer-events: none;
+}
+.help-questions { padding-block: 1.75rem 3.5rem; }
+.help-questions .faq { margin-top: 0; }
 .faq { margin-top: 2rem; max-width: 52rem; }
 .faq details { border-top: 1px solid var(--border); }
 .faq details:last-child { border-bottom: 1px solid var(--border); }
@@ -451,6 +505,22 @@ main { min-height: 60vh; }
   .site-nav .button { margin-top: .75rem; }
   body:has(.is-open) :is(main,footer) a[href="https://app.riders.co.zw"] { visibility: hidden; }
   .hero, .split, .process { grid-template-columns: 1fr; gap: 2rem; }
+  .help-hero { min-height: 0; }
+  .help-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+    padding-block: 1.5rem 1.15rem;
+  }
+  .help-customer {
+    justify-self: center;
+    height: 16.25rem;
+  }
+  .help-question-bubble {
+    left: -0.35rem;
+    top: 1rem;
+    width: 2.2rem;
+  }
+  .help-questions { padding-block: 1.35rem 3rem; }
   .hero { padding-block: 2.5rem; }
   .hero h1 { font-size: clamp(3.35rem, 14.8vw, 5rem); }
   .lede { margin-top: 1.15rem; }
@@ -682,6 +752,10 @@ main { min-height: 60vh; }
   from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes help-customer-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 html.motion .hero .hero-rider {
   animation: hero-rider-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -709,6 +783,9 @@ html.motion .registration-phones.is-shown .phone-enter-front {
 html.motion .demo-device.is-shown {
   animation: phone-reveal 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) both;
 }
+html.motion .help-customer img {
+  animation: help-customer-in 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 .walkthrough-stage:nth-child(3n + 2) .demo-device { --reveal-delay: 120ms; }
 .walkthrough-stage:nth-child(3n + 3) .demo-device { --reveal-delay: 240ms; }
 
@@ -718,7 +795,8 @@ html.motion .demo-device.is-shown {
   html.motion .portrait-rear .business-route,
   html.motion .registration-phones .phone-enter,
   html.motion .portrait[data-reveal="rider-fallback"] > img,
-  html.motion .demo-device[data-reveal] {
+  html.motion .demo-device[data-reveal],
+  html.motion .help-customer img {
     animation: none;
     opacity: 1;
   }
@@ -726,5 +804,6 @@ html.motion .demo-device.is-shown {
   html.motion .registration-phones .phone-enter,
   html.motion .portrait[data-reveal="rider-fallback"] > img,
   html.motion .demo-device[data-reveal],
-  html.motion .hero .hero-rider { transform: none; }
+  html.motion .hero .hero-rider,
+  html.motion .help-customer img { transform: none; }
 }
