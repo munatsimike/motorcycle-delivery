@@ -709,6 +709,8 @@ html.motion .registration-phones.is-shown .phone-enter-front {
 html.motion .demo-device.is-shown {
   animation: phone-reveal 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) both;
 }
+.walkthrough-stage:nth-child(3n + 2) .demo-device { --reveal-delay: 120ms; }
+.walkthrough-stage:nth-child(3n + 3) .demo-device { --reveal-delay: 240ms; }
 
 @media (prefers-reduced-motion: reduce) {
   html.motion .hero .hero-rider,
