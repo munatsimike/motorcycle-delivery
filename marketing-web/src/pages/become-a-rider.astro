@@ -153,6 +153,7 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
   const demo = document.querySelector<HTMLElement>('#registration-demo');
   if (demo) {
     let resizeAnimation: Animation | undefined;
+    let contentAnimation: Animation | undefined;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     demo.addEventListener('click', (event) => {
       const target = event.target;
@@ -160,16 +161,32 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
       const button = target.closest<HTMLButtonElement>('button[data-demo-step]');
       if (!button) return;
       const step = button.dataset.demoStep;
+      const panels = Array.from(demo.querySelectorAll<HTMLElement>('[data-demo-panel]'));
+      const nextPanel = panels.find(panel => panel.dataset.demoPanel === step);
+      if (!nextPanel || !nextPanel.hidden) return;
       const previousHeight = demo.getBoundingClientRect().height;
       resizeAnimation?.cancel();
-      demo.querySelectorAll<HTMLElement>('[data-demo-panel]').forEach(panel => { panel.hidden = panel.dataset.demoPanel !== step; });
+      contentAnimation?.cancel();
+      panels.forEach(panel => { panel.hidden = panel !== nextPanel; });
       demo.querySelectorAll<HTMLButtonElement>('.reg-progress button').forEach(tab => {
         if (tab.dataset.demoStep === step) tab.setAttribute('aria-current', 'step');
         else tab.removeAttribute('aria-current');
       });
 
       const nextHeight = demo.getBoundingClientRect().height;
-      if (reducedMotion.matches || typeof demo.animate !== 'function' || Math.abs(nextHeight - previousHeight) < 1) return;
+      if (reducedMotion.matches || typeof demo.animate !== 'function') return;
+
+      // Reveal the incoming content even when the two steps have the same height.
+      const content = nextPanel.animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: 250, delay: 40, easing: 'ease-out', fill: 'backwards' },
+      );
+      contentAnimation = content;
+      content.onfinish = () => {
+        if (contentAnimation === content) contentAnimation = undefined;
+      };
+
+      if (Math.abs(nextHeight - previousHeight) < 1) return;
       // Animate from the currently displayed height, even if a step is changed mid-transition.
       // No fill mode: after the animation the card returns to its natural responsive height.
       const animation = demo.animate(
