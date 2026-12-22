@@ -1024,6 +1024,14 @@ button.home-status:disabled {
   color: var(--text-inverse);
 }
 
+.install-toast.notification-reminder strong {
+  font-size: 16px;
+}
+
+.install-toast.notification-reminder span {
+  font-size: 14px;
+}
+
 .notification-reminder .install-toast-action,
 .notification-reminder .install-toast-close {
   min-height: 40px;
