@@ -179,7 +179,7 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
       // Reveal the incoming content even when the two steps have the same height.
       const content = nextPanel.animate(
         [{ opacity: 0 }, { opacity: 1 }],
-        { duration: 250, delay: 40, easing: 'ease-out', fill: 'backwards' },
+        { duration: 450, delay: 40, easing: 'ease-out', fill: 'backwards' },
       );
       contentAnimation = content;
       content.onfinish = () => {
