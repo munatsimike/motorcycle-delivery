@@ -1410,6 +1410,23 @@ button.home-status:disabled {
   object-position: center;
 }
 
+@keyframes welcome-rider-in {
+  from {
+    opacity: 0;
+    transform: translate(calc(-50% - 20px), -50%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-hero img {
+    animation: welcome-rider-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
 .welcome-card {
   width: 100%;
   background: var(--background);

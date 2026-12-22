@@ -1,5 +1,8 @@
 package com.riders.rider.feature.auth.presentation
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +54,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
@@ -88,6 +93,7 @@ import com.riders.rider.BuildConfig
 import com.riders.rider.R
 import com.riders.rider.core.design.RidersBrandLogo
 import com.riders.rider.core.design.RidersBrandMark
+import com.riders.rider.core.design.rememberRidersMotion
 import com.riders.rider.core.design.PhoneWithFlag
 import com.riders.rider.core.design.ZimbabweFlag
 import com.riders.rider.feature.auth.domain.OTP_BOX_COUNT
@@ -101,6 +107,22 @@ private val WelcomeBackdrop = Color(0xFFF1F7F3)
 
 @Composable
 fun WelcomeScreen(onSignIn: () -> Unit, onRegister: () -> Unit) {
+    val motion = rememberRidersMotion()
+    val animateHero = motion.enabled && !LocalInspectionMode.current
+    val heroEntrance = remember { Animatable(if (animateHero) 0f else 1f) }
+    LaunchedEffect(animateHero) {
+        if (animateHero) {
+            heroEntrance.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = motion.duration(900),
+                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
+                ),
+            )
+        } else {
+            heroEntrance.snapTo(1f)
+        }
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -132,7 +154,12 @@ fun WelcomeScreen(onSignIn: () -> Unit, onRegister: () -> Unit) {
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxWidth(0.83f)
-                        .fillMaxHeight(0.85f),
+                        .fillMaxHeight(0.85f)
+                        .graphicsLayer {
+                            val progress = heroEntrance.value
+                            alpha = progress
+                            translationX = -20.dp.toPx() * (1f - progress)
+                        },
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomCenter,
                 )
