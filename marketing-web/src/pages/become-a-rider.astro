@@ -27,10 +27,14 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
         </div>
       </div>
     </div>
-    {hasPhoneAssets ? (<figure class="registration-phones" aria-label="Actual Riders Android app screens">
-        <img class="registration-phone welcome-phone" src="/images/rider-app-welcome.webp" alt="Riders app welcome screen" loading="lazy" width="765" height="1588" />
-        <img class="registration-phone account-phone" src="/images/rider-app-account.webp" alt="Riders app create account screen" loading="lazy" width="765" height="1588" />
-      </figure>) : (<figure class="portrait">
+    {hasPhoneAssets ? (<figure class="registration-phones" aria-label="Actual Riders Android app screens" data-reveal="phones">
+        <span class="phone-enter phone-enter-rear">
+          <img class="registration-phone welcome-phone" src="/images/rider-app-welcome.webp" alt="Riders app welcome screen" loading="lazy" width="765" height="1588" />
+        </span>
+        <span class="phone-enter phone-enter-front">
+          <img class="registration-phone account-phone" src="/images/rider-app-account.webp" alt="Riders app create account screen" loading="lazy" width="765" height="1588" />
+        </span>
+      </figure>) : (<figure class="portrait" data-reveal="rider-fallback">
       <img src="/images/rider.webp" width="743" height="718" alt="Courier in a green helmet and jacket on a black motorcycle, carrying a yellow delivery box." />
     </figure>)}
   </section>
@@ -174,10 +178,12 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
   @media (max-width: 768px) { .application-requirements { grid-template-columns: 1fr; gap: 2rem; } }
   .registration-phones { position: relative; margin: 0; min-height: 31rem; display: flex; align-items: center; justify-content: center; isolation: isolate; }
   .registration-phones::before { content: ""; position: absolute; z-index: -1; width: 90%; aspect-ratio: 1; border-radius: 50%; background: #FAF8F2; }
-  .registration-phone { width: 43%; height: auto; border: 0; border-radius: 0; filter: drop-shadow(0 12px 14px #18241f26); background: transparent; }
+  .phone-enter { width: 43%; }
+  .phone-enter-front { width: 40%; }
+  .registration-phone { width: 100%; height: auto; border: 0; border-radius: 0; filter: drop-shadow(0 12px 14px #18241f26); background: transparent; }
   .welcome-phone { transform: rotate(-7deg); }
-  .account-phone { transform: translate(-8%, 2rem) rotate(7deg); width: 40%; }
-  @media (max-width: 900px) { .registration-phones { min-height: 0; padding: 1.5rem 0 2.5rem; } .registration-phone { max-width: 230px; } }
+  .account-phone { transform: translate(-8%, 2rem) rotate(7deg); }
+  @media (max-width: 900px) { .registration-phones { min-height: 0; padding: 1.5rem 0 2.5rem; } .phone-enter { max-width: 230px; } }
   #registration { border-top: 0; }
   #registration-demo { box-sizing: border-box; max-width: 924px; margin: 2rem 0 0; padding: 32px; border: 0; border-radius: 16px; background: #fff; box-shadow: 0 4px 24px rgba(24, 36, 31, .09), 0 1px 5px rgba(24, 36, 31, .04); }
   @media (max-width: 768px) { #registration-demo { padding: 20px; } }

@@ -284,15 +284,21 @@ h3 + p { margin-top: .55rem; }
   pointer-events: none;
   z-index: 1;
 }
-.portrait-rear > img {
-  width: auto;
-  height: 84%;
-  max-width: 90%;
-  object-fit: contain;
+.business-rider {
+  position: absolute;
   left: 55%;
   bottom: 4.5%;
+  height: 84%;
+  max-width: 90%;
   transform: translateX(-50%);
   z-index: 3;
+}
+.business-rider img {
+  position: static;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
 }
 .business-photo-credit {
   position: absolute;
@@ -655,3 +661,68 @@ main { min-height: 60vh; }
 }
 
 .reg-preview-note li + li { margin-top: 0.35rem; }
+
+@keyframes hero-rider-in {
+  from { opacity: 0; transform: translateX(-30px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes business-rider-in {
+  from { opacity: 0; transform: translate(-50%, 12px) translateX(-24px); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+@keyframes reveal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes phone-reveal {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+html.motion .hero .hero-rider {
+  animation: hero-rider-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+html.motion .portrait-rear[data-reveal]:not(.is-shown) .business-rider,
+html.motion .portrait-rear[data-reveal]:not(.is-shown) .business-route,
+html.motion .registration-phones[data-reveal]:not(.is-shown) .phone-enter,
+html.motion .portrait[data-reveal="rider-fallback"]:not(.is-shown) > img,
+html.motion .demo-device[data-reveal]:not(.is-shown) {
+  opacity: 0;
+}
+html.motion .portrait-rear.is-shown .business-rider {
+  animation: business-rider-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+html.motion .portrait-rear.is-shown .business-route {
+  animation: reveal-fade 900ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+html.motion .registration-phones.is-shown .phone-enter-rear,
+html.motion .portrait[data-reveal="rider-fallback"].is-shown > img {
+  animation: reveal-up 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+html.motion .registration-phones.is-shown .phone-enter-front {
+  animation: reveal-up 800ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
+}
+html.motion .demo-device.is-shown {
+  animation: phone-reveal 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.motion .hero .hero-rider,
+  html.motion .portrait-rear .business-rider,
+  html.motion .portrait-rear .business-route,
+  html.motion .registration-phones .phone-enter,
+  html.motion .portrait[data-reveal="rider-fallback"] > img,
+  html.motion .demo-device[data-reveal] {
+    animation: none;
+    opacity: 1;
+  }
+  html.motion .portrait-rear .business-rider { transform: translateX(-50%); }
+  html.motion .registration-phones .phone-enter,
+  html.motion .portrait[data-reveal="rider-fallback"] > img,
+  html.motion .demo-device[data-reveal],
+  html.motion .hero .hero-rider { transform: none; }
+}

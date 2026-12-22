@@ -5,7 +5,7 @@ interface Props {
 
 const { lazy = false } = Astro.props;
 ---
-<figure class="portrait portrait-rear">
+<figure class="portrait portrait-rear" data-reveal="business">
   <div class="business-city" aria-hidden="true"></div>
   <svg class="business-route" viewBox="0 0 640 540" aria-hidden="true" focusable="false">
     <defs>
@@ -33,7 +33,9 @@ const { lazy = false } = Astro.props;
       <text x="0" y="-33" font-family="Segoe UI, system-ui, sans-serif" font-weight="700" font-size="21" text-anchor="middle" fill="#fff">2</text>
     </g>
   </svg>
-  <img src="/images/motorcycle-rear-realistic.webp" loading={lazy ? 'lazy' : undefined} decoding="async" width="911" height="960" alt="Rear view of a Riders motorcycle courier wearing green and carrying a yellow delivery box." />
+  <div class="business-rider">
+    <img src="/images/motorcycle-rear-realistic.webp" loading={lazy ? 'lazy' : undefined} decoding="async" width="911" height="960" alt="Rear view of a Riders motorcycle courier wearing green and carrying a yellow delivery box." />
+  </div>
   <figcaption class="business-photo-credit">
     Harare photo: <a href="https://commons.wikimedia.org/wiki/File:Eastgate_Centre,_Harare,_Zimbabwe.jpg" target="_blank" rel="noopener noreferrer">David Brazier / Wikimedia Commons</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a> (faded)
   </figcaption>
