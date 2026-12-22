@@ -397,7 +397,7 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
   position: relative;
   margin: 0;
   justify-self: start;
-  margin-inline-start: clamp(0px, calc((100vw - 1000px) * 0.2), 80px);
+  margin-inline-start: clamp(0px, calc((100vw - 1000px) * 0.225), 90px);
   align-self: end;
   height: 28rem;
   width: auto;
