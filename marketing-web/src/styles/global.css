@@ -397,6 +397,7 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
   position: relative;
   margin: 0;
   justify-self: start;
+  margin-inline-start: clamp(0px, calc((100vw - 1000px) * 0.18), 72px);
   align-self: end;
   height: 28rem;
   width: auto;
@@ -520,6 +521,7 @@ main { min-height: 60vh; }
   }
   .help-customer {
     justify-self: center;
+    margin-inline-start: 0;
     height: 22.5rem;
   }
   .help-question-bubble {
