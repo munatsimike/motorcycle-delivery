@@ -31,7 +31,7 @@ const stages = [
       {stages.map((stage, index) => (
         <li class="walkthrough-stage">
           <figure>
-            <div class="demo-device">
+            <div class="demo-device" data-reveal="phone" style={`--reveal-delay: ${(index % 3) * 120}ms`}>
               <div class="demo-screen">
                 <img class="demo-full" src={`/images/customer-demo/${stage.id}.webp`} alt={stage.alt} width="600" height="1184" loading="lazy" decoding="async" />
               </div>
