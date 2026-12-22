@@ -417,11 +417,13 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
   position: absolute;
   left: -0.15rem;
   top: 0.9rem;
-  width: 2.7rem;
+  width: 3.2rem;
   height: auto;
   z-index: 2;
   pointer-events: none;
 }
+.help-question-bubble path { stroke: var(--text); }
+.help-question-bubble text { fill: var(--text); }
 .help-questions { padding-block: 1.75rem 3.5rem; }
 .help-questions .faq { margin-top: 0; }
 .faq { margin-top: 2rem; max-width: 52rem; }
@@ -517,7 +519,7 @@ main { min-height: 60vh; }
   .help-question-bubble {
     left: 0.1rem;
     top: 0.65rem;
-    width: 2.2rem;
+    width: 2.6rem;
   }
   .help-questions { padding-block: 1.35rem 3rem; }
   .hero { padding-block: 2.5rem; }
