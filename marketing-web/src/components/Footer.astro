@@ -10,7 +10,23 @@ const groups = [
 ---
 <footer class="site-footer" id="support">
   <div class="wrap footer-grid">
-    <div><Logo /></div>
+    <div class="footer-contact">
+      <Logo />
+      <address>
+        <div class="footer-contact-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span>546 Samora Machel Avenue<br />Harare, Zimbabwe</span>
+        </div>
+        <div class="footer-contact-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 18.5 18.5 0 0 1-8-2.8 18 18 0 0 1-5.5-5.5 18.5 18.5 0 0 1-2.8-8A2 2 0 0 1 5.5 3.4h3a2 2 0 0 1 2 1.7l.5 3a2 2 0 0 1-.6 2l-1.3 1.3a14 14 0 0 0 4.5 4.5l1.3-1.3a2 2 0 0 1 2-.6l3 .5a2 2 0 0 1 2.1 2.4Z"/></svg>
+          <a href="tel:+263772269226">+263 772 269 226</a>
+        </div>
+        <div class="footer-contact-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          <a href="mailto:info@riders.co.zw">info@riders.co.zw</a>
+        </div>
+      </address>
+    </div>
     {groups.map(({ title, links }) => (
       <nav aria-label={title}>
         <h2>{title}</h2>
