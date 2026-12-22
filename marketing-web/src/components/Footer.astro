@@ -10,8 +10,9 @@ const groups = [
 ---
 <footer class="site-footer" id="support">
   <div class="wrap footer-grid">
-    <div class="footer-contact">
-      <Logo />
+    <div class="footer-brand"><Logo /></div>
+    <section class="footer-contact" aria-labelledby="footer-location-title">
+      <h2 id="footer-location-title">Location</h2>
       <address>
         <div class="footer-contact-row">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
@@ -26,7 +27,7 @@ const groups = [
           <a href="mailto:info@riders.co.zw">info@riders.co.zw</a>
         </div>
       </address>
-    </div>
+    </section>
     {groups.map(({ title, links }) => (
       <nav aria-label={title}>
         <h2>{title}</h2>
