@@ -150,19 +150,39 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
 </Base>
 
 <script>
-  const demo = document.querySelector('#registration-demo');
+  const demo = document.querySelector<HTMLElement>('#registration-demo');
   if (demo) {
+    let resizeAnimation: Animation | undefined;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     demo.addEventListener('click', (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
       const button = target.closest<HTMLButtonElement>('button[data-demo-step]');
       if (!button) return;
       const step = button.dataset.demoStep;
+      const previousHeight = demo.getBoundingClientRect().height;
+      resizeAnimation?.cancel();
       demo.querySelectorAll<HTMLElement>('[data-demo-panel]').forEach(panel => { panel.hidden = panel.dataset.demoPanel !== step; });
       demo.querySelectorAll<HTMLButtonElement>('.reg-progress button').forEach(tab => {
         if (tab.dataset.demoStep === step) tab.setAttribute('aria-current', 'step');
         else tab.removeAttribute('aria-current');
       });
+
+      const nextHeight = demo.getBoundingClientRect().height;
+      if (reducedMotion.matches || typeof demo.animate !== 'function' || Math.abs(nextHeight - previousHeight) < 1) return;
+      // Animate from the currently displayed height, even if a step is changed mid-transition.
+      // No fill mode: after the animation the card returns to its natural responsive height.
+      const animation = demo.animate(
+        [
+          { height: `${previousHeight}px`, overflow: 'hidden' },
+          { height: `${nextHeight}px`, overflow: 'hidden' },
+        ],
+        { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+      resizeAnimation = animation;
+      animation.onfinish = () => {
+        if (resizeAnimation === animation) resizeAnimation = undefined;
+      };
     });
   }
 </script>
