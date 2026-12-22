@@ -824,3 +824,18 @@ html.motion .help-question-bubble {
   html.motion .hero .hero-rider,
   html.motion .help-customer img { transform: none; }
 }
+
+/* Booking guide: reveal steps in reading order on this page only. */
+@keyframes booking-step-in {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .booking-guide .steps > li {
+    animation: booking-step-in 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .booking-guide .steps > li:nth-child(2) { animation-delay: 110ms; }
+  .booking-guide .steps > li:nth-child(3) { animation-delay: 220ms; }
+  .booking-guide .steps > li:nth-child(4) { animation-delay: 330ms; }
+  .booking-guide .steps > li:nth-child(5) { animation-delay: 440ms; }
+}
