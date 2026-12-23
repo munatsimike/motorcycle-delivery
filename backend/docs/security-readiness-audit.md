@@ -28,6 +28,8 @@ Customer pushes retain the account identifier for filtering and use generic copy
 
 The Nest API uses generated Prisma Client and @prisma/adapter-pg 7.1.0 with PostgreSQL. No API route was found invoking the CLI, MySQL driver, schema parser or Hono dev server. The [Hono static serving advisory](https://github.com/advisories/GHSA-wc8c-qw6v-h7f6) requires a serving path. Build, postinstall and migration jobs invoke tooling and should run only on trusted inputs. Keep the CLI in an isolated build/migration stage, verify the final Railway image with an SBOM, audit and runtime smoke test, and retest a compatible coordinated Prisma release. No forced dependency changes.
 
+Task 5 remeasured this tree on 23 December 2026 and replaced the 7.1.0 packages. The counts and versions in this section are the earlier review.
+
 ## Operational risks
 
 **GPS fraud — high.** `stop-proximity.ts` locks the fix, requires a capture within 45 seconds and checks a 50–100 m radius. Missing accuracy uses 50 m. Explicitly unresolved customer-entered stops bypass proximity. A modified client can fabricate fresh coordinates and accuracy. Flag impossible travel, repeated identical fixes and unresolved-stop patterns. Bind platform integrity signals to a server nonce and delivery action. Require independent recipient PIN or verified handoff for high-risk stops, with reviewed exceptions for poor coverage. Audit overrides and minimize coordinate retention.
@@ -188,3 +190,59 @@ No automatic suspension, jump rejection, or new GPS threshold was added.
 | Compilation | Backend production build and admin typecheck plus Vite build passed. |
 
 No full backend regression suite ran. No live EcoCash, production database, or production deployment was used. Apply the two new migrations on development before starting the updated backend. Historical motorcycle rejects already cleared from the current row stay missing. GPS review recording, required suspension or motorcycle-rejection reasons, customer status changes, delivery overrides, and wallet reversals remain owner decisions.
+
+## Task 5 — Prisma and production runtime dependencies
+
+Reviewed development at `a7de677` on 23 December 2026. Task 4B and Task 4C protections were left in place. No production database, hosted Railway setting, production EcoCash flag, or `main` merge changed.
+
+### Fresh audit
+
+The earlier Prisma section is stale. On the tree at `a7de677`, `npm audit --omit=dev` reported 16 findings (15 high, 1 moderate). Full `npm audit` reported 26 findings (4 low, 5 moderate, 17 high). `npm ls --omit=dev` still installed Prisma CLI 7.1.0 through `@prisma/client` 7.1.0, even though `prisma` is declared as a development dependency. Direct production packages were `@prisma/client` 7.1.0, `@prisma/adapter-pg` 7.1.0 and `@nestjs/swagger` 12.0.2. The CLI then pulled `@prisma/dev` 0.15.0, Hono 4.10.6, `@hono/node-server` 1.19.6, valibot 1.2.0, `@mrleebo/prisma-ast`, Chevrotain, lodash 4.17.21, `@prisma/config` 7.1.0, deepmerge-ts 7.1.5, effect 3.18.4 and mysql2 3.15.3. Swagger pulled es-toolkit 1.52.0.
+
+The Nest API uses generated Prisma Client under `src/generated/prisma` and `@prisma/adapter-pg` with `pg`. Source and compiled `dist` files do not import the Prisma CLI, Hono, mysql2, deepmerge-ts, effect, valibot, Chevrotain or lodash. A module-resolution trace while importing compiled `AppModule` loaded `@prisma/client`, `@prisma/adapter-pg`, generated client files, `@nestjs/swagger` and `es-toolkit`. It did not load `node_modules/prisma`, Hono, mysql2, deepmerge-ts, effect, valibot, Chevrotain or lodash. Swagger decorators import `es-toolkit/compat` helpers such as `pickBy` and `cloneDeep`. The traced startup graph did not load `es-toolkit` `template`. Production still refuses Swagger UI even when `SWAGGER_ENABLED=true`.
+
+CLI packages remain reachable during `npm ci`, `prisma generate`, `prisma skills sync`, `npm run migrate:deploy` and any later Prisma Studio or migrate command. Those jobs must run only on trusted inputs.
+
+### Separation and upgrade
+
+Build still needs the CLI because `npm run build` runs `prisma generate` and the generated client is not committed. `npm run migrate:deploy` still resolves `prisma/build/index.js`. `npm run start:prod` runs `node dist/main` and does not need the CLI after generate. Railway staging still documents `npm ci`, `npm run build` and `npm run start:prod`, with `migrate:deploy` before start. The EcoCash sandbox documents `npm ci --include=dev`. The repository still has no `railway.json`, Dockerfile or Railpack file. Hosted start and pre-deploy commands were not changed.
+
+Prisma 8.0.1 is a major rewrite. `@prisma/client` 8.0.1 and `@prisma/adapter-pg` 8.0.1 are not published, and the Prisma 8 guide rewrites queries. That upgrade was not introduced. `npm audit fix --force` was not run.
+
+The justified change is a coordinated Prisma 7.10.1 pin for `prisma`, `@prisma/client` and `@prisma/adapter-pg`, plus `@nestjs/swagger` 12.2.0. 7.10.1 is the latest stable Prisma 7 release and a documented security patch. Swagger 12.2.0 is the current 12.x release and pins es-toolkit 1.53.2. The CLI stays a development dependency and remains required for generate and migrate.
+
+After a clean `npm ci`, `npm audit --omit=dev` reports 4 high findings. Full `npm audit` reports 14 findings (4 low, 4 moderate, 6 high). Installed versions are Prisma CLI 7.10.1, `@prisma/client` 7.10.1, `@prisma/adapter-pg` 7.10.1, `@prisma/dev` 0.24.17, `@prisma/config` 7.10.1, deepmerge-ts 8.0.2, effect 3.20.0, valibot 1.4.2, mysql2 3.24.4, `@nestjs/swagger` 12.2.0 and es-toolkit 1.53.2. Hono, `@hono/node-server`, `@mrleebo/prisma-ast` and Chevrotain left the production tree. `npm ls --omit=dev` still shows the CLI under `@prisma/client` because that package declares `prisma` as an optional peer.
+
+| Audit | Before | After |
+| --- | --- | --- |
+| `npm audit --omit=dev` | 16 (15 high, 1 moderate) | 4 high |
+| `npm audit` | 26 (4 low, 5 moderate, 17 high) | 14 (4 low, 4 moderate, 6 high) |
+
+### Remaining vulnerabilities
+
+Production audit still reports `effect` 3.20.0 through `@prisma/config`, and `mysql2` 3.24.4 through the Prisma CLI. npm's offered fix is Prisma 8.0.1, which is a breaking change. mysql2 is unused by this PostgreSQL API. The mysql2 advisory requires a MySQL server in `NO_BACKSLASH_ESCAPES` mode. effect is loaded by Prisma config tooling. Neither package appeared in the compiled API startup trace. Practical mitigation is to keep the CLI off the request path, run generate and migrate only on trusted builders, and wait for a supported Prisma 7 pin or a separately approved Prisma 8 migration.
+
+Full audit still reports development findings in Vitest 4.1.11, `@nestjs/cli` 12.0.15 minimatch, and `@nestjs/mau` tmp and undici. Those fixes either need a later in-range bump or `npm audit fix --force` to `@nestjs/mau@0.0.6`. They were left unchanged.
+
+Prisma 7.10.1 no longer provides `prisma skills sync`. The existing `postinstall` script still exits 0, so `npm ci` succeeds. `prisma generate` remains a separate build step.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Clean install | `npm ci` completed from the updated lockfile. |
+| Prisma Client | `prisma generate` wrote client 7.10.1 to `src/generated/prisma`. |
+| Fresh migration chain | Disposable PostGIS 17 on `127.0.0.1:54523/prisma_task5` was identified as local, non-hosted and PostGIS-enabled. `npm run migrate:deploy` applied all 93 migrations, including the known `postgis_catalog_guard` recovery. A production-looking URL was refused before connect. |
+| Compilation | `npm run build` passed. |
+| Startup | Compiled `dist/main` started against local `127.0.0.1:5432/delivery_db`. Database connectivity succeeded. `GET /` returned 200. Unauthenticated admin, approval and wallet routes returned 401. Empty rider register and login bodies returned 400. Local Swagger UI returned 200. |
+| Unit tests | 489 passed across 53 files covering authentication, rider registration and approval, delivery, wallet, rider-review email, OpenAPI and Task 4C audit migrations. |
+| Disposable PostgreSQL | 13 wallet deposit and ledger tests, 6 Task 4C admin audit tests, 3 bid-acceptance delivery tests and 2 Phase 5 migration tests passed. |
+| Safeguards | `scripts/database-target.test.mjs` passed. Production migrate authorization rules were not relaxed. |
+
+`wallet-currency.postgres.spec.ts` was not completed in this agent session. Prisma refused `prisma db push --accept-data-loss` without an explicit user consent step. Wallet credit, receipt uniqueness, ledger matching and compensating entries were covered by the migrated Task 4B suite. No development migration ran against production. Local `delivery_db` was used only for compiled startup after confirming it was local.
+
+### Deployment compatibility and unresolved risks
+
+The updated packages remain compatible with the documented Railway flow: install with development dependencies present, `npm run build`, `npm run migrate:deploy`, then `npm run start:prod`. The CLI must stay available through install, generate and pre-deploy migrate. A later runtime prune would need separate hosted approval and a start command that runs only after migrations. The live Railway image was not inspected or redeployed.
+
+Unresolved: mysql2 and effect remain on the Prisma 7.10.1 CLI tree; `@prisma/client` still installs that CLI into a production `npm ls --omit=dev` listing; Prisma 8 is not a drop-in replacement; Vitest, Nest CLI and Mau development advisories remain; several older PostgreSQL suites still create schema with `prisma db push --accept-data-loss`; and the hosted image SBOM was not verified. Production EcoCash stays off.
