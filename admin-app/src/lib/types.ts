@@ -275,6 +275,9 @@ export type WalletTransaction = {
   currency: string;
   createdAt: string;
   reason: string | null;
+  actorType?: string;
+  actorName?: string | null;
+  confirmedByName?: string | null;
   payment: {
     method: string;
     internalReceiptId: string | null;

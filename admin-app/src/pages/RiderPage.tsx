@@ -471,6 +471,7 @@ export function RiderPage() {
                         <th>Amount</th>
                         <th>Currency</th>
                         <th>When</th>
+                        <th>Administrator</th>
                         <th>Reference</th>
                       </tr>
                     </thead>
@@ -481,6 +482,7 @@ export function RiderPage() {
                           <td>{entry.amount}</td>
                           <td>{entry.currency}</td>
                           <td>{when(entry.createdAt)}</td>
+                          <td>{ledgerActor(entry)}</td>
                           <td>{ledgerReference(entry)}</td>
                         </tr>
                       ))}
@@ -510,7 +512,7 @@ export function RiderPage() {
                 <div className="table-scroll">
                   <table>
                     <thead>
-                      <tr><th>Type</th><th>Amount</th><th>Currency</th><th>When</th><th>Reference</th></tr>
+                      <tr><th>Type</th><th>Amount</th><th>Currency</th><th>When</th><th>Administrator</th><th>Reference</th></tr>
                     </thead>
                     <tbody>
                       {zigLedger.data.transactions.map((entry) => (
@@ -519,6 +521,7 @@ export function RiderPage() {
                           <td>{entry.amount}</td>
                           <td>{entry.currency}</td>
                           <td>{when(entry.createdAt)}</td>
+                          <td>{ledgerActor(entry)}</td>
                           <td>{ledgerReference(entry)}</td>
                         </tr>
                       ))}
@@ -728,6 +731,11 @@ function HistoryPanel({
       ) : null}
     </section>
   );
+}
+
+function ledgerActor(entry: WalletTransaction): string {
+  if (entry.actorType === 'SYSTEM') return 'System';
+  return entry.actorName?.trim() || entry.confirmedByName?.trim() || 'Name unavailable';
 }
 
 function ledgerReference(entry: WalletTransaction): string {

@@ -292,6 +292,8 @@ describe('rider negative wallet limit', () => {
     expect(await screen.findByText('Top-up')).toBeTruthy();
     expect(screen.getByText('10.00')).toBeTruthy();
     expect(screen.getByText('EcoCash EC-1')).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Administrator' })).toBeTruthy();
+    expect(screen.getAllByText('Name unavailable').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Promotional credit').length).toBeGreaterThan(0);
     expect(screen.getByText('Launch')).toBeTruthy();
     expect(screen.getByText('Platform fee')).toBeTruthy();

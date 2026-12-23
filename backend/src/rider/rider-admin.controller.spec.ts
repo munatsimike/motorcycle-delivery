@@ -54,7 +54,7 @@ describe('rider admin and onboarding controllers', () => {
         calls.push('top-up');
         return { ok: true };
       },
-      async transactions() {
+      async adminTransactions() {
         calls.push('transactions');
         return { transactions: [], nextCursor: null };
       },

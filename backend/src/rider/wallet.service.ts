@@ -65,6 +65,12 @@ export class WalletService {
     return this.prisma.$transaction((tx) => readWalletTransactions(tx, riderProfileId, page, currency));
   }
 
+  async adminTransactions(riderProfileId: string, query: unknown): Promise<WalletTransactionPage> {
+    const page = readTransactionPage(query);
+    const currency = readHistoryCurrency(query);
+    return this.prisma.$transaction((tx) => readWalletTransactions(tx, riderProfileId, page, currency, { audit: true }));
+  }
+
   async paymentExceptions(riderProfileId: string) {
     const rows = await this.prisma.walletPaymentException.findMany({
       where: { walletPayment: { riderWallet: { riderProfileId } } },

@@ -1439,6 +1439,9 @@ model RiderWalletEntry {
 // internal receipt. ECOCASH stores a unique transaction reference. GATEWAY
 // stores provider and provider_transaction_id for a later webhook. Only a
 // VERIFIED payment may be linked to a ledger credit.
+// Prisma cannot represent the case-insensitive unique indexes. Do not drop them:
+//   wallet_payments_external_receipt_number_lower_key
+//   wallet_payments_ecocash_reference_lower_key
 model WalletPayment {
   id                      String              @id @default(uuid(7)) @db.Uuid
   riderWalletId           String              @map("rider_wallet_id") @db.Uuid

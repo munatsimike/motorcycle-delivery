@@ -28,6 +28,9 @@ export type WalletTransactionView = {
   createdAt: Date;
   reason: string | null;
   payment: WalletPaymentView | null;
+  actorType?: 'ADMIN' | 'RIDER' | 'SYSTEM';
+  actorName?: string | null;
+  confirmedByName?: string | null;
 };
 
 export type WalletTransactionPage = {
@@ -47,11 +50,14 @@ type HistoryRow = {
   balanceAfter: string | { toFixed(digits: number): string };
   createdAt: Date;
   reason: string | null;
+  actorType?: 'ADMIN' | 'RIDER' | 'SYSTEM';
+  actor?: { fullName: string } | null;
   payment: {
     method: WalletPaymentMethod;
     internalReceiptId: string | null;
     externalReceiptNumber: string | null;
     ecocashReference: string | null;
+    confirmedBy?: { fullName: string } | null;
   } | null;
 };
 
@@ -76,6 +82,7 @@ export async function readWalletTransactions(
   riderProfileId: string,
   page: TransactionPageRequest,
   currency: Currency = Currency.USD,
+  options: { audit?: boolean } = {},
 ): Promise<WalletTransactionPage> {
   if (currency === Currency.USD) {
     await readWalletSummary(tx, riderProfileId);
@@ -102,12 +109,19 @@ export async function readWalletTransactions(
       balanceAfter: true,
       createdAt: true,
       reason: true,
+      ...(options.audit
+        ? {
+            actorType: true,
+            actor: { select: { fullName: true } },
+          }
+        : {}),
       payment: {
         select: {
           method: true,
           internalReceiptId: true,
           externalReceiptNumber: true,
           ecocashReference: true,
+          ...(options.audit ? { confirmedBy: { select: { fullName: true } } } : {}),
         },
       },
     },
@@ -115,7 +129,7 @@ export async function readWalletTransactions(
   const visible = orderedPageRows(visibleKeys, rows);
   const last = visibleKeys[visibleKeys.length - 1];
   return {
-    transactions: visible.map((row) => toTransaction(row, currency)),
+    transactions: visible.map((row) => toTransaction(row, currency, options.audit === true)),
     nextCursor: keys.length > page.limit && last ? encodeListCursor(last.at, last.id) : null,
   };
 }
@@ -150,15 +164,15 @@ function readCursor(value: unknown): TransactionPageRequest['cursor'] {
   return readKeysetCursor(value);
 }
 
-function toTransaction(row: HistoryRow, currency: Currency): WalletTransactionView {
-  return {
+function toTransaction(row: HistoryRow, currency: Currency, audit: boolean): WalletTransactionView {
+  const view: WalletTransactionView = {
     id: row.id,
     type: row.entryType,
     amount: formatSignedCents(signedCentsFromDecimal(row.amount)),
     balanceAfter: formatSignedCents(signedCentsFromDecimal(row.balanceAfter)),
     currency,
     createdAt: row.createdAt,
-    reason: VISIBLE_REASONS.has(row.entryType) ? row.reason : null,
+    reason: audit || VISIBLE_REASONS.has(row.entryType) ? row.reason : null,
     payment: row.payment
       ? {
           method: row.payment.method,
@@ -167,5 +181,14 @@ function toTransaction(row: HistoryRow, currency: Currency): WalletTransactionVi
           ecocashReference: row.payment.ecocashReference,
         }
       : null,
+  };
+  if (!audit) {
+    return view;
+  }
+  return {
+    ...view,
+    actorType: row.actorType,
+    actorName: row.actorType === 'SYSTEM' ? null : row.actor?.fullName ?? null,
+    confirmedByName: row.payment?.confirmedBy?.fullName ?? null,
   };
 }

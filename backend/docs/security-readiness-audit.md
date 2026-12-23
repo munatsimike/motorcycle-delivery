@@ -89,3 +89,38 @@ Review-only recording is feasible. Compare the incoming and previous fixes in th
 The backend build and 104 unit tests passed. One isolated PostGIS regression verified that a delayed fix remains eligible at 59,999 ms, expires at 60,000 ms, cannot be moved by replay or revived by an untimestamped upload, and becomes eligible again on a fresh capture. It also checked the opportunity outbox. The other three tests in that file were outside the filter. All 60 selected Android debug tests passed across five location, recovery and dispatch compatibility classes. No full regression suite ran.
 
 On physical devices, still verify screen-off recovery after network loss, GPS reacquisition after a tunnel, mock-provider warnings, permission restoration and delivery confirmation near the accuracy boundary. Check that the first genuine fresh fix restores eligibility without a manual restart.
+
+## Task 4B — wallet deposit and credit security
+
+Reviewed development at `7d85fba` on 23 December 2026. Production EcoCash stayed disabled. The process environment held a hosted production `DATABASE_URL`; every financial test overrode that value, refused a non-local development target, and used a disposable PostGIS database. Local `delivery_db` wallet checksums were unchanged. No production migration, production EcoCash enablement, or Task 4C work ran.
+
+### Existing controls
+
+Manual cash and EcoCash credits go through `POST /admin/riders/:riderProfileId/wallet/top-ups`. The admin guard rejects rider and customer tokens. The rider wallet routes are read-only for the signed-in profile, plus sandbox EcoCash initiation that does not let a rider post a ledger credit. A top-up requires `paymentReceived: true`, a positive USD amount, an idempotency key, and an EcoCash reference when the method is EcoCash. The payment row and the cash ledger post in one transaction. A matching retry replays. A different payload for the same key returns 409. Unique indexes already rejected an identical EcoCash reference or cash receipt, including a concurrent second rider. Wallet rows lock per rider. The cached cash balance must equal the ledger sum. Ledger rows are append-only. Only a `VERIFIED` payment can credit. Pending, failed, expired, unresolved, refunded and reversed gateway payments leave the balance unchanged. Promotional credit stays on `promotional_balance`. A USD deposit does not change the ZiG wallet. A USD deposit can reduce a negative cash balance. ZiG remains prepaid. USD borrowing limits and commission reservation rules were unchanged. Welcome bonus remains a one-time promotional award at approval. There is no rider or admin HTTP route that issues a free promotional credit, and no HTTP reversal route. A later debit is a new `ADJUSTMENT` row.
+
+### Findings and corrections
+
+**High — dishonest or compromised administrator.** An authorized administrator can still attest that cash or EcoCash was received and credit a wallet. A typed receipt or reference does not prove settlement. Recommend receipt or provider verification, step-up authentication, amount and velocity limits, independent approval above an owner-set threshold, and daily reconciliation against deposits. Reverse only by compensating entry. These are policy recommendations. No threshold, dual-admin rule, or new credit limit was added.
+
+**High — optional cash receipt.** Cash receipt numbers remain optional, matching the current admin form. Two cash credits with blank receipts and different idempotency keys both succeed. Require a unique receipt before launch, after owner approval.
+
+**Medium — case-variant receipts. Corrected.** Unique indexes compared exact text. `R-4B-CASE` and `r-4b-case`, or `MP4B.CASE` and `mp4b.case`, could credit two riders. Duplicate checks now compare `lower(reference)`, and new unique indexes enforce the same rule under concurrency. Apply `20261223213000_wallet_payment_reference_casefold` before starting the updated backend.
+
+**Medium — admin history omitted the administrator. Corrected.** The ledger already stored `actor_id` and `confirmed_by_id`. Admin wallet history now returns the administrator name, actor type, receipt and timestamp. Rider history still omits administrator identity. The admin rider page shows the administrator column.
+
+**Low — top-up rider identifier. Corrected.** The top-up route now requires a UUID version 7 rider profile identifier, matching the other admin wallet routes.
+
+**Remaining EcoCash collision.** A manual EcoCash reference occupies the shared unique reference. A later sandbox gateway payment that receives the same provider reference stays uncredited. Production EcoCash remains off. Review this before any EcoCash launch.
+
+**Remaining reversal path.** Compensating ledger entries work and keep the original credit. There is still no admin reversal screen or required reversal reason workflow. Add that only with owner approval.
+
+### Targeted verification
+
+| Check | Result |
+| --- | --- |
+| Backend wallet unit tests | 60 passed, 0 failed, 0 skipped across 9 files. Manual top-up, authorization, rider wallet reads, promotional credit, money parsing and commission wallet selection. |
+| Disposable PostgreSQL | 40 passed, 0 failed, 0 skipped across 2 files. 13 Task 4B deposit and credit tests on a migrated disposable database, plus 27 existing per-currency wallet tests. |
+| Admin app | 139 passed, 0 failed, 0 skipped across 19 files. |
+| Compilation | Backend production build and admin typecheck plus Vite build passed. |
+
+No full backend regression suite ran. No live EcoCash, production database, or production deployment was used.

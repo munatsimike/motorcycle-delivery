@@ -165,7 +165,7 @@ export class RiderAdminController {
     @Query() query: unknown,
   ) {
     requiredAdmin(request);
-    return this.wallets.transactions(riderProfileId, query);
+    return this.wallets.adminTransactions(riderProfileId, query);
   }
 
   @Put(':riderProfileId/wallet/negative-limit')
@@ -190,7 +190,11 @@ export class RiderAdminController {
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Stable key for this top-up. Reuse it if the response is lost.' })
   @ApiBody({ type: WalletTopUpBody })
   @ApiOkResponse({ description: 'The recorded top-up. Repeating the same key does not credit the wallet twice.' })
-  topUp(@Req() request: AdminRequest, @Param('riderProfileId') riderProfileId: string, @Body() body: unknown) {
+  topUp(
+    @Req() request: AdminRequest,
+    @Param('riderProfileId', new ParseUUIDPipe({ version: '7' })) riderProfileId: string,
+    @Body() body: unknown,
+  ) {
     const admin = requiredAdmin(request);
     return this.wallets.topUp(admin, riderProfileId, body, readIdempotencyKey(request));
   }

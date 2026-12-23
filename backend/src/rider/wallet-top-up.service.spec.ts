@@ -80,6 +80,23 @@ describe('manual wallet top-ups', () => {
     expect(ctx.payments).toHaveLength(1);
     expect(ctx.entries).toHaveLength(1);
     expect(ctx.wallets.find((wallet) => wallet.riderProfileId === 'profile-2')).toBeUndefined();
+
+    const caseVariant = ctx.service.topUp(ADMIN, 'profile-2', ecocash({ ecocashReference: 'mp2501.1234' }), 'eco-case', NOW);
+    await expect(caseVariant).rejects.toBeInstanceOf(ConflictException);
+    expect(ctx.payments).toHaveLength(1);
+    expect(ctx.entries).toHaveLength(1);
+  });
+
+  it('refuses a reused cash receipt, including a case variant, for another rider', async () => {
+    const ctx = context();
+    await ctx.service.topUp(ADMIN, 'profile-1', cash(), 'cash-dup-1', NOW);
+    await expect(ctx.service.topUp(ADMIN, 'profile-2', cash({ amount: '9.00' }), 'cash-dup-2', NOW))
+      .rejects.toBeInstanceOf(ConflictException);
+    await expect(ctx.service.topUp(ADMIN, 'profile-2', cash({ externalReceiptNumber: 'r-100' }), 'cash-dup-3', NOW))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(ctx.payments).toHaveLength(1);
+    expect(ctx.entries).toHaveLength(1);
+    expect(ctx.wallets.find((wallet) => wallet.riderProfileId === 'profile-2')).toBeUndefined();
   });
 
   it('requires an EcoCash reference and confirmation before crediting', async () => {
@@ -297,6 +314,16 @@ function context(options: { pauseFirstLock?: boolean } = {}) {
     },
     async $queryRaw(strings: TemplateStringsArray, values: unknown[] = [], txId = 0) {
       const sql = strings.join(' ');
+      if (sql.includes('wallet_payments') && sql.includes('lower(')) {
+        const needle = String(values[0] ?? '').toLowerCase();
+        const match = payments.find((payment) => {
+          if (sql.includes('ecocash_reference')) {
+            return typeof payment.ecocashReference === 'string' && payment.ecocashReference.toLowerCase() === needle;
+          }
+          return typeof payment.externalReceiptNumber === 'string' && payment.externalReceiptNumber.toLowerCase() === needle;
+        });
+        return match ? [{ id: match.id }] : [];
+      }
       if (sql.includes('rider_profiles') && sql.includes('FOR UPDATE')) {
         const release = await acquire(String(values[0]), txId);
         locks.push('profile');
@@ -320,9 +347,12 @@ function context(options: { pauseFirstLock?: boolean } = {}) {
       const tx = {
         ...db,
         async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
-          const release = await db.$queryRaw(strings, values, txId);
-          if (typeof release === 'function') releases.push(release);
-          return [];
+          const result = await db.$queryRaw(strings, values, txId);
+          if (typeof result === 'function') {
+            releases.push(result);
+            return [];
+          }
+          return result;
         },
       };
       try {

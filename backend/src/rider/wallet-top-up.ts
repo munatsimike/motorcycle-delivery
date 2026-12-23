@@ -53,17 +53,11 @@ export async function recordManualTopUp(tx: Prisma.TransactionClient, command: T
   if (existing) {
     return replayTopUp(tx, existing, wallet.id, command.riderProfileId, hash);
   }
-  if (command.ecocashReference) {
-    const used = await tx.walletPayment.findUnique({ where: { ecocashReference: command.ecocashReference } });
-    if (used) {
-      throw new ConflictException(ECOCASH_REFERENCE_USED);
-    }
+  if (command.ecocashReference && await referenceUsed(tx, 'ecocash_reference', command.ecocashReference)) {
+    throw new ConflictException(ECOCASH_REFERENCE_USED);
   }
-  if (command.externalReceiptNumber) {
-    const used = await tx.walletPayment.findUnique({ where: { externalReceiptNumber: command.externalReceiptNumber } });
-    if (used) {
-      throw new ConflictException('This cash receipt has already been used');
-    }
+  if (command.externalReceiptNumber && await referenceUsed(tx, 'external_receipt_number', command.externalReceiptNumber)) {
+    throw new ConflictException('This cash receipt has already been used');
   }
   const payment = await tx.walletPayment.create({
     data: {
@@ -176,6 +170,25 @@ function topUpPayloadHash(input: TopUpInput & { riderProfileId: string }): strin
 
 function newInternalReceiptId(): string {
   return `CR${randomBytes(16).toString('hex').toUpperCase()}`;
+}
+
+async function referenceUsed(
+  tx: Prisma.TransactionClient,
+  column: 'ecocash_reference' | 'external_receipt_number',
+  value: string,
+): Promise<boolean> {
+  const rows = column === 'ecocash_reference'
+    ? await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "wallet_payments"
+        WHERE lower("ecocash_reference") = lower(${value})
+        LIMIT 1
+      `
+    : await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "wallet_payments"
+        WHERE lower("external_receipt_number") = lower(${value})
+        LIMIT 1
+      `;
+  return rows.length > 0;
 }
 
 async function replayTopUp(
