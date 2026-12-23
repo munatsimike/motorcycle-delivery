@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Steps from '../components/Steps.astro';
 import { registrationPreviewEnabled } from '../registration/preview.ts';
 
 const preview = registrationPreviewEnabled(import.meta.env.PROD);
@@ -42,20 +43,7 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
   <section class="mint" aria-labelledby="work-title">
     <div class="wrap section">
     <h2 id="work-title">How it works for riders</h2>
-    <ol class="process rider-process">
-      <li>
-        <h3><span class="step-index">01</span> Apply</h3>
-        <p>Submit your personal details, driving licence and motorbike information.</p>
-      </li>
-      <li>
-        <h3><span class="step-index">02</span> Get approved</h3>
-        <p>Our team reviews your application and documents.</p>
-      </li>
-      <li>
-        <h3><span class="step-index">03</span> Start delivering</h3>
-        <p>Once you and your motorbike are approved, start accepting deliveries in the Riders app.</p>
-      </li>
-    </ol>
+    <Steps rider />
     </div>
   </section>
 
@@ -207,8 +195,6 @@ const hasPhoneAssets = Object.keys(phoneAssets).length === 2;
 <style>
   .application-requirements { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 2.5rem; }
   .requirement-icon { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: .85rem; background: #E4F4EB; color: var(--primary); margin-bottom: 1rem; }
-  .rider-process h3 { display: flex; align-items: center; gap: .75rem; }
-  .rider-process .step-index { display: inline-grid; place-items: center; flex: none; width: 2.625rem; height: 2.625rem; border-radius: .75rem; margin: 0; background: #E4F4EB; color: #087a4a; }
   .application-requirements > div:nth-child(2) .requirement-icon { background: #E5EEFC; color: #4876C2; }
   .application-requirements > div:nth-child(3) .requirement-icon { background: #FFF0DC; color: #C9791C; }
   .requirement-icon svg { width: 1.75rem; height: 1.75rem; }
