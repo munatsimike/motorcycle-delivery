@@ -1,4 +1,5 @@
 ---
+const { cream = false } = Astro.props;
 const stages = [
   { id: 'home', title: 'Send a parcel', description: 'Open the customer app and start a delivery.', alt: 'Nearby riders with the Send a Parcel button' },
   { id: 'sender', title: 'Sender details', description: 'Add the pickup address and sender’s contact details.', alt: 'Sender details with a pickup address field and masked phone number' },
@@ -11,7 +12,7 @@ const stages = [
 ];
 ---
 
-<section class="customer-walkthrough" aria-labelledby="customer-walkthrough-heading">
+<section class:list={["customer-walkthrough", { "walkthrough-cream": cream }]} aria-labelledby="customer-walkthrough-heading">
   <div class="wrap section">
     <div class="walkthrough-heading">
       <div>
@@ -50,6 +51,7 @@ const stages = [
 
 <style>
   .customer-walkthrough { background: #fff; }
+  .customer-walkthrough.walkthrough-cream { background: #FAF8F2; }
   .walkthrough-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; }
   .walkthrough-heading p { max-width: 39rem; }
   .walkthrough-controls:not([hidden]) { display: flex; gap: .65rem; flex: none; }
