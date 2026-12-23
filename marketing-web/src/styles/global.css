@@ -145,7 +145,7 @@ a:hover { color: var(--primary-dark); }
   cursor: pointer;
   position: relative;
   isolation: isolate;
-  transition: background-position 260ms ease;
+  transition: background-position 260ms ease, transform 220ms ease;
 }
 .site-nav .button { min-height: 2.95rem; padding: .7rem 1.25rem; }
 .button-secondary, .site-nav .button-secondary {
@@ -176,6 +176,39 @@ a:hover { color: var(--primary-dark); }
 }
 .button:disabled, .button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .button svg, .more svg { width: 20px; }
+@media (prefers-reduced-motion: no-preference) {
+  .button svg { transition: transform 220ms ease; }
+  .walkthrough-controls button {
+    transition: transform 220ms ease, box-shadow 220ms ease;
+  }
+  .reg-progress button, .menu-button { transition: transform 220ms ease; }
+  @media (hover: hover) and (pointer: fine) {
+    .button:not(:disabled):not([aria-disabled="true"]):hover,
+    .walkthrough-controls button:not(:disabled):not([aria-disabled="true"]):hover,
+    .reg-progress button:not(:disabled):not([aria-disabled="true"]):hover,
+    .menu-button:not(:disabled):not([aria-disabled="true"]):hover {
+      transform: translateY(-2px);
+    }
+    .button:not(:disabled):not([aria-disabled="true"]):hover svg {
+      transform: translateX(4px);
+    }
+    .walkthrough-controls button:not(:disabled):not([aria-disabled="true"]):hover {
+      box-shadow: 0 5px 16px #169b6240;
+    }
+  }
+  .button:not(:disabled):not([aria-disabled="true"]):active,
+  .walkthrough-controls button:not(:disabled):not([aria-disabled="true"]):active,
+  .reg-progress button:not(:disabled):not([aria-disabled="true"]):active,
+  .menu-button:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(.98);
+  }
+  .walkthrough-controls button:not(:disabled):not([aria-disabled="true"]):active {
+    box-shadow: none;
+  }
+  .button:not(:disabled):not([aria-disabled="true"]):active::before {
+    opacity: 0;
+  }
+}
 .actions { display: flex; flex-wrap: wrap; gap: .875rem; margin-top: 2rem; }
 .more { min-height: 44px; margin-top: 1.4rem; width: fit-content; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; }
 .more svg { flex: none; }
