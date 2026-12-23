@@ -249,7 +249,7 @@ Unresolved: mysql2 and effect remain on the Prisma 7.10.1 CLI tree; `@prisma/cli
 
 ## Hosted and physical-device verification
 
-Reviewed development at `e2eb454` on 23 December 2026. `origin/development` was already at that commit after a fast-forward fetch. Production, `main`, production EcoCash and hosted configuration were left unchanged. Unexecuted checks are pending. They are not recorded as passed.
+Reviewed development at `e2eb454` on 23 December 2026. `origin/development` was already at that commit after a fast-forward fetch. Production, `main`, production EcoCash and hosted configuration were left unchanged. Unexecuted checks are pending. They are not recorded as passed. The wallet-currency test correction and this audit record were later committed as `8c1e4ba` and pushed to `development`.
 
 ### Preparation
 
@@ -268,8 +268,24 @@ Configuration findings that need owner approval before any hosted change:
 
 - Development EcoCash sandbox processing is enabled. Production EcoCash was not inspected or changed.
 - `ADMIN_WEB_ORIGIN` and `RIDERS_DEVELOPMENT_ADMIN_ORIGIN` are `https://motorcycle-delivery-git-development-michael-munatsi-s-projects.vercel.app`. That URL redirected to Vercel login. `https://admin.dev.riders.co.zw` did not resolve in earlier checks.
-- `RIDERS_DEVELOPMENT_CUSTOMER_ORIGIN` is the Vercel git URL `https://customer-pwa-git-development-michael-munatsi-s-projects.vercel.app`, which is also Vercel-protected. The public customer development site used here is `https://dev.riders.co.zw`.
-- No deployment or configuration change was made.
+- `RIDERS_DEVELOPMENT_CUSTOMER_ORIGIN` was the Vercel git URL `https://customer-pwa-git-development-michael-munatsi-s-projects.vercel.app`, which is also Vercel-protected. The public customer development site used here is `https://dev.riders.co.zw`.
+- After approval, that development variable was replaced. See the origin-mismatch section below.
+
+### Development customer-origin mismatch
+
+`https://dev.riders.co.zw` is a public Vercel custom domain. DNS is a CNAME to `5cbabfb03b2a2f25.vercel-dns-017.com`. `GET /` returned 200 and `GET /service-area` returned 200 through that host. The development HTML referenced `/assets/index-Hw58NbR8.js`. Production `https://app.riders.co.zw` referenced `/assets/index-C5Qmw7hm.js`, and production `/service-area` returned 503. The Vercel git URL redirected to Vercel SSO and is not usable as a public customer origin.
+
+The Customer PWA calls `/auth`, `/customers` and `/service-area` on its own origin. `customer-pwa/src/api/client.ts` uses `credentials: 'same-origin'`. The hosted CSP `connect-src` allows `'self'` and does not allow the Railway API host. Browser refresh cookies are host-only, so a session created on `dev.riders.co.zw` stays on that host. Railway CORS allows only `ADMIN_WEB_ORIGIN` and sets `credentials: false`. Customer login on `dev.riders.co.zw` therefore does not depend on `RIDERS_DEVELOPMENT_CUSTOMER_ORIGIN`.
+
+`RIDERS_DEVELOPMENT_CUSTOMER_ORIGIN` is read by `GET /admin/developer-tools`. That endpoint returns `customerPwaUrl` and requires the six development and production origins to be present, HTTPS, and unique. The variable holds one origin. It cannot list both the git URL and `dev.riders.co.zw`.
+
+Development notification styling in `customer-pwa/src/pwa/pushPolicy.ts` applies only when the hostname is `dev.riders.co.zw`.
+
+Recommendation: keep live customer verification on `https://dev.riders.co.zw`. After approval, set `RIDERS_DEVELOPMENT_CUSTOMER_ORIGIN` to `https://dev.riders.co.zw` in place of the Vercel git URL. Do not add a second customer origin to that variable. Leave the git URL under Vercel protection.
+
+The owner approved that replacement. On Railway development service `riders-backend-development`, `RIDERS_DEVELOPMENT_CUSTOMER_ORIGIN` was set to `https://dev.riders.co.zw`. The previous git URL value was replaced. No second origin was added. Production variables, `ADMIN_WEB_ORIGIN`, CORS, cookie settings, WhatsApp authentication settings and EcoCash settings were not changed.
+
+The variable change redeployed development commit `8c1e4ba` as deployment `6b2a343f-038c-4b40-8387-fbed1e98aa8c`, which reached `SUCCESS`. Runtime logs showed Nest started and the database connectivity check succeeded. SSH on the new process confirmed `RIDERS_DEVELOPMENT_CUSTOMER_ORIGIN=https://dev.riders.co.zw`, `ADMIN_WEB_ORIGIN` still the admin git URL, `BROWSER_REFRESH_COOKIE_ENABLED=true`, `PRIVATE_TEST_AUTH_ENABLED=false` and `DEV_OTP_ENABLED=false`. `GET /` on the development API returned 200 `Hello World!`. `GET https://dev.riders.co.zw/service-area` returned 200. Unauthenticated `GET /customers/me` returned 401. The customer Vercel git URL still returned 302 to Vercel SSO. CORS preflight still answered with `Access-Control-Allow-Origin` equal to the admin git URL and no credentials header.
 
 ### Hosted authentication
 
@@ -311,10 +327,10 @@ Result: 27 tests passed, 0 failed, 0 skipped. The disposable container was remov
 ### Blockers and owner assistance
 
 1. Unlock the attached SM-S906B and leave it unlocked for the rider-app checks.
-2. Provide an authorized development WhatsApp number for customer login, and a separate authorized rider number if those accounts differ. Enter or relay the OTPs when they arrive.
+2. Complete customer WhatsApp sign-in on `https://dev.riders.co.zw/sign-in` with an authorized development account.
 3. Sign in to Vercel for the development admin deployment, or provide a reachable development admin origin, then complete admin password and email OTP.
 4. Confirm mailbox access for admin OTP and rider-review emails.
 5. Approve location and notification prompts on the rider phone when those tests start. Say if granting those permissions over `adb` is acceptable.
 6. Provide a second customer or rider account for logout, switching and unauthorized-access checks.
 
-This stage did not modify production, enable production EcoCash, merge into `main`, or start a final release.
+This stage did not modify production, enable production EcoCash, merge into `main`, or start a final release. The approved development customer-origin replacement did not change production.
