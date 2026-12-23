@@ -38,34 +38,38 @@ const questions = [
       <figcaption class="map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></figcaption>
     </figure>
   </section>
-  <div class="mint">
+  <div class="home-benefits">
     <ul class="wrap benefits">
       {benefits.map(([icon, text]) => <li><Icon name={icon} />{text}</li>)}
     </ul>
   </div>
-  <section class="wrap section" id="services">
-    <p class="eyebrow">Delivery services</p>
-    <h2>What can you send?</h2>
-    <Services />
+  <section class="mint" id="services">
+    <div class="wrap section">
+      <p class="eyebrow">Delivery services</p>
+      <h2>What can you send?</h2>
+      <Services />
+    </div>
   </section>
-  <section class="mint" id="how-it-works">
+  <section id="how-it-works">
     <div class="wrap section">
       <h2>How it works</h2>
       <Steps />
       <a class="more" href="/how-it-works">See the full booking guide <Icon name="arrow" /></a>
     </div>
   </section>
-  <section class="wrap section split showcase">
-    <div>
-      <p class="eyebrow">The Riders app</p>
-      <h2>Your delivery.<br />In your hands.</h2>
-      <div class="actions"><a class="button" href={booking}>Book a delivery <Icon name="arrow" /></a></div>
+  <section class="mint">
+    <div class="wrap section split showcase">
+      <div>
+        <p class="eyebrow">The Riders app</p>
+        <h2>Your delivery.<br />In your hands.</h2>
+        <div class="actions"><a class="button" href={booking}>Book a delivery <Icon name="arrow" /></a></div>
+      </div>
+      <ul class="features">
+        {features.map(([icon, title, copy]) => <li><Icon name={icon} /><div><h3>{title}</h3><p>{copy}</p></div></li>)}
+      </ul>
     </div>
-    <ul class="features">
-      {features.map(([icon, title, copy]) => <li><Icon name={icon} /><div><h3>{title}</h3><p>{copy}</p></div></li>)}
-    </ul>
   </section>
-  <section class="mint" id="business">
+  <section id="business">
     <div class="wrap section split">
       <BusinessPortrait lazy />
       <div>
@@ -76,21 +80,23 @@ const questions = [
       </div>
     </div>
   </section>
-  <section class="wrap section split" id="company">
-    <div>
-      <p class="eyebrow"><Icon name="pin" /> Service coverage</p>
-      <h2>Can we deliver on your route?</h2>
-      <p>We currently operate in Harare and are expanding to other cities across Zimbabwe.</p>
-    </div>
-    <div>
-      <h2>Common questions</h2>
-      <div class="faq">
-        {questions.map(([question, answer]) => <FaqItem question={question}><p>{answer}</p></FaqItem>)}
+  <section class="mint" id="company">
+    <div class="wrap section split">
+      <div>
+        <p class="eyebrow"><Icon name="pin" /> Service coverage</p>
+        <h2>Can we deliver on your route?</h2>
+        <p>We currently operate in Harare and are expanding to other cities across Zimbabwe.</p>
       </div>
-      <a class="more" href="/help">More questions <Icon name="arrow" /></a>
+      <div>
+        <h2>Common questions</h2>
+        <div class="faq">
+          {questions.map(([question, answer]) => <FaqItem question={question}><p>{answer}</p></FaqItem>)}
+        </div>
+        <a class="more" href="/help">More questions <Icon name="arrow" /></a>
+      </div>
     </div>
   </section>
-  <section class="mint">
+  <section>
     <div class="wrap recruit">
       <div><h2>Ride with us</h2><p>Earn money delivering with Riders. Discover what you need to get started.</p></div>
       <a class="button" href="/become-a-rider">Become a rider</a>
@@ -99,6 +105,10 @@ const questions = [
 </Base>
 
 <style>
+  @media (min-width: 769px) and (max-height: 850px) {
+    .home-benefits .benefits { padding-block: 1.5rem; }
+  }
+
   .hero > div { min-width: 0; container-type: inline-size; }
   .hero h1 {
     font-size: min(5.5rem, 13cqi);
