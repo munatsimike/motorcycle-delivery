@@ -105,6 +105,13 @@ const questions = [
 </Base>
 
 <style>
+  #company :global(.faq details[open]) {
+    background-color: var(--background);
+  }
+  #company :global(.faq.faq-ready details:not(.is-open)) {
+    background-color: transparent;
+  }
+
   @media (min-width: 769px) and (max-height: 850px) {
     .home-benefits .benefits { padding-block: 1.5rem; }
   }
