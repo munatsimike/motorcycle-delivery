@@ -1,5 +1,14 @@
 ---
-const steps = [
+interface Props {
+  rider?: boolean;
+}
+
+const { rider = false } = Astro.props;
+const steps = rider ? [
+  ['Apply', 'Submit your personal details, driving licence and motorbike information.'],
+  ['Get approved', 'Our team reviews your application and documents.'],
+  ['Start delivering', 'Once you and your motorbike are approved, start accepting deliveries in the Riders app.'],
+] : [
   ['Add your details', 'Enter pickup and delivery addresses and a contact for each.'],
   ['Get offers', 'Available riders can respond to your request with a price.'],
   ['Choose a rider', 'Review the offers and pick the rider you prefer.'],
@@ -7,7 +16,7 @@ const steps = [
   ['Pay your rider', 'Pay the rider directly using cash or EcoCash.'],
 ];
 ---
-<ol class="steps">
+<ol class:list={["steps", { "steps--rider": rider }]}>
   {steps.map(([title, copy], i) => (
     <li>
       <div class="step-top"><span class="step-number">0{i + 1}</span></div>
@@ -41,6 +50,9 @@ const steps = [
   .steps h3 + p { margin-top: .85rem; }
   @media (max-width: 1100px) {
     .steps { --step-gap: 1.25rem; }
+  }
+  @media (min-width: 769px) {
+    .steps--rider { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 768px) {
     .steps {
