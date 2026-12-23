@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
+import { assertMigrateTarget } from './database-target.mjs';
 
 const backendRoot = resolve(import.meta.dirname, '..');
 const require = createRequire(resolve(backendRoot, 'package.json'));
@@ -214,6 +215,11 @@ export async function main() {
   }
   if (isTransactionPooler(databaseUrl)) {
     console.error('Refusing to deploy migrations through the transaction pooler on port 6543.');
+    return 1;
+  }
+  const targetProblem = assertMigrateTarget(databaseUrl);
+  if (targetProblem) {
+    console.error(targetProblem);
     return 1;
   }
 

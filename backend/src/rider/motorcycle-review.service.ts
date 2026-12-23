@@ -6,6 +6,7 @@ import { ensureDefaultMotorcycle } from './motorcycle-default.js';
 import { hasAcceptedAssignment, lockMotorcycle, lockRiderProfile } from './motorcycle-lock.js';
 import { syncRiderAccountApproval } from './rider-approval.service.js';
 import type { MotorcycleResponse } from './motorcycle.service.js';
+import { RiderReviewAlertService } from './rider-review-alert.service.js';
 
 export type VerificationDecision = 'VERIFY' | 'REJECT' | 'REVOKE';
 
@@ -36,10 +37,13 @@ type ReviewRow = {
 
 @Injectable()
 export class MotorcycleReviewService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reviewAlerts: RiderReviewAlertService,
+  ) {}
 
   async review(admin: AdminContext, motorcycleId: string, decision: VerificationDecision, now = new Date()): Promise<MotorcycleReviewResponse> {
-    return this.prisma.$transaction(async (tx) => {
+    const reviewed = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.motorcycle.findUnique({ where: { id: motorcycleId } });
       if (!existing) {
         throw new NotFoundException('Motorcycle not found');
@@ -64,8 +68,10 @@ export class MotorcycleReviewService {
             now,
           );
       await syncRiderAccountApproval(tx, admin, current.riderProfileId, now, true);
-      return toReview(reviewed);
+      return { response: toReview(reviewed), riderProfileId: current.riderProfileId };
     });
+    await this.reviewAlerts.consider(reviewed.riderProfileId, now).catch(() => undefined);
+    return reviewed.response;
   }
 }
 

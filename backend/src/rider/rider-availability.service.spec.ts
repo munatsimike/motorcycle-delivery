@@ -17,6 +17,9 @@ import type { RiderContext } from '../auth/rider-access.service.js';
 import { BidAcceptanceService } from '../delivery/bid-acceptance.service.js';
 import { DispatchService } from '../delivery/dispatch.service.js';
 import { MotorcycleService } from './motorcycle.service.js';
+import type { RiderReviewAlertService } from './rider-review-alert.service.js';
+
+const reviewAlerts = { consider: async () => undefined } as unknown as RiderReviewAlertService;
 import {
   AVAILABILITY_NO_LONGER_ELIGIBLE_MESSAGE,
   AVAILABILITY_NO_LONGER_ELIGIBLE_REASON,
@@ -819,7 +822,7 @@ function context() {
   };
   return {
     service: new RiderAvailabilityService(db as unknown as PrismaService),
-    motorcyclesService: new MotorcycleService(db as unknown as PrismaService),
+    motorcyclesService: new MotorcycleService(db as unknown as PrismaService, reviewAlerts),
     motorcycles,
     assignments,
     writes,

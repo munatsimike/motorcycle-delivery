@@ -16,6 +16,9 @@ import type { RiderContext } from '../auth/rider-access.service.js';
 import { LicenceImageService } from './licence-image.service.js';
 import { LicenceReviewService, readLicenceReview } from './licence-review.service.js';
 import type { ObjectStorage } from './object-storage.js';
+import type { RiderReviewAlertService } from './rider-review-alert.service.js';
+
+const reviewAlerts = { consider: async () => undefined } as unknown as RiderReviewAlertService;
 
 const NOW = new Date('2026-10-13T12:00:00.000Z');
 const ADMIN = { userId: 'admin-1' };
@@ -441,8 +444,8 @@ function context() {
   };
 
   return {
-    service: new LicenceReviewService(db as unknown as PrismaService, storage as unknown as ObjectStorage),
-    licences: new LicenceImageService(db as unknown as PrismaService, storage as unknown as ObjectStorage),
+    service: new LicenceReviewService(db as unknown as PrismaService, storage as unknown as ObjectStorage, reviewAlerts),
+    licences: new LicenceImageService(db as unknown as PrismaService, storage as unknown as ObjectStorage, reviewAlerts),
     db,
     images,
     reviewRows: reviews,
@@ -505,7 +508,7 @@ it('returns the reviewing administrator name beside the stored reviewer id', asy
       },
     },
   };
-  const page = await new LicenceReviewService(prisma as unknown as PrismaService, {} as ObjectStorage).listForRider('profile-1', {});
+  const page = await new LicenceReviewService(prisma as unknown as PrismaService, {} as ObjectStorage, reviewAlerts).listForRider('profile-1', {});
   expect(select).toMatchObject({ reviewerId: true, reviewer: { select: { fullName: true } } });
   expect(page.data[0]).toMatchObject({ reviewerId: 'admin-1', reviewerName: 'Ada Admin' });
   expect(page.data[1]).toMatchObject({ reviewerId: 'admin-2', reviewerName: '   ' });

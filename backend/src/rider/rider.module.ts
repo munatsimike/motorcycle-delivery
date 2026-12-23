@@ -34,6 +34,10 @@ import { RiderOnboardingController } from './rider-onboarding.controller.js';
 import { RiderPushDeviceController } from './rider-push-device.controller.js';
 import { RiderPushDeviceService } from './rider-push-device.service.js';
 import { RiderOnboardingService } from './rider-onboarding.service.js';
+import { RiderReviewAlertSender } from './rider-review-alert.sender.js';
+import { RiderReviewAlertService } from './rider-review-alert.service.js';
+import { RiderReviewAlertWorker } from './rider-review-alert.worker.js';
+import { RiderReviewEmailService } from './rider-review-email.service.js';
 import { EcocashAdminController } from './ecocash-admin.controller.js';
 import { EcocashAdminService } from './ecocash-admin.service.js';
 import { EcocashAttemptHistoryController } from './ecocash-attempt-history.controller.js';
@@ -92,6 +96,10 @@ import { createS3Client, S3_CLIENT_FACTORY, S3ObjectStorage } from './s3-object-
     RiderAvailabilityService,
     RiderLocationService,
     RiderOnboardingService,
+    RiderReviewAlertService,
+    RiderReviewEmailService,
+    RiderReviewAlertSender,
+    RiderReviewAlertWorker,
     DispatchWorker,
     V2NoticeWorker,
     RiderPushDeviceService,

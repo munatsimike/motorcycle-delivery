@@ -16,6 +16,9 @@ import { TooManyRequestsException } from '../auth/too-many-requests.exception.js
 import { LicenceImageService } from './licence-image.service.js';
 import { INCOMING_IMAGE_MAX_BYTES } from './licence.constants.js';
 import type { ObjectStorage } from './object-storage.js';
+import type { RiderReviewAlertService } from './rider-review-alert.service.js';
+
+const reviewAlerts = { consider: vi.fn(async () => undefined) } as unknown as RiderReviewAlertService;
 
 const NOW = new Date('2026-10-13T12:00:00.000Z');
 const RIDER: RiderContext = { userId: 'user-1', riderProfileId: 'profile-1' };
@@ -180,6 +183,16 @@ describe('LicenceImageService', () => {
 
     const empty = context();
     await expect(empty.service.current(RIDER)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('keeps a stored licence upload when review-alert enqueue fails', async () => {
+    const ctx = context();
+    vi.mocked(reviewAlerts.consider).mockRejectedValueOnce(new Error('alert enqueue failed'));
+
+    await expect(ctx.service.upload(RIDER, await jpeg(), NOW)).resolves.toMatchObject({
+      reviewStatus: LicenceImageReviewStatus.PENDING,
+    });
+    expect(ctx.images.some((image) => image.status === LicenceImageStatus.STORED)).toBe(true);
   });
 });
 
@@ -359,7 +372,7 @@ function context() {
     delete: vi.fn(async () => undefined),
   };
   return {
-    service: new LicenceImageService(db as unknown as PrismaService, storage as unknown as ObjectStorage),
+    service: new LicenceImageService(db as unknown as PrismaService, storage as unknown as ObjectStorage, reviewAlerts),
     storage,
     images,
     profiles,

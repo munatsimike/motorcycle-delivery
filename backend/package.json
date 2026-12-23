@@ -15,6 +15,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "migrate:deploy": "node scripts/deploy-migrations.mjs",
+    "migrate:local": "node scripts/migrate-local.mjs",
     "retention:once": "node dist/delivery/coordinate-retention.main.js",
     "admin:bootstrap:production": "node dist/auth/bootstrap-production-admin.js",
     "admin:create:production": "node dist/auth/create-production-admin.js",

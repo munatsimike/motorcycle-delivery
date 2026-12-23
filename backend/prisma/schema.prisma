@@ -420,6 +420,7 @@ model RiderProfile {
   requestDeclines    RiderRequestDecline[]
   ratings            RiderRating[]
   v2OutboxEvents     V2OutboxEvent[]
+  reviewAlerts       RiderReviewAlert[]
   progressCommands   DeliveryProgressCommand[]
 
   @@index([approvalStatus, availability])
@@ -1912,6 +1913,52 @@ model V2OutboxEvent {
   @@unique([assignmentId, eventType])
   @@index([status, createdAt])
   @@map("v2_outbox_events")
+}
+
+enum RiderReviewAlertKind {
+  INITIAL
+  RESUBMISSION
+
+  @@map("rider_review_alert_kind")
+}
+
+enum RiderReviewAlertStatus {
+  PENDING
+  SENT
+  FAILED
+
+  @@map("rider_review_alert_status")
+}
+
+// Durable admin email when a rider application is ready for review.
+// The unique dedupe key rejects a second row for the same review cycle.
+// A worker claims PENDING rows with FOR UPDATE SKIP LOCKED. Success sets SENT.
+// A send failure increments attempt_count and retries with backoff. After the
+// bounded attempt limit the row becomes FAILED. Enqueue and send failures do
+// not change the rider application, licence, or motorcycle.
+model RiderReviewAlert {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  riderProfileId String                  @map("rider_profile_id") @db.Uuid
+  kind           RiderReviewAlertKind
+  status         RiderReviewAlertStatus  @default(PENDING)
+  dedupeKey      String                  @unique @map("dedupe_key") @db.VarChar(160)
+  fingerprint    String                  @db.Char(64)
+  supersededAt   DateTime?               @map("superseded_at") @db.Timestamptz(6)
+  attemptCount   Int                     @default(0) @map("attempt_count")
+  claimedAt      DateTime?               @map("claimed_at") @db.Timestamptz(6)
+  claimToken     String?                 @map("claim_token") @db.Uuid
+  nextAttemptAt  DateTime?               @map("next_attempt_at") @db.Timestamptz(6)
+  lastFailure    String?                 @map("last_failure") @db.VarChar(40)
+  lastAttemptAt  DateTime?               @map("last_attempt_at") @db.Timestamptz(6)
+  failedAt       DateTime?               @map("failed_at") @db.Timestamptz(6)
+  sentAt         DateTime?               @map("sent_at") @db.Timestamptz(6)
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  riderProfile RiderProfile @relation(fields: [riderProfileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([status, createdAt])
+  @@index([riderProfileId, createdAt])
+  @@map("rider_review_alerts")
 }
 
 

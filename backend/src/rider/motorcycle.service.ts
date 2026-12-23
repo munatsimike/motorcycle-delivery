@@ -8,6 +8,7 @@ import { readMotorcycleIdentity } from './motorcycle-identity.js';
 import { assertCanChangeMotorcycle, hasAcceptedAssignment, lockRiderMotorcycles, lockRiderProfile } from './motorcycle-lock.js';
 import { activeMotorbikeSuccessor } from './motorcycle-removal.js';
 import { syncRiderAccountApproval } from './rider-approval.service.js';
+import { RiderReviewAlertService } from './rider-review-alert.service.js';
 
 export type MotorcycleResponse = {
   id: string;
@@ -36,7 +37,10 @@ type MotorcycleRow = {
 
 @Injectable()
 export class MotorcycleService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reviewAlerts: RiderReviewAlertService,
+  ) {}
 
   async register(rider: RiderContext, body: unknown, now = new Date()): Promise<MotorcycleResponse> {
     const identity = readMotorcycleIdentity(body);
@@ -55,7 +59,9 @@ export class MotorcycleService {
           updatedAt: now,
         },
       });
-      return toResponse(created);
+      const response = toResponse(created);
+      await this.reviewAlerts.consider(rider.riderProfileId, now).catch(() => undefined);
+      return response;
     } catch (error) {
       if (isUniqueConstraint(error)) {
         throw new ConflictException('That registration number is already registered');
@@ -103,13 +109,16 @@ export class MotorcycleService {
           },
         });
         await syncRiderAccountApproval(tx, { userId: rider.userId }, rider.riderProfileId, now, true);
-        return toResponse(updated);
+        return updated;
       } catch (error) {
         if (isUniqueConstraint(error)) {
           throw new ConflictException('That registration number is already registered');
         }
         throw error;
       }
+    }).then(async (updated) => {
+      await this.reviewAlerts.consider(rider.riderProfileId, now).catch(() => undefined);
+      return toResponse(updated);
     });
   }
 
@@ -158,6 +167,7 @@ export class MotorcycleService {
       }
       await syncRiderAccountApproval(tx, { userId: rider.userId }, rider.riderProfileId, now, true);
     });
+    await this.reviewAlerts.consider(rider.riderProfileId, now).catch(() => undefined);
   }
 
   async selectActive(rider: RiderContext, motorcycleId: string, now = new Date()): Promise<MotorcycleResponse> {

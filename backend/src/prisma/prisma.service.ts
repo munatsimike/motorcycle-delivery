@@ -4,18 +4,29 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '../generated/prisma/client.js';
+import { readEnvFileValue } from '../load-env.js';
 import { databasePoolConfig, describeDatabaseError } from './database-connection.js';
+import {
+  isLocalDeliveryDb,
+  isLocalHost,
+  isProductionDatabaseUrl,
+  isRailwayRuntime,
+  isTestRuntime,
+  parseDatabaseUrl,
+} from './database-target.js';
 
 const logger = new Logger('PrismaService');
 
+function envFileCandidates(): string[] {
+  return [
+    resolve(process.cwd(), '.env'),
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../.env'),
+  ];
+}
+
 function loadDatabaseUrl(): string {
   if (!process.env.DATABASE_URL) {
-    const candidates = [
-      resolve(process.cwd(), '.env'),
-      resolve(dirname(fileURLToPath(import.meta.url)), '../../.env'),
-    ];
-
-    for (const envFile of candidates) {
+    for (const envFile of envFileCandidates()) {
       if (!existsSync(envFile)) {
         continue;
       }
@@ -25,12 +36,42 @@ function loadDatabaseUrl(): string {
     }
   }
 
+  if (!isRailwayRuntime() && !isTestRuntime() && !isLocalDeliveryDb(process.env.DATABASE_URL ?? '')) {
+    for (const envFile of envFileCandidates()) {
+      if (!existsSync(envFile)) {
+        continue;
+      }
+      const fileUrl = readEnvFileValue(envFile, 'DATABASE_URL') ?? '';
+      if (isLocalDeliveryDb(fileUrl)) {
+        process.env.DATABASE_URL = fileUrl;
+        process.env.DATABASE_SSL_CA = readEnvFileValue(envFile, 'DATABASE_SSL_CA') ?? '';
+      }
+      break;
+    }
+  }
+
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is not set');
   }
-
+  assertRuntimeDatabaseUrl(databaseUrl);
   return databaseUrl;
+}
+
+function assertRuntimeDatabaseUrl(databaseUrl: string): void {
+  if (isProductionDatabaseUrl(databaseUrl) && process.env.RAILWAY_ENVIRONMENT_NAME !== 'production') {
+    throw new Error('Refusing a production DATABASE_URL outside Railway production');
+  }
+  const parsed = parseDatabaseUrl(databaseUrl);
+  if (isRailwayRuntime()) {
+    return;
+  }
+  if (isTestRuntime() && parsed && isLocalHost(parsed.hostname)) {
+    return;
+  }
+  if (!isLocalDeliveryDb(databaseUrl)) {
+    throw new Error('Local development uses delivery_db on localhost only');
+  }
 }
 
 @Injectable()

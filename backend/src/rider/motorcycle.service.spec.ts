@@ -13,6 +13,9 @@ import { assignmentMotorcycleConstraintHolds, motorcycleOwnerConstraintHolds } f
 import { motorcycleForAcceptance } from './motorcycle-eligibility.js';
 import { MotorcycleReviewService } from './motorcycle-review.service.js';
 import { MotorcycleService } from './motorcycle.service.js';
+import type { RiderReviewAlertService } from './rider-review-alert.service.js';
+
+const reviewAlerts = { consider: async () => undefined } as unknown as RiderReviewAlertService;
 
 const NOW = new Date('2026-10-13T12:00:00.000Z');
 const LATER = new Date('2026-10-14T12:00:00.000Z');
@@ -584,8 +587,8 @@ function context() {
   };
 
   return {
-    service: new MotorcycleService(db as unknown as PrismaService),
-    review: new MotorcycleReviewService(db as unknown as PrismaService),
+    service: new MotorcycleService(db as unknown as PrismaService, reviewAlerts),
+    review: new MotorcycleReviewService(db as unknown as PrismaService, reviewAlerts),
     motorcycles,
     assignments,
     profile,

@@ -18,6 +18,7 @@ import { adminPage, readAdminPage } from '../http/admin-query.js';
 import { lockLicenceImage, lockRiderProfile } from './motorcycle-lock.js';
 import { syncRiderAccountApproval } from './rider-approval.service.js';
 import { ObjectStorage } from './object-storage.js';
+import { RiderReviewAlertService } from './rider-review-alert.service.js';
 import { logStorageFailure } from './storage-log.js';
 
 const LICENCE_NUMBER_MAX = 50;
@@ -48,6 +49,7 @@ export class LicenceReviewService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: ObjectStorage,
+    private readonly reviewAlerts: RiderReviewAlertService,
   ) {}
 
   async review(
@@ -56,14 +58,17 @@ export class LicenceReviewService {
     command: LicenceReviewCommand,
     now = new Date(),
   ): Promise<LicenceReviewResponse> {
+    let result: LicenceReviewResponse;
     try {
-      return await this.prisma.$transaction((tx) => applyReview(tx, admin.userId, riderProfileId, command, now));
+      result = await this.prisma.$transaction((tx) => applyReview(tx, admin.userId, riderProfileId, command, now));
     } catch (error) {
       if (isForeignKeyConstraint(error)) {
         throw new ConflictException('This licence image can no longer be reviewed');
       }
       throw error;
     }
+    await this.reviewAlerts.consider(riderProfileId, now).catch(() => undefined);
+    return result;
   }
 
   async listForRider(riderProfileId: string, query: Record<string, unknown>) {

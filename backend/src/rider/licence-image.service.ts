@@ -28,6 +28,7 @@ import {
 import { lockRiderLicenceImages, lockRiderProfile } from './motorcycle-lock.js';
 import { syncRiderAccountApproval } from './rider-approval.service.js';
 import { ObjectStorage } from './object-storage.js';
+import { RiderReviewAlertService } from './rider-review-alert.service.js';
 import { logStorageFailure } from './storage-log.js';
 
 export type LicenceImageResponse = {
@@ -51,6 +52,7 @@ export class LicenceImageService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: ObjectStorage,
+    private readonly reviewAlerts: RiderReviewAlertService,
   ) {}
 
   async upload(rider: RiderContext, bytes: Buffer, now = new Date()): Promise<LicenceImageResponse> {
@@ -142,6 +144,7 @@ export class LicenceImageService {
         }
         return saved;
       });
+      await this.reviewAlerts.consider(profile.id, now).catch(() => undefined);
       return toResponse(stored);
     } catch (error) {
       if (error instanceof ConflictException || error instanceof NotFoundException) {
