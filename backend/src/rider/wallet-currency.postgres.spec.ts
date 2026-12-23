@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -19,13 +20,12 @@ import {
 } from './wallet-ledger.js';
 
 const exec = promisify(execFile);
-const require = createRequire(import.meta.url);
-const PRISMA_CLI = require.resolve('prisma/build/index.js');
 const HOST = '127.0.0.1';
 const PORT = 54480;
 const DATABASE = 'wallet_phase2';
 const CONTAINER = 'riders-wallet-phase2-pg';
 const DISPOSABLE_URL = `postgresql://postgres:postgres@${HOST}:${PORT}/${DATABASE}`;
+const BACKEND = resolve(import.meta.dirname, '../..');
 const NOW = new Date('2026-11-16T08:00:00.000Z');
 const DEADLINE = new Date('2026-11-16T18:00:00.000Z');
 
@@ -47,7 +47,7 @@ beforeAll(async () => {
   if (parsed.hostname !== HOST || parsed.port !== String(PORT) || parsed.pathname !== `/${DATABASE}`) {
     throw new Error('Refusing to use a database that is not the disposable wallet phase 2 database');
   }
-  if (/supabase|railway|pooler/i.test(DISPOSABLE_URL)) {
+  if (/supabase|railway|rlwy|neon|pooler/i.test(DISPOSABLE_URL) || DISPOSABLE_URL.includes('jlemgmehlgvrshaalzlm')) {
     throw new Error('Refusing a hosted database');
   }
   await exec('docker', ['rm', '-f', CONTAINER], { windowsHide: true }).catch(() => undefined);
@@ -64,16 +64,16 @@ beforeAll(async () => {
     await observer.end();
     throw new Error('Refusing a database that already contains hosted Supabase schemas');
   }
+  const identity = await observer.query('SELECT current_database() AS database');
+  if (identity.rows[0]?.database !== DATABASE) {
+    await observer.end();
+    throw new Error('Disposable database identity did not match');
+  }
   process.env.DATABASE_URL = DISPOSABLE_URL;
   delete process.env.DATABASE_SSL_CA;
   process.env.V2_MARKETPLACE_ENABLED = 'true';
   try {
-    await exec(process.execPath, [PRISMA_CLI, 'db', 'push', '--accept-data-loss'], {
-      cwd: process.cwd(),
-      env: process.env,
-      windowsHide: true,
-      maxBuffer: 20 * 1024 * 1024,
-    });
+    await applyMigrations(observer);
     await ensureRiderLocationPosition((sql) => observer.query(sql));
   } finally {
     await observer.end().catch(() => undefined);
@@ -94,22 +94,16 @@ beforeAll(async () => {
     data: { userId: customerUser.id, kind: 'INDIVIDUAL', name: 'Customer', address: 'Harare' },
   });
   customer = { userId: customerUser.id, role: UserRole.CUSTOMER, customerAccountId: account.id };
-  await prisma.walletConfig.create({
-    data: {
-      configVersion: 1,
-      currency: 'USD',
-      welcomeBonus: '0.00',
-      defaultBorrowingLimit: '50.00',
-      platformFee: '1.50',
-      isActive: true,
-      createdById: adminId,
-    },
-  });
+  const walletConfig = await prisma.walletConfig.findFirst({ where: { currency: 'USD' }, orderBy: { configVersion: 'asc' } });
+  if (!walletConfig || walletConfig.configVersion !== 1) {
+    throw new Error('Migrated wallet configuration version 1 is missing');
+  }
+  const exchangeRate = await prisma.exchangeRate.findUnique({ where: { rateVersion: 1 } });
+  if (!exchangeRate || exchangeRate.zigPerUsd.toFixed(4) !== '33.0000' || !exchangeRate.isActive) {
+    throw new Error('Migrated exchange rate version 1 is missing');
+  }
   await prisma.v2CommissionRate.create({
     data: { rateVersion: 1, basisPoints: 1_000, isActive: true, createdById: adminId },
-  });
-  await prisma.exchangeRate.create({
-    data: { rateVersion: 1, zigPerUsd: '33.0000', isActive: true, createdById: adminId },
   });
 }, 180_000);
 
@@ -717,6 +711,74 @@ function nextPhone(): string {
 function nextRegistration(): string {
   registration += 1;
   return String(registration);
+}
+
+async function applyMigrations(connected: pg.Client): Promise<void> {
+  const names = readdirSync(resolve(BACKEND, 'prisma/migrations'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  const server = await connected.query('SHOW server_version');
+  if (!String(server.rows[0]?.server_version).startsWith('17.')) {
+    throw new Error('Refusing a database that is not PostgreSQL 17');
+  }
+  for (const name of names) {
+    const parsed = new URL(DISPOSABLE_URL);
+    if (parsed.hostname !== HOST || parsed.port !== String(PORT) || parsed.pathname !== `/${DATABASE}`) {
+      throw new Error('Refusing to migrate a database that is not the disposable wallet phase 2 database');
+    }
+    const sql = readFileSync(resolve(BACKEND, 'prisma/migrations', name, 'migration.sql'), 'utf8');
+    const client = new pg.Client({ connectionString: DISPOSABLE_URL });
+    await client.connect();
+    try {
+      const current = await client.query('SELECT current_database() AS database');
+      if (current.rows[0]?.database !== DATABASE) {
+        throw new Error('Refusing to migrate a database that is not the disposable wallet phase 2 database');
+      }
+      await client.query('BEGIN');
+      for (const statement of sqlStatements(sql)) {
+        await client.query(statement);
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      const caught = error as { code?: string; message?: string };
+      throw new Error(`${name} failed (${caught.code ?? 'unknown'}): ${caught.message ?? ''}`);
+    } finally {
+      await client.end();
+    }
+  }
+}
+
+function sqlStatements(sql: string): string[] {
+  const statements: string[] = [];
+  let current = '';
+  let dollar = '';
+  for (let index = 0; index < sql.length; index += 1) {
+    if (!dollar && sql.startsWith('--', index)) {
+      const newline = sql.indexOf('\n', index);
+      index = newline === -1 ? sql.length : newline;
+      continue;
+    }
+    const tag = /^\$[A-Za-z0-9_]*\$/.exec(sql.slice(index));
+    if (tag) {
+      if (!dollar) dollar = tag[0];
+      else if (dollar === tag[0]) dollar = '';
+      current += tag[0];
+      index += tag[0].length - 1;
+      continue;
+    }
+    if (!dollar && sql[index] === ';') {
+      const statement = current.trim();
+      if (statement) statements.push(statement);
+      current = '';
+      continue;
+    }
+    current += sql[index];
+  }
+  const statement = current.trim();
+  if (statement) statements.push(statement);
+  return statements;
 }
 
 async function waitForPostgres() {

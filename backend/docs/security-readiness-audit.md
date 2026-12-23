@@ -239,10 +239,82 @@ Prisma 7.10.1 no longer provides `prisma skills sync`. The existing `postinstall
 | Disposable PostgreSQL | 13 wallet deposit and ledger tests, 6 Task 4C admin audit tests, 3 bid-acceptance delivery tests and 2 Phase 5 migration tests passed. |
 | Safeguards | `scripts/database-target.test.mjs` passed. Production migrate authorization rules were not relaxed. |
 
-`wallet-currency.postgres.spec.ts` was not completed in this agent session. Prisma refused `prisma db push --accept-data-loss` without an explicit user consent step. Wallet credit, receipt uniqueness, ledger matching and compensating entries were covered by the migrated Task 4B suite. No development migration ran against production. Local `delivery_db` was used only for compiled startup after confirming it was local.
+`wallet-currency.postgres.spec.ts` was not completed in this agent session. Prisma refused `prisma db push --accept-data-loss` without an explicit user consent step. Wallet credit, receipt uniqueness, ledger matching and compensating entries were covered by the migrated Task 4B suite. No development migration ran against production. Local `delivery_db` was used only for compiled startup after confirming it was local. The hosted verification stage later reran that suite on a migrated disposable database; see the next section.
 
 ### Deployment compatibility and unresolved risks
 
 The updated packages remain compatible with the documented Railway flow: install with development dependencies present, `npm run build`, `npm run migrate:deploy`, then `npm run start:prod`. The CLI must stay available through install, generate and pre-deploy migrate. A later runtime prune would need separate hosted approval and a start command that runs only after migrations. The live Railway image was not inspected or redeployed.
 
 Unresolved: mysql2 and effect remain on the Prisma 7.10.1 CLI tree; `@prisma/client` still installs that CLI into a production `npm ls --omit=dev` listing; Prisma 8 is not a drop-in replacement; Vitest, Nest CLI and Mau development advisories remain; several older PostgreSQL suites still create schema with `prisma db push --accept-data-loss`; and the hosted image SBOM was not verified. Production EcoCash stays off.
+
+## Hosted and physical-device verification
+
+Reviewed development at `e2eb454` on 23 December 2026. `origin/development` was already at that commit after a fast-forward fetch. Production, `main`, production EcoCash and hosted configuration were left unchanged. Unexecuted checks are pending. They are not recorded as passed.
+
+### Preparation
+
+| Check | Result |
+| --- | --- |
+| Branch | Local `development` matched `origin/development` at `e2eb454fe32814f07b999429e233762a2b0905c7`. |
+| Railway development backend | Deployment `8630a68d-0242-4db7-9272-ac4db7f33e2a` succeeded for commit `e2eb454` on branch `development`. Healthcheck `/` succeeded. Runtime logs showed Nest started and the database connectivity check succeeded. `GET /` on `https://riders-backend-development-development.up.railway.app` returned `Hello World!`. |
+| Development database | SSH on `riders-backend-development` confirmed `RAILWAY_ENVIRONMENT_NAME=development`, `RIDERS_DEPLOY_ENV=development`, host `postgres-development.railway.internal`, database `riders_development`, and no production project ref. |
+| Pending migrations | `_prisma_migrations` held 93 finished rows and 0 unfinished rows. The applied-name checksum matched the 93 local migration directories. Latest applied migration: `20261223221000_admin_audit_integrity`. `motorcycle_reviews`, `rider_approval_audits` and `rider_review_alerts` exist. No development migration was applied in this stage. |
+| Database separation | Development uses Railway service `postgres-development` and database `riders_development`. Production remains a separate Railway environment and service, `motorcycle-delivery`, tracking `main` at `c0b08b2`. Production `DATABASE_URL` was not inspected. Public origins differ: development API and `https://dev.riders.co.zw` versus production `https://motorcycle-delivery-production.up.railway.app`, `https://admin.riders.co.zw` and `https://app.riders.co.zw`. |
+| Safeguards | Migration target checks were not relaxed. Production migrate authorization was not used. |
+
+Development runtime flags observed over SSH, without printing secrets: `NODE_ENV=production`, `BROWSER_REFRESH_COOKIE_ENABLED=true`, `PRIVATE_TEST_AUTH_ENABLED=false`, `DEV_OTP_ENABLED=false`, `V2_MARKETPLACE_ENABLED=true`, EcoCash sandbox flags all true (`ECOCASH_ENABLED`, `ECOCASH_AUTO_CREDIT_ENABLED`, `ECOCASH_TOP_UP_ENABLED`, `ECOCASH_RECONCILIATION_ENABLED`, `ECOCASH_ENVIRONMENT=sandbox`). Those EcoCash values were not changed.
+
+Configuration findings that need owner approval before any hosted change:
+
+- Development EcoCash sandbox processing is enabled. Production EcoCash was not inspected or changed.
+- `ADMIN_WEB_ORIGIN` and `RIDERS_DEVELOPMENT_ADMIN_ORIGIN` are `https://motorcycle-delivery-git-development-michael-munatsi-s-projects.vercel.app`. That URL redirected to Vercel login. `https://admin.dev.riders.co.zw` did not resolve in earlier checks.
+- `RIDERS_DEVELOPMENT_CUSTOMER_ORIGIN` is the Vercel git URL `https://customer-pwa-git-development-michael-munatsi-s-projects.vercel.app`, which is also Vercel-protected. The public customer development site used here is `https://dev.riders.co.zw`.
+- No deployment or configuration change was made.
+
+### Hosted authentication
+
+Unauthenticated development checks that ran:
+
+| Check | Result |
+| --- | --- |
+| Customer PWA pages | `https://dev.riders.co.zw/`, `/sign-in` and `/create-account` loaded. Sign-in and create-account ask for a WhatsApp number and a send-code action. |
+| Customer service area | `GET https://dev.riders.co.zw/service-area` returned 200 `{"mode":"worldwide","manualPriceBookings":false}`. |
+| Empty customer login | `POST /auth/customer/login/whatsapp` with `{}` returned 400. |
+| Unauthenticated customer profile | `GET /customers/me` returned 401. |
+| Refresh without a session | PWA and API `POST /auth/session/refresh` returned 401 and set no replacement cookie. |
+| Refresh with unmatched CSRF | Fake `riders_refresh` and `riders_csrf` cookies, with a missing or wrong `x-csrf-token`, returned 401 and set no replacement cookie. |
+| Unauthenticated logout cookie clearing | `POST https://dev.riders.co.zw/auth/session/logout` returned 401 and forwarded `riders_refresh` (`HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0`) and `riders_csrf` (`Secure; SameSite=Lax; Path=/; Max-Age=0`). The same clearing headers appeared when `Origin` was `https://evil.example`. Authenticated logout CSRF was not tested. |
+| Admin login route | Empty `POST /auth/admin/login` on the development API returned 400. Unauthenticated `GET /admin/dashboard/summary` returned 401. |
+| Rider routes | Unauthenticated `GET /riders/me/profile` and `GET /riders/me/onboarding` returned 401. |
+| Swagger | Development `/api/docs` returned 404. |
+
+Pending, not run: customer WhatsApp login and registration, admin password plus OTP login, authenticated refresh-cookie issue and rotation, session expiry, logout of a live session, account switching, multiple browser tabs, legacy session migration, admin OTP email delivery, and rider-review email delivery. These need an authorized development WhatsApp number, the matching OTP, Vercel access or a reachable admin origin, and access to the admin mailbox.
+
+### Android rider application
+
+A physical Samsung SM-S906B on Android 16 was attached over USB. `com.riders.rider.development` version `1.0.5-development` (`versionCode` 6) is installed. The development build is configured to call `https://riders-backend-development-development.up.railway.app`. At inspection, `POST_NOTIFICATIONS`, `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` were not granted. The phone was on the lock screen, so the app UI was not exercised.
+
+Pending, not run: WhatsApp authentication, licence and motorcycle submission, rider approval, session recovery after restart, GPS accuracy and freshness, background location recovery, and notification permission changes. These need the owner to unlock the phone, approve permission prompts, and complete WhatsApp OTP on an authorized rider number.
+
+### Live notifications and end-to-end delivery
+
+No live customer or rider notification was sent or opened. No development delivery was created, offered, accepted, collected, tracked, completed, cancelled or expired. Concurrent, duplicate and cross-account access checks were not run on the hosted apps.
+
+Pending, not run: foreground and background notifications, process death and recovery, recipient matching, logout and account switch, expired-request handling, automatic request opening, notification deep links, and the full delivery lifecycle.
+
+### Wallet-currency PostgreSQL test
+
+`wallet-currency.postgres.spec.ts` now applies the 93-migration chain on disposable PostGIS 17 at `127.0.0.1:54480/wallet_phase2`. It refuses hosted URLs, confirms database identity, reuses migrated wallet configuration version 1 and exchange-rate version 1, and creates commission-rate version 1. After migration it installs the test trigger that fills `rider_locations.position`, because Prisma inserts omit that geography column. Prisma `db push --accept-data-loss` was not used. `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` was not set.
+
+Result: 27 tests passed, 0 failed, 0 skipped. The disposable container was removed afterwards.
+
+### Blockers and owner assistance
+
+1. Unlock the attached SM-S906B and leave it unlocked for the rider-app checks.
+2. Provide an authorized development WhatsApp number for customer login, and a separate authorized rider number if those accounts differ. Enter or relay the OTPs when they arrive.
+3. Sign in to Vercel for the development admin deployment, or provide a reachable development admin origin, then complete admin password and email OTP.
+4. Confirm mailbox access for admin OTP and rider-review emails.
+5. Approve location and notification prompts on the rider phone when those tests start. Say if granting those permissions over `adb` is acceptable.
+6. Provide a second customer or rider account for logout, switching and unauthorized-access checks.
+
+This stage did not modify production, enable production EcoCash, merge into `main`, or start a final release.
