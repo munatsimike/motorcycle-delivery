@@ -376,7 +376,7 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
 .recruit h2 { font-size: 2rem; }
 .recruit a { flex: none; }
 .help-hero {
-  background: #FAF8F2;
+  background: var(--background);
   display: flex;
   align-items: stretch;
   overflow: visible;
