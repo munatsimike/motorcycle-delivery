@@ -124,6 +124,20 @@ describe('licence review', () => {
     await ctx.licences.upload(RIDER, await jpeg(), new Date(NOW.getTime() + 60_000));
 
     expect(ctx.reviewRows).toEqual(history);
+    expect(ctx.approvalAudits).toEqual([
+      expect.objectContaining({
+        actorId: 'admin-1',
+        action: 'STATUS_SYNC',
+        previousApprovalStatus: RiderApprovalStatus.PENDING,
+        newApprovalStatus: RiderApprovalStatus.REJECTED,
+      }),
+      expect.objectContaining({
+        actorId: 'user-1',
+        action: 'STATUS_SYNC',
+        previousApprovalStatus: RiderApprovalStatus.REJECTED,
+        newApprovalStatus: RiderApprovalStatus.PENDING,
+      }),
+    ]);
     expect(ctx.profile()).toMatchObject({
       verificationStatus: RiderVerificationStatus.PENDING,
       approvalStatus: RiderApprovalStatus.PENDING,
@@ -262,6 +276,7 @@ function context() {
   }];
   const images: ImageRow[] = [];
   const reviews: ReviewRow[] = [];
+  const approvalAudits: Array<Record<string, unknown>> = [];
   const locks: string[] = [];
   const state = { pauseFirstLock: false, paused: false, held: false, waiting: 0, generation: 0 };
   let releasePause: () => void = () => undefined;
@@ -388,6 +403,19 @@ function context() {
     riderProfile: profilesApi,
     riderLicenceImage: imagesApi,
     riderLicenceReview: reviewsApi,
+    riderApprovalAudit: {
+      async create({ data }: { data: Record<string, unknown> }) {
+        const row = { id: randomUUID(), ...data };
+        approvalAudits.push(row);
+        return row;
+      },
+      async update() {
+        throw new Error('rider approval audits are append-only');
+      },
+      async delete() {
+        throw new Error('rider approval audits are append-only');
+      },
+    },
     motorcycle: {
       async findMany() {
         return [];
@@ -417,6 +445,7 @@ function context() {
       const profileSnapshot = structuredClone(profiles);
       const imageSnapshot = structuredClone(images);
       const reviewSnapshot = structuredClone(reviews);
+      const approvalSnapshot = structuredClone(approvalAudits);
       const releases: Array<() => void> = [];
       const tx = {
         ...db,
@@ -435,6 +464,7 @@ function context() {
           profiles.splice(0, profiles.length, ...profileSnapshot);
           images.splice(0, images.length, ...imageSnapshot);
           reviews.splice(0, reviews.length, ...reviewSnapshot);
+          approvalAudits.splice(0, approvalAudits.length, ...approvalSnapshot);
         }
         throw error;
       } finally {
@@ -449,6 +479,7 @@ function context() {
     db,
     images,
     reviewRows: reviews,
+    approvalAudits,
     locks,
     storage,
     profile: () => profiles[0],

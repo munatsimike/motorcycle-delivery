@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { RiderApprovalAudit, RiderDetail, RiderLicenceReview, RiderWalletSummary } from '../lib/types';
+import type { RiderApprovalAudit, RiderDetail, RiderLicenceReview, RiderMotorcycleReview, RiderWalletSummary } from '../lib/types';
 import { RiderPage } from './RiderPage';
 
 const request = vi.hoisted(() => vi.fn());
@@ -53,7 +53,7 @@ afterEach(() => {
   request.mockReset();
 });
 
-function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string, string>> = [], availability = profile.availability, histories: { reviews?: RiderLicenceReview[]; approvals?: RiderApprovalAudit[]; motorcycles?: RiderDetail['motorcycles'] } = {}) {
+function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string, string>> = [], availability = profile.availability, histories: { reviews?: RiderLicenceReview[]; approvals?: RiderApprovalAudit[]; motorcycles?: RiderDetail['motorcycles']; motorcycleReviews?: RiderMotorcycleReview[] } = {}) {
   const puts: unknown[] = [];
   request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
@@ -67,6 +67,10 @@ function renderPage(wallet: RiderWalletSummary, exceptions: Array<Record<string,
     }
     if (method === 'GET' && path.startsWith(`/admin/riders/${RIDER}/approval-audits`)) {
       const data = histories.approvals ?? [];
+      return { data, pagination: { page: 1, limit: 20, total: data.length, totalPages: data.length ? 1 : 0 } };
+    }
+    if (method === 'GET' && path.startsWith(`/admin/riders/${RIDER}/motorcycle-reviews`)) {
+      const data = histories.motorcycleReviews ?? [];
       return { data, pagination: { page: 1, limit: 20, total: data.length, totalPages: data.length ? 1 : 0 } };
     }
     if (method === 'GET' && path === `/admin/riders/${RIDER}/wallet`) return wallet;
@@ -160,6 +164,27 @@ describe('rider detail tabs', () => {
     expect(within(panel).queryByText('Active motorcycle')).toBeNull();
     expect(within(panel).getAllByRole('button', { name: 'Revoke' })).toHaveLength(2);
     expect(request.mock.calls.every((call) => (call[1]?.method ?? 'GET') === 'GET')).toBe(true);
+  });
+
+  it('shows motorcycle verification history with the administrator name', async () => {
+    renderPage(summary('DEFAULT'), [], profile.availability, {
+      motorcycleReviews: [{
+        id: 'moto-review',
+        motorcycleId: 'bike-1',
+        decision: 'REJECT',
+        registrationNumber: 'BIKE 001',
+        previousVerificationStatus: 'PENDING',
+        newVerificationStatus: 'REJECTED',
+        reviewerId: 'internal-reviewer-id',
+        reviewerName: 'Ada Admin',
+        createdAt: '2026-10-14T09:00:00.000Z',
+      }],
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Motorcycles' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Motorcycles' });
+    expect(await within(panel).findByText('Ada Admin')).toBeTruthy();
+    expect(within(panel).getByText('BIKE 001')).toBeTruthy();
+    expect(within(panel).queryByText('internal-reviewer-id')).toBeNull();
   });
 
   it('starts on Profile and groups existing information in five accessible tabs', async () => {

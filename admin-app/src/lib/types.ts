@@ -317,6 +317,18 @@ export type RiderLicenceReview = {
   createdAt: string;
 };
 
+export type RiderMotorcycleReview = {
+  id: string;
+  motorcycleId: string;
+  decision: string;
+  registrationNumber: string;
+  previousVerificationStatus: string;
+  newVerificationStatus: string;
+  reviewerId: string;
+  reviewerName?: string | null;
+  createdAt: string;
+};
+
 export type RiderApprovalAudit = {
   id: string;
   actorId: string;

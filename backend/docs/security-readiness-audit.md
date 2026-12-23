@@ -124,3 +124,67 @@ Manual cash and EcoCash credits go through `POST /admin/riders/:riderProfileId/w
 | Compilation | Backend production build and admin typecheck plus Vite build passed. |
 
 No full backend regression suite ran. No live EcoCash, production database, or production deployment was used.
+
+## Task 4C — administrative audit and fraud review
+
+Reviewed development at `4ef1655` on 23 December 2026. Task 4B wallet fixes stayed in place. Production EcoCash stayed disabled. The process environment held a hosted production `DATABASE_URL`; administrative database tests overrode that value, refused a non-local development target, and used a disposable PostGIS database. Local `delivery_db` administrative checksums were unchanged during those tests. No production migration, production EcoCash enablement, merge to main, or Task 5 work ran.
+
+### Privileged endpoints
+
+Administrator routes sit behind `AdminAccessGuard`. The guard accepts only an `ADMIN` access token with a live refresh session and an active administrator account. Rider and customer tokens are rejected. Existing administrator accounts share the same operational permissions, except developer tools, which also require the configured owner identifier. There is no HTTP route that creates an administrator or changes administrator permissions. Production administrator creation remains a command-line operation.
+
+| Area | Current administrative surface |
+| --- | --- |
+| Rider approval and suspension | `POST /admin/riders/:riderProfileId/approval` suspends or reactivates. Account approval itself follows the licence and motorcycle. |
+| Licence verification | `POST /admin/riders/:riderProfileId/licence-verification`, plus licence image and review history reads. |
+| Motorcycle verification | `POST /admin/motorcycles/:id/verification`. |
+| Customer accounts | List, detail and delivery history are read-only. There is no administrative customer status-change route. |
+| Wallet credits and reversals | Manual top-up and borrowing-limit changes remain. There is still no HTTP reversal route. |
+| Deliveries | List and detail are read-only. Customers and riders cancel through their own routes. There is no administrative status override. |
+| Configuration | Wallet, dispatch, pricing, commission and exchange-rate publishes write actor audits. |
+
+Customer and rider tokens cannot reach these handlers. Record lookups use the path identifier after UUID validation. A missing rider, motorcycle, customer or delivery returns not found.
+
+### Findings and corrections
+
+**Medium — derived account changes were not audited. Corrected.** Approving or suspending a rider already wrote an append-only `rider_approval_audits` row with actor, previous status, new status and timestamp. A licence rejection, motorcycle rejection or revocation, or a later resubmission could change `PENDING`, `APPROVED` or `REJECTED` without that row. Reactivating a suspended rider to `PENDING` or `REJECTED` also left no approval audit. Those derived changes now write `STATUS_SYNC` or `REACTIVATE` in the same transaction. Apply `20261223220000_rider_approval_audit_actions` and `20261223221000_admin_audit_integrity` before starting the updated backend.
+
+**Medium — motorcycle decisions lived only on the current motorcycle row. Corrected.** Verify, reject and revoke stored the administrator on the motorcycle. Editing a rejected motorcycle cleared `rejected_at` and `rejected_by_id`, so the earlier decision disappeared. Motorcycle decisions now append to `motorcycle_reviews` with administrator, registration, previous status, new status and timestamp. The rider page lists that history. Current-row fields still describe the live motorcycle. A later migration backfills history from the current row only. Rejects that were already overwritten before this change cannot be reconstructed.
+
+**Medium — configuration audits could be updated. Corrected.** Wallet, licence and approval audits were already append-only. Pricing, dispatch, exchange-rate and commission audits had no update or delete trigger. Those tables now reject mutation.
+
+**Low — privileged identifiers. Corrected.** Licence verification, licence image download, rider approval, motorcycle verification and administrative delivery detail now require a UUID version 7 identifier, matching the other administrator routes.
+
+**Existing completeness gaps, not changed.** Suspension still has no required reason. Motorcycle reject and revoke still have no required reason. Licence rejection already requires a reason, and that reason stays on the licence review row. Approval audits store actor, action, rider, previous status, new status and timestamp. They do not store licence numbers, images, passwords or tokens. Adding required reasons would be a new operational policy.
+
+**No administrative mutation path.** Customer account status, delivery cancellation overrides, wallet reversals and administrator permission changes have no HTTP write route. That is the current product surface.
+
+**Logging.** Licence storage failures redact secrets, phone numbers and object keys. Administrative audit rows do not store credentials. Local development can still print an administrator login code when email delivery is not configured and the process is not hosted. Hosted and production environments refuse that fallback.
+
+### GPS fraud — review only
+
+Task 4A remains open. A modified client can still upload fabricated coordinates with plausible timestamps and accuracy. The backend keeps one current point per rider and does not score travel between captures. A newer timestamp can move the stored point across an implausible distance. Repeated identical or nearly identical uploads can also look like a stationary rider.
+
+Proposed review-only mechanism, not implemented:
+
+1. On each accepted location write, compare the incoming fix with the previous stored fix in the same serialized update, before overwrite.
+2. Record a review event only. Do not reject the upload, hide the rider from dispatch, or suspend the account.
+3. Flag a jump when elapsed capture time is reliable and the distance, after subtracting both accuracy radii, implies travel that local routes should not produce.
+4. Flag a burst when the same rider repeats identical or near-identical coordinates with advancing capture times over a short window.
+5. Flag unresolved-stop patterns separately from ordinary GPS noise.
+6. Store a rider reference, server time, reason code, coarse distance band, elapsed-time band and accuracy band. Do not store a full location history in the review queue.
+7. Deduplicate bursts, limit retention and administrator access, and keep a review-log failure from blocking a legitimate location update.
+8. Calibrate any numeric bands on local routes, then obtain owner approval before using them even as review labels.
+
+No automatic suspension, jump rejection, or new GPS threshold was added.
+
+### Targeted verification
+
+| Check | Result |
+| --- | --- |
+| Backend unit tests | 74 passed, 0 failed, 0 skipped across 14 Task 4C files, plus 55 passed across 9 wallet files that preserve Task 4B. Approval sync, licence review and resubmission, motorcycle review history, administrator guards, UUID-backed controllers, OpenAPI, and audit migrations. |
+| Disposable PostgreSQL | 6 Task 4C tests passed on a migrated disposable database. Licence rejection wrote the administrator and derived account audit together. Motorcycle rejection history survived resubmission. A refused motorcycle decision wrote no extra review. Suspension and reactivation recorded previous and new status. Audit updates and deletes failed. A rolled-back licence review wrote no approval audit. Task 4B wallet suites were rerun: 13 deposit and credit tests, then 27 per-currency tests after one concurrent Docker disconnect. |
+| Admin app | 140 passed, 0 failed, 0 skipped across 19 files, including motorcycle verification history on the rider page. |
+| Compilation | Backend production build and admin typecheck plus Vite build passed. |
+
+No full backend regression suite ran. No live EcoCash, production database, or production deployment was used. Apply the two new migrations on development before starting the updated backend. Historical motorcycle rejects already cleared from the current row stay missing. GPS review recording, required suspension or motorcycle-rejection reasons, customer status changes, delivery overrides, and wallet reversals remain owner decisions.

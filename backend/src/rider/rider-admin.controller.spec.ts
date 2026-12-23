@@ -19,7 +19,7 @@ describe('rider admin and onboarding controllers', () => {
     async topUp() {
       return { ok: true };
     },
-  } as never, {} as never);
+  } as never, {} as never, {} as never);
   const onboarding = new RiderOnboardingController({} as never);
 
   it('requires an admin for licence review, image access, and approval', async () => {
@@ -32,6 +32,7 @@ describe('rider admin and onboarding controllers', () => {
     expect(() => admin.setNegativeWalletLimit({}, 'profile-1', { borrowingLimit: '0.00' })).toThrow(ForbiddenException);
     expect(() => admin.licenceReviews({}, 'profile-1', {})).toThrow(ForbiddenException);
     expect(() => admin.approvalAudits({}, 'profile-1', {})).toThrow(ForbiddenException);
+    expect(() => admin.motorcycleReviews({}, 'profile-1', {})).toThrow(ForbiddenException);
     expect(() => admin.riderActivity({}, 'profile-1', {})).toThrow(ForbiddenException);
     expect(() => admin.verifyLicence({ admin: { userId: 'admin-1' } }, 'profile-1', { decision: 'CLOSE' })).toThrow(BadRequestException);
     expect(() => admin.approval({ admin: { userId: 'admin-1' } }, 'profile-1', { decision: 'REJECT' })).toThrow(BadRequestException);
@@ -58,7 +59,7 @@ describe('rider admin and onboarding controllers', () => {
         calls.push('transactions');
         return { transactions: [], nextCursor: null };
       },
-    } as never, {} as never);
+    } as never, {} as never, {} as never);
 
     expect(() => guarded.wallet({}, 'profile-1')).toThrow(ForbiddenException);
     expect(() => guarded.walletTransactions({}, 'profile-1', { limit: '20' })).toThrow(ForbiddenException);

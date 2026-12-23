@@ -12,6 +12,7 @@ import type {
   RiderApprovalAudit,
   RiderDetail,
   RiderLicenceReview,
+  RiderMotorcycleReview,
   RiderWalletSummary,
   WalletPaymentException,
   WalletTransaction,
@@ -63,6 +64,7 @@ export function RiderPage() {
   const [activityPage, setActivityPage] = useState(1);
   const [reviewPage, setReviewPage] = useState(1);
   const [approvalPage, setApprovalPage] = useState(1);
+  const [motorcycleReviewPage, setMotorcycleReviewPage] = useState(1);
   const [ledgerCursors, setLedgerCursors] = useState<Array<string | null>>([null]);
   const [zigCursors, setZigCursors] = useState<Array<string | null>>([null]);
   const ledgerCursor = ledgerCursors[ledgerCursors.length - 1] ?? null;
@@ -104,6 +106,11 @@ export function RiderPage() {
   const approvalAudits = useQuery({
     queryKey: ['rider-approval-audits', riderProfileId, approvalPage],
     queryFn: () => adminApi.request<Page<RiderApprovalAudit>>(`/admin/riders/${riderProfileId}/approval-audits?page=${approvalPage}&limit=20`),
+    enabled: riderProfileId.length > 0,
+  });
+  const motorcycleReviews = useQuery({
+    queryKey: ['rider-motorcycle-reviews', riderProfileId, motorcycleReviewPage],
+    queryFn: () => adminApi.request<Page<RiderMotorcycleReview>>(`/admin/riders/${riderProfileId}/motorcycle-reviews?page=${motorcycleReviewPage}&limit=20`),
     enabled: riderProfileId.length > 0,
   });
 
@@ -315,18 +322,18 @@ export function RiderPage() {
         </section>
         <HistoryPanel
           title="Approval history"
-          note="Suspension and reactivation for this rider. Account approval itself follows the licence and motorcycle. Passwords and session tokens are not stored."
+          note="Approval, suspension, reactivation, and later account-status changes for this rider. Passwords and session tokens are not stored."
           loading={approvalAudits.isLoading}
           error={approvalAudits.error}
           empty={approvalAudits.data?.data.length === 0}
-          emptyText="No approval or suspension decisions are recorded."
+          emptyText="No approval decisions are recorded."
           pagination={approvalAudits.data?.pagination}
           onPage={setApprovalPage}
         >
           {approvalAudits.data && approvalAudits.data.data.length > 0 ? (
             <table>
               <thead>
-                <tr><th>When</th><th>Action</th><th>Administrator</th><th>From</th><th>To</th></tr>
+                <tr><th>When</th><th>Action</th><th>Actor</th><th>From</th><th>To</th></tr>
               </thead>
               <tbody>
                 {approvalAudits.data.data.map((row) => (
@@ -634,6 +641,36 @@ export function RiderPage() {
             </ul>
           )}
         </section>
+        <HistoryPanel
+          title="Motorcycle verification history"
+          note="Verify, reject, and revoke decisions stay here after a rider edits a rejected motorcycle. Documents and photographs are not stored."
+          loading={motorcycleReviews.isLoading}
+          error={motorcycleReviews.error}
+          empty={motorcycleReviews.data?.data.length === 0}
+          emptyText="No motorcycle verification decisions are recorded."
+          pagination={motorcycleReviews.data?.pagination}
+          onPage={setMotorcycleReviewPage}
+        >
+          {motorcycleReviews.data && motorcycleReviews.data.data.length > 0 ? (
+            <table>
+              <thead>
+                <tr><th>When</th><th>Motorcycle</th><th>Decision</th><th>Administrator</th><th>From</th><th>To</th></tr>
+              </thead>
+              <tbody>
+                {motorcycleReviews.data.data.map((row) => (
+                  <tr key={row.id}>
+                    <td>{when(row.createdAt)}</td>
+                    <td>{row.registrationNumber}</td>
+                    <td><Status value={row.decision === 'VERIFY' ? 'VERIFIED' : row.decision === 'REJECT' ? 'REJECTED' : row.decision === 'REVOKE' ? 'REVOKED' : row.decision} /></td>
+                    <td>{row.reviewerName?.trim() || 'Name unavailable'}</td>
+                    <td>{label(row.previousVerificationStatus)}</td>
+                    <td>{label(row.newVerificationStatus)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </HistoryPanel>
       </div>
       {confirm ? (
         <Dialog

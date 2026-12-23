@@ -172,16 +172,26 @@ async function applyDerived(
   if (next === profile.approvalStatus) {
     return toResponse(profile);
   }
+  const previousApprovalStatus = profile.approvalStatus;
+  const previousAvailability = profile.availability;
   if (next === RiderApprovalStatus.APPROVED) {
-    return approve(tx, admin, profile.id, profile.approvalStatus, profile.verificationStatus, now);
+    return approve(tx, admin, profile.id, previousApprovalStatus, profile.verificationStatus, now);
   }
   const updated = await tx.riderProfile.update({
     where: { id: profile.id },
     data: {
       approvalStatus: next,
-      availability: profile.approvalStatus === RiderApprovalStatus.APPROVED ? RiderAvailability.OFFLINE : profile.availability,
+      availability: previousApprovalStatus === RiderApprovalStatus.APPROVED ? RiderAvailability.OFFLINE : previousAvailability,
       updatedAt: now,
     },
+  });
+  await recordApprovalAudit(tx, {
+    riderProfileId: profile.id,
+    actorId: admin.userId,
+    action: reactivate ? RiderApprovalAuditAction.REACTIVATE : RiderApprovalAuditAction.STATUS_SYNC,
+    previousApprovalStatus,
+    newApprovalStatus: updated.approvalStatus,
+    createdAt: now,
   });
   return toResponse(updated);
 }

@@ -19,6 +19,7 @@ import { ApiBearerAuth, ApiBody, ApiExtraModels, ApiForbiddenResponse, ApiHeader
 import { AdminAccessGuard, type AdminRequest } from '../auth/admin-access.guard.js';
 import { ApprovalBody, LicenceRejectBody, LicenceVerifyBody, NegativeWalletLimitBody, WalletTopUpBody } from '../openapi/schemas.js';
 import { LicenceReviewService, readLicenceReview } from './licence-review.service.js';
+import { MotorcycleReviewService } from './motorcycle-review.service.js';
 import { readApprovalDecision, RiderApprovalService } from './rider-approval.service.js';
 import { WalletService } from './wallet.service.js';
 import { RiderListService } from './rider-list.service.js';
@@ -36,6 +37,7 @@ export class RiderAdminController {
     private readonly approvals: RiderApprovalService,
     private readonly wallets: WalletService,
     private readonly riderList: RiderListService,
+    private readonly motorcycles: MotorcycleReviewService,
   ) {}
 
   @Get()
@@ -73,6 +75,21 @@ export class RiderAdminController {
     return this.licences.listForRider(riderProfileId, query);
   }
 
+  @Get(':riderProfileId/motorcycle-reviews')
+  @ApiOperation({ summary: 'List motorcycle verification decisions for a rider' })
+  @ApiParam({ name: 'riderProfileId', format: 'uuid' })
+  @ApiQuery({ name: 'page', required: false, schema: { type: 'integer', minimum: 1, default: 1 } })
+  @ApiQuery({ name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } })
+  @ApiOkResponse({ description: 'Paginated motorcycle review history. Each row includes reviewerId and the administrator full name.' })
+  motorcycleReviews(
+    @Req() request: AdminRequest,
+    @Param('riderProfileId', new ParseUUIDPipe({ version: '7' })) riderProfileId: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    requiredAdmin(request);
+    return this.motorcycles.listForRider(riderProfileId, query);
+  }
+
   @Get(':riderProfileId/approval-audits')
   @ApiOperation({ summary: 'List approval and suspension decisions for a rider' })
   @ApiParam({ name: 'riderProfileId', format: 'uuid' })
@@ -105,12 +122,12 @@ export class RiderAdminController {
   @Post(':riderProfileId/licence-verification')
   @HttpCode(200)
   @ApiOperation({ summary: 'Verify or reject a rider licence image' })
-  @ApiParam({ name: 'riderProfileId' })
+  @ApiParam({ name: 'riderProfileId', format: 'uuid' })
   @ApiBody({
     schema: { oneOf: [{ $ref: getSchemaPath(LicenceVerifyBody) }, { $ref: getSchemaPath(LicenceRejectBody) }] },
   })
   @ApiOkResponse({ description: 'The licence review result.' })
-  verifyLicence(@Req() request: AdminRequest, @Param('riderProfileId') riderProfileId: string, @Body() body: unknown) {
+  verifyLicence(@Req() request: AdminRequest, @Param('riderProfileId', new ParseUUIDPipe({ version: '7' })) riderProfileId: string, @Body() body: unknown) {
     const admin = requiredAdmin(request);
     return this.licences.review(admin, riderProfileId, readLicenceReview(body));
   }
@@ -118,9 +135,9 @@ export class RiderAdminController {
   @Get(':riderProfileId/licence-image')
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Download the rider licence image' })
-  @ApiParam({ name: 'riderProfileId' })
+  @ApiParam({ name: 'riderProfileId', format: 'uuid' })
   @ApiOkResponse({ description: 'The private licence image.', content: { 'image/*': { schema: { type: 'string', format: 'binary' } } } })
-  async licenceImage(@Req() request: AdminRequest, @Param('riderProfileId') riderProfileId: string) {
+  async licenceImage(@Req() request: AdminRequest, @Param('riderProfileId', new ParseUUIDPipe({ version: '7' })) riderProfileId: string) {
     requiredAdmin(request);
     const image = await this.licences.currentImage(riderProfileId);
     return new StreamableFile(image.bytes, {
@@ -132,10 +149,10 @@ export class RiderAdminController {
   @Post(':riderProfileId/approval')
   @HttpCode(200)
   @ApiOperation({ summary: 'Suspend or reactivate a rider' })
-  @ApiParam({ name: 'riderProfileId' })
+  @ApiParam({ name: 'riderProfileId', format: 'uuid' })
   @ApiBody({ type: ApprovalBody })
   @ApiOkResponse({ description: 'The rider approval state after the decision.' })
-  approval(@Req() request: AdminRequest, @Param('riderProfileId') riderProfileId: string, @Body() body: unknown) {
+  approval(@Req() request: AdminRequest, @Param('riderProfileId', new ParseUUIDPipe({ version: '7' })) riderProfileId: string, @Body() body: unknown) {
     const admin = requiredAdmin(request);
     return this.approvals.decide(admin, riderProfileId, readApprovalDecision(body));
   }

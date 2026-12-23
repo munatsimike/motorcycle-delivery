@@ -94,6 +94,14 @@ describe('rider approval', () => {
     await expect(rejectedLicence.service.sync(ADMIN, 'profile-1', NOW)).resolves.toMatchObject({
       approvalStatus: RiderApprovalStatus.REJECTED,
     });
+    expect(rejectedLicence.approvalAudits).toEqual([
+      expect.objectContaining({
+        actorId: 'admin-1',
+        action: 'STATUS_SYNC',
+        previousApprovalStatus: RiderApprovalStatus.PENDING,
+        newApprovalStatus: RiderApprovalStatus.REJECTED,
+      }),
+    ]);
 
     const rejectedBike = context();
     rejectedBike.profile.verificationStatus = RiderVerificationStatus.VERIFIED;
@@ -104,6 +112,14 @@ describe('rider approval', () => {
       approvalStatus: RiderApprovalStatus.REJECTED,
       availability: RiderAvailability.OFFLINE,
     });
+    expect(rejectedBike.approvalAudits).toEqual([
+      expect.objectContaining({
+        actorId: 'admin-1',
+        action: 'STATUS_SYNC',
+        previousApprovalStatus: RiderApprovalStatus.APPROVED,
+        newApprovalStatus: RiderApprovalStatus.REJECTED,
+      }),
+    ]);
   });
 
   it('keeps a suspension in place until an administrator reactivates the rider', async () => {
@@ -121,6 +137,14 @@ describe('rider approval', () => {
       approvalStatus: RiderApprovalStatus.PENDING,
       availability: RiderAvailability.OFFLINE,
     });
+    expect(suspended.approvalAudits).toEqual([
+      expect.objectContaining({
+        actorId: 'admin-1',
+        action: 'REACTIVATE',
+        previousApprovalStatus: RiderApprovalStatus.SUSPENDED,
+        newApprovalStatus: RiderApprovalStatus.PENDING,
+      }),
+    ]);
   });
 
   it('suspends an approved rider and refuses suspension during an accepted delivery', async () => {

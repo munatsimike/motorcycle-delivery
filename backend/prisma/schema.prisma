@@ -367,6 +367,7 @@ model User {
   refreshSessions       RefreshSession[]
   adminLoginChallenges AdminLoginChallenge[] @relation("AdminLoginChallenges")
   licenceReviews        RiderLicenceReview[]  @relation("LicenceDecisionReviewer")
+  motorcycleReviews     MotorcycleReview[]    @relation("MotorcycleDecisionReviewer")
   riderApprovalAudits   RiderApprovalAudit[]  @relation("RiderApprovalAuditor")
   pricingAudits         PricingConfigAudit[]  @relation("PricingAuditActor")
   authoredV2CommissionRates V2CommissionRate[] @relation("V2CommissionRateAuthor")
@@ -411,6 +412,7 @@ model RiderProfile {
   assignments    DeliveryAssignment[]
   licenceImages  RiderLicenceImage[]
   licenceReviews RiderLicenceReview[]
+  motorcycleReviews MotorcycleReview[]
   approvalAudits RiderApprovalAudit[]
   profilePhotos  RiderProfilePhoto[]
   wallets        RiderWallet[]
@@ -1177,11 +1179,43 @@ model RiderLicenceReview {
 enum RiderApprovalAuditAction {
   APPROVE
   SUSPEND
+  REACTIVATE
+  STATUS_SYNC
 
   @@map("rider_approval_audit_action")
 }
 
-// Append-only approval and suspension history. Licence numbers, images, and
+enum MotorcycleReviewDecision {
+  VERIFY
+  REJECT
+  REVOKE
+
+  @@map("motorcycle_review_decision")
+}
+
+// Append-only motorcycle decisions. motorcycle_id is retained after a rider
+// deletes an unused motorcycle. Do not add updatedAt or an update method.
+model MotorcycleReview {
+  id                           String                       @id @default(uuid(7)) @db.Uuid
+  motorcycleId                 String                       @map("motorcycle_id") @db.Uuid
+  riderProfileId               String                       @map("rider_profile_id") @db.Uuid
+  reviewerId                   String                       @map("reviewer_id") @db.Uuid
+  decision                     MotorcycleReviewDecision
+  registrationNumber           String                       @map("registration_number") @db.VarChar(20)
+  previousVerificationStatus   MotorcycleVerificationStatus @map("previous_verification_status")
+  newVerificationStatus        MotorcycleVerificationStatus @map("new_verification_status")
+  createdAt                    DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  riderProfile RiderProfile @relation(fields: [riderProfileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reviewer     User         @relation("MotorcycleDecisionReviewer", fields: [reviewerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([riderProfileId, createdAt])
+  @@index([motorcycleId])
+  @@index([reviewerId])
+  @@map("motorcycle_reviews")
+}
+
+// Append-only approval history. Licence numbers, images, and
 // authentication secrets are not stored here.
 model RiderApprovalAudit {
   id                      String                    @id @default(uuid(7)) @db.Uuid

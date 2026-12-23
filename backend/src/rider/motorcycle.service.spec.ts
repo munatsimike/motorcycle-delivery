@@ -280,6 +280,15 @@ describe('MotorcycleService', () => {
     await ctx.service.update(RIDER, bike.id, details('ab 1', 'Blue'), NOW);
     expect(ctx.motorcycles.find((row) => row.id === bike.id)?.verificationStatus).toBe(MotorcycleVerificationStatus.PENDING);
     expect(ctx.motorcycles.find((row) => row.id === bike.id)?.rejectedAt).toBeNull();
+    expect(ctx.motorcycleReviews).toEqual([
+      expect.objectContaining({
+        motorcycleId: bike.id,
+        reviewerId: ADMIN.userId,
+        decision: 'REJECT',
+        previousVerificationStatus: MotorcycleVerificationStatus.PENDING,
+        newVerificationStatus: MotorcycleVerificationStatus.REJECTED,
+      }),
+    ]);
 
     await ctx.review.review(ADMIN, bike.id, 'VERIFY', NOW);
     const verifiedAt = ctx.motorcycles.find((row) => row.id === bike.id)?.verifiedAt;
@@ -307,6 +316,7 @@ describe('MotorcycleService', () => {
       revokedById: ADMIN.userId,
     });
     await expect(ctx.review.review(ADMIN, bike.id, 'VERIFY', NOW)).rejects.toBeInstanceOf(ConflictException);
+    expect(ctx.motorcycleReviews.map((row) => row.decision)).toEqual(['REJECT', 'VERIFY', 'REVOKE']);
     expect(snapshot(ctx)).toEqual({
       ...before,
       approvalStatus: RiderApprovalStatus.REJECTED,
@@ -449,6 +459,8 @@ function context() {
   };
   const profiles = [profile, { ...profile, id: OTHER.riderProfileId }];
   const motorcycles: MotorcycleRow[] = [];
+  const motorcycleReviews: Array<Record<string, unknown>> = [];
+  const approvalAudits: Array<Record<string, unknown>> = [];
   const assignments: AssignmentRow[] = [];
   const lockOrders: string[][] = [];
   let profileWrites = 0;
@@ -501,6 +513,32 @@ function context() {
       deliveryAssignment: {
         async findFirst({ where }: { where: Record<string, unknown> }) {
           return assignments.find((row) => matches(row, where)) ?? null;
+        },
+      },
+      motorcycleReview: {
+        async create({ data }: { data: Record<string, unknown> }) {
+          const row = { id: `motorcycle-review-${motorcycleReviews.length + 1}`, ...data };
+          motorcycleReviews.push(row);
+          return row;
+        },
+        async update() {
+          throw new Error('motorcycle reviews are append-only');
+        },
+        async delete() {
+          throw new Error('motorcycle reviews are append-only');
+        },
+      },
+      riderApprovalAudit: {
+        async create({ data }: { data: Record<string, unknown> }) {
+          const row = { id: `approval-audit-${approvalAudits.length + 1}`, ...data };
+          approvalAudits.push(row);
+          return row;
+        },
+        async update() {
+          throw new Error('rider approval audits are append-only');
+        },
+        async delete() {
+          throw new Error('rider approval audits are append-only');
         },
       },
       motorcycle: {
@@ -590,6 +628,8 @@ function context() {
     service: new MotorcycleService(db as unknown as PrismaService, reviewAlerts),
     review: new MotorcycleReviewService(db as unknown as PrismaService, reviewAlerts),
     motorcycles,
+    motorcycleReviews,
+    approvalAudits,
     assignments,
     profile,
     lockOrders,

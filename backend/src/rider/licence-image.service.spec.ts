@@ -320,6 +320,12 @@ function context() {
       }
       return { count: matched.length };
     },
+    async update({ where, data }: { where: { id: string }; data: Partial<ProfileRow> }) {
+      const profile = profiles.find((row) => row.id === where.id);
+      if (!profile) throw new Error('profile missing');
+      Object.assign(profile, data);
+      return profile;
+    },
   };
   const db = {
     riderProfile: profilesApi,
@@ -327,6 +333,17 @@ function context() {
     motorcycle: {
       async findMany() {
         return [];
+      },
+    },
+    riderApprovalAudit: {
+      async create({ data }: { data: Record<string, unknown> }) {
+        return { id: 'approval-audit-1', ...data };
+      },
+      async update() {
+        throw new Error('rider approval audits are append-only');
+      },
+      async delete() {
+        throw new Error('rider approval audits are append-only');
       },
     },
     riderLicenceReview: {

@@ -1,4 +1,4 @@
-﻿import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+﻿import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiForbiddenResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { AdminAccessGuard, type AdminRequest } from '../auth/admin-access.guard.js';
 import { MotorcycleVerificationBody } from '../openapi/schemas.js';
@@ -33,7 +33,7 @@ export class MotorcycleReviewController {
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiBody({ type: MotorcycleVerificationBody })
   @ApiOkResponse({ description: 'The motorcycle verification state after the decision.' })
-  review(@Req() request: AdminRequest, @Param('id') motorcycleId: string, @Body() body: unknown) {
+  review(@Req() request: AdminRequest, @Param('id', new ParseUUIDPipe({ version: '7' })) motorcycleId: string, @Body() body: unknown) {
     if (!request.admin) {
       throw new ForbiddenException('Admin access is required');
     }

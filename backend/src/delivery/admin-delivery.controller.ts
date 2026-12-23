@@ -1,4 +1,4 @@
-import { Controller, ForbiddenException, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiForbiddenResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { AdminAccessGuard, type AdminRequest } from '../auth/admin-access.guard.js';
 import { AdminDeliveryListService } from './admin-delivery-list.service.js';
@@ -32,7 +32,7 @@ export class AdminDeliveryController {
   @ApiOkResponse({ description: 'The delivery record.' })
   getById(
     @Req() request: AdminRequest,
-    @Param('deliveryId') deliveryId: string,
+    @Param('deliveryId', new ParseUUIDPipe({ version: '7' })) deliveryId: string,
   ) {
     if (!request.admin) {
       throw new ForbiddenException('Admin access is required');
