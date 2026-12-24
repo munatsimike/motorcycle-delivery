@@ -467,7 +467,9 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
   background-color: transparent;
 }
 .faq { margin-top: 2rem; max-width: 52rem; }
-.faq details { border-top: 1px solid var(--border); }
+.faq details { border-top: 1px solid var(--border); padding-inline: 20px; }
+.faq details[open] { border-radius: 12px; }
+.faq.faq-ready details:not(.is-open) { border-radius: 0; }
 .faq details:last-child { border-bottom: 1px solid var(--border); }
 summary { cursor: pointer; }
 .faq summary { list-style: none; padding-block: 1.2rem; font-size: 1.1rem; font-weight: 650; display: flex; justify-content: space-between; gap: 1rem; }
@@ -569,6 +571,7 @@ main { min-height: 60vh; }
     width: 2.6rem;
   }
   .help-questions { padding-block: 1.35rem 3rem; }
+  .faq details { padding-inline: 16px; }
   .hero { padding-block: 2.5rem; }
   .hero h1 { font-size: clamp(3.35rem, 14.8vw, 5rem); }
   .lede { margin-top: 1.15rem; }
