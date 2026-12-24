@@ -448,7 +448,7 @@ section.wrap + section.wrap { border-top: 1px solid var(--border); }
 }
 .help-question-bubble {
   position: absolute;
-  left: -0.15rem;
+  left: 2rem;
   top: 0.9rem;
   width: 3.2rem;
   height: auto;
@@ -565,7 +565,7 @@ main { min-height: 60vh; }
     height: 22.5rem;
   }
   .help-question-bubble {
-    left: 0.1rem;
+    left: 2rem;
     top: 0.65rem;
     width: 2.6rem;
   }
