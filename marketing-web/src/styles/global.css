@@ -548,7 +548,7 @@ main { min-height: 60vh; }
   }
   .site-nav.is-open { display: block; }
   .site-nav .button { margin-top: .75rem; }
-  body:has(.is-open) :is(main,footer) a[href="https://app.riders.co.zw"] { visibility: hidden; }
+  body:has(.site-nav.is-open) :is(main,footer) a[href="https://app.riders.co.zw"] { visibility: hidden; }
   .hero, .split, .process { grid-template-columns: 1fr; gap: 2rem; }
   .help-hero-grid {
     grid-template-columns: 1fr;
