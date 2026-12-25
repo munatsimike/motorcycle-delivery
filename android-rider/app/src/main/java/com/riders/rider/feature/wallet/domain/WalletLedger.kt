@@ -1,7 +1,10 @@
 package com.riders.rider.feature.wallet.domain
 
+import com.riders.rider.R
 import com.riders.rider.core.money.moneyLabel
 import kotlinx.coroutines.sync.Mutex
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -49,6 +52,22 @@ fun walletPaymentMethodLabel(method: String?): String? = when (method) {
     "CASH" -> "Cash"
     "ECOCASH" -> "EcoCash"
     else -> null
+}
+
+enum class WalletTransactionFilter(val label: String, val icon: Int) {
+    All("All", R.drawable.ic_view_grid_outline),
+    TopUps("Top-ups", R.drawable.ic_cash),
+    PlatformFees("Platform fees", R.drawable.ic_motorbike),
+    PromotionalCredits("Promotional credits", R.drawable.ic_gift),
+    Adjustments("Adjustments and reversals", R.drawable.ic_receipt),
+}
+
+fun walletEntryMatches(type: String, filter: WalletTransactionFilter): Boolean = when (filter) {
+    WalletTransactionFilter.All -> true
+    WalletTransactionFilter.TopUps -> type == "TOP_UP"
+    WalletTransactionFilter.PlatformFees -> type == "PLATFORM_FEE" || type == "PLATFORM_FEE_HOLD"
+    WalletTransactionFilter.PromotionalCredits -> type == "PROMOTIONAL_CREDIT" || type == "WELCOME_BONUS"
+    WalletTransactionFilter.Adjustments -> type == "ADJUSTMENT" || type == "PLATFORM_FEE_RELEASE" || type == "PLATFORM_FEE_REFUND"
 }
 
 fun walletEntryLabel(type: String): String = when (type) {
@@ -189,7 +208,31 @@ fun displayedReserved(summary: WalletSummary): String = walletMoneyLabel(summary
 
 fun displayedBorrowingLimit(summary: WalletSummary): String = walletMoneyLabel(summary.currency, summary.borrowingLimit)
 
+fun remainingWalletCredit(borrowingLimit: String, balance: String, currency: String): String {
+    if (currency.equals("ZWG", ignoreCase = true)) {
+        return "0.00"
+    }
+    val limit = unsignedMoney(borrowingLimit) ?: return "0.00"
+    val walletBalance = signedMoney(balance) ?: return "0.00"
+    val debt = if (walletBalance.signum() < 0) walletBalance.negate() else BigDecimal.ZERO
+    val credit = limit.subtract(debt).max(BigDecimal.ZERO).min(limit)
+    return credit.setScale(2, RoundingMode.HALF_UP).toPlainString()
+}
+
+fun displayedWalletCredit(summary: WalletSummary): String =
+    walletMoneyLabel(summary.currency, remainingWalletCredit(summary.borrowingLimit, summary.balance, summary.currency))
+
 fun showsBorrowingLimit(currency: String): Boolean = !currency.equals("ZWG", ignoreCase = true)
+
+private fun unsignedMoney(value: String): BigDecimal? {
+    val amount = value.trim().toBigDecimalOrNull() ?: return null
+    return if (amount.signum() < 0) BigDecimal.ZERO else amount
+}
+
+private fun signedMoney(value: String): BigDecimal? {
+    val trimmed = value.trim().replace('−', '-')
+    return trimmed.toBigDecimalOrNull()
+}
 
 fun zigTopUpNotice(usdBalance: String): String {
     return if (walletBalanceIsNegative(usdBalance)) {

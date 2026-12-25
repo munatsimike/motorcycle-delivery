@@ -12,6 +12,7 @@ import com.riders.rider.feature.wallet.domain.WalletBoard
 import com.riders.rider.feature.wallet.domain.WalletRefresh
 import com.riders.rider.feature.wallet.domain.RiderEarningsView
 import com.riders.rider.feature.wallet.domain.WalletSummary
+import com.riders.rider.feature.wallet.domain.WalletTransactionFilter
 import com.riders.rider.feature.wallet.domain.earningsForCurrency
 import com.riders.rider.feature.wallet.domain.walletAfterPage
 import com.riders.rider.feature.wallet.domain.walletAfterRefresh
@@ -30,7 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 
-enum class WalletHistoryTab { TRANSACTIONS, TOP_UPS }
+enum class WalletHistoryTab { TRANSACTIONS, EARNINGS }
 
 data class WalletUi(
     val loading: Boolean = true,
@@ -41,6 +42,7 @@ data class WalletUi(
     val zig: WalletSummary? = null,
     val board: WalletBoard = WalletBoard(),
     val tab: WalletHistoryTab = WalletHistoryTab.TRANSACTIONS,
+    val transactionFilter: WalletTransactionFilter = WalletTransactionFilter.All,
     val attempts: List<EcocashAttemptView> = emptyList(),
     val attemptCursor: String? = null,
     val attemptError: String? = null,
@@ -129,6 +131,10 @@ class WalletViewModel @Inject constructor(
         state.update { it.copy(tab = tab) }
     }
 
+    fun selectTransactionFilter(filter: WalletTransactionFilter) {
+        state.update { it.copy(transactionFilter = filter) }
+    }
+
     fun selectEarningsPeriod(period: String) {
         if (period != "today" && period != "week" && period != "month") return
         if (period == state.value.earningsPeriod && state.value.earningsError == null) return
@@ -162,7 +168,10 @@ class WalletViewModel @Inject constructor(
     }
 
     fun loadMore() {
-        if (state.value.tab == WalletHistoryTab.TOP_UPS) {
+        if (state.value.tab == WalletHistoryTab.EARNINGS) {
+            return
+        }
+        if (state.value.transactionFilter == WalletTransactionFilter.TopUps && state.value.board.nextCursor == null) {
             loadMoreAttempts()
             return
         }

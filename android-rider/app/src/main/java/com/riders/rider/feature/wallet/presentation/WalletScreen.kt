@@ -58,7 +58,10 @@ import com.riders.rider.core.design.RidersEmptyState
 import com.riders.rider.core.design.RidersFailureNotice
 import com.riders.rider.core.design.RidersTransientNotice
 import com.riders.rider.core.design.RidersLoadingState
+import com.riders.rider.core.design.RidersChoiceSheet
+import com.riders.rider.core.design.RidersFilterMenu
 import com.riders.rider.core.design.RidersMintBackdrop
+import com.riders.rider.core.design.RidersSheetOption
 import com.riders.rider.core.design.RidersPullRefresh
 import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersSpacing
@@ -66,11 +69,16 @@ import com.riders.rider.core.design.RidersType
 import com.riders.rider.feature.wallet.domain.EcocashAttemptView
 import com.riders.rider.feature.wallet.domain.EARNINGS_PERIODS
 import com.riders.rider.feature.wallet.domain.RiderEarningsView
+import com.riders.rider.feature.wallet.domain.WalletTransactionFilter
+import com.riders.rider.feature.wallet.domain.earningsPeriodIcon
+import com.riders.rider.feature.wallet.domain.earningsPeriodLabel
+import com.riders.rider.feature.wallet.domain.walletEntryMatches
 import com.riders.rider.feature.wallet.domain.WalletEntry
 import com.riders.rider.feature.wallet.domain.WalletSummary
 import com.riders.rider.feature.wallet.domain.showsPromotionalCredits
 import com.riders.rider.feature.wallet.domain.ecocashAttemptTitle
 import com.riders.rider.feature.wallet.domain.manualAttemptCheck
+import com.riders.rider.feature.wallet.domain.displayedWalletCredit
 import com.riders.rider.feature.wallet.domain.showsBorrowingLimit
 import com.riders.rider.feature.wallet.domain.walletBalanceIsNegative
 import com.riders.rider.feature.wallet.domain.statementAmount
@@ -106,6 +114,7 @@ fun WalletScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
     var showTopUp by rememberSaveable { mutableStateOf(false) }
+    var filterOpen by rememberSaveable { mutableStateOf(false) }
     val summaryForTopUp = if (ui.currency == "ZWG") ui.zig else ui.usd
     if (showTopUp && summaryForTopUp != null) {
         EcocashTopUpSheet(
@@ -190,37 +199,58 @@ fun WalletScreen(
                     .padding(top = RidersSpacing.xl, bottom = RidersSpacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(RidersSpacing.lg),
             ) {
-                EarningsCard(
-                    ui = ui,
-                    onPeriod = model::selectEarningsPeriod,
-                    onRetry = { model.refresh() },
-                )
                 if (board.error != null && ui.tab == WalletHistoryTab.TRANSACTIONS) {
                     RidersTransientNotice(message = board.error, passive = true)
                 }
-                if (ui.attemptError != null && ui.tab == WalletHistoryTab.TOP_UPS) {
+                if (ui.attemptError != null && ui.tab == WalletHistoryTab.TRANSACTIONS && ui.transactionFilter == WalletTransactionFilter.TopUps) {
                     RidersTransientNotice(message = ui.attemptError, passive = true)
                 }
                 HistoryHeading(
-                    canSeeAll = if (ui.tab == WalletHistoryTab.TOP_UPS) ui.attemptCursor != null else board.nextCursor != null,
+                    canSeeAll = ui.tab == WalletHistoryTab.TRANSACTIONS && (
+                        board.nextCursor != null ||
+                            (ui.transactionFilter == WalletTransactionFilter.TopUps && ui.attemptCursor != null)
+                        ),
                     enabled = !ui.paging && !ui.refreshing,
                     onSeeAll = model::loadMore,
                 )
                 HistoryTabs(selected = ui.tab, onSelect = model::selectHistory)
+                ActivityFilter(
+                    ui = ui,
+                    onOpen = { filterOpen = true },
+                )
                 if (ui.tab == WalletHistoryTab.TRANSACTIONS) {
                     TransactionHistory(ui = ui, onLoadMore = model::loadMore)
+                    if (ui.transactionFilter == WalletTransactionFilter.TopUps) {
+                        TopUpHistory(
+                            ui = ui,
+                            usdBalance = ui.usd?.balance ?: "0.00",
+                            onLoadMore = model::loadMore,
+                            onCheck = model::checkAttempt,
+                        )
+                    }
                 } else {
-                    TopUpHistory(
+                    EarningsPane(
                         ui = ui,
-                        usdBalance = ui.usd?.balance ?: "0.00",
-                        onLoadMore = model::loadMore,
-                        onCheck = model::checkAttempt,
+                        onRetry = { model.refresh() },
                     )
                 }
             }
         }
     }
     }
+    ActivityFilterSheet(
+        visible = filterOpen,
+        ui = ui,
+        onTransactionFilter = {
+            model.selectTransactionFilter(it)
+            filterOpen = false
+        },
+        onEarningsPeriod = {
+            model.selectEarningsPeriod(it)
+            filterOpen = false
+        },
+        onDismiss = { filterOpen = false },
+    )
 }
 
 private fun Modifier.pullUp(overlap: Dp): Modifier = layout { measurable, constraints ->
@@ -335,16 +365,16 @@ private fun BalanceCard(summary: WalletSummary, onTopUp: () -> Unit) {
             if (showsBorrowingLimit(summary.currency)) {
                 BalanceOption(
                     icon = R.drawable.ic_hand_coin_outline,
-                    label = "Credit limit",
-                    value = walletMoneyLabel(summary.currency, summary.borrowingLimit),
+                    label = "Credit",
+                    value = displayedWalletCredit(summary),
                     modifier = Modifier.weight(1f),
                 )
             }
             if (zig) {
                 BalanceOption(
                     icon = R.drawable.ic_hand_coin_outline,
-                    label = "Credit limit",
-                    value = walletMoneyLabel(summary.currency, "0.00"),
+                    label = "Credit",
+                    value = displayedWalletCredit(summary),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -391,27 +421,62 @@ private fun BalanceOption(
 }
 
 @Composable
-private fun EarningsCard(
+private fun ActivityFilter(ui: WalletUi, onOpen: () -> Unit) {
+    val label = if (ui.tab == WalletHistoryTab.EARNINGS) {
+        earningsPeriodLabel(ui.earningsPeriod)
+    } else {
+        ui.transactionFilter.label
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        RidersFilterMenu(
+            label = label,
+            contentDescription = if (ui.tab == WalletHistoryTab.EARNINGS) {
+                "Filter earnings, $label"
+            } else {
+                "Filter transactions, $label"
+            },
+            onClick = onOpen,
+        )
+    }
+}
+
+@Composable
+private fun ActivityFilterSheet(
+    visible: Boolean,
     ui: WalletUi,
-    onPeriod: (String) -> Unit,
+    onTransactionFilter: (WalletTransactionFilter) -> Unit,
+    onEarningsPeriod: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    RidersChoiceSheet(visible = visible, title = "Filter", onDismiss = onDismiss) {
+        if (ui.tab == WalletHistoryTab.EARNINGS) {
+            EARNINGS_PERIODS.forEach { (period, label) ->
+                RidersSheetOption(
+                    label = label,
+                    icon = earningsPeriodIcon(period),
+                    selected = ui.earningsPeriod == period,
+                    onClick = { onEarningsPeriod(period) },
+                )
+            }
+        } else {
+            WalletTransactionFilter.entries.forEach { filter ->
+                RidersSheetOption(
+                    label = filter.label,
+                    icon = filter.icon,
+                    selected = ui.transactionFilter == filter,
+                    onClick = { onTransactionFilter(filter) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EarningsPane(
+    ui: WalletUi,
     onRetry: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(RidersRadius.xl)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .shadow(8.dp, shape, ambientColor = RidersColors.shadow, spotColor = RidersColors.shadow)
-            .clip(shape)
-            .background(RidersColors.background)
-            .padding(RidersSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
-    ) {
-        Text("Earnings", style = RidersType.heading, color = RidersColors.text)
-        SegmentedControl(
-            options = EARNINGS_PERIODS,
-            selected = ui.earningsPeriod,
-            onSelect = onPeriod,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.md)) {
         when {
             ui.earningsLoading && ui.earnings == null -> RidersLoadingState("Loading earnings")
             ui.earningsError != null && ui.earnings == null -> RidersFailureNotice(
@@ -420,8 +485,10 @@ private fun EarningsCard(
                 onRetry = onRetry,
             )
             ui.earnings == null || ui.earnings.completedDeliveries == 0 -> RidersEmptyState(
-                title = "No completed deliveries",
-                body = "Completed trips for this period will appear here.",
+                title = "No earnings",
+                body = "Earnings for completed deliveries will appear here.",
+                image = R.drawable.wallet_empty,
+                imageSize = 48.dp,
             )
             else -> EarningsTotals(ui.earnings)
         }
@@ -441,65 +508,55 @@ private fun EarningsTotals(earnings: RiderEarningsView) {
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
     ) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RidersRadius.lg))
-                .background(RidersColors.primaryLight)
-                .padding(RidersSpacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
+                .background(Color.White),
+            verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
         ) {
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Net earnings", style = RidersType.caption, color = RidersColors.text)
-                RidersChangingText(
-                    value = walletMoneyLabel(earnings.currency, earnings.net),
+                Text(
+                    "Net earnings",
+                    modifier = Modifier.weight(1f),
+                    style = RidersType.caption,
+                    color = Color.Black,
+                )
+                Text("Deliveries", style = RidersType.caption, color = Color.Black)
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+            ) {
+                Text(
+                    walletMoneyLabel(earnings.currency, earnings.net),
+                    modifier = Modifier
+                        .weight(1f)
+                        .alignByBaseline(),
                     style = RidersType.title.copy(fontSize = 30.sp, lineHeight = 36.sp),
                     color = netColor,
                 )
-            }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_nav_deliveries),
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = RidersColors.text,
-                )
                 Text(
                     earnings.completedDeliveries.toString(),
+                    modifier = Modifier.alignByBaseline(),
                     style = RidersType.heading,
-                    color = RidersColors.text,
+                    color = Color.Black,
+                    textAlign = TextAlign.End,
                 )
-                Text("Deliveries", style = RidersType.caption, color = RidersColors.text)
             }
         }
         EarningsRow("Gross earnings", walletMoneyLabel(earnings.currency, earnings.gross))
-        EarningsDivider()
         EarningsRow("Platform fees", walletMoneyLabel(earnings.currency, displayedFee))
         if (showsPromotionalCredits(earnings.promotionalCredits)) {
-            EarningsDivider()
             EarningsRow(
                 "Promotional credits",
                 walletMoneyLabel(earnings.currency, "+${earnings.promotionalCredits.trim().removePrefix("+")}"),
             )
         }
     }
-}
-
-@Composable
-private fun EarningsDivider() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(RidersColors.border),
-    )
 }
 
 @Composable
@@ -531,7 +588,7 @@ private fun HistoryHeading(canSeeAll: Boolean, enabled: Boolean, onSeeAll: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("Transaction history", style = RidersType.heading, color = RidersColors.text)
+        Text("Activity", style = RidersType.heading, color = RidersColors.text)
         if (canSeeAll) {
             Text(
                 "See all",
@@ -550,7 +607,7 @@ private fun HistoryHeading(canSeeAll: Boolean, enabled: Boolean, onSeeAll: () ->
 @Composable
 private fun HistoryTabs(selected: WalletHistoryTab, onSelect: (WalletHistoryTab) -> Unit) {
     SegmentedControl(
-        options = listOf(WalletHistoryTab.TRANSACTIONS to "Transactions", WalletHistoryTab.TOP_UPS to "Top-ups"),
+        options = listOf(WalletHistoryTab.TRANSACTIONS to "Transactions", WalletHistoryTab.EARNINGS to "Earnings"),
         selected = selected,
         onSelect = onSelect,
     )
@@ -559,19 +616,20 @@ private fun HistoryTabs(selected: WalletHistoryTab, onSelect: (WalletHistoryTab)
 @Composable
 private fun TransactionHistory(ui: WalletUi, onLoadMore: () -> Unit) {
     val board = ui.board
+    val entries = board.entries.filter { walletEntryMatches(it.type, ui.transactionFilter) }
     if (ui.paging && !ui.refreshing) RidersLoadingState("Loading transactions")
-    if (board.entries.isEmpty() && !ui.paging && !ui.refreshing) {
+    if (entries.isEmpty() && !ui.paging && !ui.refreshing && ui.transactionFilter != WalletTransactionFilter.TopUps) {
         RidersEmptyState(
             title = "No wallet activity",
             body = "Platform fees and credits will appear here.",
             image = R.drawable.wallet_empty,
             imageSize = 48.dp,
         )
-    } else {
+    } else if (entries.isNotEmpty()) {
         Column(Modifier.fillMaxWidth()) {
-            board.entries.forEachIndexed { index, entry ->
+            entries.forEachIndexed { index, entry ->
                 EntryRow(entry)
-                if (index < board.entries.lastIndex) {
+                if (index < entries.lastIndex) {
                     Box(
                         Modifier
                             .fillMaxWidth()

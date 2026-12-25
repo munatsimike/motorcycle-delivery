@@ -4,8 +4,11 @@ import com.riders.rider.core.network.ApiJson
 import com.riders.rider.core.network.RiderEarningsResponse
 import com.riders.rider.core.network.WalletSummaryResponse
 import com.riders.rider.core.network.WalletTransactionsResponse
+import com.riders.rider.feature.wallet.domain.WalletTransactionFilter
 import com.riders.rider.feature.wallet.domain.earningsForCurrency
+import com.riders.rider.feature.wallet.domain.earningsPeriodLabel
 import com.riders.rider.feature.wallet.domain.showsPromotionalCredits
+import com.riders.rider.feature.wallet.domain.walletEntryMatches
 import com.riders.rider.feature.wallet.domain.WALLET_BALANCE_EXPLANATION
 import com.riders.rider.feature.wallet.domain.WALLET_BORROWING_EXPLANATION
 import com.riders.rider.feature.wallet.domain.WALLET_BORROWING_OVERRIDE
@@ -21,6 +24,8 @@ import com.riders.rider.feature.wallet.domain.INSUFFICIENT_WALLET_CAPACITY
 import com.riders.rider.feature.wallet.domain.dashboardWallet
 import com.riders.rider.feature.wallet.domain.displayedBalance
 import com.riders.rider.feature.wallet.domain.displayedBorrowingLimit
+import com.riders.rider.feature.wallet.domain.displayedWalletCredit
+import com.riders.rider.feature.wallet.domain.remainingWalletCredit
 import com.riders.rider.feature.wallet.domain.displayedCapacity
 import com.riders.rider.feature.wallet.domain.displayedReserved
 import com.riders.rider.feature.wallet.domain.showsTopUpAction
@@ -109,6 +114,43 @@ class RiderWalletTest {
         val zero = sampleSummary(balance = "0.00", availableCapacity = "500.00")
         assertEquals("$0", displayedBalance(zero))
         assertEquals("$500", displayedCapacity(zero))
+    }
+
+    @Test
+    fun displayedCreditUsesRemainingBorrowingCapacity() {
+        assertEquals("5.00", remainingWalletCredit("5.00", "10.00", "USD"))
+        assertEquals("5.00", remainingWalletCredit("5.00", "0.00", "USD"))
+        assertEquals("4.60", remainingWalletCredit("5.00", "-0.40", "USD"))
+        assertEquals("3.00", remainingWalletCredit("5.00", "-2.00", "USD"))
+        assertEquals("0.00", remainingWalletCredit("5.00", "-5.00", "USD"))
+        assertEquals("0.00", remainingWalletCredit("5.00", "-6.00", "USD"))
+        assertEquals("$5", displayedWalletCredit(sampleSummary(balance = "10.00", borrowingLimit = "5.00")))
+        assertEquals("$4.60", displayedWalletCredit(sampleSummary(balance = "-0.40", borrowingLimit = "5.00")))
+        assertEquals("$0", displayedWalletCredit(sampleSummary(balance = "-6.00", borrowingLimit = "5.00")))
+        val override = sampleSummary(balance = "-1.00", borrowingLimit = "8.00", borrowingLimitSource = "OVERRIDE")
+        assertEquals("8.00", override.borrowingLimit)
+        assertEquals("$7", displayedWalletCredit(override))
+        val reserved = sampleSummary(balance = "-0.40", borrowingLimit = "5.00", reservedFees = "1.00", promotionalBalance = "2.00")
+        assertEquals("$4.60", displayedWalletCredit(reserved))
+        val usd = sampleSummary(balance = "-0.40", borrowingLimit = "5.00")
+        val zig = usd.copy(currency = "ZWG", borrowingLimit = "0.00")
+        assertEquals("$4.60", displayedWalletCredit(usd))
+        assertEquals("0.00", remainingWalletCredit(zig.borrowingLimit, zig.balance, zig.currency))
+        assertEquals("ZiG0", displayedWalletCredit(zig))
+        listOf(
+            remainingWalletCredit("5.00", "10.00", "USD") to "5.00",
+            remainingWalletCredit("5.00", "0.00", "USD") to "5.00",
+            remainingWalletCredit("5.00", "-0.40", "USD") to "5.00",
+            remainingWalletCredit("5.00", "-2.00", "USD") to "5.00",
+            remainingWalletCredit("5.00", "-5.00", "USD") to "5.00",
+            remainingWalletCredit("5.00", "-6.00", "USD") to "5.00",
+            remainingWalletCredit("8.00", "-1.00", "USD") to "8.00",
+            remainingWalletCredit("5.00", "-2.00", "ZWG") to "5.00",
+        ).forEach { (credit, limit) ->
+            assertFalse(credit.startsWith("-"))
+            assertTrue(credit.toBigDecimal() >= "0.00".toBigDecimal())
+            assertTrue(credit.toBigDecimal() <= limit.toBigDecimal())
+        }
     }
 
     @Test
@@ -225,6 +267,21 @@ class RiderWalletTest {
         assertEquals(current.entries, kept.entries)
         assertEquals("page-2", kept.nextCursor)
         assertEquals("$1.40", displayedBalance(kept.summary!!))
+    }
+
+    @Test
+    fun activityFiltersKeepWalletCategoriesAndEarningsPeriods() {
+        assertEquals("All", WalletTransactionFilter.All.label)
+        assertTrue(walletEntryMatches("TOP_UP", WalletTransactionFilter.TopUps))
+        assertTrue(walletEntryMatches("PLATFORM_FEE", WalletTransactionFilter.PlatformFees))
+        assertTrue(walletEntryMatches("PROMOTIONAL_CREDIT", WalletTransactionFilter.PromotionalCredits))
+        assertTrue(walletEntryMatches("WELCOME_BONUS", WalletTransactionFilter.PromotionalCredits))
+        assertTrue(walletEntryMatches("ADJUSTMENT", WalletTransactionFilter.Adjustments))
+        assertTrue(walletEntryMatches("PLATFORM_FEE_REFUND", WalletTransactionFilter.Adjustments))
+        assertFalse(walletEntryMatches("TOP_UP", WalletTransactionFilter.PlatformFees))
+        assertEquals("Today", earningsPeriodLabel("today"))
+        assertEquals("This week", earningsPeriodLabel("week"))
+        assertEquals("This month", earningsPeriodLabel("month"))
     }
 
     @Test

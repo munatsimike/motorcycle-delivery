@@ -2,7 +2,6 @@ package com.riders.rider.feature.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,8 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.R
-import com.riders.rider.core.design.RidersBottomSheet
+import com.riders.rider.core.design.RidersChoiceSheet
 import com.riders.rider.core.design.RidersColors
+import com.riders.rider.core.design.RidersFilterMenu
+import com.riders.rider.core.design.RidersSheetOption
 import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersType
@@ -213,9 +213,8 @@ private fun DeliveryToolbar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolbarMenu(
+        RidersFilterMenu(
             label = filterLabel,
-            leading = R.drawable.ic_filter,
             contentDescription = "Filter deliveries, $filterLabel",
             onClick = onFilter,
         )
@@ -267,10 +266,10 @@ private fun DeliveryFilterSheet(
     onSelect: (DeliveryContent) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ChoiceSheet(visible = visible, title = "Filter", onDismiss = onDismiss) {
+    RidersChoiceSheet(visible = visible, title = "Filter", onDismiss = onDismiss) {
         DeliveryContent.entries.forEach { item ->
             val isSelected = item == selected
-            SheetOption(
+            RidersSheetOption(
                 label = if (item == DeliveryContent.Document) "Document" else item.label,
                 icon = item.icon,
                 selected = isSelected,
@@ -287,9 +286,9 @@ private fun HistoryFilterSheet(
     onSelect: (HistoryStatus) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ChoiceSheet(visible = visible, title = "Filter", onDismiss = onDismiss) {
+    RidersChoiceSheet(visible = visible, title = "Filter", onDismiss = onDismiss) {
         HistoryStatus.entries.forEach { status ->
-            SheetOption(
+            RidersSheetOption(
                 label = status.label,
                 icon = when (status) {
                     HistoryStatus.All -> R.drawable.ic_view_grid_outline
@@ -310,87 +309,14 @@ private fun DeliverySortSheet(
     onSelect: (DeliveryListSort) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ChoiceSheet(visible = visible, title = "Sort by", onDismiss = onDismiss) {
+    RidersChoiceSheet(visible = visible, title = "Sort by", onDismiss = onDismiss) {
         sortChoices.forEach { choice ->
-            SheetOption(
+            RidersSheetOption(
                 label = choice.label,
                 icon = choice.icon,
                 selected = choice.sort == selected,
                 onClick = { onSelect(choice.sort) },
             )
-        }
-    }
-}
-
-@Composable
-private fun ChoiceSheet(
-    visible: Boolean,
-    title: String,
-    onDismiss: () -> Unit,
-    options: @Composable () -> Unit,
-) {
-    val sheetShape = RoundedCornerShape(topStart = RidersRadius.xl, topEnd = RidersRadius.xl)
-    RidersBottomSheet(visible = visible, onDismiss = onDismiss, handle = false) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(sheetShape)
-                .background(RidersColors.background)
-                .padding(RidersSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(RidersSpacing.sm),
-        ) {
-            Text(title, style = RidersType.heading, color = RidersColors.text)
-            options()
-        }
-    }
-}
-
-@Composable
-private fun SheetOption(
-    label: String,
-    icon: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(RidersRadius.md))
-            .background(if (selected) RidersColors.surface else RidersColors.background)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .semantics { this.selected = selected }
-            .padding(vertical = RidersSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
-    ) {
-        Image(
-            painterResource(icon),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            colorFilter = ColorFilter.tint(if (selected) RidersColors.primaryDark else RidersColors.textSecondary),
-        )
-        Text(
-            label,
-            style = RidersType.body.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (selected) RidersColors.primaryDark else RidersColors.text,
-            modifier = Modifier.weight(1f),
-        )
-        Box(
-            Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(if (selected) RidersColors.primary else RidersColors.background)
-                .border(1.dp, if (selected) RidersColors.primary else RidersColors.border, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Image(
-                    painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    colorFilter = ColorFilter.tint(RidersColors.textInverse),
-                )
-            }
         }
     }
 }

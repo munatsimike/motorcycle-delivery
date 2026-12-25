@@ -1,9 +1,19 @@
 package com.riders.rider.feature.wallet.domain
 
+import com.riders.rider.R
 import com.riders.rider.core.network.RiderEarningsCurrencyTotal
 import com.riders.rider.core.network.RiderEarningsResponse
 
 val EARNINGS_PERIODS = listOf("today" to "Today", "week" to "This week", "month" to "This month")
+
+fun earningsPeriodLabel(period: String): String =
+    EARNINGS_PERIODS.firstOrNull { it.first == period }?.second ?: "Today"
+
+fun earningsPeriodIcon(period: String): Int = when (period) {
+    "week" -> R.drawable.ic_calendar
+    "month" -> R.drawable.ic_calendar
+    else -> R.drawable.ic_clock
+}
 
 const val EARNINGS_PAYMENT_NOTE = "Customers pay you directly. This total is not a confirmed receipt."
 
