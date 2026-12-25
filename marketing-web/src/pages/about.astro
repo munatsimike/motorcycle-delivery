@@ -18,7 +18,7 @@ import Base from '../layouts/Base.astro';
       </div>
     </div>
     <figure class="portrait about-photo about-handover" data-reveal="about-handover">
-      <img class="about-handover-still" src="/images/about-delivery.webp?v=2" width="1400" height="933" alt="A customer receiving a parcel from a delivery partner." />
+      <img class="about-handover-still" src="/images/about-delivery-rider.webp" width="1400" height="933" alt="A customer receiving a parcel from a delivery partner." />
       <span class="about-handover-motion" aria-hidden="true">
         <span class="about-handover-customer">
           <span class="about-handover-customer-fill">
@@ -57,7 +57,7 @@ import Base from '../layouts/Base.astro';
     @media (prefers-reduced-motion: no-preference) {
       .about-handover {
         --handover-distance: clamp(12px, 3.2vw, 26px);
-        --handover-photo: url('/images/about-delivery.webp?v=2');
+        --handover-photo: url('/images/about-delivery-rider.webp');
       }
       html.motion .about-handover:not(.is-shown) .about-handover-still {
         opacity: 0;
