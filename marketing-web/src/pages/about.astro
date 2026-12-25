@@ -17,8 +17,13 @@ const booking = 'https://app.riders.co.zw';
         <a class="button button-secondary" href="/become-a-rider">Become a rider</a>
       </div>
     </div>
-    <figure class="portrait about-photo">
-      <img src="/images/about-delivery.webp?v=2" width="1400" height="933" alt="A customer receiving a parcel from a delivery partner." />
+    <figure class="portrait about-photo about-handover" data-reveal="about-handover">
+      <img class="about-handover-still" src="/images/about-delivery.webp?v=2" width="1400" height="933" alt="A customer receiving a parcel from a delivery partner." />
+      <span class="about-handover-customer" aria-hidden="true"></span>
+      <span class="about-handover-partner" aria-hidden="true">
+        <span class="about-handover-cardboard"></span>
+        <span class="about-handover-partner-image"></span>
+      </span>
     </figure>
   </section>
   <section class="wrap section" aria-labelledby="platform-title">
@@ -29,3 +34,90 @@ const booking = 'https://app.riders.co.zw';
     </div>
   </section>
 </Base>
+
+<style is:global>
+
+  /* The two masks share the original photo and meet at the customer's hand.
+     Only the animation uses the masks; the final frame is the untouched photo. */
+  .about-handover-customer,
+  .about-handover-partner {
+    display: none;
+  }
+
+  @supports (clip-path: polygon(0 0, 100% 0, 100% 100%)) {
+    @media (prefers-reduced-motion: no-preference) {
+      .about-handover {
+        --handover-distance: clamp(12px, 3.2vw, 26px);
+        --handover-photo: url('/images/about-delivery.webp?v=2');
+      }
+      html.motion .about-handover:not(.is-shown) .about-handover-still {
+        opacity: 0;
+      }
+      html.motion .about-handover.is-shown .about-handover-still {
+        animation: about-handover-still 1ms step-end 1400ms both;
+      }
+      html.motion .about-handover.is-shown .about-handover-customer,
+      html.motion .about-handover.is-shown .about-handover-partner {
+        display: block;
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .about-handover-customer,
+      .about-handover-partner-image,
+      .about-handover-cardboard::before {
+        background: var(--handover-photo) center / 100% 100% no-repeat;
+      }
+      .about-handover-customer {
+        clip-path: polygon(0.000% 0.000%, 46.429% 0.000%, 46.429% 51.018%, 38.286% 52.626%, 34.714% 52.626%, 33.571% 52.626%, 33.571% 53.698%, 33.286% 54.234%, 32.571% 54.555%, 32.214% 55.091%, 31.786% 55.198%, 31.714% 55.949%, 31.286% 56.484%, 30.214% 56.806%, 29.714% 57.556%, 29.571% 58.199%, 28.929% 59.057%, 28.857% 60.772%, 26.857% 93.033%, 27.000% 95.713%, 27.500% 98.178%, 28.571% 100.000%, 0.000% 100.000%);
+        z-index: 2;
+        animation: about-customer-in 1200ms cubic-bezier(.35, .15, .25, 1) 200ms both,
+          about-handover-layer-end 1ms step-end 1400ms forwards;
+      }
+      .about-handover-partner {
+        z-index: 1;
+        animation: about-partner-in 1400ms cubic-bezier(.35, .15, .25, 1) both,
+          about-handover-layer-end 1ms step-end 1400ms forwards;
+      }
+      .about-handover-partner-image,
+      .about-handover-cardboard,
+      .about-handover-cardboard::before {
+        position: absolute;
+        inset: 0;
+      }
+      .about-handover-partner-image {
+        clip-path: polygon(46.429% 0.000%, 46.429% 51.018%, 38.286% 52.626%, 34.714% 52.626%, 33.571% 52.626%, 33.571% 53.698%, 33.286% 54.234%, 32.571% 54.555%, 32.214% 55.091%, 31.786% 55.198%, 31.714% 55.949%, 31.286% 56.484%, 30.214% 56.806%, 29.714% 57.556%, 29.571% 58.199%, 28.929% 59.057%, 28.857% 60.772%, 26.857% 93.033%, 27.000% 95.713%, 27.500% 98.178%, 28.571% 100.000%, 100.000% 100.000%, 100.000% 0.000%);
+      }
+      /* Restore the small cardboard corner briefly uncovered by her fingers.
+         Sample adjacent cardboard from the same photo, not a flat-colour fill. */
+      .about-handover-cardboard {
+        clip-path: polygon(29.3% 54.0%, 34.2% 54.4%, 31.9% 57.4%, 28.9% 60.2%);
+      }
+      .about-handover-cardboard::before {
+        content: "";
+        transform: translate(-6%, -.5%);
+      }
+      @keyframes about-partner-in {
+        from { opacity: 0; transform: translateX(var(--handover-distance)); }
+        24% { opacity: 1; }
+        to { opacity: 1; transform: translateX(0); }
+      }
+      @keyframes about-customer-in {
+        from { opacity: 0; transform: translateX(calc(-1 * var(--handover-distance))); }
+        26% { opacity: 1; }
+        to { opacity: 1; transform: translateX(0); }
+      }
+      @keyframes about-handover-still {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+      @keyframes about-handover-layer-end {
+        from { visibility: visible; }
+        to { visibility: hidden; }
+      }
+      @media (max-width: 640px) {
+        .about-handover { --handover-distance: clamp(10px, 4vw, 16px); }
+      }
+    }
+  }
+</style>
