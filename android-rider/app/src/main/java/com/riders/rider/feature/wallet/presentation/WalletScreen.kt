@@ -64,8 +64,11 @@ import com.riders.rider.core.design.RidersRadius
 import com.riders.rider.core.design.RidersSpacing
 import com.riders.rider.core.design.RidersType
 import com.riders.rider.feature.wallet.domain.EcocashAttemptView
+import com.riders.rider.feature.wallet.domain.EARNINGS_PERIODS
+import com.riders.rider.feature.wallet.domain.RiderEarningsView
 import com.riders.rider.feature.wallet.domain.WalletEntry
 import com.riders.rider.feature.wallet.domain.WalletSummary
+import com.riders.rider.feature.wallet.domain.showsPromotionalCredits
 import com.riders.rider.feature.wallet.domain.ecocashAttemptTitle
 import com.riders.rider.feature.wallet.domain.manualAttemptCheck
 import com.riders.rider.feature.wallet.domain.showsBorrowingLimit
@@ -187,6 +190,11 @@ fun WalletScreen(
                     .padding(top = RidersSpacing.xl, bottom = RidersSpacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(RidersSpacing.lg),
             ) {
+                EarningsCard(
+                    ui = ui,
+                    onPeriod = model::selectEarningsPeriod,
+                    onRetry = { model.refresh() },
+                )
                 if (board.error != null && ui.tab == WalletHistoryTab.TRANSACTIONS) {
                     RidersTransientNotice(message = board.error, passive = true)
                 }
@@ -379,6 +387,73 @@ private fun BalanceOption(
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun EarningsCard(
+    ui: WalletUi,
+    onPeriod: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
+    val shape = RoundedCornerShape(RidersRadius.xl)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .shadow(8.dp, shape, ambientColor = RidersColors.shadow, spotColor = RidersColors.shadow)
+            .clip(shape)
+            .background(RidersColors.background)
+            .padding(RidersSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+    ) {
+        Text("Earnings", style = RidersType.heading, color = RidersColors.text)
+        SegmentedControl(
+            options = EARNINGS_PERIODS,
+            selected = ui.earningsPeriod,
+            onSelect = onPeriod,
+        )
+        when {
+            ui.earningsLoading && ui.earnings == null -> RidersLoadingState("Loading earnings")
+            ui.earningsError != null && ui.earnings == null -> RidersFailureNotice(
+                message = ui.earningsError,
+                title = "Earnings unavailable",
+                onRetry = onRetry,
+            )
+            ui.earnings == null || ui.earnings.completedDeliveries == 0 -> RidersEmptyState(
+                title = "No completed deliveries",
+                body = "Completed trips for this period will appear here.",
+            )
+            else -> EarningsTotals(ui.earnings)
+        }
+        if (ui.earningsError != null && ui.earnings != null) {
+            RidersTransientNotice(message = ui.earningsError, passive = true)
+        }
+    }
+}
+
+@Composable
+private fun EarningsTotals(earnings: RiderEarningsView) {
+    Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.sm)) {
+        EarningsRow("Completed deliveries", earnings.completedDeliveries.toString())
+        EarningsRow("Gross earnings", walletMoneyLabel(earnings.currency, earnings.gross))
+        EarningsRow("Platform fees", walletMoneyLabel(earnings.currency, earnings.platformFees))
+        if (showsPromotionalCredits(earnings.promotionalCredits)) {
+            EarningsRow("Promotional credits", walletMoneyLabel(earnings.currency, earnings.promotionalCredits))
+        }
+        EarningsRow("Net earnings", walletMoneyLabel(earnings.currency, earnings.net), strong = true)
+        Text(earnings.paymentNote, style = RidersType.caption, color = RidersColors.textSecondary)
+    }
+}
+
+@Composable
+private fun EarningsRow(label: String, value: String, strong: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = if (strong) RidersType.bodyStrong else RidersType.body, color = RidersColors.textSecondary)
+        Text(value, style = if (strong) RidersType.bodyStrong else RidersType.bodyStrong, color = RidersColors.text)
     }
 }
 

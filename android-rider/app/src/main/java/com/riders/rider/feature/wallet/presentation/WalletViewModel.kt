@@ -10,7 +10,9 @@ import com.riders.rider.feature.wallet.data.WalletRepository
 import com.riders.rider.feature.wallet.domain.EcocashAttemptView
 import com.riders.rider.feature.wallet.domain.WalletBoard
 import com.riders.rider.feature.wallet.domain.WalletRefresh
+import com.riders.rider.feature.wallet.domain.RiderEarningsView
 import com.riders.rider.feature.wallet.domain.WalletSummary
+import com.riders.rider.feature.wallet.domain.earningsForCurrency
 import com.riders.rider.feature.wallet.domain.walletAfterPage
 import com.riders.rider.feature.wallet.domain.walletAfterRefresh
 import com.riders.rider.core.refresh.listedRefresh
@@ -43,6 +45,10 @@ data class WalletUi(
     val attemptCursor: String? = null,
     val attemptError: String? = null,
     val checkingPaymentId: String? = null,
+    val earningsPeriod: String = "today",
+    val earnings: RiderEarningsView? = null,
+    val earningsLoading: Boolean = true,
+    val earningsError: String? = null,
 )
 
 @HiltViewModel
@@ -78,6 +84,7 @@ class WalletViewModel @Inject constructor(
                     }
                     val page = wallets.transactions(cursor = null, currency = selected)
                     val attempts = if (topUpsFollowCurrency(selected)) wallets.ecocashAttempts(cursor = null) else null
+                    val earnings = wallets.earnings(state.value.earningsPeriod, selected)
                     if (token != generation) return@launch
                     state.update { current ->
                         val refreshed = walletRefresh(summary, page, selected)
@@ -86,6 +93,12 @@ class WalletViewModel @Inject constructor(
                             attemptPage != null -> visibleAttempts(selected, attemptPage.value.attempts)
                             !topUpsFollowCurrency(selected) -> emptyList()
                             else -> current.attempts
+                        }
+                        val earningsView = (earnings as? ApiResult.Ok)?.value?.let { earningsForCurrency(it, selected) }
+                        val earningsError = when {
+                            earnings is ApiResult.Err -> earnings.error.text()
+                            earnings is ApiResult.Ok && earningsView == null -> "Earnings are unavailable"
+                            else -> null
                         }
                         if (current.currency != selected && currencyChosen) {
                             current.copy(usd = refreshed.usd ?: current.usd, zig = refreshed.zig ?: current.zig)
@@ -98,17 +111,29 @@ class WalletViewModel @Inject constructor(
                                 attempts = nextAttempts,
                                 attemptCursor = if (attemptPage != null) attemptPage.value.nextCursor else current.attemptCursor,
                                 attemptError = if (attempts is ApiResult.Err) attempts.error.text() else null,
+                                earnings = earningsView ?: current.earnings.takeIf { earningsError != null && current.currency == selected },
+                                earningsError = earningsError,
+                                earningsLoading = false,
                             )
                         }
                     }
                 } finally {
-                    if (token == generation) state.update { it.copy(loading = false, refreshing = false, paging = false) }
+                    if (token == generation) {
+                        state.update { it.copy(loading = false, refreshing = false, paging = false, earningsLoading = false) }
+                    }
                 }
         }
     }
 
     fun selectHistory(tab: WalletHistoryTab) {
         state.update { it.copy(tab = tab) }
+    }
+
+    fun selectEarningsPeriod(period: String) {
+        if (period != "today" && period != "week" && period != "month") return
+        if (period == state.value.earningsPeriod && state.value.earningsError == null) return
+        state.update { it.copy(earningsPeriod = period, earningsLoading = true, earningsError = null, earnings = null) }
+        refresh()
     }
 
     fun checkAttempt(paymentId: String) {
@@ -222,6 +247,9 @@ class WalletViewModel @Inject constructor(
                     error = null,
                 ),
                 paging = true,
+                earnings = null,
+                earningsLoading = true,
+                earningsError = null,
             )
         }
         refresh()

@@ -1,8 +1,11 @@
 package com.riders.rider
 
 import com.riders.rider.core.network.ApiJson
+import com.riders.rider.core.network.RiderEarningsResponse
 import com.riders.rider.core.network.WalletSummaryResponse
 import com.riders.rider.core.network.WalletTransactionsResponse
+import com.riders.rider.feature.wallet.domain.earningsForCurrency
+import com.riders.rider.feature.wallet.domain.showsPromotionalCredits
 import com.riders.rider.feature.wallet.domain.WALLET_BALANCE_EXPLANATION
 import com.riders.rider.feature.wallet.domain.WALLET_BORROWING_EXPLANATION
 import com.riders.rider.feature.wallet.domain.WALLET_BORROWING_OVERRIDE
@@ -222,6 +225,23 @@ class RiderWalletTest {
         assertEquals(current.entries, kept.entries)
         assertEquals("page-2", kept.nextCursor)
         assertEquals("$1.40", displayedBalance(kept.summary!!))
+    }
+
+    @Test
+    fun earningsFollowTheSelectedWalletCurrencyAndStayOffTheBalance() {
+        val decoded = ApiJson.decodeFromString<RiderEarningsResponse>(
+            """{"timezone":"Africa/Harare","period":"today","from":"2026-12-24T22:00:00.000Z","to":"2026-12-25T22:00:00.000Z","currencies":[{"currency":"USD","completedDeliveries":1,"gross":"10.00","platformFees":"1.00","promotionalCredits":"0.40","effectivePlatformCharges":"0.60","net":"9.40"},{"currency":"ZWG","completedDeliveries":2,"gross":"20.00","platformFees":"2.00","promotionalCredits":"0.00","effectivePlatformCharges":"2.00","net":"18.00"}],"paymentVerified":false,"paymentNote":"Customers pay riders directly. This total is not a confirmed receipt."}""",
+        )
+        val usd = earningsForCurrency(decoded, "USD")!!
+        val zig = earningsForCurrency(decoded, "ZWG")!!
+        assertEquals(1, usd.completedDeliveries)
+        assertEquals("$9.40", walletMoneyLabel(usd.currency, usd.net))
+        assertEquals("ZiG18", walletMoneyLabel(zig.currency, zig.net))
+        assertTrue(showsPromotionalCredits(usd.promotionalCredits))
+        assertFalse(showsPromotionalCredits(zig.promotionalCredits))
+        assertFalse(decoded.paymentVerified)
+        assertNull(walletEarningsTotal(emptyList()))
+        assertEquals("$1.40", displayedBalance(sampleSummary(balance = "1.40")))
     }
 
     @Test

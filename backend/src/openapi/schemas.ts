@@ -899,6 +899,52 @@ export class DeliveryRatingBody {
   stars!: number;
 }
 
+export class RiderEarningsCurrencyTotal {
+  @ApiProperty({ enum: ['USD', 'ZWG'] })
+  currency!: 'USD' | 'ZWG';
+
+  @ApiProperty({ type: 'integer' })
+  completedDeliveries!: number;
+
+  @ApiProperty({ pattern: MONEY })
+  gross!: string;
+
+  @ApiProperty({ pattern: MONEY })
+  platformFees!: string;
+
+  @ApiProperty({ pattern: MONEY })
+  promotionalCredits!: string;
+
+  @ApiProperty({ pattern: MONEY })
+  effectivePlatformCharges!: string;
+
+  @ApiProperty({ pattern: MONEY })
+  net!: string;
+}
+
+export class RiderEarningsResponse {
+  @ApiProperty({ example: 'Africa/Harare' })
+  timezone!: string;
+
+  @ApiProperty({ enum: ['today', 'week', 'month'] })
+  period!: 'today' | 'week' | 'month';
+
+  @ApiProperty({ format: 'date-time' })
+  from!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  to!: string;
+
+  @ApiProperty({ type: [RiderEarningsCurrencyTotal] })
+  currencies!: RiderEarningsCurrencyTotal[];
+
+  @ApiProperty({ example: false })
+  paymentVerified!: false;
+
+  @ApiProperty()
+  paymentNote!: string;
+}
+
 export class WalletConfigBody {
   @ApiPropertyOptional({ enum: ['USD'] })
   currency?: 'USD';

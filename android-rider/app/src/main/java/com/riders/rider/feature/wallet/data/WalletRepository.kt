@@ -5,6 +5,7 @@ import com.riders.rider.core.network.EcocashAttemptPageResponse
 import com.riders.rider.core.network.EcocashAttemptResponse
 import com.riders.rider.core.network.EcocashChargeRequestBody
 import com.riders.rider.core.network.EcocashChargeResponse
+import com.riders.rider.core.network.RiderEarningsResponse
 import com.riders.rider.core.network.RiderService
 import com.riders.rider.core.network.WalletSummaryResponse
 import com.riders.rider.core.network.apiCall
@@ -40,6 +41,10 @@ class WalletRepository @Inject constructor(
             updatesFlow.tryEmit(result.value)
         }
         return result
+    }
+
+    suspend fun earnings(period: String, currency: String): ApiResult<RiderEarningsResponse> {
+        return apiCall { riders.earnings(period = period, currency = currency) }
     }
 
     suspend fun transactions(cursor: String?, currency: String = "USD"): ApiResult<WalletPage> {

@@ -546,6 +546,28 @@ data class WalletTransactionsResponse(
 )
 
 @Serializable
+data class RiderEarningsCurrencyTotal(
+    val currency: String,
+    val completedDeliveries: Int,
+    val gross: String,
+    val platformFees: String,
+    val promotionalCredits: String,
+    val effectivePlatformCharges: String,
+    val net: String,
+)
+
+@Serializable
+data class RiderEarningsResponse(
+    val timezone: String,
+    val period: String,
+    val from: String,
+    val to: String,
+    val currencies: List<RiderEarningsCurrencyTotal> = emptyList(),
+    val paymentVerified: Boolean = false,
+    val paymentNote: String = "",
+)
+
+@Serializable
 data class EcocashChargeRequestBody(
     val amount: String,
     val endUserId: String,

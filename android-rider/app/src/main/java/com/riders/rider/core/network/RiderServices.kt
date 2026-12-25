@@ -235,6 +235,12 @@ interface RiderService {
         @Query("currency") currency: String? = null,
     ): WalletTransactionsResponse
 
+    @GET("riders/me/earnings")
+    suspend fun earnings(
+        @Query("period") period: String,
+        @Query("currency") currency: String? = null,
+    ): RiderEarningsResponse
+
     @POST("riders/me/wallet/ecocash-top-ups")
     suspend fun chargeEcocash(
         @Header("Idempotency-Key") idempotencyKey: String,
