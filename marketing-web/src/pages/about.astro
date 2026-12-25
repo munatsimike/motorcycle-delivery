@@ -19,9 +19,12 @@ const booking = 'https://app.riders.co.zw';
     </div>
     <figure class="portrait about-photo about-handover" data-reveal="about-handover">
       <img class="about-handover-still" src="/images/about-delivery.webp?v=2" width="1400" height="933" alt="A customer receiving a parcel from a delivery partner." />
-      <span class="about-handover-customer" aria-hidden="true"></span>
+      <span class="about-handover-customer" aria-hidden="true">
+        <img class="about-handover-customer-image" src="/images/about-customer-receiving.webp" width="760" height="886" alt="" />
+      </span>
       <span class="about-handover-partner" aria-hidden="true">
         <span class="about-handover-cardboard"></span>
+        <span class="about-handover-cardboard-base"></span>
         <span class="about-handover-partner-image"></span>
       </span>
     </figure>
@@ -37,8 +40,8 @@ const booking = 'https://app.riders.co.zw';
 
 <style is:global>
 
-  /* The two masks share the original photo and meet at the customer's hand.
-     Only the animation uses the masks; the final frame is the untouched photo. */
+  /* The restored customer has both complete arms and hands. The partner layer
+     retains the original parcel; the original photo returns at the handover. */
   .about-handover-customer,
   .about-handover-partner {
     display: none;
@@ -54,7 +57,8 @@ const booking = 'https://app.riders.co.zw';
         opacity: 0;
       }
       html.motion .about-handover.is-shown .about-handover-still {
-        animation: about-handover-still 1ms step-end 1400ms both;
+        z-index: 3;
+        animation: about-handover-still 200ms ease-in-out 1200ms both;
       }
       html.motion .about-handover.is-shown .about-handover-customer,
       html.motion .about-handover.is-shown .about-handover-partner {
@@ -63,30 +67,41 @@ const booking = 'https://app.riders.co.zw';
         inset: 0;
         pointer-events: none;
       }
-      .about-handover-customer,
       .about-handover-partner-image,
-      .about-handover-cardboard::before {
+      .about-handover-cardboard::before,
+      .about-handover-cardboard-base::before {
         background: var(--handover-photo) center / 100% 100% no-repeat;
       }
       .about-handover-customer {
-        clip-path: polygon(0.000% 0.000%, 46.429% 0.000%, 46.429% 51.018%, 38.286% 52.626%, 34.714% 52.626%, 33.571% 52.626%, 33.571% 53.698%, 33.286% 54.234%, 32.571% 54.555%, 32.214% 55.091%, 31.786% 55.198%, 31.714% 55.949%, 31.286% 56.484%, 30.214% 56.806%, 29.714% 57.556%, 29.571% 58.199%, 28.929% 59.057%, 28.857% 60.772%, 26.857% 93.033%, 27.000% 95.713%, 27.500% 98.178%, 28.571% 100.000%, 0.000% 100.000%);
         z-index: 2;
-        animation: about-customer-in 1200ms cubic-bezier(.35, .15, .25, 1) 200ms both,
-          about-handover-layer-end 1ms step-end 1400ms forwards;
+        animation: about-customer-in 1000ms cubic-bezier(.35, .15, .25, 1) 200ms both,
+          about-handover-layer-end 200ms ease-in-out 1200ms forwards;
+      }
+      .portrait.about-photo .about-handover-customer-image {
+        position: absolute;
+        left: 9.929%;
+        top: 25.08%;
+        right: auto;
+        bottom: auto;
+        width: 46.429%;
+        height: 84.137%;
+        object-fit: fill;
       }
       .about-handover-partner {
         z-index: 1;
-        animation: about-partner-in 1400ms cubic-bezier(.35, .15, .25, 1) both,
-          about-handover-layer-end 1ms step-end 1400ms forwards;
+        animation: about-partner-in 1200ms cubic-bezier(.35, .15, .25, 1) both,
+          about-handover-layer-end 200ms ease-in-out 1200ms forwards;
       }
       .about-handover-partner-image,
       .about-handover-cardboard,
-      .about-handover-cardboard::before {
+      .about-handover-cardboard::before,
+      .about-handover-cardboard-base,
+      .about-handover-cardboard-base::before {
         position: absolute;
         inset: 0;
       }
       .about-handover-partner-image {
-        clip-path: polygon(46.429% 0.000%, 46.429% 51.018%, 38.286% 52.626%, 34.714% 52.626%, 33.571% 52.626%, 33.571% 53.698%, 33.286% 54.234%, 32.571% 54.555%, 32.214% 55.091%, 31.786% 55.198%, 31.714% 55.949%, 31.286% 56.484%, 30.214% 56.806%, 29.714% 57.556%, 29.571% 58.199%, 28.929% 59.057%, 28.857% 60.772%, 26.857% 93.033%, 27.000% 95.713%, 27.500% 98.178%, 28.571% 100.000%, 100.000% 100.000%, 100.000% 0.000%);
+        clip-path: polygon(46.429% 0.000%, 46.429% 51.018%, 38.286% 52.626%, 34.714% 52.626%, 33.571% 52.626%, 33.571% 53.698%, 33.286% 54.234%, 32.571% 54.555%, 32.214% 55.091%, 31.786% 55.198%, 31.714% 55.949%, 31.286% 56.484%, 30.214% 56.806%, 29.714% 57.556%, 29.571% 58.199%, 28.929% 59.057%, 28.857% 60.772%, 26.857% 93.033%, 27.000% 95.713%, 27.500% 98.178%, 35.714% 98.714%, 35.714% 95.284%, 50.714% 95.284%, 50.714% 100.000%, 100.000% 100.000%, 100.000% 0.000%);
       }
       /* Restore the small cardboard corner briefly uncovered by her fingers.
          Sample adjacent cardboard from the same photo, not a flat-colour fill. */
@@ -96,6 +111,16 @@ const booking = 'https://app.riders.co.zw';
       .about-handover-cardboard::before {
         content: "";
         transform: translate(-6%, -.5%);
+      }
+      /* Cover the portion of the box formerly obscured by the lower fingers.
+         Stretch a narrow adjacent strip of the original cardboard texture. */
+      .about-handover-cardboard-base {
+        clip-path: polygon(35.5% 95.2%, 50.9% 95.7%, 50.9% 98.9%, 35.5% 98.6%);
+      }
+      .about-handover-cardboard-base::before {
+        content: "";
+        transform-origin: 0 0;
+        transform: translate(-20.714%, .536%) scaleX(2);
       }
       @keyframes about-partner-in {
         from { opacity: 0; transform: translateX(var(--handover-distance)); }
@@ -112,8 +137,8 @@ const booking = 'https://app.riders.co.zw';
         to { opacity: 1; }
       }
       @keyframes about-handover-layer-end {
-        from { visibility: visible; }
-        to { visibility: hidden; }
+        from { opacity: 1; visibility: visible; }
+        to { opacity: 0; visibility: hidden; }
       }
       @media (max-width: 640px) {
         .about-handover { --handover-distance: clamp(10px, 4vw, 16px); }
