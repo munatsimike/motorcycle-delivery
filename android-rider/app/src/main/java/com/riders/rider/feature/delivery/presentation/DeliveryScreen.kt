@@ -136,6 +136,11 @@ fun DeliveryScreen(
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val riderArrived by mapModel.arrived.collectAsStateWithLifecycle()
+    val pickupUnlocked = riderArrived || ui.pickupConfirmationEligible || ui.contacts?.pickupConfirmationEligible == true
+    val dropoffUnlocked = routeModel.arrivedAtDropoff || ui.dropoffConfirmationEligible || ui.contacts?.dropoffConfirmationEligible == true
+    androidx.compose.runtime.LaunchedEffect(riderArrived, routeModel.arrivedAtDropoff, ui.assignmentId, ui.status) {
+        if (riderArrived || routeModel.arrivedAtDropoff) model.noteLiveArrival()
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var detailsOpen by remember(ui.deliveryId) { mutableStateOf(false) }
     var cancelOpen by remember(ui.deliveryId) { mutableStateOf(false) }
@@ -311,7 +316,7 @@ fun DeliveryScreen(
     if (collectionMap) {
         CollectionMapPage(
             ui = ui,
-            riderArrived = riderArrived,
+            riderArrived = pickupUnlocked,
             blocked = blocked,
             model = model,
             onBack = onBack,
@@ -344,7 +349,8 @@ fun DeliveryScreen(
             CollectedPage(
                 ui = ui,
                 deliveryId = deliveryId,
-                riderArrived = riderArrived,
+                riderArrived = pickupUnlocked,
+                dropoffUnlocked = dropoffUnlocked,
                 blocked = blocked,
                 model = model,
                 routeModel = routeModel,
@@ -487,7 +493,7 @@ fun DeliveryScreen(
                 )
                 DeliveryActionBlock(
                     ui = ui,
-                    riderArrived = riderArrived,
+                    riderArrived = pickupUnlocked,
                     blocked = blocked,
                     model = model,
                     onFinished = onFinished,
@@ -719,7 +725,10 @@ private fun DeliveryActionBlock(
         ui.completionMessage == null &&
         ui.cancellationMessage == null &&
         !ui.readOnly
-    val canConfirmPickup = pickupConfirmationAvailable(riderArrived, ui.contacts)
+    val canConfirmPickup = pickupConfirmationAvailable(
+        riderArrived || ui.pickupConfirmationEligible,
+        ui.contacts,
+    )
     val collected = ui.status == "COLLECTED"
     val stackSpacing = when {
         compact -> RidersSpacing.md
@@ -1316,6 +1325,7 @@ private fun CollectedPage(
     ui: DeliveryUi,
     deliveryId: String,
     riderArrived: Boolean,
+    dropoffUnlocked: Boolean,
     blocked: Boolean,
     model: DeliveryViewModel,
     routeModel: CollectedRouteModel,
@@ -1448,7 +1458,7 @@ private fun CollectedPage(
                             ui.cancellationMessage == null &&
                             !ui.readOnly &&
                             collectedPrimaryAction(
-                                arrived = routeModel.arrivedAtDropoff,
+                                arrived = dropoffUnlocked,
                                 dropoffKnown = dropoffPoint != null,
                                 locationGranted = routeModel.locationGranted,
                             ) == CollectedPrimaryAction.MarkAsDelivered

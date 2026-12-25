@@ -11,6 +11,8 @@ data class AcceptedDelivery(
     val deliveryId: String,
     val status: String,
     val availability: String,
+    val pickupConfirmationEligible: Boolean = false,
+    val dropoffConfirmationEligible: Boolean = false,
 )
 
 interface AcceptKeyStore {

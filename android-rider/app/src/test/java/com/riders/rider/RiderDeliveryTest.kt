@@ -123,6 +123,8 @@ class RiderDeliveryTest {
         val resolvedPickup = missingCoordinates.copy(pickupLatitude = "-17.83", pickupLongitude = "31.04")
         assertFalse(pickupConfirmationAvailable(arrived = false, contacts = resolvedPickup))
         assertTrue(pickupConfirmationAvailable(arrived = true, contacts = resolvedPickup))
+        assertTrue(pickupConfirmationAvailable(arrived = false, contacts = resolvedPickup.copy(pickupConfirmationEligible = true)))
+        assertFalse(pickupConfirmationAvailable(arrived = false, contacts = resolvedPickup.copy(dropoffConfirmationEligible = true)))
         assertTrue(confirmationExempt("RIDER_ASSIGNED", unresolvedPickup))
         assertFalse(confirmationExempt("RIDER_ASSIGNED", resolvedPickup))
         assertTrue(confirmationExempt("COLLECTED", resolvedPickup.copy(dropoffLatitude = null, dropoffLongitude = null)))

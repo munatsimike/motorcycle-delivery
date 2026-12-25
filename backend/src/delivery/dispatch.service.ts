@@ -1,4 +1,8 @@
-import { assertStopProximity } from './stop-proximity.js';
+import {
+  assertStopConfirmation,
+  eligibilityFromArrivals,
+  evaluateDropoffAfterPickup,
+} from './stop-arrival.js';
 import { deliveryEstimate, type StoredDeliveryEstimate } from './delivery-view.js';
 import { exactPageKeys, historyPageKeys, orderedPageRows, type HistoryStatus } from '../common/exact-page.js';
 import { encodeListCursor, readListCursor } from '../common/list-cursor.js';
@@ -198,6 +202,8 @@ export type ActiveAssignment = {
   distanceMeters: number | null;
   estimate?: { distanceMeters: number; suggestedPrice: string; pricingVersion: number };
   createdAt: string | null;
+  pickupConfirmationEligible: boolean;
+  dropoffConfirmationEligible: boolean;
 };
 
 export type CompletedAssignment = Omit<ActiveAssignment, 'status'> & {
@@ -220,12 +226,23 @@ type ActiveAssignmentRow = {
   status: AssignmentStatus;
   acceptedBidAmount?: string | { toFixed(digits: number): string } | null;
   delivery: DeliveryRow;
+  stopArrivals?: Array<{
+    riderProfileId: string;
+    assignmentId: string;
+    deliveryId: string;
+    stage: 'PICKUP' | 'DROPOFF';
+    stopLatitude: { toString(): string } | number | string;
+    stopLongitude: { toString(): string } | number | string;
+  }>;
 };
 
 export type DeliveryProgress = {
   deliveryId: string;
+  assignmentId: string;
   status: DeliveryStatus;
   availability: RiderAvailability;
+  pickupConfirmationEligible: boolean;
+  dropoffConfirmationEligible: boolean;
 };
 
 export type V2CancellationResult = {
@@ -270,7 +287,7 @@ export class DispatchService {
         status: AssignmentStatus.ACCEPTED,
         delivery: { status: { in: [...LIVE_ASSIGNMENT_STATUSES] } },
       },
-      include: { delivery: true },
+      include: { delivery: true, stopArrivals: true },
       orderBy: LIVE_ASSIGNMENT_ORDER,
     });
     return { assignment: activeAssignmentFromRows(rider.riderProfileId, rows, now) };
@@ -283,7 +300,7 @@ export class DispatchService {
         status: AssignmentStatus.ACCEPTED,
         delivery: { status: { in: [...LIVE_ASSIGNMENT_STATUSES] } },
       },
-      include: { delivery: true },
+      include: { delivery: true, stopArrivals: true },
       orderBy: LIVE_ASSIGNMENT_ORDER,
     });
     return {
@@ -527,7 +544,7 @@ async function progressDelivery(
   if (key && hash) {
     const prior = await tx.deliveryProgressCommand.findUnique({ where: { idempotencyKey: key } });
     if (prior) {
-      return progressReplay(prior, rider.riderProfileId, hash);
+      return replayProgressCommand(tx, rider.riderProfileId, key, hash);
     }
   }
   const existing = await tx.deliveryAssignment.findFirst({
@@ -560,7 +577,7 @@ async function progressDelivery(
   if (key && hash) {
     const prior = await tx.deliveryProgressCommand.findUnique({ where: { idempotencyKey: key } });
     if (prior) {
-      return progressReplay(prior, rider.riderProfileId, hash);
+      return replayProgressCommand(tx, rider.riderProfileId, key, hash);
     }
   }
   const v2 = assignment.acceptedBidAmount != null;
@@ -571,7 +588,14 @@ async function progressDelivery(
     throw new ConflictException('This delivery status cannot be changed');
   }
   if (requested === DeliveryStatus.COLLECTED || requested === DeliveryStatus.DELIVERED) {
-    await assertStopProximity(tx, rider.riderProfileId, delivery, requested === DeliveryStatus.COLLECTED ? 'pickup' : 'dropoff', clock);
+    await assertStopConfirmation(
+      tx,
+      rider.riderProfileId,
+      assignment.id,
+      delivery,
+      requested === DeliveryStatus.COLLECTED ? 'pickup' : 'dropoff',
+      clock,
+    );
   }
   const now = clock ?? new Date();
   if (requested === DeliveryStatus.DELIVERED) {
@@ -581,6 +605,9 @@ async function progressDelivery(
     where: { id: delivery.id },
     data: { status: requested, updatedAt: now },
   });
+  if (requested === DeliveryStatus.COLLECTED) {
+    await evaluateDropoffAfterPickup(tx, rider.riderProfileId, assignment.id, { ...delivery, status: requested }, now);
+  }
   await recordStatus(
     tx,
     delivery.id,
@@ -620,15 +647,26 @@ async function progressDelivery(
       },
     });
   }
+  const eligibility = eligibilityFromArrivals(
+    rider.riderProfileId,
+    assignment.id,
+    { ...delivery, status: requested },
+    await tx.deliveryStopArrival.findMany({
+      where: { assignmentId: assignment.id, riderProfileId: rider.riderProfileId, deliveryId: delivery.id },
+    }),
+  );
   return {
     deliveryId: delivery.id,
+    assignmentId: assignment.id,
     status: requested,
     availability,
+    pickupConfirmationEligible: eligibility.pickupConfirmationEligible,
+    dropoffConfirmationEligible: eligibility.dropoffConfirmationEligible,
   };
 }
 
 function progressReplay(
-  prior: { payloadHash: string; riderProfileId: string; deliveryId: string; resultStatus: DeliveryStatus; availability: RiderAvailability },
+  prior: { payloadHash: string; riderProfileId: string; deliveryId: string; assignmentId: string; resultStatus: DeliveryStatus; availability: RiderAvailability },
   riderProfileId: string,
   hash: string,
 ): DeliveryProgress {
@@ -637,8 +675,11 @@ function progressReplay(
   }
   return {
     deliveryId: prior.deliveryId,
+    assignmentId: prior.assignmentId,
     status: prior.resultStatus,
     availability: prior.availability,
+    pickupConfirmationEligible: false,
+    dropoffConfirmationEligible: false,
   };
 }
 
@@ -652,7 +693,18 @@ async function replayProgressCommand(
   if (!prior) {
     throw new ConflictException('This delivery status cannot be changed');
   }
-  return progressReplay(prior, riderProfileId, hash);
+  const replayed = progressReplay(prior, riderProfileId, hash);
+  const delivery = await tx.delivery.findUnique({ where: { id: prior.deliveryId } });
+  if (!delivery) return replayed;
+  const eligibility = eligibilityFromArrivals(
+    riderProfileId,
+    prior.assignmentId,
+    delivery,
+    await tx.deliveryStopArrival.findMany({
+      where: { assignmentId: prior.assignmentId, riderProfileId, deliveryId: prior.deliveryId },
+    }),
+  );
+  return { ...replayed, ...eligibility };
 }
 
 async function cancelBeforePickup(
@@ -1151,6 +1203,8 @@ export function activeAssignmentFromRows(
     paymentMethod: match.delivery.paymentMethod,
     distanceMeters: typeof match.delivery.distanceMeters === 'number' ? match.delivery.distanceMeters : null,
     createdAt: match.delivery.createdAt instanceof Date ? match.delivery.createdAt.toISOString() : null,
+    pickupConfirmationEligible: eligibilityFromArrivals(riderProfileId, match.id, match.delivery, match.stopArrivals ?? []).pickupConfirmationEligible,
+    dropoffConfirmationEligible: eligibilityFromArrivals(riderProfileId, match.id, match.delivery, match.stopArrivals ?? []).dropoffConfirmationEligible,
   };
 }
 
@@ -1192,6 +1246,8 @@ export function completedAssignmentFromRow(
     ...deliveryEstimate(row.delivery),
     createdAt: row.delivery.createdAt instanceof Date ? row.delivery.createdAt.toISOString() : null,
     completedAt: completedAt.toISOString(),
+    pickupConfirmationEligible: false,
+    dropoffConfirmationEligible: false,
   };
 }
 
@@ -1244,6 +1300,8 @@ export function historyAssignmentFromRow(
     distanceMeters: typeof row.delivery.distanceMeters === 'number' ? row.delivery.distanceMeters : null,
     ...deliveryEstimate(row.delivery),
     createdAt: row.delivery.createdAt instanceof Date ? row.delivery.createdAt.toISOString() : null,
+    pickupConfirmationEligible: false,
+    dropoffConfirmationEligible: false,
   };
   if (row.status === AssignmentStatus.COMPLETED) {
     const completedAt = canonicalAt ?? row.completedAt?.toISOString() ?? now.toISOString();

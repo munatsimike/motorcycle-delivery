@@ -30,6 +30,7 @@ class SessionCleanup @Inject constructor(
     private val freshness: com.riders.rider.feature.availability.domain.LocationFreshness,
     private val locations: com.riders.rider.feature.availability.RiderLocationHub,
     private val mapLegs: com.riders.rider.feature.delivery.data.LiveMapLegStore,
+    private val confirmationEligibility: com.riders.rider.feature.delivery.data.ConfirmationEligibilityStore,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) {
     private val lock = Mutex()
@@ -51,6 +52,7 @@ class SessionCleanup @Inject constructor(
             freshness.invalidate()
             locations.clear()
             mapLegs.clear()
+            confirmationEligibility.clear()
             RouteAttempts.clearSession()
             context.stopService(android.content.Intent(context, com.riders.rider.feature.availability.RiderLocationService::class.java))
         }

@@ -223,7 +223,17 @@ data class LocationRequest(
 )
 
 @Serializable
-data class LocationResponse(val updatedAt: String)
+data class StopConfirmationEligibility(
+    val assignmentId: String,
+    val pickupConfirmationEligible: Boolean = false,
+    val dropoffConfirmationEligible: Boolean = false,
+)
+
+@Serializable
+data class LocationResponse(
+    val updatedAt: String,
+    val confirmations: List<StopConfirmationEligibility> = emptyList(),
+)
 
 @Serializable
 data class OffersResponse(val offers: List<OfferResponse>)
@@ -273,6 +283,8 @@ data class ActiveAssignmentBody(
     val pricingVersion: Int? = null,
     val estimate: DeliveryEstimate? = null,
     val createdAt: String? = null,
+    val pickupConfirmationEligible: Boolean = false,
+    val dropoffConfirmationEligible: Boolean = false,
     val completedAt: String? = null,
     val cancelledAt: String? = null,
     val cancelledBy: String? = null,
@@ -476,6 +488,9 @@ data class ProgressResponse(
     val deliveryId: String,
     val status: String,
     val availability: String,
+    val assignmentId: String = "",
+    val pickupConfirmationEligible: Boolean = false,
+    val dropoffConfirmationEligible: Boolean = false,
 )
 
 @Serializable

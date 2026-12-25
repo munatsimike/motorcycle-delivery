@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import type { RiderContext } from '../auth/rider-access.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertServiceCoordinates } from '../delivery/service-area.js';
+import { confirmationEligibilityForRider, recordLiveStopArrivals } from '../delivery/stop-arrival.js';
 import { readGps, readGpsAccuracy, readLocationCapture } from './rider-location.js';
 
 const NEWER_LOCATION = 'A newer rider location is already available.';
@@ -10,7 +11,14 @@ const NEWER_LOCATION = 'A newer rider location is already available.';
 export class RiderLocationService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async update(rider: RiderContext, body: unknown, now = new Date()): Promise<{ updatedAt: string }> {
+  async update(rider: RiderContext, body: unknown, now = new Date()): Promise<{
+    updatedAt: string;
+    confirmations: Array<{
+      assignmentId: string;
+      pickupConfirmationEligible: boolean;
+      dropoffConfirmationEligible: boolean;
+    }>;
+  }> {
     const point = readGps(body);
     const accuracyMetres = readGpsAccuracy(body);
     assertServiceCoordinates(point.latitude, point.longitude);
@@ -24,7 +32,21 @@ export class RiderLocationService {
       ? await this.writeCaptured(rider.riderProfileId, point, accuracyMetres, capturedAt, now)
       : await this.writeReceipt(rider.riderProfileId, point, accuracyMetres, now);
     if (!written) throw new ConflictException(NEWER_LOCATION);
-    return { updatedAt: now.toISOString() };
+    let confirmations: Array<{
+      assignmentId: string;
+      pickupConfirmationEligible: boolean;
+      dropoffConfirmationEligible: boolean;
+    }> = [];
+    if (typeof this.prisma.$transaction === 'function') {
+      try {
+        confirmations = capturedAt
+          ? await recordLiveStopArrivals(this.prisma, rider.riderProfileId, now)
+          : await confirmationEligibilityForRider(this.prisma, rider.riderProfileId);
+      } catch {
+        confirmations = [];
+      }
+    }
+    return { updatedAt: now.toISOString(), confirmations };
   }
 
   private writeCaptured(

@@ -81,6 +81,7 @@ class AvailabilityRepository @Inject constructor(
     private val sessions: SessionStore,
     private val committed: AssignmentListStore,
     private val assignments: AssignmentRepository,
+    private val eligibility: com.riders.rider.feature.delivery.data.ConfirmationEligibilityStore,
     @param:ApplicationContext private val context: Context,
 ) {
     private val recovery = Mutex()
@@ -487,6 +488,7 @@ class AvailabilityRepository @Inject constructor(
         val kept = riderLocationWriteKept(if (result is ApiResult.Err) result.error else null)
         return when {
             kept -> {
+                if (result is ApiResult.Ok) eligibility.apply(result.value.confirmations)
                 freshness.markConfirmed(System.currentTimeMillis())
                 synchronized(noticeLock) {
                     failure = LocationUploadFailure.None

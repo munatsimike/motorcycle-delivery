@@ -28,6 +28,7 @@ class OfferRepository @Inject constructor(
     private val riders: RiderService,
     acceptKeys: DataStoreAcceptKeyStore,
     private val sessions: com.riders.rider.core.session.SessionStore,
+    private val eligibility: com.riders.rider.feature.delivery.data.ConfirmationEligibilityStore,
 ) {
     private val acceptance = OfferAcceptance(AcceptKeys(acceptKeys)) { assignmentId, key ->
         when (val result = apiCall { riders.accept(assignmentId, key) }) {
@@ -65,9 +66,23 @@ class OfferRepository @Inject constructor(
 
     suspend fun progressWithKey(deliveryId: String, status: String, idempotencyKey: String): ApiResult<AcceptedDelivery> {
         return when (val result = apiCall { riders.progressWithKey(deliveryId, idempotencyKey, StatusRequest(status)) }) {
-            is ApiResult.Ok -> ApiResult.Ok(
-                AcceptedDelivery("", result.value.deliveryId, result.value.status, result.value.availability),
-            )
+            is ApiResult.Ok -> {
+                eligibility.apply(
+                    result.value.assignmentId,
+                    result.value.pickupConfirmationEligible,
+                    result.value.dropoffConfirmationEligible,
+                )
+                ApiResult.Ok(
+                    AcceptedDelivery(
+                        result.value.assignmentId,
+                        result.value.deliveryId,
+                        result.value.status,
+                        result.value.availability,
+                        result.value.pickupConfirmationEligible,
+                        result.value.dropoffConfirmationEligible,
+                    ),
+                )
+            }
             is ApiResult.Err -> result
         }
     }

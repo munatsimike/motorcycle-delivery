@@ -29,6 +29,7 @@ class AssignmentRepository @Inject constructor(
     private val committed: AssignmentListStore,
     private val offline: OfflineDeliveryCache,
     private val sessions: com.riders.rider.core.session.SessionStore,
+    private val eligibility: ConfirmationEligibilityStore,
 ) {
     private var completedParcels: List<CommittedParcel> = emptyList()
     private val assignmentRead = InFlightRead<Pair<Long, Long>, AssignmentRefresh>(maxJoinAgeNanos = Long.MAX_VALUE)
@@ -44,8 +45,14 @@ class AssignmentRepository @Inject constructor(
             is ApiResult.Ok -> {
                 val assignment = result.value.assignment
                 if (assignment == null) {
+                    eligibility.replaceAll(emptyList())
                     AssignmentLookup.None
                 } else {
+                    eligibility.apply(
+                        assignment.assignmentId,
+                        assignment.pickupConfirmationEligible,
+                        assignment.dropoffConfirmationEligible,
+                    )
                     AssignmentLookup.Found(assignment.toActiveDelivery(), assignment.toContacts())
                 }
             }
@@ -72,6 +79,13 @@ class AssignmentRepository @Inject constructor(
                         if (!sessions.isCurrent(owner)) return@read AssignmentRefresh(ApiResult.Err(ApiError.SessionEnded), -1L)
                         val list = committed.confirm(token, response.value.assignments.map { it.toCommittedParcel() })
                         if (committed.isCurrentRefresh(token) && committed.readRevision() == revision) {
+                            eligibility.replaceAll(list.map {
+                                ConfirmationEligibility(
+                                    assignmentId = it.assignmentId,
+                                    pickupConfirmationEligible = it.pickupConfirmationEligible,
+                                    dropoffConfirmationEligible = it.dropoffConfirmationEligible,
+                                )
+                            })
                             offline.save(owner, "active", list)
                             ApiResult.Ok(list)
                         }

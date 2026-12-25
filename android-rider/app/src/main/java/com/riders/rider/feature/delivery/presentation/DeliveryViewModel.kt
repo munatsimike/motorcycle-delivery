@@ -116,6 +116,8 @@ data class DeliveryUi(
     val missing: Boolean = false,
     val marketplaceParcel: Boolean = false,
     val cancelVisible: Boolean = false,
+    val pickupConfirmationEligible: Boolean = false,
+    val dropoffConfirmationEligible: Boolean = false,
     val completionMessage: String? = null,
     val cancellationMessage: String? = null,
     val riderCancelled: Boolean = false,
@@ -134,6 +136,7 @@ class DeliveryViewModel @Inject constructor(
     private val transitions: TransitionKeyStore,
     private val wallets: WalletRepository,
     private val currentFix: FusedCurrentFix,
+    private val eligibility: com.riders.rider.feature.delivery.data.ConfirmationEligibilityStore,
 ) : ViewModel() {
     private val state = MutableStateFlow(DeliveryUi())
     val ui: StateFlow<DeliveryUi> = state.asStateFlow()
@@ -157,6 +160,48 @@ class DeliveryViewModel @Inject constructor(
     }
 
     private val sessionIdentity = sessions.snapshot().identity
+
+    init {
+        viewModelScope.launch {
+            eligibility.flags.collect { applyServerEligibility(it) }
+        }
+    }
+
+    private fun applyServerEligibility(flags: Map<String, com.riders.rider.feature.delivery.data.ConfirmationEligibility>) {
+        val current = state.value
+        val match = flags[current.assignmentId] ?: return
+        if (current.pickupConfirmationEligible == match.pickupConfirmationEligible &&
+            current.dropoffConfirmationEligible == match.dropoffConfirmationEligible
+        ) {
+            return
+        }
+        state.update {
+            it.copy(
+                pickupConfirmationEligible = match.pickupConfirmationEligible,
+                dropoffConfirmationEligible = match.dropoffConfirmationEligible,
+                contacts = it.contacts?.copy(
+                    pickupConfirmationEligible = match.pickupConfirmationEligible,
+                    dropoffConfirmationEligible = match.dropoffConfirmationEligible,
+                ),
+            )
+        }
+    }
+
+    fun noteLiveArrival() {
+        if (!sessions.isCurrent(sessionIdentity)) return
+        viewModelScope.launch {
+            val sample = confirmationSample() ?: return@launch
+            availability.upload(
+                GpsFix(
+                    latitude = sample.rider.latitude,
+                    longitude = sample.rider.longitude,
+                    accuracyMetres = sample.accuracyMetres,
+                    capturedAtMillis = sample.capturedAtMillis,
+                ),
+                sessionIdentity,
+            )
+        }
+    }
 
     private fun hasDeliveryContent(ui: DeliveryUi): Boolean {
         return ui.status.isNotBlank() || ui.pickupAddress.isNotBlank() || ui.parcelDescription.isNotBlank()
@@ -462,6 +507,19 @@ class DeliveryViewModel @Inject constructor(
         }
     }
 
+    private fun serverConfirmationEligible(current: DeliveryUi): Boolean {
+        val stored = eligibility.forAssignment(current.assignmentId)
+        val collecting = current.status == "ASSIGNED" || current.status == "ARRIVED_AT_PICKUP" ||
+            current.status == "RIDER_ASSIGNED" || current.status == "COLLECTING"
+        return if (collecting) {
+            current.pickupConfirmationEligible || stored?.pickupConfirmationEligible == true ||
+                current.contacts?.pickupConfirmationEligible == true
+        } else {
+            current.dropoffConfirmationEligible || stored?.dropoffConfirmationEligible == true ||
+                current.contacts?.dropoffConfirmationEligible == true
+        }
+    }
+
     private suspend fun confirmationGate(current: DeliveryUi): ConfirmationGate {
         if (confirmationExempt(current.status, current.contacts)) return ConfirmationGate()
         val point = mapPointForStatus(current.status, current.contacts) ?: return ConfirmationGate()
@@ -470,6 +528,15 @@ class DeliveryViewModel @Inject constructor(
         val second = if (confirmationNeedsAnotherReading(first, stop)) confirmationSample() else null
         val simulated = currentFix.rejectedSimulated()
         val chosen = preferConfirmationSample(first, second)
+        if (serverConfirmationEligible(current)) {
+            if (chosen == null) return ConfirmationGate()
+            return ConfirmationGate(fix = GpsFix(
+                latitude = chosen.rider.latitude,
+                longitude = chosen.rider.longitude,
+                accuracyMetres = chosen.accuracyMetres,
+                capturedAtMillis = chosen.capturedAtMillis,
+            ))
+        }
         val message = confirmationBlocked(
             exempt = false,
             simulated = simulated && chosen == null,
@@ -528,7 +595,7 @@ class DeliveryViewModel @Inject constructor(
                 }
                 // The server checks the stored fix. Confirm only after this reading is stored,
                 // or after a newer stored fix has already superseded it.
-                if (gate.fix != null && !availability.upload(gate.fix, sessionIdentity)) {
+                if (gate.fix != null && !availability.upload(gate.fix, sessionIdentity) && !serverConfirmationEligible(current)) {
                     state.update { it.copy(error = CONFIRM_LOCATION_REQUIRED) }
                     return@launch
                 }
@@ -585,7 +652,10 @@ class DeliveryViewModel @Inject constructor(
                                 state.update { it.copy(error = "Your delivery could not be saved on this device.") }
                                 return@launch
                             }
-                            state.value = presentParcel(selected, null)
+                            state.value = presentParcel(selected, null).copy(
+                                pickupConfirmationEligible = result.value.pickupConfirmationEligible,
+                                dropoffConfirmationEligible = result.value.dropoffConfirmationEligible,
+                            )
                         }
                     }
                     is ApiResult.Err -> settleProgressFailure(current.deliveryId, attempt.targetStatus, result.error.text(), result.error)
@@ -666,6 +736,8 @@ class DeliveryViewModel @Inject constructor(
             dropoffLandmark = parcel.dropoffLandmark,
             dropoffInstructions = parcel.dropoffInstructions,
             contacts = parcel.contacts,
+            pickupConfirmationEligible = parcel.pickupConfirmationEligible || parcel.contacts?.pickupConfirmationEligible == true,
+            dropoffConfirmationEligible = parcel.dropoffConfirmationEligible || parcel.contacts?.dropoffConfirmationEligible == true,
             agreedPrice = parcel.agreedPrice,
             currency = parcel.currency,
             paymentMethod = parcel.paymentMethod,
@@ -709,6 +781,8 @@ class DeliveryViewModel @Inject constructor(
             dropoffLandmark = delivery.dropoffLandmark,
             dropoffInstructions = delivery.dropoffInstructions,
             contacts = contacts,
+            pickupConfirmationEligible = contacts?.pickupConfirmationEligible == true,
+            dropoffConfirmationEligible = contacts?.dropoffConfirmationEligible == true,
             agreedPrice = delivery.agreedPrice,
             currency = delivery.currency,
             paymentMethod = delivery.paymentMethod,

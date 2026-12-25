@@ -424,6 +424,7 @@ model RiderProfile {
   v2OutboxEvents     V2OutboxEvent[]
   reviewAlerts       RiderReviewAlert[]
   progressCommands   DeliveryProgressCommand[]
+  stopArrivals       DeliveryStopArrival[]
 
   @@index([approvalStatus, availability])
   @@index([reviewerId])
@@ -622,6 +623,7 @@ model Delivery {
   v2OutboxEvents  V2OutboxEvent[]
   progressCommands DeliveryProgressCommand[]
   bookingAttempt   BookingAttempt?
+  stopArrivals     DeliveryStopArrival[]
 
   @@index([customerId, createdAt])
   @@index([status, createdAt])
@@ -692,6 +694,7 @@ model DeliveryAssignment {
   acceptedBid  Bid?         @relation(fields: [acceptedBidId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   v2OutboxEvents V2OutboxEvent[]
   progressCommands DeliveryProgressCommand[]
+  stopArrivals     DeliveryStopArrival[]
   v2CommissionRate V2CommissionRate? @relation(fields: [acceptedV2CommissionRateVersion], references: [rateVersion], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([deliveryId, status])
@@ -701,6 +704,40 @@ model DeliveryAssignment {
   @@index([riderProfileId, status, completedAt, id], map: "assignment_completion_page_idx")
   @@index([riderProfileId, status, releasedAt, id], map: "assignment_release_page_idx")
   @@map("delivery_assignments")
+}
+
+enum DeliveryStopStage {
+  PICKUP
+  DROPOFF
+
+  @@map("delivery_stop_stage")
+}
+
+// Server-verified arrival for one rider, assignment, delivery, and stage.
+// Confirmation may use this row after the rider leaves the stop. A later
+// assignment, rider, delivery, or stage cannot reuse it. Stop coordinates
+// are stored so a later coordinate change invalidates the row.
+model DeliveryStopArrival {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  riderProfileId  String            @map("rider_profile_id") @db.Uuid
+  assignmentId    String            @map("assignment_id") @db.Uuid
+  deliveryId      String            @map("delivery_id") @db.Uuid
+  stage           DeliveryStopStage
+  latitude        Decimal           @db.Decimal(10, 7)
+  longitude       Decimal           @db.Decimal(10, 7)
+  accuracyMetres  Float?            @map("accuracy_metres")
+  capturedAt      DateTime          @map("captured_at") @db.Timestamptz(6)
+  stopLatitude    Decimal           @map("stop_latitude") @db.Decimal(10, 7)
+  stopLongitude   Decimal           @map("stop_longitude") @db.Decimal(10, 7)
+  verifiedAt      DateTime          @map("verified_at") @db.Timestamptz(6)
+
+  riderProfile RiderProfile       @relation(fields: [riderProfileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  assignment   DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  delivery     Delivery           @relation(fields: [deliveryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([assignmentId, stage])
+  @@index([riderProfileId, deliveryId])
+  @@map("delivery_stop_arrivals")
 }
 
 // One row per V2 status command. The acceptance idempotency key stays on the

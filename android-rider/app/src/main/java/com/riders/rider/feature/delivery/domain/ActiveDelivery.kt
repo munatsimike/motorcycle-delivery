@@ -49,6 +49,8 @@ data class DeliveryContacts(
     val pickupAddressUnresolved: Boolean = false,
     val pickupArea: ApproximateAreaResponse? = null,
     val dropoffArea: ApproximateAreaResponse? = null,
+    val pickupConfirmationEligible: Boolean = false,
+    val dropoffConfirmationEligible: Boolean = false,
 )
 
 data class MapPoint(val latitude: String, val longitude: String)
@@ -132,11 +134,22 @@ fun ActiveAssignmentBody.toContacts(): DeliveryContacts {
         pickupAddressUnresolved = pickup.unresolvedAddress,
         pickupArea = pickup.approximateArea,
         dropoffArea = dropoff.approximateArea,
+        pickupConfirmationEligible = pickupConfirmationEligible,
+        dropoffConfirmationEligible = dropoffConfirmationEligible,
     )
 }
 
+fun pickupConfirmationUnlocked(
+    liveArrived: Boolean,
+    serverEligible: Boolean,
+    contacts: DeliveryContacts?,
+): Boolean = pickupConfirmationAvailable(liveArrived || serverEligible, contacts)
+
+fun dropoffConfirmationUnlocked(liveArrived: Boolean, serverEligible: Boolean): Boolean =
+    liveArrived || serverEligible
+
 fun pickupConfirmationAvailable(arrived: Boolean, contacts: DeliveryContacts?): Boolean =
-    arrived || contacts?.pickupAddressUnresolved == true
+    arrived || contacts?.pickupAddressUnresolved == true || contacts?.pickupConfirmationEligible == true
 
 /** Unresolved or coordinate-free stops keep the existing confirmation exception. */
 fun confirmationExempt(status: String, contacts: DeliveryContacts?): Boolean {

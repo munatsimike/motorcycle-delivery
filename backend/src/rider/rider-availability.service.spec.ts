@@ -524,6 +524,17 @@ function marketplaceWorld() {
         return row;
       },
     },
+    deliveryStopArrival: {
+      findUnique() {
+        return null;
+      },
+      findMany() {
+        return [];
+      },
+      upsert() {
+        return {};
+      },
+    },
     deliveryAssignment: {
       findUnique({ where }: { where: { id?: string; idempotencyKey?: string; cancellationIdempotencyKey?: string } }) {
         return assignments.find((row) => (

@@ -63,12 +63,12 @@ describe('rider location updates', () => {
     expect(calls).toHaveLength(0);
 
     const response = await service.update(RIDER, { latitude: -17.8, longitude: 31.05 }, NOW);
-    expect(response).toEqual({ updatedAt: NOW.toISOString() });
+    expect(response).toEqual({ updatedAt: NOW.toISOString(), confirmations: [] });
     expect(calls[0]?.sql).toContain('WHEN "rider_locations"."captured_at" IS NULL');
     expect(calls[0]?.sql).not.toContain('"captured_at" = NULL');
     const captured = new Date(NOW.getTime() - 20_000);
     const stamped = await service.update(RIDER, { latitude: -17.8, longitude: 31.05, capturedAt: captured.getTime() }, NOW);
-    expect(stamped).toEqual({ updatedAt: NOW.toISOString() });
+    expect(stamped).toEqual({ updatedAt: NOW.toISOString(), confirmations: [] });
     expect(calls.at(-1)?.values).toContainEqual(captured);
     await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, capturedAt: 'later' }, NOW))
       .rejects.toBeInstanceOf(BadRequestException);
@@ -97,7 +97,7 @@ describe('rider location updates', () => {
     } as unknown as PrismaService);
     const earlier = new Date(NOW.getTime() - 20_000);
     await expect(service.update(RIDER, { latitude: -17.8, longitude: 31, capturedAt: NOW.getTime() }, NOW))
-      .resolves.toEqual({ updatedAt: NOW.toISOString() });
+      .resolves.toEqual({ updatedAt: NOW.toISOString(), confirmations: [] });
     await expect(service.update(RIDER, { latitude: -17.81, longitude: 31.01, capturedAt: earlier.getTime() }, NOW))
       .rejects.toThrow('newer rider location');
     expect(writes).toBe(2);
@@ -115,7 +115,7 @@ describe('rider location updates', () => {
     } as unknown as PrismaService);
     try {
       await expect(service.update(RIDER, { latitude: -17.8292, longitude: 31.0522 }, NOW))
-        .resolves.toEqual({ updatedAt: NOW.toISOString() });
+        .resolves.toEqual({ updatedAt: NOW.toISOString(), confirmations: [] });
       expect(calls).toHaveLength(1);
     } finally {
       if (previous === undefined) {
@@ -135,7 +135,7 @@ describe('rider location updates', () => {
       },
     } as unknown as PrismaService);
     await expect(service.update(RIDER, { latitude: 52.3676, longitude: 4.9041 }, NOW))
-      .resolves.toEqual({ updatedAt: NOW.toISOString() });
+      .resolves.toEqual({ updatedAt: NOW.toISOString(), confirmations: [] });
     expect(calls).toHaveLength(1);
 
     const previous = process.env.SERVICE_AREA;

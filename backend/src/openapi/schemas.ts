@@ -518,9 +518,23 @@ export class LocationBody {
   capturedAt?: number;
 }
 
+export class StopConfirmationEligibility {
+  @ApiProperty()
+  assignmentId!: string;
+
+  @ApiProperty()
+  pickupConfirmationEligible!: boolean;
+
+  @ApiProperty()
+  dropoffConfirmationEligible!: boolean;
+}
+
 export class LocationResponse {
   @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
+
+  @ApiProperty({ type: [StopConfirmationEligibility] })
+  confirmations!: StopConfirmationEligibility[];
 }
 
 export class MotorcycleBody {
@@ -550,10 +564,19 @@ export class DeliveryProgressResponse {
   deliveryId!: string;
 
   @ApiProperty()
+  assignmentId!: string;
+
+  @ApiProperty()
   status!: string;
 
   @ApiProperty({ enum: ['OFFLINE', 'AVAILABLE', 'BUSY'] })
   availability!: 'OFFLINE' | 'AVAILABLE' | 'BUSY';
+
+  @ApiProperty()
+  pickupConfirmationEligible!: boolean;
+
+  @ApiProperty()
+  dropoffConfirmationEligible!: boolean;
 }
 
 export class RiderSelfProfileResponse {
