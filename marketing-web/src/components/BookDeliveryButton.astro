@@ -1,0 +1,22 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  variant?: 'default' | 'header' | 'footer';
+}
+const { variant = 'default' } = Astro.props;
+const booking = 'https://app.riders.co.zw';
+---
+
+<a class:list={[variant === 'footer' ? 'footer-book' : 'button', { 'header-book': variant === 'header' }]} href={booking}>
+  Book a delivery <Icon name="arrow" />
+</a>
+
+<style>
+  a :global(svg) { flex-shrink: 0; }
+  .footer-book { gap: .375rem; }
+  .footer-book :global(svg) { width: 16px; height: 16px; }
+  @media (max-width: 950px) and (min-width: 769px) {
+    .header-book { gap: .5rem; }
+  }
+</style>

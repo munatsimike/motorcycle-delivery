@@ -1,9 +1,9 @@
 ---
+import BookDeliveryButton from '../components/BookDeliveryButton.astro';
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import BusinessPortrait from '../components/BusinessPortrait.astro';
 
-const booking = 'https://app.riders.co.zw';
 const benefits = [
   ['clock', 'On-demand delivery', 'Book a rider whenever an order is ready to go.'],
   ['wallet', 'Lower operating costs', 'Deliver without maintaining your own fleet.'],
@@ -36,7 +36,7 @@ const extraPaths: Record<string, string> = {
       <h1 class="business-headline">Business deliveries<br />made easy</h1>
       <p class="lede">From online orders to flowers, gifts and important documents, get products to customers without managing a delivery fleet.</p>
       <div class="actions">
-        <a class="button" href={booking}>Book a delivery</a>
+        <BookDeliveryButton />
       </div>
     </div>
     <BusinessPortrait />
@@ -75,7 +75,7 @@ const extraPaths: Record<string, string> = {
     <h2 id="book-title">Book in the customer app</h2>
     <p class="section-intro">Enter the pickup and drop-off, choose Parcel, Document, or Food, and compare rider offers after you send your request. Each delivery is booked on its own. The app shows whether that route can be booked.</p>
     <div class="actions">
-      <a class="button" href={booking}>Book a delivery</a>
+      <BookDeliveryButton />
     </div>
   </section>
 </Base>

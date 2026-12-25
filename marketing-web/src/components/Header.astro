@@ -1,9 +1,8 @@
 ---
+import BookDeliveryButton from './BookDeliveryButton.astro';
 import Logo from './Logo.astro';
-import Icon from './Icon.astro';
 
 const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/';
-const booking = 'https://app.riders.co.zw';
 ---
 
 <header class="site-header">
@@ -20,7 +19,7 @@ const booking = 'https://app.riders.co.zw';
       <a href="/business" aria-current={currentPath === '/business' ? 'page' : undefined}>Business</a>
       <a href="/become-a-rider" aria-current={currentPath === '/become-a-rider' ? 'page' : undefined}>Become a rider</a>
       <a href="/help" aria-current={currentPath === '/help' ? 'page' : undefined}>Q&amp;A</a>
-      <a class="button header-book" href={booking}>Book a delivery <Icon name="arrow" /></a>
+      <BookDeliveryButton variant="header" />
     </nav>
   </div>
 </header>
@@ -28,8 +27,4 @@ const booking = 'https://app.riders.co.zw';
 
 <style>
   .site-nav a[aria-current="page"] { color: #169b62; }
-  .header-book :global(svg) { flex-shrink: 0; }
-  @media (max-width: 950px) and (min-width: 769px) {
-    .header-book { gap: .5rem; }
-  }
 </style>

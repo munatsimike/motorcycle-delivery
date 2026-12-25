@@ -1,7 +1,7 @@
 ---
+import BookDeliveryButton from '../components/BookDeliveryButton.astro';
 import Base from '../layouts/Base.astro';
 
-const booking = 'https://app.riders.co.zw';
 ---
 
 <Base
@@ -13,7 +13,7 @@ const booking = 'https://app.riders.co.zw';
       <h1>Local delivery, made simpler</h1>
       <p class="lede">Riders is a technology-enabled delivery platform for Zimbabwe. We connect customers who need something delivered with independent motorcycle riders. Riders does not own or operate a fleet of motorcycles; delivery partners use their own bikes.</p>
       <div class="actions">
-        <a class="button" href={booking}>Book a delivery</a>
+        <BookDeliveryButton />
         <a class="button button-secondary" href="/become-a-rider">Become a rider</a>
       </div>
     </div>

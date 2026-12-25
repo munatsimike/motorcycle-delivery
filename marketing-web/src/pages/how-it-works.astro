@@ -1,9 +1,9 @@
 ---
+import BookDeliveryButton from '../components/BookDeliveryButton.astro';
 import Base from '../layouts/Base.astro';
 import Steps from '../components/Steps.astro';
 import CustomerWalkthrough from '../components/CustomerWalkthrough.astro';
 
-const booking = 'https://app.riders.co.zw';
 ---
 <Base title="How to book a delivery | Riders" description="Enter your pickup and delivery details, compare rider offers, track your trip and pay your rider in cash or with EcoCash.">
   <section class="booking-guide">
@@ -11,7 +11,7 @@ const booking = 'https://app.riders.co.zw';
       <p class="eyebrow">Booking guide</p>
       <h1>How it works</h1>
       <Steps />
-      <div class="actions"><a class="button" href={booking}>Book a delivery</a></div>
+      <div class="actions"><BookDeliveryButton /></div>
     </div>
   </section>
   <CustomerWalkthrough cream />

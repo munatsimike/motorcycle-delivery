@@ -1,4 +1,5 @@
 ---
+import BookDeliveryButton from '../components/BookDeliveryButton.astro';
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import Steps from '../components/Steps.astro';
@@ -6,7 +7,6 @@ import Services from '../components/Services.astro';
 import BusinessPortrait from '../components/BusinessPortrait.astro';
 import FaqItem from '../components/FaqItem.astro';
 
-const booking = 'https://app.riders.co.zw';
 const benefits = [['phone', 'Easy booking'], ['pin', 'Live tracking'], ['wallet', 'Cash / EcoCash'], ['banknote', 'USD / ZiG']];
 const features = [
   ['box', 'Book a parcel', 'Add two addresses and tell us what you’re sending.'],
@@ -29,7 +29,7 @@ const questions = [
       <h1>Parcel delivery<br />made simple</h1>
       <p class="lede">Connect with independent motorcycle riders to send parcels, documents, gifts and everyday essentials across your city. Book in minutes and track your delivery in real time.</p>
       <div class="actions">
-        <a class="button" href={booking}>Book a delivery <Icon name="arrow" /></a>
+        <BookDeliveryButton />
         <a class="button button-secondary" href="#how-it-works">How it works</a>
       </div>
     </div>
@@ -62,7 +62,7 @@ const questions = [
       <div>
         <p class="eyebrow">The Riders app</p>
         <h2>Your delivery.<br />In your hands.</h2>
-        <div class="actions"><a class="button" href={booking}>Book a delivery <Icon name="arrow" /></a></div>
+        <div class="actions"><BookDeliveryButton /></div>
       </div>
       <ul class="features">
         {features.map(([icon, title, copy]) => <li><Icon name={icon} /><div><h3>{title}</h3><p>{copy}</p></div></li>)}
