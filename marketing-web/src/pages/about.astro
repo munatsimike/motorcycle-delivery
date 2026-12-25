@@ -21,16 +21,17 @@ const booking = 'https://app.riders.co.zw';
       <img class="about-handover-still" src="/images/about-delivery.webp?v=2" width="1400" height="933" alt="A customer receiving a parcel from a delivery partner." />
       <span class="about-handover-motion" aria-hidden="true">
         <span class="about-handover-customer">
-          <img class="about-handover-customer-image" src="/images/about-customer-receiving.webp" width="760" height="886" alt="" />
+          <span class="about-handover-customer-fill">
+            <img class="about-handover-customer-image" src="/images/about-customer-receiving.webp" width="760" height="886" alt="" />
+          </span>
+          <span class="about-handover-customer-fabric"></span>
         </span>
         <span class="about-handover-partner">
           <span class="about-handover-cardboard"></span>
           <span class="about-handover-cardboard-base"></span>
           <span class="about-handover-partner-image"></span>
         </span>
-        <span class="about-handover-grip">
-          <img class="about-handover-customer-image" src="/images/about-customer-receiving.webp" width="760" height="886" alt="" />
-        </span>
+        <span class="about-handover-grip"></span>
       </span>
     </figure>
   </section>
@@ -46,8 +47,8 @@ const booking = 'https://app.riders.co.zw';
 <style is:global>
 
   /* The parcel stays in front of the customer's torso at every point.
-     Only her gripping hand is painted above it; both customer layers share
-     exactly the same position, timing and source. */
+     The original visible customer and her grip stay registered through
+     the final crossfade; the restored clothing is behind the parcel. */
   .about-handover-motion {
     display: none;
   }
@@ -93,10 +94,32 @@ const booking = 'https://app.riders.co.zw';
       }
       .about-handover-customer { z-index: 1; }
       .about-handover-grip { z-index: 3; }
-      /* Crop the raised hand to the skin contour rather than promoting the
-         whole cutout in front of the box. The lower hand remains occluded. */
-      .about-handover-grip .about-handover-customer-image {
-        clip-path: polygon(41.344% 33.309%, 44.272% 33.235%, 47.459% 33.678%, 51.766% 34.195%, 53.144% 34.490%, 53.230% 35.303%, 52.196% 36.189%, 50.818% 36.189%, 49.957% 37.740%, 48.751% 38.479%, 46.339% 38.626%, 45.134% 39.291%, 47.804% 40.030%, 50.215% 40.177%, 50.215% 41.211%, 49.440% 42.688%, 47.201% 43.722%, 45.392% 44.018%, 43.239% 45.052%, 41.344% 46.160%, 39.535% 48.227%, 36.865% 49.631%, 33.592% 49.926%, 31.008% 48.375%, 33.161% 43.575%, 35.917% 39.217%, 38.760% 35.598%);
+      /* Keep the original visible receiver and her exact gripping pose.
+         The restored cutout fills only the area revealed behind the parcel;
+         its differently posed upper hand must never enter the composite. */
+      .about-handover-grip {
+        background: var(--handover-photo) center / 100% 100% no-repeat;
+        clip-path: polygon(0.000% 0.000%, 46.429% 0.000%, 46.429% 51.018%, 38.286% 52.626%, 34.714% 52.626%, 33.571% 52.626%, 33.571% 53.698%, 33.286% 54.234%, 32.571% 54.555%, 32.214% 55.091%, 31.786% 55.198%, 31.714% 55.949%, 31.286% 56.484%, 30.214% 56.806%, 29.714% 57.556%, 29.571% 58.199%, 28.786% 59.057%, 28.500% 60.772%, 26.500% 93.033%, 26.643% 95.713%, 27.143% 98.178%, 28.214% 100.000%, 0.000% 100.000%);
+      }
+      .about-handover-customer-fill,
+      .about-handover-customer-fabric {
+        position: absolute;
+        inset: 0;
+      }
+      .about-handover-customer-fill {
+        clip-path: polygon(34.071% 53.269%, 55.000% 53.269%, 57.857% 100.000%, 24.643% 100.000%, 24.643% 92.712%, 26.071% 67.310%, 27.857% 64.416%, 34.071% 61.093%);
+      }
+      .about-handover-customer-fabric {
+        clip-path: polygon(26.786% 54.877%, 33.214% 53.912%, 35.000% 55.734%, 34.857% 65.166%, 30.000% 69.668%, 25.929% 69.668%);
+      }
+      .about-handover-customer-fabric::before {
+        content: "";
+        position: absolute;
+        left: 9.929%;
+        top: 7.931%;
+        width: 46.429%;
+        height: 84.137%;
+        background: url('/images/about-customer-receiving.webp') center / 100% 100% no-repeat;
       }
       .portrait.about-photo .about-handover-customer-image {
         position: absolute;
