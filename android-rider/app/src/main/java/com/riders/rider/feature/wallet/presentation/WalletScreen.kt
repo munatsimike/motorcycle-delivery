@@ -433,27 +433,94 @@ private fun EarningsCard(
 
 @Composable
 private fun EarningsTotals(earnings: RiderEarningsView) {
-    Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.sm)) {
-        EarningsRow("Completed deliveries", earnings.completedDeliveries.toString())
-        EarningsRow("Gross earnings", walletMoneyLabel(earnings.currency, earnings.gross))
-        EarningsRow("Platform fees", walletMoneyLabel(earnings.currency, earnings.platformFees))
-        if (showsPromotionalCredits(earnings.promotionalCredits)) {
-            EarningsRow("Promotional credits", walletMoneyLabel(earnings.currency, earnings.promotionalCredits))
+    val netColor = if (LocalAppDark.current) RidersColors.primary else RidersColors.primaryDark
+    val feeAmount = earnings.platformFees
+    val displayedFee = if (feeAmount.toBigDecimalOrNull()?.signum() == 1) "-$feeAmount" else feeAmount
+
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(RidersRadius.lg))
+                .background(RidersColors.primaryLight)
+                .padding(RidersSpacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+            ) {
+                Text("Net earnings", style = RidersType.caption, color = RidersColors.text)
+                RidersChangingText(
+                    value = walletMoneyLabel(earnings.currency, earnings.net),
+                    style = RidersType.title.copy(fontSize = 30.sp, lineHeight = 36.sp),
+                    color = netColor,
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_nav_deliveries),
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = RidersColors.text,
+                )
+                Text(
+                    earnings.completedDeliveries.toString(),
+                    style = RidersType.heading,
+                    color = RidersColors.text,
+                )
+                Text("Deliveries", style = RidersType.caption, color = RidersColors.text)
+            }
         }
-        EarningsRow("Net earnings", walletMoneyLabel(earnings.currency, earnings.net), strong = true)
-        Text(earnings.paymentNote, style = RidersType.caption, color = RidersColors.textSecondary)
+        EarningsRow("Gross earnings", walletMoneyLabel(earnings.currency, earnings.gross))
+        EarningsDivider()
+        EarningsRow("Platform fees", walletMoneyLabel(earnings.currency, displayedFee))
+        if (showsPromotionalCredits(earnings.promotionalCredits)) {
+            EarningsDivider()
+            EarningsRow(
+                "Promotional credits",
+                walletMoneyLabel(earnings.currency, "+${earnings.promotionalCredits.trim().removePrefix("+")}"),
+            )
+        }
     }
 }
 
 @Composable
-private fun EarningsRow(label: String, value: String, strong: Boolean = false) {
+private fun EarningsDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(RidersColors.border),
+    )
+}
+
+@Composable
+private fun EarningsRow(label: String, value: String) {
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = if (strong) RidersType.bodyStrong else RidersType.body, color = RidersColors.textSecondary)
-        Text(value, style = if (strong) RidersType.bodyStrong else RidersType.bodyStrong, color = RidersColors.text)
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = RidersType.body,
+            color = RidersColors.textSecondary,
+        )
+        Text(
+            value,
+            style = RidersType.bodyStrong,
+            color = RidersColors.text,
+            textAlign = TextAlign.End,
+        )
     }
 }
 
