@@ -19,13 +19,18 @@ const booking = 'https://app.riders.co.zw';
     </div>
     <figure class="portrait about-photo about-handover" data-reveal="about-handover">
       <img class="about-handover-still" src="/images/about-delivery.webp?v=2" width="1400" height="933" alt="A customer receiving a parcel from a delivery partner." />
-      <span class="about-handover-customer" aria-hidden="true">
-        <img class="about-handover-customer-image" src="/images/about-customer-receiving.webp" width="760" height="886" alt="" />
-      </span>
-      <span class="about-handover-partner" aria-hidden="true">
-        <span class="about-handover-cardboard"></span>
-        <span class="about-handover-cardboard-base"></span>
-        <span class="about-handover-partner-image"></span>
+      <span class="about-handover-motion" aria-hidden="true">
+        <span class="about-handover-customer">
+          <img class="about-handover-customer-image" src="/images/about-customer-receiving.webp" width="760" height="886" alt="" />
+        </span>
+        <span class="about-handover-partner">
+          <span class="about-handover-cardboard"></span>
+          <span class="about-handover-cardboard-base"></span>
+          <span class="about-handover-partner-image"></span>
+        </span>
+        <span class="about-handover-grip">
+          <img class="about-handover-customer-image" src="/images/about-customer-receiving.webp" width="760" height="886" alt="" />
+        </span>
       </span>
     </figure>
   </section>
@@ -40,10 +45,10 @@ const booking = 'https://app.riders.co.zw';
 
 <style is:global>
 
-  /* The restored customer has both complete arms and hands. The partner layer
-     retains the original parcel; the original photo returns at the handover. */
-  .about-handover-customer,
-  .about-handover-partner {
+  /* The parcel stays in front of the customer's torso at every point.
+     Only her gripping hand is painted above it; both customer layers share
+     exactly the same position, timing and source. */
+  .about-handover-motion {
     display: none;
   }
 
@@ -57,25 +62,41 @@ const booking = 'https://app.riders.co.zw';
         opacity: 0;
       }
       html.motion .about-handover.is-shown .about-handover-still {
-        z-index: 3;
-        animation: about-handover-still 200ms ease-in-out 1200ms both;
+        z-index: 2;
+        animation: about-handover-still 300ms ease-in-out 1100ms both;
       }
-      html.motion .about-handover.is-shown .about-handover-customer,
-      html.motion .about-handover.is-shown .about-handover-partner {
+      html.motion .about-handover.is-shown .about-handover-motion {
         display: block;
         position: absolute;
         inset: 0;
+        z-index: 1;
+        isolation: isolate;
         pointer-events: none;
+        /* Fade the composited scene as a single layer: never make the
+           parcel transparent independently of the torso behind it. */
+        animation: about-handover-layer-end 300ms ease-in-out 1100ms forwards;
+      }
+      .about-handover-customer,
+      .about-handover-grip,
+      .about-handover-partner {
+        position: absolute;
+        inset: 0;
       }
       .about-handover-partner-image,
       .about-handover-cardboard::before,
       .about-handover-cardboard-base::before {
         background: var(--handover-photo) center / 100% 100% no-repeat;
       }
-      .about-handover-customer {
-        z-index: 2;
-        animation: about-customer-in 1000ms cubic-bezier(.35, .15, .25, 1) 200ms both,
-          about-handover-layer-end 200ms ease-in-out 1200ms forwards;
+      .about-handover-customer,
+      .about-handover-grip {
+        animation: about-customer-in 900ms cubic-bezier(.35, .15, .25, 1) 200ms both;
+      }
+      .about-handover-customer { z-index: 1; }
+      .about-handover-grip { z-index: 3; }
+      /* Crop the raised hand to the skin contour rather than promoting the
+         whole cutout in front of the box. The lower hand remains occluded. */
+      .about-handover-grip .about-handover-customer-image {
+        clip-path: polygon(41.344% 33.309%, 44.272% 33.235%, 47.459% 33.678%, 51.766% 34.195%, 53.144% 34.490%, 53.230% 35.303%, 52.196% 36.189%, 50.818% 36.189%, 49.957% 37.740%, 48.751% 38.479%, 46.339% 38.626%, 45.134% 39.291%, 47.804% 40.030%, 50.215% 40.177%, 50.215% 41.211%, 49.440% 42.688%, 47.201% 43.722%, 45.392% 44.018%, 43.239% 45.052%, 41.344% 46.160%, 39.535% 48.227%, 36.865% 49.631%, 33.592% 49.926%, 31.008% 48.375%, 33.161% 43.575%, 35.917% 39.217%, 38.760% 35.598%);
       }
       .portrait.about-photo .about-handover-customer-image {
         position: absolute;
@@ -88,9 +109,8 @@ const booking = 'https://app.riders.co.zw';
         object-fit: fill;
       }
       .about-handover-partner {
-        z-index: 1;
-        animation: about-partner-in 1200ms cubic-bezier(.35, .15, .25, 1) both,
-          about-handover-layer-end 200ms ease-in-out 1200ms forwards;
+        z-index: 2;
+        animation: about-partner-in 1100ms cubic-bezier(.35, .15, .25, 1) both;
       }
       .about-handover-partner-image,
       .about-handover-cardboard,
