@@ -377,7 +377,7 @@ private fun BalanceCard(summary: WalletSummary, onTopUp: () -> Unit) {
             .shadow(8.dp, shape, ambientColor = RidersColors.shadow, spotColor = RidersColors.shadow)
             .clip(shape)
             .background(RidersColors.background)
-            .padding(horizontal = RidersSpacing.lg, vertical = RidersSpacing.sm),
+            .padding(horizontal = RidersSpacing.lg, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
     ) {
         Row(
@@ -389,20 +389,25 @@ private fun BalanceCard(summary: WalletSummary, onTopUp: () -> Unit) {
                 Text(if (zig) "ZiG Wallet" else "USD Wallet", style = RidersType.caption, color = RidersColors.textSecondary)
                 RidersChangingText(
                     value = signedWalletLabel(summary.currency, summary.balance),
-                    style = RidersType.title.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp),
+                    style = RidersType.title.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp),
                     color = if (walletBalanceIsNegative(summary.balance)) RidersColors.error else RidersColors.text,
                 )
             }
-            Text(
-                "Top up",
-                style = RidersType.bodyStrong,
-                color = RidersColors.textInverse,
+            Box(
                 modifier = Modifier
+                    .height(40.dp)
                     .clip(RoundedCornerShape(RidersRadius.pill))
                     .background(RidersColors.primary)
                     .clickable(role = Role.Button, onClick = onTopUp)
-                    .padding(horizontal = RidersSpacing.xxl, vertical = RidersSpacing.md),
-            )
+                    .padding(horizontal = RidersSpacing.xxl),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Top up",
+                    style = RidersType.bodyStrong,
+                    color = RidersColors.textInverse,
+                )
+            }
         }
         Row(
             Modifier.fillMaxWidth(),
@@ -456,14 +461,14 @@ private fun BalanceOption(
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = RidersColors.text,
+                modifier = Modifier.size(20.dp),
+                tint = Color(0xFF65736D),
             )
             Text(label, style = RidersType.caption, color = RidersColors.textSecondary, maxLines = 1)
         }
         RidersChangingText(
             value = value,
-            modifier = Modifier.padding(start = 30.dp),
+            modifier = Modifier.padding(start = 28.dp),
             style = RidersType.bodyStrong,
             color = RidersColors.text,
             textAlign = TextAlign.Start,
