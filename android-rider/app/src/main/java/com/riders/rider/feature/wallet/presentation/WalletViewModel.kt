@@ -14,6 +14,9 @@ import com.riders.rider.feature.wallet.domain.RiderEarningsView
 import com.riders.rider.feature.wallet.domain.WalletSummary
 import com.riders.rider.feature.wallet.domain.WalletTransactionFilter
 import com.riders.rider.feature.wallet.domain.earningsForCurrency
+import com.riders.rider.feature.wallet.domain.earningsHarareToday
+import com.riders.rider.feature.wallet.domain.earningsPointDate
+import com.riders.rider.feature.wallet.domain.earningsUsesWeekChart
 import com.riders.rider.feature.wallet.domain.walletAfterPage
 import com.riders.rider.feature.wallet.domain.walletAfterRefresh
 import com.riders.rider.core.refresh.listedRefresh
@@ -41,13 +44,17 @@ data class WalletUi(
     val usd: WalletSummary? = null,
     val zig: WalletSummary? = null,
     val board: WalletBoard = WalletBoard(),
-    val tab: WalletHistoryTab = WalletHistoryTab.TRANSACTIONS,
+    val tab: WalletHistoryTab = WalletHistoryTab.EARNINGS,
     val transactionFilter: WalletTransactionFilter = WalletTransactionFilter.All,
     val attempts: List<EcocashAttemptView> = emptyList(),
     val attemptCursor: String? = null,
     val attemptError: String? = null,
     val checkingPaymentId: String? = null,
-    val earningsPeriod: String = "today",
+    val earningsPeriod: String = "week",
+    val earningsFrom: String? = null,
+    val earningsTo: String? = null,
+    val selectedEarningsDay: String? = null,
+    val earningsChart: RiderEarningsView? = null,
     val earnings: RiderEarningsView? = null,
     val earningsLoading: Boolean = true,
     val earningsError: String? = null,
@@ -86,7 +93,7 @@ class WalletViewModel @Inject constructor(
                     }
                     val page = wallets.transactions(cursor = null, currency = selected)
                     val attempts = if (topUpsFollowCurrency(selected)) wallets.ecocashAttempts(cursor = null) else null
-                    val earnings = wallets.earnings(state.value.earningsPeriod, selected)
+                    val loadedEarnings = loadEarnings(selected)
                     if (token != generation) return@launch
                     state.update { current ->
                         val refreshed = walletRefresh(summary, page, selected)
@@ -95,12 +102,6 @@ class WalletViewModel @Inject constructor(
                             attemptPage != null -> visibleAttempts(selected, attemptPage.value.attempts)
                             !topUpsFollowCurrency(selected) -> emptyList()
                             else -> current.attempts
-                        }
-                        val earningsView = (earnings as? ApiResult.Ok)?.value?.let { earningsForCurrency(it, selected) }
-                        val earningsError = when {
-                            earnings is ApiResult.Err -> earnings.error.text()
-                            earnings is ApiResult.Ok && earningsView == null -> "Earnings are unavailable"
-                            else -> null
                         }
                         if (current.currency != selected && currencyChosen) {
                             current.copy(usd = refreshed.usd ?: current.usd, zig = refreshed.zig ?: current.zig)
@@ -113,8 +114,9 @@ class WalletViewModel @Inject constructor(
                                 attempts = nextAttempts,
                                 attemptCursor = if (attemptPage != null) attemptPage.value.nextCursor else current.attemptCursor,
                                 attemptError = if (attempts is ApiResult.Err) attempts.error.text() else null,
-                                earnings = earningsView ?: current.earnings.takeIf { earningsError != null && current.currency == selected },
-                                earningsError = earningsError,
+                                earningsChart = loadedEarnings.chart ?: current.earningsChart.takeIf { loadedEarnings.error != null && current.currency == selected },
+                                earnings = loadedEarnings.summary ?: current.earnings.takeIf { loadedEarnings.error != null && current.currency == selected },
+                                earningsError = loadedEarnings.error,
                                 earningsLoading = false,
                             )
                         }
@@ -136,9 +138,70 @@ class WalletViewModel @Inject constructor(
     }
 
     fun selectEarningsPeriod(period: String) {
-        if (period != "today" && period != "week" && period != "month") return
-        if (period == state.value.earningsPeriod && state.value.earningsError == null) return
-        state.update { it.copy(earningsPeriod = period, earningsLoading = true, earningsError = null, earnings = null) }
+        if (period != "today" && period != "week" && period != "month" && period != "year" && period != "custom") return
+        if (period == "custom") return
+        if (
+            period == state.value.earningsPeriod &&
+            state.value.selectedEarningsDay == null &&
+            state.value.earningsError == null
+        ) return
+        state.update {
+            it.copy(
+                earningsPeriod = period,
+                earningsFrom = null,
+                earningsTo = null,
+                selectedEarningsDay = if (period == "today") earningsHarareToday() else null,
+                earningsLoading = true,
+                earningsError = null,
+                earnings = null,
+                earningsChart = null,
+            )
+        }
+        refresh()
+    }
+
+    fun selectEarningsDay(start: String) {
+        val day = earningsPointDate(start) ?: return
+        val current = state.value
+        if (current.selectedEarningsDay == day) {
+            state.update {
+                it.copy(
+                    earningsPeriod = "week",
+                    earningsFrom = null,
+                    earningsTo = null,
+                    selectedEarningsDay = null,
+                    earningsLoading = true,
+                    earningsError = null,
+                    earnings = null,
+                )
+            }
+            refresh()
+            return
+        }
+        state.update {
+            it.copy(
+                selectedEarningsDay = day,
+                earningsLoading = true,
+                earningsError = null,
+            )
+        }
+        refresh()
+    }
+
+    fun selectCustomEarningsRange(from: String, to: String) {
+        if (from.isBlank() || to.isBlank()) return
+        state.update {
+            it.copy(
+                earningsPeriod = "custom",
+                earningsFrom = from,
+                earningsTo = to,
+                selectedEarningsDay = null,
+                earningsLoading = true,
+                earningsError = null,
+                earnings = null,
+                earningsChart = null,
+            )
+        }
         refresh()
     }
 
@@ -242,6 +305,31 @@ class WalletViewModel @Inject constructor(
         }
     }
 
+    private suspend fun loadEarnings(currency: String): LoadedEarnings {
+        val current = state.value
+        val chartPeriod = if (earningsUsesWeekChart(current.earningsPeriod)) "week" else current.earningsPeriod
+        val chartFrom = current.earningsFrom.takeIf { chartPeriod == "custom" }
+        val chartTo = current.earningsTo.takeIf { chartPeriod == "custom" }
+        val chartResult = wallets.earnings(chartPeriod, currency, chartFrom, chartTo)
+        val chartView = (chartResult as? ApiResult.Ok)?.value?.let { earningsForCurrency(it, currency) }
+        val selectedDay = current.selectedEarningsDay
+        val summaryResult = when {
+            selectedDay != null -> wallets.earnings("custom", currency, selectedDay, selectedDay)
+            current.earningsPeriod == "today" -> wallets.earnings("today", currency)
+            chartPeriod == current.earningsPeriod -> chartResult
+            else -> wallets.earnings(current.earningsPeriod, currency, current.earningsFrom, current.earningsTo)
+        }
+        val summaryView = (summaryResult as? ApiResult.Ok)?.value?.let { earningsForCurrency(it, currency) }
+        val error = when {
+            chartResult is ApiResult.Err -> chartResult.error.text()
+            chartResult is ApiResult.Ok && chartView == null -> "Earnings are unavailable"
+            summaryResult is ApiResult.Err -> summaryResult.error.text()
+            summaryResult is ApiResult.Ok && summaryView == null -> "Earnings are unavailable"
+            else -> null
+        }
+        return LoadedEarnings(chartView, summaryView, error)
+    }
+
     fun selectCurrency(currency: String) {
         if (currency != "USD" && currency != "ZWG") return
         currencyChosen = true
@@ -256,7 +344,9 @@ class WalletViewModel @Inject constructor(
                     error = null,
                 ),
                 paging = true,
+                selectedEarningsDay = if (current.earningsPeriod == "today") earningsHarareToday() else null,
                 earnings = null,
+                earningsChart = null,
                 earningsLoading = true,
                 earningsError = null,
             )
@@ -270,6 +360,12 @@ private data class LoadedWallets(
     val refresh: WalletRefresh,
     val usd: WalletSummary?,
     val zig: WalletSummary?,
+)
+
+private data class LoadedEarnings(
+    val chart: RiderEarningsView?,
+    val summary: RiderEarningsView?,
+    val error: String?,
 )
 
 private fun walletRefresh(

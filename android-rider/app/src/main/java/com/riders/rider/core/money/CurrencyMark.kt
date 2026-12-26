@@ -10,6 +10,16 @@ private fun currencyMark(currency: String): String {
     }
 }
 
+fun moneyAmountLabel(amount: String): String {
+    val trimmed = amount.trim()
+    val sign = when (trimmed.firstOrNull()) {
+        '-', '−' -> "−"
+        '+' -> "+"
+        else -> ""
+    }
+    return "$sign${displayMoneyAmount(trimmed.drop(sign.length))}"
+}
+
 fun moneyLabel(currency: String, amount: String): String {
     val mark = currencyMark(currency)
     val gap = if (mark == "$" || mark == "ZiG") "" else " "

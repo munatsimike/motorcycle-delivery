@@ -49,7 +49,12 @@ fun RidersFilterMenu(
             modifier = Modifier.size(18.dp),
             colorFilter = ColorFilter.tint(RidersColors.text),
         )
-        Text(label, style = RidersType.caption.copy(fontWeight = FontWeight.SemiBold), color = RidersColors.text)
+        Text(
+            label,
+            style = RidersType.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = RidersColors.text,
+            maxLines = 1,
+        )
         Image(
             painterResource(R.drawable.ic_chevron_down),
             contentDescription = null,

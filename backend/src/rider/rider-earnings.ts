@@ -8,8 +8,10 @@ export const EARNINGS_TIMEZONE = 'Africa/Harare';
 export const EARNINGS_PAYMENT_NOTE =
   'Customers pay riders directly. This total is not a confirmed receipt.';
 
-const PERIODS = ['today', 'week', 'month'] as const;
+const PERIODS = ['today', 'week', 'month', 'year', 'custom'] as const;
 export type EarningsPeriod = (typeof PERIODS)[number];
+export type EarningsGrain = 'hour' | 'day' | 'month';
+export type EarningsCustomRange = { from: string; to: string };
 
 type Money = string | { toFixed(digits: number): string } | null | undefined;
 
@@ -46,11 +48,20 @@ export type EarningsCurrencyTotal = {
   promotionalCredits: string;
   effectivePlatformCharges: string;
   net: string;
+  series: EarningsSeriesPoint[];
+};
+
+export type EarningsSeriesPoint = {
+  start: string;
+  label: string;
+  net: string;
+  completedDeliveries: number;
 };
 
 export type EarningsReport = {
   timezone: typeof EARNINGS_TIMEZONE;
   period: EarningsPeriod;
+  grain: EarningsGrain;
   from: string;
   to: string;
   currencies: EarningsCurrencyTotal[];
@@ -65,7 +76,22 @@ export function readEarningsPeriod(value: unknown): EarningsPeriod {
   if (typeof value === 'string' && (PERIODS as readonly string[]).includes(value)) {
     return value as EarningsPeriod;
   }
-  throw new BadRequestException('Enter today, week, or month');
+  throw new BadRequestException('Enter today, week, month, year, or custom');
+}
+
+export function readEarningsCustomRange(period: EarningsPeriod, from: unknown, to: unknown): EarningsCustomRange | undefined {
+  if (period !== 'custom') {
+    return undefined;
+  }
+  const start = readHarareDate(from);
+  const end = readHarareDate(to);
+  if (!start || !end) {
+    throw new BadRequestException('Enter a custom range with from and to dates');
+  }
+  if (start > end) {
+    throw new BadRequestException('The custom range start must be on or before the end');
+  }
+  return { from: start, to: end };
 }
 
 export function readEarningsCurrency(value: unknown): 'USD' | 'ZWG' | null {
@@ -78,7 +104,11 @@ export function readEarningsCurrency(value: unknown): 'USD' | 'ZWG' | null {
   throw new BadRequestException('Enter USD or ZWG');
 }
 
-export function earningsWindow(period: EarningsPeriod, now: Date): { from: Date; to: Date } {
+export function earningsWindow(
+  period: EarningsPeriod,
+  now: Date,
+  custom?: EarningsCustomRange,
+): { from: Date; to: Date } {
   const local = harareDate(now);
   if (period === 'today') {
     const tomorrow = addDays(local, 1);
@@ -93,6 +123,28 @@ export function earningsWindow(period: EarningsPeriod, now: Date): { from: Date;
       to: harareMidnight(nextMonday.year, nextMonday.month, nextMonday.day),
     };
   }
+  if (period === 'year') {
+    return {
+      from: harareMidnight(local.year, 1, 1),
+      to: harareMidnight(local.year + 1, 1, 1),
+    };
+  }
+  if (period === 'custom') {
+    if (!custom) {
+      throw new BadRequestException('Enter a custom range with from and to dates');
+    }
+    const start = parseHarareDate(custom.from);
+    const end = parseHarareDate(custom.to);
+    const spanDays = Math.round((Date.UTC(end.year, end.month - 1, end.day) - Date.UTC(start.year, start.month - 1, start.day)) / 86_400_000) + 1;
+    if (spanDays > 366) {
+      throw new BadRequestException('Choose a custom range of 366 days or fewer');
+    }
+    const next = addDays(end, 1);
+    return {
+      from: harareMidnight(start.year, start.month, start.day),
+      to: harareMidnight(next.year, next.month, next.day),
+    };
+  }
   const nextMonth = local.month === 12
     ? { year: local.year + 1, month: 1, day: 1 }
     : { year: local.year, month: local.month + 1, day: 1 };
@@ -100,6 +152,26 @@ export function earningsWindow(period: EarningsPeriod, now: Date): { from: Date;
     from: harareMidnight(local.year, local.month, 1),
     to: harareMidnight(nextMonth.year, nextMonth.month, nextMonth.day),
   };
+}
+
+export function earningsGrain(period: EarningsPeriod, window: { from: Date; to: Date }): EarningsGrain {
+  if (period === 'today') {
+    return 'hour';
+  }
+  if (period === 'week' || period === 'month') {
+    return 'day';
+  }
+  if (period === 'year') {
+    return 'month';
+  }
+  const days = Math.round((window.to.getTime() - window.from.getTime()) / 86_400_000);
+  if (days <= 1) {
+    return 'hour';
+  }
+  if (days <= 62) {
+    return 'day';
+  }
+  return 'month';
 }
 
 export function assignmentEarnings(row: EarningsAssignment, riderProfileId: string): {
@@ -136,11 +208,17 @@ export function summarizeEarnings(
   period: EarningsPeriod,
   now: Date,
   currency: 'USD' | 'ZWG' | null,
+  custom?: EarningsCustomRange,
 ): EarningsReport {
-  const window = earningsWindow(period, now);
+  const window = earningsWindow(period, now, custom);
+  const grain = earningsGrain(period, window);
   const totals = {
     USD: emptyTotal('USD'),
     ZWG: emptyTotal('ZWG'),
+  };
+  const series = {
+    USD: emptySeries(window, grain, period, now),
+    ZWG: emptySeries(window, grain, period, now),
   };
   for (const row of rows) {
     if (!row.completedAt || row.completedAt < window.from || row.completedAt >= window.to) {
@@ -155,11 +233,17 @@ export function summarizeEarnings(
     bucket.grossCents += earned.grossCents;
     bucket.feeCents += earned.feeCents;
     bucket.promoCents += earned.promoCents;
+    const point = series[earned.currency].get(bucketStart(row.completedAt, grain).toISOString());
+    if (point) {
+      point.completedDeliveries += 1;
+      point.netCents += earned.grossCents - Math.max(0, earned.feeCents - earned.promoCents);
+    }
   }
-  const currencies = (currency ? [currency] : ['USD', 'ZWG'] as const).map((code) => formatTotal(totals[code]));
+  const currencies = (currency ? [currency] : ['USD', 'ZWG'] as const).map((code) => formatTotal(totals[code], series[code]));
   return {
     timezone: EARNINGS_TIMEZONE,
     period,
+    grain,
     from: window.from.toISOString(),
     to: window.to.toISOString(),
     currencies,
@@ -213,7 +297,10 @@ function emptyTotal(currency: 'USD' | 'ZWG') {
   return { currency, completedDeliveries: 0, grossCents: 0, feeCents: 0, promoCents: 0 };
 }
 
-function formatTotal(total: ReturnType<typeof emptyTotal>): EarningsCurrencyTotal {
+function formatTotal(
+  total: ReturnType<typeof emptyTotal>,
+  series: Map<string, { start: Date; label: string; netCents: number; completedDeliveries: number }>,
+): EarningsCurrencyTotal {
   const effective = Math.max(0, total.feeCents - total.promoCents);
   return {
     currency: total.currency,
@@ -223,7 +310,74 @@ function formatTotal(total: ReturnType<typeof emptyTotal>): EarningsCurrencyTota
     promotionalCredits: formatCents(total.promoCents),
     effectivePlatformCharges: formatCents(effective),
     net: formatCents(total.grossCents - effective),
+    series: [...series.values()].map((point) => ({
+      start: point.start.toISOString(),
+      label: point.label,
+      net: formatCents(point.netCents),
+      completedDeliveries: point.completedDeliveries,
+    })),
   };
+}
+
+function emptySeries(
+  window: { from: Date; to: Date },
+  grain: EarningsGrain,
+  period: EarningsPeriod,
+  now: Date,
+) {
+  const points = new Map<string, { start: Date; label: string; netCents: number; completedDeliveries: number }>();
+  const last = now < window.to ? now : new Date(window.to.getTime() - 1);
+  let cursor = bucketStart(window.from, grain);
+  while (cursor <= last && cursor < window.to) {
+    points.set(cursor.toISOString(), {
+      start: cursor,
+      label: bucketLabel(cursor, grain, period),
+      netCents: 0,
+      completedDeliveries: 0,
+    });
+    cursor = nextBucket(cursor, grain);
+  }
+  return points;
+}
+
+function bucketStart(at: Date, grain: EarningsGrain): Date {
+  const local = harareDate(at);
+  if (grain === 'month') {
+    return harareMidnight(local.year, local.month, 1);
+  }
+  if (grain === 'day') {
+    return harareMidnight(local.year, local.month, local.day);
+  }
+  return new Date(harareMidnight(local.year, local.month, local.day).getTime() + harareHour(at) * 3_600_000);
+}
+
+function nextBucket(start: Date, grain: EarningsGrain): Date {
+  if (grain === 'hour') {
+    return new Date(start.getTime() + 3_600_000);
+  }
+  const local = harareDate(start);
+  if (grain === 'day') {
+    const next = addDays(local, 1);
+    return harareMidnight(next.year, next.month, next.day);
+  }
+  const next = local.month === 12
+    ? { year: local.year + 1, month: 1, day: 1 }
+    : { year: local.year, month: local.month + 1, day: 1 };
+  return harareMidnight(next.year, next.month, 1);
+}
+
+function bucketLabel(start: Date, grain: EarningsGrain, period: EarningsPeriod): string {
+  const local = harareDate(start);
+  if (grain === 'hour') {
+    return String(harareHour(start)).padStart(2, '0');
+  }
+  if (grain === 'month') {
+    return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][local.month - 1] ?? String(local.month);
+  }
+  if (period === 'week') {
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][local.weekday - 1] ?? String(local.day);
+  }
+  return String(local.day);
 }
 
 function moneyCents(value: Money): number | null {
@@ -236,6 +390,32 @@ function moneyCents(value: Money): number | null {
   } catch {
     return null;
   }
+}
+
+function readHarareDate(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return null;
+  }
+  const parsed = parseHarareDate(value);
+  const stamp = `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(parsed.day).padStart(2, '0')}`;
+  return stamp === value ? value : null;
+}
+
+function parseHarareDate(value: string): { year: number; month: number; day: number } {
+  const [year, month, day] = value.split('-').map(Number);
+  if (!year || !month || !day) {
+    throw new BadRequestException('Enter a custom range with from and to dates');
+  }
+  return { year, month, day };
+}
+
+function harareHour(at: Date): number {
+  const hour = new Intl.DateTimeFormat('en-GB', {
+    timeZone: EARNINGS_TIMEZONE,
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).format(at);
+  return Number(hour);
 }
 
 function harareDate(at: Date): { year: number; month: number; day: number; weekday: number } {

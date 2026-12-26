@@ -546,6 +546,14 @@ data class WalletTransactionsResponse(
 )
 
 @Serializable
+data class RiderEarningsSeriesPoint(
+    val start: String,
+    val label: String,
+    val net: String,
+    val completedDeliveries: Int = 0,
+)
+
+@Serializable
 data class RiderEarningsCurrencyTotal(
     val currency: String,
     val completedDeliveries: Int,
@@ -554,12 +562,14 @@ data class RiderEarningsCurrencyTotal(
     val promotionalCredits: String,
     val effectivePlatformCharges: String,
     val net: String,
+    val series: List<RiderEarningsSeriesPoint> = emptyList(),
 )
 
 @Serializable
 data class RiderEarningsResponse(
     val timezone: String,
     val period: String,
+    val grain: String = "day",
     val from: String,
     val to: String,
     val currencies: List<RiderEarningsCurrencyTotal> = emptyList(),

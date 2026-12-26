@@ -15,12 +15,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -44,13 +50,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.Instant
+import java.time.ZoneOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riders.rider.R
-import com.riders.rider.core.design.LocalAppDark
 import com.riders.rider.core.design.RidersChangingText
 import com.riders.rider.core.design.RidersColors
 import com.riders.rider.core.design.RidersCenteredContent
@@ -70,12 +77,17 @@ import com.riders.rider.feature.wallet.domain.EcocashAttemptView
 import com.riders.rider.feature.wallet.domain.EARNINGS_PERIODS
 import com.riders.rider.feature.wallet.domain.RiderEarningsView
 import com.riders.rider.feature.wallet.domain.WalletTransactionFilter
+import com.riders.rider.feature.wallet.domain.RiderEarningsPoint
+import com.riders.rider.feature.wallet.domain.earningsChartPoints
+import com.riders.rider.feature.wallet.domain.earningsGraphVisible
+import com.riders.rider.feature.wallet.domain.earningsPeriodEmpty
 import com.riders.rider.feature.wallet.domain.earningsPeriodIcon
 import com.riders.rider.feature.wallet.domain.earningsPeriodLabel
+import com.riders.rider.feature.wallet.domain.earningsSelectorLabel
+import com.riders.rider.feature.wallet.domain.showsPromotionalCredits
 import com.riders.rider.feature.wallet.domain.walletEntryMatches
 import com.riders.rider.feature.wallet.domain.WalletEntry
 import com.riders.rider.feature.wallet.domain.WalletSummary
-import com.riders.rider.feature.wallet.domain.showsPromotionalCredits
 import com.riders.rider.feature.wallet.domain.ecocashAttemptTitle
 import com.riders.rider.feature.wallet.domain.manualAttemptCheck
 import com.riders.rider.feature.wallet.domain.displayedWalletCredit
@@ -115,6 +127,9 @@ fun WalletScreen(
     }
     var showTopUp by rememberSaveable { mutableStateOf(false) }
     var filterOpen by rememberSaveable { mutableStateOf(false) }
+    var customStartOpen by rememberSaveable { mutableStateOf(false) }
+    var customEndOpen by rememberSaveable { mutableStateOf(false) }
+    var customStart by rememberSaveable { mutableStateOf<String?>(null) }
     val summaryForTopUp = if (ui.currency == "ZWG") ui.zig else ui.usd
     if (showTopUp && summaryForTopUp != null) {
         EcocashTopUpSheet(
@@ -164,6 +179,7 @@ fun WalletScreen(
     } else Column(
         Modifier
             .fillMaxSize()
+            .background(RidersColors.background)
             .verticalScroll(rememberScrollState()),
     ) {
         val summary = board.summary
@@ -196,7 +212,7 @@ fun WalletScreen(
                     .clip(RoundedCornerShape(topStart = RidersRadius.xl, topEnd = RidersRadius.xl))
                     .background(RidersColors.background)
                     .padding(horizontal = RidersSpacing.lg)
-                    .padding(top = RidersSpacing.xl, bottom = RidersSpacing.xxl),
+                    .padding(top = RidersSpacing.md, bottom = RidersSpacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(RidersSpacing.lg),
             ) {
                 if (board.error != null && ui.tab == WalletHistoryTab.TRANSACTIONS) {
@@ -214,11 +230,11 @@ fun WalletScreen(
                     onSeeAll = model::loadMore,
                 )
                 HistoryTabs(selected = ui.tab, onSelect = model::selectHistory)
-                ActivityFilter(
-                    ui = ui,
-                    onOpen = { filterOpen = true },
-                )
                 if (ui.tab == WalletHistoryTab.TRANSACTIONS) {
+                    ActivityFilter(
+                        ui = ui,
+                        onOpen = { filterOpen = true },
+                    )
                     TransactionHistory(ui = ui, onLoadMore = model::loadMore)
                     if (ui.transactionFilter == WalletTransactionFilter.TopUps) {
                         TopUpHistory(
@@ -232,6 +248,9 @@ fun WalletScreen(
                     EarningsPane(
                         ui = ui,
                         onRetry = { model.refresh() },
+                        onOpenFilter = { filterOpen = true },
+                        onSelectDay = { point -> model.selectEarningsDay(point.start) },
+                        modifier = Modifier.pullUp(8.dp),
                     )
                 }
             }
@@ -246,10 +265,37 @@ fun WalletScreen(
             filterOpen = false
         },
         onEarningsPeriod = {
-            model.selectEarningsPeriod(it)
             filterOpen = false
+            if (it == "custom") {
+                customStart = null
+                customStartOpen = true
+            } else {
+                model.selectEarningsPeriod(it)
+            }
         },
         onDismiss = { filterOpen = false },
+    )
+    EarningsDatePicker(
+        visible = customStartOpen,
+        title = "Start date",
+        onDismiss = { customStartOpen = false },
+        onConfirm = { date ->
+            customStart = date
+            customStartOpen = false
+            customEndOpen = true
+        },
+    )
+    EarningsDatePicker(
+        visible = customEndOpen,
+        title = "End date",
+        onDismiss = { customEndOpen = false },
+        onConfirm = { date ->
+            val start = customStart
+            customEndOpen = false
+            if (start != null) {
+                model.selectCustomEarningsRange(start, date)
+            }
+        },
     )
 }
 
@@ -331,8 +377,8 @@ private fun BalanceCard(summary: WalletSummary, onTopUp: () -> Unit) {
             .shadow(8.dp, shape, ambientColor = RidersColors.shadow, spotColor = RidersColors.shadow)
             .clip(shape)
             .background(RidersColors.background)
-            .padding(RidersSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(RidersSpacing.lg),
+            .padding(horizontal = RidersSpacing.lg, vertical = RidersSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -400,34 +446,51 @@ private fun BalanceOption(
 ) {
     Column(
         modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(RidersSpacing.sm),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
     ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            modifier = Modifier.size(22.dp),
-            tint = RidersColors.text,
-        )
-        Text(label, style = RidersType.caption, color = RidersColors.textSecondary, textAlign = TextAlign.Center, maxLines = 2)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RidersSpacing.sm),
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = RidersColors.text,
+            )
+            Text(label, style = RidersType.caption, color = RidersColors.textSecondary, maxLines = 1)
+        }
         RidersChangingText(
             value = value,
+            modifier = Modifier.padding(start = 30.dp),
             style = RidersType.bodyStrong,
             color = RidersColors.text,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Start,
             maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun ActivityFilter(ui: WalletUi, onOpen: () -> Unit) {
+private fun ActivityFilter(
+    ui: WalletUi,
+    onOpen: () -> Unit,
+) {
     val label = if (ui.tab == WalletHistoryTab.EARNINGS) {
-        earningsPeriodLabel(ui.earningsPeriod)
+        if (ui.earningsPeriod == "custom" && ui.earningsFrom != null && ui.earningsTo != null) {
+            "${ui.earningsFrom} – ${ui.earningsTo}"
+        } else {
+            earningsPeriodLabel(ui.earningsPeriod)
+        }
     } else {
         ui.transactionFilter.label
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
         RidersFilterMenu(
             label = label,
             contentDescription = if (ui.tab == WalletHistoryTab.EARNINGS) {
@@ -475,22 +538,45 @@ private fun ActivityFilterSheet(
 private fun EarningsPane(
     ui: WalletUi,
     onRetry: () -> Unit,
+    onOpenFilter: () -> Unit,
+    onSelectDay: (RiderEarningsPoint) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.md)) {
+    val chart = ui.earningsChart ?: ui.earnings
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(RidersSpacing.md)) {
         when {
-            ui.earningsLoading && ui.earnings == null -> RidersLoadingState("Loading earnings")
-            ui.earningsError != null && ui.earnings == null -> RidersFailureNotice(
-                message = ui.earningsError,
-                title = "Earnings unavailable",
-                onRetry = onRetry,
+            ui.earningsLoading && ui.earnings == null -> {
+                EarningsDateSelector(ui = ui, onOpen = onOpenFilter)
+                RidersLoadingState("Loading earnings")
+            }
+            ui.earningsError != null && ui.earnings == null -> {
+                EarningsDateSelector(ui = ui, onOpen = onOpenFilter)
+                RidersFailureNotice(
+                    message = ui.earningsError,
+                    title = "Earnings unavailable",
+                    onRetry = onRetry,
+                )
+            }
+            ui.earnings != null && earningsPeriodEmpty(ui.earnings) -> {
+                EarningsDateSelector(ui = ui, onOpen = onOpenFilter)
+                RidersEmptyState(
+                    title = "No earnings",
+                    body = "Earnings for completed deliveries will appear here.",
+                    image = R.drawable.wallet_empty,
+                    imageSize = 48.dp,
+                )
+            }
+            ui.earnings == null -> {
+                EarningsDateSelector(ui = ui, onOpen = onOpenFilter)
+                RidersLoadingState("Loading earnings")
+            }
+            else -> EarningsTotals(
+                ui = ui,
+                earnings = ui.earnings,
+                chart = chart ?: ui.earnings,
+                onOpenFilter = onOpenFilter,
+                onSelectDay = onSelectDay,
             )
-            ui.earnings == null || ui.earnings.completedDeliveries == 0 -> RidersEmptyState(
-                title = "No earnings",
-                body = "Earnings for completed deliveries will appear here.",
-                image = R.drawable.wallet_empty,
-                imageSize = 48.dp,
-            )
-            else -> EarningsTotals(ui.earnings)
         }
         if (ui.earningsError != null && ui.earnings != null) {
             RidersTransientNotice(message = ui.earningsError, passive = true)
@@ -499,63 +585,139 @@ private fun EarningsPane(
 }
 
 @Composable
-private fun EarningsTotals(earnings: RiderEarningsView) {
-    val netColor = if (LocalAppDark.current) RidersColors.primary else RidersColors.primaryDark
+private fun EarningsDateSelector(
+    ui: WalletUi,
+    onOpen: () -> Unit,
+) {
+    val label = earningsSelectorLabel(
+        period = ui.earningsPeriod,
+        from = ui.earningsFrom,
+        to = ui.earningsTo,
+        selectedDay = ui.selectedEarningsDay,
+        chart = ui.earningsChart,
+    )
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        RidersFilterMenu(
+            label = label,
+            contentDescription = "Filter earnings, $label",
+            onClick = onOpen,
+        )
+    }
+}
+
+@Composable
+private fun EarningsTotals(
+    ui: WalletUi,
+    earnings: RiderEarningsView,
+    chart: RiderEarningsView,
+    onOpenFilter: () -> Unit,
+    onSelectDay: (RiderEarningsPoint) -> Unit,
+) {
     val feeAmount = earnings.platformFees
     val displayedFee = if (feeAmount.toBigDecimalOrNull()?.signum() == 1) "-$feeAmount" else feeAmount
+    val points = earningsChartPoints(chart)
+    val chartReady = earningsGraphVisible(chart)
+    val scrollable = chart.period == "month" ||
+        (chart.period == "custom" && points.size > 7)
+    val periodLabel = earningsSelectorLabel(
+        period = ui.earningsPeriod,
+        from = ui.earningsFrom,
+        to = ui.earningsTo,
+        selectedDay = ui.selectedEarningsDay,
+        chart = chart,
+    )
 
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(RidersSpacing.md),
-    ) {
-        Column(
+    Column(Modifier.fillMaxWidth()) {
+        Row(
             Modifier
                 .fillMaxWidth()
-                .background(Color.White),
-            verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
+                .background(Color.White)
+                .padding(vertical = RidersSpacing.sm),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
-                verticalAlignment = Alignment.CenterVertically,
+            RidersFilterMenu(
+                label = periodLabel,
+                contentDescription = "Filter earnings, $periodLabel",
+                onClick = onOpenFilter,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .pullUp(RidersSpacing.xs),
+            )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
             ) {
                 Text(
                     "Net earnings",
-                    modifier = Modifier.weight(1f),
                     style = RidersType.caption,
-                    color = Color.Black,
+                    color = RidersColors.textSecondary,
+                    textAlign = TextAlign.End,
                 )
-                Text("Deliveries", style = RidersType.caption, color = Color.Black)
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RidersSpacing.md),
-            ) {
                 Text(
                     walletMoneyLabel(earnings.currency, earnings.net),
-                    modifier = Modifier
-                        .weight(1f)
-                        .alignByBaseline(),
-                    style = RidersType.title.copy(fontSize = 30.sp, lineHeight = 36.sp),
-                    color = netColor,
-                )
-                Text(
-                    earnings.completedDeliveries.toString(),
-                    modifier = Modifier.alignByBaseline(),
-                    style = RidersType.heading,
+                    style = RidersType.title.copy(fontSize = 24.sp, lineHeight = 30.sp),
                     color = Color.Black,
                     textAlign = TextAlign.End,
                 )
             }
         }
-        EarningsRow("Gross earnings", walletMoneyLabel(earnings.currency, earnings.gross))
-        EarningsRow("Platform fees", walletMoneyLabel(earnings.currency, displayedFee))
-        if (showsPromotionalCredits(earnings.promotionalCredits)) {
-            EarningsRow(
-                "Promotional credits",
-                walletMoneyLabel(earnings.currency, "+${earnings.promotionalCredits.trim().removePrefix("+")}"),
+        if (chartReady) {
+            EarningsChart(
+                points = points,
+                scrollable = scrollable,
+                grain = chart.grain,
+                selectedDay = ui.selectedEarningsDay,
+                onSelectDay = onSelectDay,
+                modifier = Modifier.pullUp(12.dp),
             )
+            Spacer(Modifier.height(RidersSpacing.lg))
+        } else {
+            Spacer(Modifier.height(RidersSpacing.md))
         }
+        Column(verticalArrangement = Arrangement.spacedBy(RidersSpacing.md)) {
+            EarningsRow("Deliveries", earnings.completedDeliveries.toString())
+            EarningsRow("Gross earnings", walletMoneyLabel(earnings.currency, earnings.gross))
+            EarningsRow("Platform fees", walletMoneyLabel(earnings.currency, displayedFee))
+            if (showsPromotionalCredits(earnings.promotionalCredits)) {
+                EarningsRow(
+                    "Promotional credits",
+                    walletMoneyLabel(earnings.currency, earnings.promotionalCredits),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EarningsDatePicker(
+    visible: Boolean,
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    if (!visible) return
+    val picker = rememberDatePickerState()
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val millis = picker.selectedDateMillis ?: return@TextButton
+                    onConfirm(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString())
+                },
+            ) { Text("OK") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    ) {
+        DatePicker(state = picker, title = { Text(title, modifier = Modifier.padding(RidersSpacing.lg)) })
     }
 }
 
@@ -569,12 +731,12 @@ private fun EarningsRow(label: String, value: String) {
         Text(
             label,
             modifier = Modifier.weight(1f),
-            style = RidersType.body,
+            style = RidersType.body.copy(fontSize = 14.sp, lineHeight = 20.sp),
             color = RidersColors.textSecondary,
         )
         Text(
             value,
-            style = RidersType.bodyStrong,
+            style = RidersType.bodyStrong.copy(fontSize = 14.sp, lineHeight = 20.sp),
             color = RidersColors.text,
             textAlign = TextAlign.End,
         )
@@ -607,7 +769,7 @@ private fun HistoryHeading(canSeeAll: Boolean, enabled: Boolean, onSeeAll: () ->
 @Composable
 private fun HistoryTabs(selected: WalletHistoryTab, onSelect: (WalletHistoryTab) -> Unit) {
     SegmentedControl(
-        options = listOf(WalletHistoryTab.TRANSACTIONS to "Transactions", WalletHistoryTab.EARNINGS to "Earnings"),
+        options = listOf(WalletHistoryTab.EARNINGS to "Earnings", WalletHistoryTab.TRANSACTIONS to "Transactions"),
         selected = selected,
         onSelect = onSelect,
     )

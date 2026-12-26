@@ -43,8 +43,13 @@ class WalletRepository @Inject constructor(
         return result
     }
 
-    suspend fun earnings(period: String, currency: String): ApiResult<RiderEarningsResponse> {
-        return apiCall { riders.earnings(period = period, currency = currency) }
+    suspend fun earnings(
+        period: String,
+        currency: String,
+        from: String? = null,
+        to: String? = null,
+    ): ApiResult<RiderEarningsResponse> {
+        return apiCall { riders.earnings(period = period, currency = currency, from = from, to = to) }
     }
 
     suspend fun transactions(cursor: String?, currency: String = "USD"): ApiResult<WalletPage> {

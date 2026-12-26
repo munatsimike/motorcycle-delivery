@@ -239,6 +239,8 @@ interface RiderService {
     suspend fun earnings(
         @Query("period") period: String,
         @Query("currency") currency: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
     ): RiderEarningsResponse
 
     @POST("riders/me/wallet/ecocash-top-ups")

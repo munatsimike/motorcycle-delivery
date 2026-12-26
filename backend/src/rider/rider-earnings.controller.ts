@@ -16,8 +16,10 @@ export class RiderEarningsController {
 
   @Get()
   @ApiOperation({ summary: 'Read this rider completed-delivery earnings' })
-  @ApiQuery({ name: 'period', required: false, enum: ['today', 'week', 'month'] })
+  @ApiQuery({ name: 'period', required: false, enum: ['today', 'week', 'month', 'year', 'custom'] })
   @ApiQuery({ name: 'currency', required: false, enum: ['USD', 'ZWG'] })
+  @ApiQuery({ name: 'from', required: false, description: 'Harare start date for a custom range, YYYY-MM-DD' })
+  @ApiQuery({ name: 'to', required: false, description: 'Harare end date for a custom range, YYYY-MM-DD' })
   @ApiOkResponse({ type: RiderEarningsResponse, description: 'USD and ZiG earnings for the selected Harare period. Totals are not verified customer payments.' })
   read(@Req() request: RiderRequest, @Query() query: unknown) {
     return this.earnings.read(requiredRider(request).riderProfileId, query);

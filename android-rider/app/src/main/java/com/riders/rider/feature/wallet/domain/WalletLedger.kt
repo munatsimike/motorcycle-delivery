@@ -208,19 +208,38 @@ fun displayedReserved(summary: WalletSummary): String = walletMoneyLabel(summary
 
 fun displayedBorrowingLimit(summary: WalletSummary): String = walletMoneyLabel(summary.currency, summary.borrowingLimit)
 
-fun remainingWalletCredit(borrowingLimit: String, balance: String, currency: String): String {
+fun remainingWalletCredit(
+    borrowingLimit: String,
+    balance: String,
+    currency: String,
+    reservedCashFees: String = "0.00",
+): String {
     if (currency.equals("ZWG", ignoreCase = true)) {
         return "0.00"
     }
     val limit = unsignedMoney(borrowingLimit) ?: return "0.00"
     val walletBalance = signedMoney(balance) ?: return "0.00"
+    val cashHold = unsignedMoney(reservedCashFees) ?: BigDecimal.ZERO
+    val positiveFunds = walletBalance.max(BigDecimal.ZERO)
     val debt = if (walletBalance.signum() < 0) walletBalance.negate() else BigDecimal.ZERO
-    val credit = limit.subtract(debt).max(BigDecimal.ZERO).min(limit)
+    val uncoveredHold = cashHold.subtract(positiveFunds).max(BigDecimal.ZERO)
+    val credit = limit.subtract(debt).subtract(uncoveredHold).max(BigDecimal.ZERO).min(limit)
     return credit.setScale(2, RoundingMode.HALF_UP).toPlainString()
 }
 
+fun reservedCashFees(summary: WalletSummary): String {
+    val total = unsignedMoney(summary.reservedFees) ?: return "0.00"
+    val promotionalBalance = unsignedMoney(summary.promotionalBalance) ?: BigDecimal.ZERO
+    val promotionalAvailable = unsignedMoney(summary.availablePromotionalCredit) ?: BigDecimal.ZERO
+    val reservedPromotional = promotionalBalance.subtract(promotionalAvailable).max(BigDecimal.ZERO)
+    return total.subtract(reservedPromotional).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP).toPlainString()
+}
+
 fun displayedWalletCredit(summary: WalletSummary): String =
-    walletMoneyLabel(summary.currency, remainingWalletCredit(summary.borrowingLimit, summary.balance, summary.currency))
+    walletMoneyLabel(
+        summary.currency,
+        remainingWalletCredit(summary.borrowingLimit, summary.balance, summary.currency, reservedCashFees(summary)),
+    )
 
 fun showsBorrowingLimit(currency: String): Boolean = !currency.equals("ZWG", ignoreCase = true)
 

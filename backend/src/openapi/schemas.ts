@@ -899,6 +899,20 @@ export class DeliveryRatingBody {
   stars!: number;
 }
 
+export class RiderEarningsSeriesPoint {
+  @ApiProperty({ format: 'date-time' })
+  start!: string;
+
+  @ApiProperty()
+  label!: string;
+
+  @ApiProperty({ pattern: MONEY })
+  net!: string;
+
+  @ApiProperty({ type: 'integer' })
+  completedDeliveries!: number;
+}
+
 export class RiderEarningsCurrencyTotal {
   @ApiProperty({ enum: ['USD', 'ZWG'] })
   currency!: 'USD' | 'ZWG';
@@ -920,14 +934,20 @@ export class RiderEarningsCurrencyTotal {
 
   @ApiProperty({ pattern: MONEY })
   net!: string;
+
+  @ApiProperty({ type: [RiderEarningsSeriesPoint] })
+  series!: RiderEarningsSeriesPoint[];
 }
 
 export class RiderEarningsResponse {
   @ApiProperty({ example: 'Africa/Harare' })
   timezone!: string;
 
-  @ApiProperty({ enum: ['today', 'week', 'month'] })
-  period!: 'today' | 'week' | 'month';
+  @ApiProperty({ enum: ['today', 'week', 'month', 'year', 'custom'] })
+  period!: 'today' | 'week' | 'month' | 'year' | 'custom';
+
+  @ApiProperty({ enum: ['hour', 'day', 'month'] })
+  grain!: 'hour' | 'day' | 'month';
 
   @ApiProperty({ format: 'date-time' })
   from!: string;

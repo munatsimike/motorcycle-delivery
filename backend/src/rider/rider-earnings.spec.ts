@@ -2,8 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import {
   assignmentEarnings,
+  earningsGrain,
   earningsWindow,
   readEarningsCurrency,
+  readEarningsCustomRange,
   readEarningsPeriod,
   summarizeEarnings,
 } from './rider-earnings.js';
@@ -25,6 +27,14 @@ describe('rider earnings periods', () => {
       from: new Date('2026-11-30T22:00:00.000Z'),
       to: new Date('2026-12-31T22:00:00.000Z'),
     });
+    expect(earningsWindow('year', friday)).toEqual({
+      from: new Date('2025-12-31T22:00:00.000Z'),
+      to: new Date('2026-12-31T22:00:00.000Z'),
+    });
+    expect(earningsWindow('custom', friday, { from: '2026-12-20', to: '2026-12-22' })).toEqual({
+      from: new Date('2026-12-19T22:00:00.000Z'),
+      to: new Date('2026-12-22T22:00:00.000Z'),
+    });
   });
 
   it('keeps a late UTC Thursday evening on Friday in Harare', () => {
@@ -36,9 +46,11 @@ describe('rider earnings periods', () => {
 
   it('rejects an unknown period or currency', () => {
     expect(readEarningsPeriod(undefined)).toBe('today');
-    expect(() => readEarningsPeriod('year')).toThrow(BadRequestException);
+    expect(readEarningsPeriod('year')).toBe('year');
+    expect(() => readEarningsPeriod('decade')).toThrow(BadRequestException);
     expect(readEarningsCurrency(undefined)).toBeNull();
     expect(() => readEarningsCurrency('EUR')).toThrow(BadRequestException);
+    expect(() => readEarningsCustomRange('custom', '2026-12-22', '2026-12-20')).toThrow(BadRequestException);
   });
 });
 
@@ -75,6 +87,7 @@ describe('rider earnings calculation', () => {
         promotionalCredits: '0.00',
         effectivePlatformCharges: '1.00',
         net: '9.00',
+        series: expect.any(Array),
       },
       {
         currency: 'ZWG',
@@ -84,6 +97,7 @@ describe('rider earnings calculation', () => {
         promotionalCredits: '0.00',
         effectivePlatformCharges: '2.00',
         net: '18.00',
+        series: expect.any(Array),
       },
     ]);
   });
@@ -138,6 +152,22 @@ describe('rider earnings calculation', () => {
       effectivePlatformCharges: '0.00',
       net: '10.00',
     });
+  });
+
+  it('plots elapsed daily net earnings that reconcile with the period total', () => {
+    const now = new Date('2026-12-25T08:00:00.000Z');
+    const report = summarizeEarnings(RIDER, [
+      completed({ completedAt: new Date('2026-12-21T08:00:00.000Z'), acceptedBidAmount: '10.00', acceptedCommissionAmount: '1.00' }),
+      completed({ completedAt: new Date('2026-12-23T08:00:00.000Z'), acceptedBidAmount: '8.00', acceptedCommissionAmount: '0.80' }),
+    ], 'week', now, 'USD');
+    const usd = report.currencies[0]!;
+    expect(report.grain).toBe('day');
+    expect(usd.series.map((point) => point.label)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+    expect(usd.series.map((point) => point.net)).toEqual(['9.00', '0.00', '7.20', '0.00', '0.00']);
+    expect(usd.series.reduce((sum, point) => sum + Math.round(Number(point.net) * 100), 0)).toBe(1620);
+    expect(usd.net).toBe('16.20');
+    expect(earningsGrain('today', earningsWindow('today', now))).toBe('hour');
+    expect(earningsGrain('year', earningsWindow('year', now))).toBe('month');
   });
 });
 

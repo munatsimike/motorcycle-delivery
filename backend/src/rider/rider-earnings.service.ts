@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   earningsWindow,
   readEarningsCurrency,
+  readEarningsCustomRange,
   readEarningsPeriod,
   summarizeEarnings,
   type EarningsAssignment,
@@ -17,7 +18,8 @@ export class RiderEarningsService {
     const record = query && typeof query === 'object' ? query as Record<string, unknown> : {};
     const period = readEarningsPeriod(record.period);
     const currency = readEarningsCurrency(record.currency);
-    const window = earningsWindow(period, now);
+    const custom = readEarningsCustomRange(period, record.from, record.to);
+    const window = earningsWindow(period, now, custom);
     const rows = await this.prisma.deliveryAssignment.findMany({
       where: {
         riderProfileId,
@@ -62,6 +64,6 @@ export class RiderEarningsService {
       ...row,
       reservation: byAssignment.get(row.id) ?? null,
     }));
-    return summarizeEarnings(riderProfileId, assignments, period, now, currency);
+    return summarizeEarnings(riderProfileId, assignments, period, now, currency, custom);
   }
 }
