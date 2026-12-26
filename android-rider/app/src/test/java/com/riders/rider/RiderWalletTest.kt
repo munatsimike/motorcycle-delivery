@@ -14,7 +14,10 @@ import com.riders.rider.feature.wallet.domain.earningsDaySelectable
 import com.riders.rider.feature.wallet.domain.earningsDaySelected
 import com.riders.rider.feature.wallet.domain.earningsGraphVisible
 import com.riders.rider.feature.wallet.domain.earningsForCurrency
+import com.riders.rider.feature.wallet.domain.earningsGraphDaySelected
+import com.riders.rider.feature.wallet.domain.earningsHarareToday
 import com.riders.rider.feature.wallet.domain.earningsPeriodEmpty
+import com.riders.rider.feature.wallet.domain.earningsShowsEmptyState
 import com.riders.rider.feature.wallet.domain.earningsPeriodLabel
 import com.riders.rider.feature.wallet.domain.earningsPointDate
 import com.riders.rider.feature.wallet.domain.earningsSelectedDayLabel
@@ -444,6 +447,29 @@ class RiderWalletTest {
         assertTrue(earningsChartReady(zeroNetWithDeliveries))
         assertEquals(listOf("0.00", "0.00", "0.00", "3.90", "2.70", "0.00", "0.00"), earningsChartPoints(weekSeries).map { it.net })
         assertFalse(earningsChartReady(usd.copy(series = usd.series.map { it.copy(net = "0.00") })))
+        val zeroDay = weekSeries.copy(
+            completedDeliveries = 0,
+            gross = "0.00",
+            platformFees = "0.00",
+            promotionalCredits = "0.00",
+            net = "0.00",
+        )
+        val today = earningsHarareToday()
+        assertTrue(earningsGraphDaySelected("week", "2026-12-21"))
+        assertFalse(earningsGraphDaySelected("week", null))
+        assertFalse(earningsGraphDaySelected("today", today))
+        assertTrue(earningsGraphDaySelected("today", "2026-12-21"))
+        assertFalse(earningsShowsEmptyState("week", "2026-12-21", zeroDay, weekSeries))
+        assertTrue(earningsChartReady(weekSeries))
+        assertEquals("0.00", zeroDay.net)
+        assertEquals(0, zeroDay.completedDeliveries)
+        assertFalse(showsPromotionalCredits(zeroDay.promotionalCredits))
+        assertTrue(earningsShowsEmptyState("week", null, weekSeries.copy(completedDeliveries = 0, net = "0.00"), weekSeries.copy(completedDeliveries = 0)))
+        assertTrue(earningsShowsEmptyState("today", today, zeroDay, weekSeries))
+        assertFalse(earningsShowsEmptyState("today", today, weekSeries.copy(completedDeliveries = 1), weekSeries))
+        assertFalse(earningsShowsEmptyState("today", "2026-12-21", zeroDay, weekSeries))
+        assertFalse(earningsShowsEmptyState("month", "2026-12-21", zeroDay, weekSeries.copy(period = "month")))
+        assertFalse(earningsShowsEmptyState("custom", "2026-12-21", zeroDay, weekSeries.copy(period = "custom")))
         assertFalse(decoded.paymentVerified)
         assertNull(walletEarningsTotal(emptyList()))
         assertEquals("$1.40", displayedBalance(sampleSummary(balance = "1.40")))

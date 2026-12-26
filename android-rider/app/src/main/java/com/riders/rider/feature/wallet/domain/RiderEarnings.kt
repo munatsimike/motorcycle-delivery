@@ -144,6 +144,28 @@ fun earningsPeriodEmpty(earnings: RiderEarningsView): Boolean {
     return earnings.completedDeliveries == 0
 }
 
+fun earningsGraphDaySelected(period: String, selectedDay: String?): Boolean {
+    if (selectedDay == null) {
+        return false
+    }
+    return period != "today" || selectedDay != earningsHarareToday()
+}
+
+fun earningsShowsEmptyState(
+    period: String,
+    selectedDay: String?,
+    summary: RiderEarningsView?,
+    chart: RiderEarningsView?,
+): Boolean {
+    if (summary == null) {
+        return false
+    }
+    if (earningsGraphDaySelected(period, selectedDay)) {
+        return earningsPeriodEmpty(chart ?: summary)
+    }
+    return earningsPeriodEmpty(summary)
+}
+
 fun earningsUsesWeekChart(period: String): Boolean {
     return period == "today" || period == "week"
 }

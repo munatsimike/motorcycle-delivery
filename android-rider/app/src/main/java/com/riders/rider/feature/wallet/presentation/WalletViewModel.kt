@@ -166,13 +166,9 @@ class WalletViewModel @Inject constructor(
         if (current.selectedEarningsDay == day) {
             state.update {
                 it.copy(
-                    earningsPeriod = "week",
-                    earningsFrom = null,
-                    earningsTo = null,
-                    selectedEarningsDay = null,
+                    selectedEarningsDay = if (current.earningsPeriod == "today") earningsHarareToday() else null,
                     earningsLoading = true,
                     earningsError = null,
-                    earnings = null,
                 )
             }
             refresh()

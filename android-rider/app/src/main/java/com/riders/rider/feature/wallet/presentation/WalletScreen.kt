@@ -80,7 +80,7 @@ import com.riders.rider.feature.wallet.domain.WalletTransactionFilter
 import com.riders.rider.feature.wallet.domain.RiderEarningsPoint
 import com.riders.rider.feature.wallet.domain.earningsChartPoints
 import com.riders.rider.feature.wallet.domain.earningsGraphVisible
-import com.riders.rider.feature.wallet.domain.earningsPeriodEmpty
+import com.riders.rider.feature.wallet.domain.earningsShowsEmptyState
 import com.riders.rider.feature.wallet.domain.earningsPeriodIcon
 import com.riders.rider.feature.wallet.domain.earningsPeriodLabel
 import com.riders.rider.feature.wallet.domain.earningsSelectorLabel
@@ -557,7 +557,12 @@ private fun EarningsPane(
                     onRetry = onRetry,
                 )
             }
-            ui.earnings != null && earningsPeriodEmpty(ui.earnings) -> {
+            ui.earnings != null && earningsShowsEmptyState(
+                period = ui.earningsPeriod,
+                selectedDay = ui.selectedEarningsDay,
+                summary = ui.earnings,
+                chart = chart,
+            ) -> {
                 EarningsDateSelector(ui = ui, onOpen = onOpenFilter)
                 RidersEmptyState(
                     title = "No earnings",
