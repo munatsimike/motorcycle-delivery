@@ -558,8 +558,6 @@ private fun EarningsPane(
                 )
             }
             ui.earnings != null && earningsShowsEmptyState(
-                period = ui.earningsPeriod,
-                selectedDay = ui.selectedEarningsDay,
                 summary = ui.earnings,
                 chart = chart,
             ) -> {
