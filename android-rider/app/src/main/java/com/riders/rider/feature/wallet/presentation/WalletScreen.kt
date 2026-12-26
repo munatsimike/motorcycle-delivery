@@ -657,20 +657,20 @@ private fun EarningsTotals(
                     .pullUp(RidersSpacing.xs),
             )
             Column(
-                horizontalAlignment = Alignment.End,
+                horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(RidersSpacing.xs),
             ) {
                 Text(
                     "Net earnings",
                     style = RidersType.caption,
                     color = RidersColors.textSecondary,
-                    textAlign = TextAlign.End,
+                    textAlign = TextAlign.Start,
                 )
                 Text(
                     walletMoneyLabel(earnings.currency, earnings.net),
                     style = RidersType.title.copy(fontSize = 24.sp, lineHeight = 30.sp),
                     color = Color.Black,
-                    textAlign = TextAlign.End,
+                    textAlign = TextAlign.Start,
                 )
             }
         }
