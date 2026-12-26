@@ -304,7 +304,11 @@ Unauthenticated development checks that ran:
 | Rider routes | Unauthenticated `GET /riders/me/profile` and `GET /riders/me/onboarding` returned 401. |
 | Swagger | Development `/api/docs` returned 404. |
 
-Pending, not run: customer WhatsApp login and registration, admin password plus OTP login, authenticated refresh-cookie issue and rotation, session expiry, logout of a live session, account switching, multiple browser tabs, legacy session migration, admin OTP email delivery, and rider-review email delivery. These need an authorized development WhatsApp number, the matching OTP, Vercel access or a reachable admin origin, and access to the admin mailbox.
+The owner later reported that customer authentication was completed. The inspectable development browser tab was still on `https://dev.riders.co.zw/sign-in`. That tab had no `riders.customer.session` in local or session storage, no readable `riders_csrf` cookie, and `GET /customers/me` returned 401. Navigating to `/home` returned to `/sign-in`. Cookie values, tokens and OTPs were not read or recorded.
+
+Authenticated customer checks remain pending in that browser: HttpOnly and Secure refresh-cookie attributes, page-refresh persistence, two-tab refresh, CSRF on a live session, session expiry, logout, account switching, and private-data clearing. They were not marked passed.
+
+Pending, not run: customer WhatsApp login and registration in the inspectable browser, admin password plus OTP login, authenticated refresh-cookie issue and rotation, session expiry, logout of a live session, account switching, multiple browser tabs, legacy session migration, admin OTP email delivery, and rider-review email delivery. These need an authorized development WhatsApp number, the matching OTP, Vercel access or a reachable admin origin, and access to the admin mailbox.
 
 ### Android rider application
 
@@ -327,10 +331,45 @@ Result: 27 tests passed, 0 failed, 0 skipped. The disposable container was remov
 ### Blockers and owner assistance
 
 1. Unlock the attached SM-S906B and leave it unlocked for the rider-app checks.
-2. Complete customer WhatsApp sign-in on `https://dev.riders.co.zw/sign-in` with an authorized development account.
+2. Sign in again on the inspectable `https://dev.riders.co.zw/sign-in` tab with an authorized development account, then leave that tab signed in.
 3. Sign in to Vercel for the development admin deployment, or provide a reachable development admin origin, then complete admin password and email OTP.
 4. Confirm mailbox access for admin OTP and rider-review emails.
 5. Approve location and notification prompts on the rider phone when those tests start. Say if granting those permissions over `adb` is acceptable.
 6. Provide a second customer or rider account for logout, switching and unauthorized-access checks.
 
 This stage did not modify production, enable production EcoCash, merge into `main`, or start a final release. The approved development customer-origin replacement did not change production.
+
+## UAT baseline regression
+
+Reviewed development on 26 December 2026. Automated baseline commit before this record: `e089fd21a92fcf2d388d6a1bba81ad395d9bae29`. Production, `main`, production EcoCash and hosted configuration were left unchanged. Previous findings and the uncommitted hosted-authentication notes above were preserved. Unexecuted live checks remain pending. They are not recorded as passed.
+
+### Code and test corrections
+
+The customer PWA overlay test still required `.banner-update-host` to follow `.install-toast-host` immediately. The stylesheet has included `.notification-reminder-host` between those selectors since 21 December 2026, while keeping the same desktop column width. The assertion now requires that current selector order. It still requires `.banner-update-host` in the same 768 px rule and `width: min(100%, var(--customer-app-width))`. No CSS or product behaviour changed.
+
+`v2-cancel.postgres.spec.ts` still required exactly one of a concurrent rider cancellation and pickup to succeed. Rider cancellation after pickup is an existing product rule, covered by `lets the rider cancel after pickup and releases the reservation`. When pickup committed first, both commands succeeded and the old count failed. The race test now requires the cancellation to succeed, allows pickup to succeed or fail, and still requires a consistent final delivery, assignment and reservation. If both commands succeed, the cancellation stage must be `COLLECTED`. No dispatch, wallet or cancellation rule changed.
+
+### Automated results
+
+| Check | Result |
+| --- | --- |
+| Backend unit | 178 files, 1,176 passed, 0 failed, 0 skipped. Earlier runs under parallel load timed out in geometry benchmarks; isolated reruns and this idle rerun passed. |
+| Disposable PostgreSQL/PostGIS | First sequential run: 24 files passed, 8 files failed, 185 passed, 1 failed, 89 skipped. Seven suites skipped after `Connection terminated unexpectedly` during setup. Those seven suites were rerun individually and passed: wallet-currency 27, rider-earnings 7, customer-notice 14, flexible-express 14, delivery-status 8, dispatch-enforcement 4, bid-acceptance 15. `v2-cancel` then passed 7 after the race-test correction. Combined verified total: 32 files, 281 passed, 0 failed, 0 skipped. |
+| Customer PWA | 356 passed, 0 failed, 0 skipped after the overlay assertion update. Typecheck and production build, including the service worker, passed. |
+| Admin | 140 passed, 0 failed, 0 skipped across 19 files. Typecheck and Vite production build passed. |
+| Android rider | `:app:testDebugUnitTest` 54 classes, 569 passed, 0 failed, 0 skipped. `:app:assembleDevelopment` succeeded. APK: `android-rider/app/build/outputs/apk/development/app-development.apk`. |
+| Backend production build | `prisma generate` wrote client 7.10.1. `nest build` passed. |
+| Database-target safeguards | `scripts/database-target.test.mjs` passed. |
+| Isolated migration chain | Disposable PostGIS 17 at `127.0.0.1:54591/uat_migrate` applied all 94 migrations. Latest finished migration: `20261224233000_delivery_stop_arrivals`. The known `postgis_catalog_guard` collision was recovered. One rolled-back history row remains for `20261014160000_progressive_dispatch` with 0 applied steps. A production-looking URL was refused before connect. The disposable container was removed afterwards. Local `delivery_db` and hosted databases were not migrated in this stage. |
+
+### Development deployment
+
+Railway development service `riders-backend-development` was already running deployment `c8ebd293-e74d-4af9-b3f9-b830a0a44db4` for `e089fd2`, status `SUCCESS`. `GET /` on `https://riders-backend-development-development.up.railway.app` returned 200 `Hello World!`. Unauthenticated `GET /customers/me` returned 401. Production service `motorcycle-delivery` was not inspected for change and was not deployed.
+
+The UAT code and audit updates in this section are local until committed. After they are pushed, development should redeploy from that new commit. This record does not treat that later deploy as already verified.
+
+### Outstanding risks and live blockers
+
+The earlier high risks remain: fabricated GPS, administrator wallet-credit attestation, optional cash receipt numbers, remaining Prisma CLI advisories, and unverified live image SBOM. Hosted authenticated customer, admin OTP, email, physical-device, notification and full delivery checks listed above remain pending. Production release stays on hold. Keep production EcoCash disabled.
+
+This UAT stage did not modify production, enable production EcoCash, bypass authentication, or merge into `main`.

@@ -96,6 +96,6 @@ test('refresh toast shares the warning surface and has taller padding without re
 
 test('refresh toast uses the same fixed-width app column as other desktop overlays', () => {
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles/app.css'), 'utf8');
-  assert.match(css, /@media \(min-width: 768px\) \{\s*\.shell-nav,\s*\.success-toast-host,\s*\.install-toast-host,\s*\.banner-update-host,[^}]*width: min\(100%, var\(--customer-app-width\)\);/);
+  assert.match(css, /@media \(min-width: 768px\) \{\s*\.shell-nav,\s*\.success-toast-host,\s*\.install-toast-host,\s*\.notification-reminder-host,\s*\.banner-update-host,[^}]*width: min\(100%, var\(--customer-app-width\)\);/);
   assert.match(css, /\.banner-update-host \{\s*position: fixed;\s*top: env\(safe-area-inset-top, 0px\);\s*bottom: auto;/);
 });

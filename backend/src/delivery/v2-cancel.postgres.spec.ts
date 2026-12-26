@@ -277,14 +277,21 @@ it('lets one of a cancellation and a pickup win', async () => {
     dispatch.cancelBeforePickup(world.rider, world.assignmentId, `race-${world.assignmentId}`, { reason: 'WRONG_ADDRESS' }, NOW),
     dispatch.progress(world.rider, world.deliveryId, { status: 'COLLECTED' }, NOW, `collected-${world.deliveryId}`),
   ]);
-  expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+  // Rider cancellation remains valid after pickup, so a pickup that commits
+  // first does not make the concurrent cancellation fail.
+  expect(results[0]?.status).toBe('fulfilled');
+  expect(['fulfilled', 'rejected']).toContain(results[1]?.status);
   const delivery = await prisma.delivery.findUniqueOrThrow({ where: { id: world.deliveryId } });
   const assignment = await prisma.deliveryAssignment.findUniqueOrThrow({ where: { id: world.assignmentId } });
   const reservation = await prisma.walletFeeReservation.findFirstOrThrow({ where: { assignmentId: world.assignmentId } });
   if (delivery.status === 'CANCELLED') {
     expect(assignment.status).toBe('RELEASED');
     expect(reservation.status).toBe('RELEASED');
+    if (results[1]?.status === 'fulfilled') {
+      expect(assignment.cancellationStage).toBe('COLLECTED');
+    }
   } else {
+    expect(results[1]?.status).toBe('fulfilled');
     expect(delivery.status).toBe('COLLECTED');
     expect(assignment.status).toBe('ACCEPTED');
     expect(reservation.status).toBe('OPEN');
